@@ -1,0 +1,346 @@
+"""Filtration hours from the water temperature.
+
+The water probe sits in the pipe, so it only measures the pool while the pump
+has been running for a while. ``WaterTemperature`` keeps the last reading
+taken with flow; ``DailyTarget`` turns it into the hours of the day and
+freezes them; ``RuntimeCounter`` counts the hours actually filtered.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+import math
+from typing import Any
+
+# Why the hours of the day are what they are.
+REASON_TEMPERATURE = "temperature"
+REASON_WINTER = "winter"
+REASON_MINIMUM = "minimum"
+REASON_MAXIMUM = "maximum"
+REASON_FALLBACK = "fallback"
+REASON_AWAY = "away"
+REASON_SMART = "smart"
+REASON_CHEMISTRY = "chemistry"
+
+FILTRATION_REASONS = [
+    REASON_TEMPERATURE,
+    REASON_WINTER,
+    REASON_MINIMUM,
+    REASON_MAXIMUM,
+    REASON_FALLBACK,
+    REASON_AWAY,
+    REASON_SMART,
+    REASON_CHEMISTRY,
+]
+
+HOURS_STEP = 0.5
+
+
+@dataclass(frozen=True)
+class FiltrationSettings:
+    """Parameters of the basic rule."""
+
+    divisor: float = 2.0
+    min_hours: float = 2.0
+    max_hours: float = 12.0
+    winter_temperature: float = 15.0
+    winter_hours: float = 2.0
+    solar_extra_hours: float = 2.0
+    fallback_hours: float = 6.0
+    away_hours: float = 2.0
+    recalc_delta: float = 2.0
+    chemistry_extra_hours: float = 1.0
+
+
+def round_hours(hours: float) -> float:
+    """Round to the half hour."""
+    return round(hours / HOURS_STEP) * HOURS_STEP
+
+
+def basic_hours(temperature: float, settings: FiltrationSettings) -> tuple[float, str]:
+    """Guaranteed hours of the basic rule (temperature / divisor) and why."""
+    if temperature < settings.winter_temperature:
+        return settings.winter_hours, REASON_WINTER
+    hours = round_hours(temperature / settings.divisor)
+    if hours <= settings.min_hours:
+        return settings.min_hours, REASON_MINIMUM
+    if hours >= settings.max_hours:
+        return settings.max_hours, REASON_MAXIMUM
+    return hours, REASON_TEMPERATURE
+
+
+@dataclass
+class WaterTemperature:
+    """Last water temperature measured with the pump running long enough."""
+
+    value: float | None = None
+    measured_at: datetime | None = None
+
+    def update(
+        self,
+        now: datetime,
+        reading: float | None,
+        running_since: datetime | None,
+        min_run: timedelta,
+    ) -> bool:
+        """Keep ``reading`` if the pump has run for ``min_run``; tell whether it did."""
+        if reading is None or running_since is None:
+            return False
+        if now - running_since < min_run:
+            return False
+        self.value = reading
+        self.measured_at = now
+        return True
+
+    def is_stale(self, now: datetime, max_age: timedelta) -> bool:
+        """Whether there is no reading, or it is older than ``max_age``."""
+        return self.measured_at is None or now - self.measured_at > max_age
+
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise."""
+        return {
+            "value": self.value,
+            "measured_at": self.measured_at.isoformat() if self.measured_at else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> WaterTemperature:
+        """Restore."""
+        if not data:
+            return cls()
+        measured = data.get("measured_at")
+        return cls(
+            value=data.get("value"),
+            measured_at=datetime.fromisoformat(measured) if measured else None,
+        )
+
+
+def filtration_day(now_local: datetime, day_start: time) -> date:
+    """Date of the filtration day ``now_local`` belongs to."""
+    shifted = now_local - timedelta(
+        hours=day_start.hour, minutes=day_start.minute, seconds=day_start.second
+    )
+    return shifted.date()
+
+
+def day_start_datetime(day: date, day_start: time, tzinfo: Any) -> datetime:
+    """Local date and time at which the filtration day ``day`` starts."""
+    return datetime.combine(day, day_start, tzinfo=tzinfo)
+
+
+def deadline_datetime(
+    day: date, day_start: time, deadline: time, tzinfo: Any
+) -> datetime:
+    """First occurrence of ``deadline`` after the start of the filtration day."""
+    start = day_start_datetime(day, day_start, tzinfo)
+    candidate = datetime.combine(day, deadline, tzinfo=tzinfo)
+    if candidate <= start:
+        candidate += timedelta(days=1)
+    return candidate
+
+
+@dataclass
+class DailyTarget:
+    """Hours of one filtration day, frozen when the day starts."""
+
+    day: date | None = None
+    guaranteed: float = 0.0
+    maximum: float = 0.0
+    reason: str = REASON_FALLBACK
+    temperature: float | None = None  # temperature the hours were computed from
+    away: bool = False
+    smart: bool = False
+    chemistry_extra: float = 0.0  # hours added because chemistry needs flow
+    base: float = 0.0  # hours before the chemistry extra
+    base_reason: str = REASON_FALLBACK
+
+    def needs_recalculation(
+        self,
+        day: date,
+        temperature: float | None,
+        away: bool,
+        smart: bool,
+        settings: FiltrationSettings,
+    ) -> bool:
+        """Whether the frozen hours are no longer valid."""
+        if self.day != day:
+            return True
+        if self.away != away or self.smart != smart:
+            return True
+        if temperature is None:
+            return False  # the reading went stale during the day: keep the hours
+        if self.temperature is None:
+            return True  # frozen on the fallback and a valid reading arrived
+        return abs(temperature - self.temperature) >= settings.recalc_delta
+
+    def freeze(
+        self,
+        day: date,
+        temperature: float | None,
+        away: bool,
+        settings: FiltrationSettings,
+        smart_hours: float | None = None,
+    ) -> None:
+        """Compute and freeze the hours of ``day``.
+
+        ``temperature`` is None when the last valid reading is too old.
+        ``smart_hours`` replaces the basic rule when the smart mode acts; the
+        caller has already kept it within its safety limits.
+        """
+        if self.day != day:
+            self.chemistry_extra = 0.0
+        self.day = day
+        self.away = away
+        self.smart = smart_hours is not None
+        self.temperature = temperature
+        if away:
+            base, reason = settings.away_hours, REASON_AWAY
+        elif temperature is None:
+            base, reason = settings.fallback_hours, REASON_FALLBACK
+        elif smart_hours is not None:
+            base = min(
+                max(round_hours(smart_hours), settings.min_hours), settings.max_hours
+            )
+            reason = REASON_SMART
+        else:
+            base, reason = basic_hours(temperature, settings)
+        self.base = base
+        self.base_reason = reason
+        self._apply(settings)
+
+    def _apply(self, settings: FiltrationSettings) -> None:
+        """Derive the published hours from the base and the chemistry extra."""
+        guaranteed, reason = self.base, self.base_reason
+        if self.chemistry_extra > 0:
+            raised = min(self.base + self.chemistry_extra, settings.max_hours)
+            if raised > guaranteed:
+                guaranteed, reason = raised, REASON_CHEMISTRY
+        self.guaranteed = guaranteed
+        self.reason = reason
+        self.maximum = (
+            guaranteed
+            if self.away and reason == REASON_AWAY
+            else min(guaranteed + settings.solar_extra_hours, 24.0)
+        )
+
+    def request_circulation(
+        self, filtered: float, settings: FiltrationSettings
+    ) -> bool:
+        """Chemistry needs flow and the guaranteed hours are done: add some.
+
+        Returns whether the hours were raised.
+        """
+        if self.day is None or filtered < self.guaranteed:
+            return False
+        if self.guaranteed >= settings.max_hours:
+            return False
+        done_over_base = max(filtered - self.base, 0.0)
+        wanted = (
+            math.ceil(done_over_base / HOURS_STEP) * HOURS_STEP
+            + settings.chemistry_extra_hours
+        )
+        if wanted <= self.chemistry_extra:
+            return False
+        self.chemistry_extra = wanted
+        self._apply(settings)
+        return True
+
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise."""
+        return {
+            "day": self.day.isoformat() if self.day else None,
+            "guaranteed": self.guaranteed,
+            "maximum": self.maximum,
+            "reason": self.reason,
+            "temperature": self.temperature,
+            "away": self.away,
+            "smart": self.smart,
+            "chemistry_extra": self.chemistry_extra,
+            "base": self.base,
+            "base_reason": self.base_reason,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> DailyTarget:
+        """Restore."""
+        if not data:
+            return cls()
+        day = data.get("day")
+        return cls(
+            day=date.fromisoformat(day) if day else None,
+            guaranteed=float(data.get("guaranteed", 0.0)),
+            maximum=float(data.get("maximum", 0.0)),
+            reason=data.get("reason", REASON_FALLBACK),
+            temperature=data.get("temperature"),
+            away=bool(data.get("away", False)),
+            smart=bool(data.get("smart", False)),
+            chemistry_extra=float(data.get("chemistry_extra", 0.0)),
+            base=float(data.get("base", data.get("guaranteed", 0.0))),
+            base_reason=data.get("base_reason", data.get("reason", REASON_FALLBACK)),
+        )
+
+
+HISTORY_DAYS = 400
+
+
+@dataclass
+class RuntimeCounter:
+    """Hours the pump has run in the current filtration day."""
+
+    day: date | None = None
+    seconds: float = 0.0
+    last_update: datetime | None = None
+    was_running: bool = False
+    history: dict[str, float] = field(default_factory=dict)  # ISO day -> hours
+
+    # A gap longer than this between two updates is not counted: Home
+    # Assistant was stopped and nobody knows what the pump did.
+    max_gap: timedelta = timedelta(minutes=10)
+
+    @property
+    def hours(self) -> float:
+        """Hours filtered in the current day."""
+        return self.seconds / 3600.0
+
+    def update(self, now: datetime, day: date, running: bool) -> None:
+        """Add the time since the last update if the pump was running."""
+        if self.day is None:
+            self.day = day
+        if self.last_update is not None and self.was_running:
+            elapsed = now - self.last_update
+            if timedelta(0) < elapsed <= self.max_gap:
+                self.seconds += elapsed.total_seconds()
+        if day != self.day:
+            self.history[self.day.isoformat()] = round(self.hours, 3)
+            for old in sorted(self.history)[:-HISTORY_DAYS]:
+                del self.history[old]
+            self.day = day
+            self.seconds = 0.0
+        self.last_update = now
+        self.was_running = running
+
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise."""
+        return {
+            "day": self.day.isoformat() if self.day else None,
+            "seconds": self.seconds,
+            "last_update": self.last_update.isoformat() if self.last_update else None,
+            "was_running": self.was_running,
+            "history": dict(self.history),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> RuntimeCounter:
+        """Restore."""
+        if not data:
+            return cls()
+        day = data.get("day")
+        last = data.get("last_update")
+        return cls(
+            day=date.fromisoformat(day) if day else None,
+            seconds=float(data.get("seconds", 0.0)),
+            last_update=datetime.fromisoformat(last) if last else None,
+            was_running=bool(data.get("was_running", False)),
+            history=dict(data.get("history", {})),
+        )

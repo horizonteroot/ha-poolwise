@@ -1,0 +1,525 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PoolWise: bomba depuradora",
+        "description": "PoolWise calcula cuántas horas hay que filtrar la piscina y las publica como sensores; solo conmuta la bomba durante un Boost. Todo se puede cambiar después en las opciones.",
+        "data": {
+          "name": "Nombre",
+          "pump_switch": "Interruptor de la bomba",
+          "pump_running_entity": "Fuente de «bomba en marcha»",
+          "pump_power_threshold": "Umbral de potencia de bomba en marcha",
+          "water_temperature_sensor": "Temperatura del agua",
+          "manage_switch": "Interruptor «Gestionar» de SolarSplit",
+          "plan_sensor": "Sensor del plan de SolarSplit"
+        },
+        "data_description": {
+          "name": "Nombre del dispositivo de la piscina.",
+          "pump_switch": "Interruptor de la bomba depuradora. PoolWise solo lo conmuta durante un Boost.",
+          "pump_running_entity": "Lo que indica que el agua circula de verdad: un detector de caudal o un sensor de potencia (la bomba está en marcha por encima del umbral de abajo). Vacío: el interruptor de la bomba. Un detector de caudal o un sensor de potencia es más seguro, porque un interruptor encendido no demuestra que la bomba mueva agua.",
+          "pump_power_threshold": "Solo se usa si la fuente de arriba es un sensor de potencia: la bomba está en marcha por encima de esta potencia.",
+          "water_temperature_sensor": "Sonda de la temperatura del agua. Si está en la tubería solo mide la piscina con la bomba en marcha: PoolWise guarda la última lectura tomada con caudal.",
+          "manage_switch": "Opcional. El interruptor Gestionar de la carga de la bomba en SolarSplit. Un Boost lo apaga, pone la bomba en marcha y lo restaura al acabar.",
+          "plan_sensor": "Opcional. El sensor de coste estimado de la carga de la bomba en SolarSplit (su atributo plan tiene las horas planificadas). La tarjeta dibuja con él el plan del día."
+        }
+      },
+      "controller": {
+        "title": "Controlador de dosificación",
+        "description": "Entidades y acciones del controlador que mide pH y ORP y maneja las peristálticas (por ejemplo un dispositivo ESPHome). Todas son opcionales: deja vacío lo que no tengas.",
+        "data": {
+          "ph_sensor": "pH",
+          "orp_sensor": "ORP",
+          "acid_counter": "Ácido dosificado (acumulado)",
+          "chlorine_counter": "Cloro dosificado (acumulado)",
+          "acid_pump_state": "Peristáltica de ácido en marcha",
+          "chlorine_pump_state": "Peristáltica de cloro en marcha",
+          "acid_dose_action": "Acción de dosis de ácido",
+          "acid_stop_action": "Acción de parada de ácido",
+          "chlorine_dose_action": "Acción de dosis de cloro",
+          "chlorine_stop_action": "Acción de parada de cloro",
+          "ph_calibration_buttons": "Botones de calibración de pH",
+          "orp_calibration_buttons": "Botones de calibración de ORP"
+        },
+        "data_description": {
+          "ph_sensor": "Sonda de pH del controlador.",
+          "orp_sensor": "Sonda de ORP del controlador, en mV.",
+          "acid_counter": "Volumen total dosificado por la peristáltica de ácido, en mL. Puede volver a cero si el controlador se reinicia: solo se usan sus incrementos.",
+          "chlorine_counter": "Volumen total dosificado por la peristáltica de cloro, en mL. Puede volver a cero si el controlador se reinicia: solo se usan sus incrementos.",
+          "acid_pump_state": "Sensor binario encendido mientras la peristáltica de ácido dosifica. PoolWise lo usa para confirmar que una parada ha funcionado.",
+          "chlorine_pump_state": "Sensor binario encendido mientras la peristáltica de cloro dosifica. PoolWise lo usa para confirmar que una parada ha funcionado.",
+          "acid_dose_action": "Acción que dosifica un volumen durante un tiempo, por ejemplo esphome.pool_controller_ph_dose_volume_over_time. Se llama con el volumen en mL y la duración en minutos.",
+          "acid_stop_action": "Acción que para la peristáltica de ácido al momento, por ejemplo esphome.pool_controller_ph_stop_dosing. El enclavamiento la llama siempre que la depuradora no está en marcha.",
+          "chlorine_dose_action": "Acción que dosifica un volumen durante un tiempo, por ejemplo esphome.pool_controller_cl_dose_volume_over_time. Se llama con el volumen en mL y la duración en minutos.",
+          "chlorine_stop_action": "Acción que para la peristáltica de cloro al momento, por ejemplo esphome.pool_controller_cl_stop_dosing. El enclavamiento la llama siempre que la depuradora no está en marcha.",
+          "ph_calibration_buttons": "Botones del controlador que calibran la sonda de pH (4,00, 7,00, 10,00, borrar). Al pulsar uno se apunta una calibración.",
+          "orp_calibration_buttons": "Botones del controlador que calibran la sonda de ORP. Al pulsar uno se apunta una calibración."
+        }
+      },
+      "environment": {
+        "title": "Entorno y notificaciones",
+        "description": "Entradas opcionales que mejoran las decisiones y el modelo aprendido.",
+        "data": {
+          "secondary_ph_sensor": "pH secundario",
+          "secondary_orp_sensor": "ORP secundario",
+          "secondary_chlorine_sensor": "Cloro libre secundario",
+          "secondary_temperature_sensor": "Temperatura del agua secundaria",
+          "air_temperature_sensor": "Temperatura del aire",
+          "uv_sensor": "Índice UV o irradiancia",
+          "rain_sensor": "Lluvia",
+          "bathers_entity": "Personas en la piscina",
+          "occupancy_entity": "Casa habitada",
+          "weather_entity": "Previsión del tiempo",
+          "notify_service": "Acción de notificación"
+        },
+        "data_description": {
+          "secondary_ph_sensor": "Una segunda lectura de pH (por ejemplo una sonda BLE flotante), para notar cuándo se desvía la sonda principal. Puede estar desconocida casi siempre.",
+          "secondary_orp_sensor": "Una segunda lectura de ORP, para notar cuándo se desvía la sonda principal.",
+          "secondary_chlorine_sensor": "Cloro libre en ppm de una segunda sonda; se muestra y se guarda como referencia.",
+          "secondary_temperature_sensor": "Temperatura del agua de una segunda sonda que está en la propia piscina.",
+          "air_temperature_sensor": "Temperatura del aire exterior.",
+          "uv_sensor": "Índice UV o irradiancia solar. El sol destruye el cloro: el modelo aprende cuánto.",
+          "rain_sensor": "Intensidad de lluvia o un sensor binario de lluvia de una estación meteorológica.",
+          "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
+          "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
+          "weather_entity": "Entidad weather con previsión diaria, para estimar la temperatura del agua de mañana.",
+          "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant."
+        }
+      },
+      "bottles": {
+        "title": "Garrafas de producto",
+        "description": "Capacidad de cada garrafa. En «ya consumido» indica lo dosificado de las garrafas puestas ahora, para seguir con tu cuenta actual.",
+        "data": {
+          "acid_capacity": "Capacidad de la garrafa de ácido",
+          "acid_initial_consumed": "Ácido ya consumido",
+          "acid_concentration": "Concentración del ácido",
+          "chlorine_capacity": "Capacidad de la garrafa de cloro",
+          "chlorine_initial_consumed": "Cloro ya consumido",
+          "chlorine_concentration": "Concentración del cloro"
+        },
+        "data_description": {
+          "acid_capacity": "Volumen de una garrafa llena.",
+          "acid_initial_consumed": "Lo que ya se ha dosificado de la garrafa puesta ahora.",
+          "acid_concentration": "Opcional, para tu referencia.",
+          "chlorine_capacity": "Volumen de una garrafa llena.",
+          "chlorine_initial_consumed": "Lo que ya se ha dosificado de la garrafa puesta ahora.",
+          "chlorine_concentration": "Opcional, para tu referencia."
+        }
+      }
+    },
+    "error": {
+      "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+      "min_above_max": "El máximo no puede ser menor que el mínimo."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de PoolWise",
+        "menu_options": {
+          "pump": "Bomba depuradora",
+          "controller": "Controlador de dosificación",
+          "environment": "Entorno y notificaciones",
+          "filtration": "Horas de filtrado",
+          "bottles": "Garrafas de producto"
+        }
+      },
+      "pump": {
+        "title": "Bomba depuradora",
+        "data": {
+          "pump_switch": "Interruptor de la bomba",
+          "pump_running_entity": "Fuente de «bomba en marcha»",
+          "pump_power_threshold": "Umbral de potencia de bomba en marcha",
+          "water_temperature_sensor": "Temperatura del agua",
+          "manage_switch": "Interruptor «Gestionar» de SolarSplit",
+          "plan_sensor": "Sensor del plan de SolarSplit"
+        },
+        "data_description": {
+          "pump_switch": "Interruptor de la bomba depuradora. PoolWise solo lo conmuta durante un Boost.",
+          "pump_running_entity": "Lo que indica que el agua circula de verdad: un detector de caudal o un sensor de potencia (la bomba está en marcha por encima del umbral de abajo). Vacío: el interruptor de la bomba. Un detector de caudal o un sensor de potencia es más seguro, porque un interruptor encendido no demuestra que la bomba mueva agua.",
+          "pump_power_threshold": "Solo se usa si la fuente de arriba es un sensor de potencia: la bomba está en marcha por encima de esta potencia.",
+          "water_temperature_sensor": "Sonda de la temperatura del agua. Si está en la tubería solo mide la piscina con la bomba en marcha: PoolWise guarda la última lectura tomada con caudal.",
+          "manage_switch": "Opcional. El interruptor Gestionar de la carga de la bomba en SolarSplit. Un Boost lo apaga, pone la bomba en marcha y lo restaura al acabar.",
+          "plan_sensor": "Opcional. El sensor de coste estimado de la carga de la bomba en SolarSplit (su atributo plan tiene las horas planificadas). La tarjeta dibuja con él el plan del día."
+        }
+      },
+      "controller": {
+        "title": "Controlador de dosificación",
+        "description": "Entidades y acciones del controlador que mide pH y ORP y maneja las peristálticas (por ejemplo un dispositivo ESPHome). Todas son opcionales: deja vacío lo que no tengas.",
+        "data": {
+          "ph_sensor": "pH",
+          "orp_sensor": "ORP",
+          "acid_counter": "Ácido dosificado (acumulado)",
+          "chlorine_counter": "Cloro dosificado (acumulado)",
+          "acid_pump_state": "Peristáltica de ácido en marcha",
+          "chlorine_pump_state": "Peristáltica de cloro en marcha",
+          "acid_dose_action": "Acción de dosis de ácido",
+          "acid_stop_action": "Acción de parada de ácido",
+          "chlorine_dose_action": "Acción de dosis de cloro",
+          "chlorine_stop_action": "Acción de parada de cloro",
+          "ph_calibration_buttons": "Botones de calibración de pH",
+          "orp_calibration_buttons": "Botones de calibración de ORP"
+        },
+        "data_description": {
+          "ph_sensor": "Sonda de pH del controlador.",
+          "orp_sensor": "Sonda de ORP del controlador, en mV.",
+          "acid_counter": "Volumen total dosificado por la peristáltica de ácido, en mL. Puede volver a cero si el controlador se reinicia: solo se usan sus incrementos.",
+          "chlorine_counter": "Volumen total dosificado por la peristáltica de cloro, en mL. Puede volver a cero si el controlador se reinicia: solo se usan sus incrementos.",
+          "acid_pump_state": "Sensor binario encendido mientras la peristáltica de ácido dosifica. PoolWise lo usa para confirmar que una parada ha funcionado.",
+          "chlorine_pump_state": "Sensor binario encendido mientras la peristáltica de cloro dosifica. PoolWise lo usa para confirmar que una parada ha funcionado.",
+          "acid_dose_action": "Acción que dosifica un volumen durante un tiempo, por ejemplo esphome.pool_controller_ph_dose_volume_over_time. Se llama con el volumen en mL y la duración en minutos.",
+          "acid_stop_action": "Acción que para la peristáltica de ácido al momento, por ejemplo esphome.pool_controller_ph_stop_dosing. El enclavamiento la llama siempre que la depuradora no está en marcha.",
+          "chlorine_dose_action": "Acción que dosifica un volumen durante un tiempo, por ejemplo esphome.pool_controller_cl_dose_volume_over_time. Se llama con el volumen en mL y la duración en minutos.",
+          "chlorine_stop_action": "Acción que para la peristáltica de cloro al momento, por ejemplo esphome.pool_controller_cl_stop_dosing. El enclavamiento la llama siempre que la depuradora no está en marcha.",
+          "ph_calibration_buttons": "Botones del controlador que calibran la sonda de pH (4,00, 7,00, 10,00, borrar). Al pulsar uno se apunta una calibración.",
+          "orp_calibration_buttons": "Botones del controlador que calibran la sonda de ORP. Al pulsar uno se apunta una calibración."
+        }
+      },
+      "environment": {
+        "title": "Entorno y notificaciones",
+        "description": "Entradas opcionales que mejoran las decisiones y el modelo aprendido.",
+        "data": {
+          "secondary_ph_sensor": "pH secundario",
+          "secondary_orp_sensor": "ORP secundario",
+          "secondary_chlorine_sensor": "Cloro libre secundario",
+          "secondary_temperature_sensor": "Temperatura del agua secundaria",
+          "air_temperature_sensor": "Temperatura del aire",
+          "uv_sensor": "Índice UV o irradiancia",
+          "rain_sensor": "Lluvia",
+          "bathers_entity": "Personas en la piscina",
+          "occupancy_entity": "Casa habitada",
+          "weather_entity": "Previsión del tiempo",
+          "notify_service": "Acción de notificación"
+        },
+        "data_description": {
+          "secondary_ph_sensor": "Una segunda lectura de pH (por ejemplo una sonda BLE flotante), para notar cuándo se desvía la sonda principal. Puede estar desconocida casi siempre.",
+          "secondary_orp_sensor": "Una segunda lectura de ORP, para notar cuándo se desvía la sonda principal.",
+          "secondary_chlorine_sensor": "Cloro libre en ppm de una segunda sonda; se muestra y se guarda como referencia.",
+          "secondary_temperature_sensor": "Temperatura del agua de una segunda sonda que está en la propia piscina.",
+          "air_temperature_sensor": "Temperatura del aire exterior.",
+          "uv_sensor": "Índice UV o irradiancia solar. El sol destruye el cloro: el modelo aprende cuánto.",
+          "rain_sensor": "Intensidad de lluvia o un sensor binario de lluvia de una estación meteorológica.",
+          "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
+          "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
+          "weather_entity": "Entidad weather con previsión diaria, para estimar la temperatura del agua de mañana.",
+          "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant."
+        }
+      },
+      "filtration": {
+        "title": "Horas de filtrado",
+        "description": "Cómo se calculan las horas de cada día a partir de la temperatura del agua.",
+        "data": {
+          "temperature_min_run": "Marcha de la bomba antes de fiarse de la temperatura",
+          "temperature_max_age": "Validez de la temperatura",
+          "divisor": "Divisor de la temperatura",
+          "min_hours": "Horas mínimas",
+          "max_hours": "Horas máximas",
+          "winter_temperature": "Temperatura de invierno",
+          "winter_hours": "Horas de invierno",
+          "solar_extra_hours": "Horas extra con excedente solar",
+          "fallback_hours": "Horas de reserva",
+          "away_hours": "Horas de ausencia",
+          "recalc_delta": "Cambio de temperatura que recalcula",
+          "day_start": "Inicio del día",
+          "deadline": "Hora límite"
+        },
+        "data_description": {
+          "temperature_min_run": "Minutos que la bomba debe llevar en marcha antes de tomar la sonda como temperatura de la piscina.",
+          "temperature_max_age": "Horas durante las que se usa la última temperatura válida. Después se aplican las horas de reserva.",
+          "divisor": "Horas garantizadas = temperatura del agua / divisor. 2 es la regla habitual: 28 °C dan 14 h, limitadas por el máximo.",
+          "min_hours": "Las horas garantizadas nunca bajan de aquí.",
+          "max_hours": "Las horas garantizadas nunca pasan de aquí.",
+          "winter_temperature": "Por debajo de esta temperatura del agua se aplican las horas de invierno.",
+          "winter_hours": "Horas garantizadas con el agua fría.",
+          "solar_extra_hours": "Horas máximas = horas garantizadas + esto. SolarSplit solo las usa con excedente.",
+          "fallback_hours": "Horas garantizadas cuando no hay una temperatura válida del agua.",
+          "away_hours": "Horas garantizadas mientras la casa no está habitada.",
+          "recalc_delta": "Las horas se congelan al empezar el día y solo se recalculan si la temperatura del agua cambia esto.",
+          "day_start": "Hora local a la que empieza el día de filtrado. Usa la misma que el inicio del día de la carga de SolarSplit.",
+          "deadline": "Hora local a la que deben estar hechas las horas garantizadas. Se publica como sensor de fecha y hora para SolarSplit."
+        }
+      },
+      "bottles": {
+        "title": "Garrafas de producto",
+        "description": "Capacidad de cada garrafa. En «ya consumido» indica lo dosificado de las garrafas puestas ahora, para seguir con tu cuenta actual.",
+        "data": {
+          "acid_capacity": "Capacidad de la garrafa de ácido",
+          "acid_concentration": "Concentración del ácido",
+          "chlorine_capacity": "Capacidad de la garrafa de cloro",
+          "chlorine_concentration": "Concentración del cloro",
+          "bottle_low_percent": "Garrafa baja por debajo de",
+          "bottle_low_days": "Garrafa baja con días restantes"
+        },
+        "data_description": {
+          "acid_capacity": "Volumen de una garrafa llena.",
+          "acid_concentration": "Opcional, para tu referencia.",
+          "chlorine_capacity": "Volumen de una garrafa llena.",
+          "chlorine_concentration": "Opcional, para tu referencia.",
+          "bottle_low_percent": "Una garrafa está baja cuando queda este porcentaje o menos.",
+          "bottle_low_days": "Una garrafa también está baja cuando, al ritmo medio, durará estos días o menos."
+        }
+      }
+    },
+    "error": {
+      "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+      "min_above_max": "El máximo no puede ser menor que el mínimo."
+    }
+  },
+  "device": {
+    "acid_tank": {
+      "name": "Garrafa de ácido"
+    },
+    "chlorine_tank": {
+      "name": "Garrafa de cloro"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "water_temperature": {
+        "name": "Temperatura del agua",
+        "state_attributes": {
+          "measured_at": {
+            "name": "Medida a las"
+          },
+          "stale": {
+            "name": "Caducada"
+          }
+        }
+      },
+      "guaranteed_hours": {
+        "name": "Horas garantizadas hoy",
+        "state_attributes": {
+          "reason": {
+            "name": "Motivo",
+            "state": {
+              "temperature": "Temperatura del agua",
+              "winter": "Horas de invierno",
+              "minimum": "Horas mínimas",
+              "maximum": "Horas máximas",
+              "fallback": "Reserva (sin temperatura válida)",
+              "away": "Casa no habitada",
+              "smart": "Modelo aprendido",
+              "chemistry": "La química pide circulación"
+            }
+          },
+          "temperature": {
+            "name": "Temperatura usada"
+          },
+          "day": {
+            "name": "Día"
+          },
+          "away": {
+            "name": "Ausencia"
+          },
+          "chemistry_extra_hours": {
+            "name": "Horas extra por la química"
+          }
+        }
+      },
+      "maximum_hours": {
+        "name": "Horas máximas hoy"
+      },
+      "filtration_deadline": {
+        "name": "Hora límite de filtrado"
+      },
+      "filtered_hours_today": {
+        "name": "Horas filtradas hoy",
+        "state_attributes": {
+          "day": {
+            "name": "Día"
+          },
+          "history": {
+            "name": "Historial"
+          }
+        }
+      },
+      "filtration_status": {
+        "name": "Estado del filtrado",
+        "state": {
+          "boost": "Boost",
+          "running": "Filtrando",
+          "pending": "Horas pendientes",
+          "guaranteed_done": "Horas garantizadas hechas",
+          "done": "Hecho por hoy"
+        },
+        "state_attributes": {
+          "reason": {
+            "name": "Motivo",
+            "state": {
+              "temperature": "Temperatura del agua",
+              "winter": "Horas de invierno",
+              "minimum": "Horas mínimas",
+              "maximum": "Horas máximas",
+              "fallback": "Reserva (sin temperatura válida)",
+              "away": "Casa no habitada",
+              "smart": "Modelo aprendido",
+              "chemistry": "La química pide circulación"
+            }
+          }
+        }
+      },
+      "filtration_reason": {
+        "name": "Motivo de las horas de filtrado",
+        "state": {
+          "temperature": "Temperatura del agua",
+          "winter": "Horas de invierno",
+          "minimum": "Horas mínimas",
+          "maximum": "Horas máximas",
+          "fallback": "Reserva (sin temperatura válida)",
+          "away": "Casa no habitada",
+          "smart": "Modelo aprendido",
+          "chemistry": "La química pide circulación"
+        }
+      },
+      "explanation": {
+        "name": "Qué estoy haciendo",
+        "state_attributes": {
+          "text": {
+            "name": "Texto completo"
+          }
+        }
+      },
+      "boost_end": {
+        "name": "Fin del Boost"
+      },
+      "acid_remaining": {
+        "name": "Restante"
+      },
+      "acid_remaining_percent": {
+        "name": "Nivel restante"
+      },
+      "acid_consumed": {
+        "name": "Ácido dosificado"
+      },
+      "acid_daily_consumption": {
+        "name": "Consumo diario"
+      },
+      "acid_days_remaining": {
+        "name": "Días restantes"
+      },
+      "chlorine_remaining": {
+        "name": "Restante"
+      },
+      "chlorine_remaining_percent": {
+        "name": "Nivel restante"
+      },
+      "chlorine_consumed": {
+        "name": "Cloro dosificado"
+      },
+      "chlorine_daily_consumption": {
+        "name": "Consumo diario"
+      },
+      "chlorine_days_remaining": {
+        "name": "Días restantes"
+      }
+    },
+    "binary_sensor": {
+      "pump_running": {
+        "name": "Bomba en marcha",
+        "state_attributes": {
+          "since": {
+            "name": "Desde"
+          }
+        }
+      },
+      "urgency": {
+        "name": "Urgencia de filtrado",
+        "state_attributes": {
+          "reasons": {
+            "name": "Motivos"
+          }
+        }
+      },
+      "boost_active": {
+        "name": "Boost activo"
+      },
+      "acid_bottle_low": {
+        "name": "Garrafa baja"
+      },
+      "chlorine_bottle_low": {
+        "name": "Garrafa baja"
+      }
+    },
+    "button": {
+      "boost": {
+        "name": "Boost"
+      },
+      "cancel_boost": {
+        "name": "Cancelar Boost"
+      },
+      "acid_new_bottle": {
+        "name": "Garrafa nueva"
+      },
+      "chlorine_new_bottle": {
+        "name": "Garrafa nueva"
+      }
+    },
+    "number": {
+      "boost_duration": {
+        "name": "Duración del Boost"
+      }
+    }
+  },
+  "selector": {
+    "product": {
+      "options": {
+        "acid": "Ácido (pH)",
+        "chlorine": "Cloro (ORP)"
+      }
+    }
+  },
+  "services": {
+    "boost": {
+      "name": "Boost",
+      "description": "Pone la depuradora en marcha ahora durante un tiempo, al margen del plan. Si está configurado el interruptor Gestionar de SolarSplit, se apaga durante el Boost y se restaura al acabar.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "duration": {
+          "name": "Duración",
+          "description": "Horas. Vacío: la duración del Boost configurada en PoolWise."
+        }
+      }
+    },
+    "cancel_boost": {
+      "name": "Cancelar Boost",
+      "description": "Termina el Boost en curso: se apaga la bomba y se restaura el interruptor Gestionar de SolarSplit.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        }
+      }
+    },
+    "new_bottle": {
+      "name": "Garrafa nueva",
+      "description": "Indica a PoolWise que se ha puesto una garrafa nueva de un producto.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "product": {
+          "name": "Producto",
+          "description": "Ácido (pH) o cloro (ORP)."
+        },
+        "consumed": {
+          "name": "Ya consumido",
+          "description": "Volumen ya consumido de la garrafa, en mL (0 si está llena)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "No hay ninguna entrada de PoolWise cargada con el ID {entry_id}."
+    },
+    "entry_not_loaded": {
+      "message": "PoolWise no está configurado."
+    },
+    "entry_required": {
+      "message": "Hay más de una piscina: indica para qué entrada de PoolWise es la acción."
+    }
+  }
+}

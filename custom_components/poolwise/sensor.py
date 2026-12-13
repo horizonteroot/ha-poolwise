@@ -1,0 +1,257 @@
+"""Sensors of PoolWise."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfTemperature,
+    UnitOfTime,
+    UnitOfVolume,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
+
+from .const import FILTRATION_STATUSES, PRODUCT_ACID, PRODUCT_CHLORINE, PRODUCTS
+from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
+from .entity import DEVICE_MAIN, TANK_DEVICES, PoolWiseEntity
+from .model.filtration import FILTRATION_REASONS
+
+PARALLEL_UPDATES = 0
+
+type Value = float | int | str | datetime | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoolWiseSensorDescription(SensorEntityDescription):
+    """Describe a PoolWise sensor."""
+
+    value_fn: Callable[[PoolWiseCoordinator], Value]
+    attributes_fn: Callable[[PoolWiseCoordinator], Mapping[str, Any]] | None = None
+    device: str = DEVICE_MAIN
+
+
+def _rounded(value: float | None, digits: int = 2) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+def _water_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    return {
+        "measured_at": (
+            dt_util.as_local(c.water.measured_at).isoformat()
+            if c.water.measured_at
+            else None
+        ),
+        "stale": c.water_stale,
+    }
+
+
+def _target_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    return {
+        "reason": c.target.reason,
+        "temperature": c.target.temperature,
+        "day": c.target.day.isoformat() if c.target.day else None,
+        "away": c.target.away,
+        "chemistry_extra_hours": c.target.chemistry_extra,
+    }
+
+
+def _filtered_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    days = sorted(c.runtime.history)[-30:]
+    return {
+        "day": c.runtime.day.isoformat() if c.runtime.day else None,
+        "history": {day: c.runtime.history[day] for day in days},
+    }
+
+
+def _explanation_state(c: PoolWiseCoordinator) -> str:
+    explanation = c.explanation
+    return explanation if len(explanation) <= 255 else explanation[:252] + "..."
+
+
+MAIN_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
+    PoolWiseSensorDescription(
+        key="water_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _rounded(c.water.value),
+        attributes_fn=_water_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="guaranteed_hours",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: c.target.guaranteed if c.target.day else None,
+        attributes_fn=_target_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="maximum_hours",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: c.target.maximum if c.target.day else None,
+    ),
+    PoolWiseSensorDescription(
+        key="filtration_deadline",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda c: c.deadline,
+    ),
+    PoolWiseSensorDescription(
+        key="filtered_hours_today",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=2,
+        value_fn=lambda c: round(c.filtered_hours, 3),
+        attributes_fn=_filtered_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="filtration_status",
+        device_class=SensorDeviceClass.ENUM,
+        options=FILTRATION_STATUSES,
+        value_fn=lambda c: c.filtration_status,
+        attributes_fn=lambda c: {"reason": c.target.reason},
+    ),
+    PoolWiseSensorDescription(
+        key="filtration_reason",
+        device_class=SensorDeviceClass.ENUM,
+        options=FILTRATION_REASONS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.target.reason if c.target.day else None,
+    ),
+    PoolWiseSensorDescription(
+        key="explanation",
+        value_fn=_explanation_state,
+        attributes_fn=lambda c: {"text": c.explanation},
+    ),
+    PoolWiseSensorDescription(
+        key="boost_end",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda c: c.boost.ends_at if c.boost.active else None,
+    ),
+)
+
+
+def _bottle_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
+    device = TANK_DEVICES[product]
+
+    def _today() -> Any:
+        return dt_util.now().date()
+
+    return (
+        PoolWiseSensorDescription(
+            key=f"{product}_remaining",
+            device=device,
+            device_class=SensorDeviceClass.VOLUME_STORAGE,
+            native_unit_of_measurement=UnitOfVolume.MILLILITERS,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value_fn=lambda c: round(c.bottles[product].remaining_ml, 1),
+            attributes_fn=lambda c: {
+                "capacity_ml": c.bottles[product].capacity_ml,
+                "replaced_on": (
+                    c.bottles[product].replaced_on.isoformat()
+                    if c.bottles[product].replaced_on
+                    else None
+                ),
+            },
+        ),
+        PoolWiseSensorDescription(
+            key=f"{product}_remaining_percent",
+            device=device,
+            native_unit_of_measurement=PERCENTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value_fn=lambda c: round(c.bottles[product].remaining_percent, 1),
+        ),
+        PoolWiseSensorDescription(
+            key=f"{product}_consumed",
+            device=device,
+            device_class=SensorDeviceClass.VOLUME,
+            native_unit_of_measurement=UnitOfVolume.MILLILITERS,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            suggested_display_precision=0,
+            value_fn=lambda c: round(c.bottles[product].total_ml, 1),
+            attributes_fn=lambda c: {
+                "bottle_consumed_ml": round(c.bottles[product].consumed_ml, 1)
+            },
+        ),
+        PoolWiseSensorDescription(
+            key=f"{product}_daily_consumption",
+            device=device,
+            native_unit_of_measurement="mL/d",
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value_fn=lambda c: _rounded(c.bottles[product].daily_average(_today()), 1),
+        ),
+        PoolWiseSensorDescription(
+            key=f"{product}_days_remaining",
+            device=device,
+            device_class=SensorDeviceClass.DURATION,
+            native_unit_of_measurement=UnitOfTime.DAYS,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value_fn=lambda c: _rounded(c.bottles[product].days_remaining(_today()), 1),
+        ),
+    )
+
+
+SENSORS: tuple[PoolWiseSensorDescription, ...] = (
+    *MAIN_SENSORS,
+    *_bottle_sensors(PRODUCT_ACID),
+    *_bottle_sensors(PRODUCT_CHLORINE),
+)
+assert len(PRODUCTS) == 2
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PoolWiseConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the sensors."""
+    coordinator = entry.runtime_data
+    async_add_entities(PoolWiseSensor(coordinator, d) for d in SENSORS)
+
+
+class PoolWiseSensor(PoolWiseEntity, SensorEntity):
+    """Sensor whose value comes from the coordinator."""
+
+    _platform = "sensor"
+    entity_description: PoolWiseSensorDescription
+
+    def __init__(
+        self, coordinator: PoolWiseCoordinator, description: PoolWiseSensorDescription
+    ) -> None:
+        """Initialise."""
+        super().__init__(coordinator, description.key, description.device)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> Value:
+        """Return the value."""
+        return self.entity_description.value_fn(self.coordinator)
+
+    @property
+    def extra_state_attributes(self) -> Mapping[str, Any] | None:
+        """Return the attributes."""
+        if self.entity_description.attributes_fn is None:
+            return None
+        return self.entity_description.attributes_fn(self.coordinator)

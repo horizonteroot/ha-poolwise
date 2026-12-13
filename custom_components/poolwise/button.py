@@ -1,0 +1,74 @@
+"""Buttons of PoolWise."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import PRODUCT_ACID, PRODUCT_CHLORINE, SETTING_BOOST_DURATION
+from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
+from .entity import DEVICE_ACID_TANK, DEVICE_CHLORINE_TANK, DEVICE_MAIN, PoolWiseEntity
+
+PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoolWiseButtonDescription(ButtonEntityDescription):
+    """Describe a PoolWise button."""
+
+    press_fn: Callable[[PoolWiseCoordinator], Awaitable[None]]
+    device: str = DEVICE_MAIN
+
+
+BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
+    PoolWiseButtonDescription(
+        key="boost",
+        press_fn=lambda c: c.boost.async_start(float(c.live[SETTING_BOOST_DURATION])),
+    ),
+    PoolWiseButtonDescription(
+        key="cancel_boost",
+        press_fn=lambda c: c.boost.async_finish(),
+    ),
+    PoolWiseButtonDescription(
+        key="acid_new_bottle",
+        device=DEVICE_ACID_TANK,
+        press_fn=lambda c: c.async_new_bottle(PRODUCT_ACID),
+    ),
+    PoolWiseButtonDescription(
+        key="chlorine_new_bottle",
+        device=DEVICE_CHLORINE_TANK,
+        press_fn=lambda c: c.async_new_bottle(PRODUCT_CHLORINE),
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PoolWiseConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the buttons."""
+    coordinator = entry.runtime_data
+    async_add_entities(PoolWiseButton(coordinator, d) for d in BUTTONS)
+
+
+class PoolWiseButton(PoolWiseEntity, ButtonEntity):
+    """Button that calls an action of the coordinator."""
+
+    _platform = "button"
+    entity_description: PoolWiseButtonDescription
+
+    def __init__(
+        self, coordinator: PoolWiseCoordinator, description: PoolWiseButtonDescription
+    ) -> None:
+        """Initialise."""
+        super().__init__(coordinator, description.key, description.device)
+        self.entity_description = description
+
+    async def async_press(self) -> None:
+        """Run the action."""
+        await self.entity_description.press_fn(self.coordinator)

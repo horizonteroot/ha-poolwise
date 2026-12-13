@@ -1,0 +1,72 @@
+"""PoolWise: keeps the water of a swimming pool at its best."""
+
+from __future__ import annotations
+
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
+
+from .const import DOMAIN
+from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
+from .services import async_setup_services
+from .storage import PoolWiseStore
+
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.NUMBER,
+    Platform.SENSOR,
+]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions (they work with any loaded entry)."""
+    async_setup_services(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> bool:
+    """Set up PoolWise from a config entry."""
+    coordinator = PoolWiseCoordinator(hass, entry)
+    integration = await async_get_integration(hass, DOMAIN)
+    coordinator.sw_version = str(integration.version) if integration.version else None
+    await coordinator.async_load()
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    coordinator.async_start_listeners()
+
+    # The models must keep running even when no entity is listening.
+    entry.async_on_unload(coordinator.async_add_listener(lambda: None))
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _async_link_devices(hass, entry)
+    return True
+
+
+def _async_link_devices(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> None:
+    """Show the probes and the bottles as parts of the pool device."""
+    registry = dr.async_get(hass)
+    devices = dr.async_entries_for_config_entry(registry, entry.entry_id)
+    main = next((d for d in devices if (DOMAIN, entry.entry_id) in d.identifiers), None)
+    if main is None:
+        return
+    for device in devices:
+        if device.id != main.id and device.via_device_id != main.id:
+            registry.async_update_device(device.id, via_device_id=main.id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> bool:
+    """Unload a config entry, saving its state."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.async_save_now()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> None:
+    """Delete the saved state when the entry is removed."""
+    await PoolWiseStore(hass, entry.entry_id).async_remove()

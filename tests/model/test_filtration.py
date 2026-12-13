@@ -1,0 +1,195 @@
+"""Filtration hours from the water temperature."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, time, timedelta
+
+import pytest
+
+from custom_components.poolwise.model.filtration import (
+    REASON_AWAY,
+    REASON_CHEMISTRY,
+    REASON_FALLBACK,
+    REASON_MAXIMUM,
+    REASON_MINIMUM,
+    REASON_SMART,
+    REASON_TEMPERATURE,
+    REASON_WINTER,
+    DailyTarget,
+    FiltrationSettings,
+    RuntimeCounter,
+    WaterTemperature,
+    basic_hours,
+    deadline_datetime,
+    filtration_day,
+)
+
+SETTINGS = FiltrationSettings()
+T0 = datetime(2026, 7, 1, 10, 0, tzinfo=UTC)
+DAY = date(2026, 7, 1)
+
+
+@pytest.mark.parametrize(
+    ("temperature", "hours", "reason"),
+    [
+        (8.0, 2.0, REASON_WINTER),
+        (14.9, 2.0, REASON_WINTER),
+        (15.0, 7.5, REASON_TEMPERATURE),
+        (18.0, 9.0, REASON_TEMPERATURE),
+        (21.0, 10.5, REASON_TEMPERATURE),
+        (22.4, 11.0, REASON_TEMPERATURE),
+        (23.6, 12.0, REASON_MAXIMUM),
+        (24.0, 12.0, REASON_MAXIMUM),
+        (30.0, 12.0, REASON_MAXIMUM),
+    ],
+)
+def test_temperature_to_hours(temperature: float, hours: float, reason: str) -> None:
+    assert basic_hours(temperature, SETTINGS) == (hours, reason)
+
+
+def test_minimum_hours_and_divisor() -> None:
+    settings = FiltrationSettings(divisor=4.0, min_hours=5.0, winter_temperature=10.0)
+    assert basic_hours(16.0, settings) == (5.0, REASON_MINIMUM)
+    assert basic_hours(28.0, settings) == (7.0, REASON_TEMPERATURE)
+
+
+def test_reading_with_the_pump_stopped_is_ignored() -> None:
+    water = WaterTemperature()
+    min_run = timedelta(minutes=10)
+    assert not water.update(T0, 31.0, None, min_run)
+    assert water.value is None
+
+
+def test_reading_needs_the_pump_running_long_enough() -> None:
+    water = WaterTemperature()
+    min_run = timedelta(minutes=10)
+    assert not water.update(T0, 31.0, T0 - timedelta(minutes=9), min_run)
+    assert water.value is None
+    assert water.update(T0, 24.5, T0 - timedelta(minutes=10), min_run)
+    assert water.value == 24.5
+    assert water.measured_at == T0
+    # The pump stops: the pipe warms up, the last valid reading is kept.
+    assert not water.update(T0 + timedelta(hours=1), 35.0, None, min_run)
+    assert water.value == 24.5
+
+
+def test_reading_goes_stale() -> None:
+    water = WaterTemperature()
+    max_age = timedelta(hours=48)
+    assert water.is_stale(T0, max_age)
+    water.update(T0, 24.0, T0 - timedelta(hours=1), timedelta(minutes=10))
+    assert not water.is_stale(T0 + timedelta(hours=48), max_age)
+    assert water.is_stale(T0 + timedelta(hours=48, seconds=1), max_age)
+
+
+def test_state_survives_a_restart() -> None:
+    water = WaterTemperature()
+    water.update(T0, 24.0, T0 - timedelta(hours=1), timedelta(minutes=10))
+    restored = WaterTemperature.from_dict(water.as_dict())
+    assert restored == water
+    target = DailyTarget()
+    target.freeze(DAY, 20.0, False, SETTINGS)
+    assert DailyTarget.from_dict(target.as_dict()) == target
+
+
+def test_hours_are_frozen_for_the_day() -> None:
+    target = DailyTarget()
+    assert target.needs_recalculation(DAY, 20.0, False, False, SETTINGS)
+    target.freeze(DAY, 20.0, False, SETTINGS)
+    assert (target.guaranteed, target.maximum) == (10.0, 12.0)
+    # Small changes do not move the hours.
+    assert not target.needs_recalculation(DAY, 21.9, False, False, SETTINGS)
+    assert not target.needs_recalculation(DAY, 18.1, False, False, SETTINGS)
+    # A jump of 2 °C does, and so does a new day.
+    assert target.needs_recalculation(DAY, 22.0, False, False, SETTINGS)
+    assert target.needs_recalculation(DAY, 18.0, False, False, SETTINGS)
+    assert target.needs_recalculation(
+        DAY + timedelta(days=1), 20.0, False, False, SETTINGS
+    )
+
+
+def test_stale_temperature_uses_the_fallback() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, None, False, SETTINGS)
+    assert (target.guaranteed, target.reason) == (6.0, REASON_FALLBACK)
+    # Still stale: nothing to recalculate. A valid reading recalculates.
+    assert not target.needs_recalculation(DAY, None, False, False, SETTINGS)
+    assert target.needs_recalculation(DAY, 20.0, False, False, SETTINGS)
+
+
+def test_reading_going_stale_during_the_day_keeps_the_hours() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 20.0, False, SETTINGS)
+    assert not target.needs_recalculation(DAY, None, False, False, SETTINGS)
+
+
+def test_away_hours() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 26.0, True, SETTINGS)
+    assert (target.guaranteed, target.maximum) == (2.0, 2.0)
+    assert target.reason == REASON_AWAY
+    assert target.needs_recalculation(DAY, 26.0, False, False, SETTINGS)
+
+
+def test_smart_hours_stay_within_the_limits() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 22.0, False, SETTINGS, smart_hours=8.3)
+    assert (target.guaranteed, target.reason) == (8.5, REASON_SMART)
+    target.freeze(DAY, 22.0, False, SETTINGS, smart_hours=0.5)
+    assert target.guaranteed == SETTINGS.min_hours
+    target.freeze(DAY, 22.0, False, SETTINGS, smart_hours=30)
+    assert target.guaranteed == SETTINGS.max_hours
+
+
+def test_chemistry_asks_for_more_circulation() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 16.0, False, SETTINGS)
+    assert target.guaranteed == 8.0
+    # Hours still pending: nothing to add.
+    assert not target.request_circulation(5.0, SETTINGS)
+    assert target.request_circulation(8.0, SETTINGS)
+    assert (target.guaranteed, target.reason) == (9.0, REASON_CHEMISTRY)
+    assert not target.request_circulation(8.5, SETTINGS)
+    assert target.request_circulation(9.2, SETTINGS)
+    assert target.guaranteed == 10.5
+    # Never above the maximum, and a new day starts clean.
+    for done in (10.5, 11.5, 12.0, 12.5):
+        target.request_circulation(done, SETTINGS)
+    assert target.guaranteed == SETTINGS.max_hours
+    target.freeze(DAY + timedelta(days=1), 16.0, False, SETTINGS)
+    assert (target.guaranteed, target.reason) == (8.0, REASON_TEMPERATURE)
+
+
+def test_filtration_day_and_deadline() -> None:
+    assert filtration_day(datetime(2026, 7, 2, 0, 30), time(0, 0)) == date(2026, 7, 2)
+    assert filtration_day(datetime(2026, 7, 2, 5, 0), time(6, 0)) == date(2026, 7, 1)
+    assert deadline_datetime(DAY, time(0, 0), time(17, 0), UTC) == datetime(
+        2026, 7, 1, 17, 0, tzinfo=UTC
+    )
+    # A deadline before the day start belongs to the next calendar day.
+    assert deadline_datetime(DAY, time(18, 0), time(9, 0), UTC) == datetime(
+        2026, 7, 2, 9, 0, tzinfo=UTC
+    )
+
+
+def test_runtime_counts_only_while_running() -> None:
+    runtime = RuntimeCounter()
+    runtime.update(T0, DAY, True)
+    runtime.update(T0 + timedelta(minutes=5), DAY, True)
+    runtime.update(T0 + timedelta(minutes=10), DAY, False)
+    runtime.update(T0 + timedelta(minutes=15), DAY, False)
+    assert runtime.hours == pytest.approx(10 / 60)
+
+
+def test_runtime_ignores_gaps_and_rolls_over() -> None:
+    runtime = RuntimeCounter()
+    runtime.update(T0, DAY, True)
+    # Home Assistant was down for two hours: not counted.
+    runtime.update(T0 + timedelta(hours=2), DAY, True)
+    assert runtime.hours == 0
+    runtime.update(T0 + timedelta(hours=2, minutes=6), DAY, True)
+    assert runtime.hours == pytest.approx(0.1)
+    restored = RuntimeCounter.from_dict(runtime.as_dict())
+    restored.update(T0 + timedelta(hours=2, minutes=12), DAY + timedelta(days=1), True)
+    assert restored.hours == 0
+    assert restored.history == {"2026-07-01": 0.2}

@@ -1,0 +1,186 @@
+"""Fixtures for the PoolWise integration tests."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from datetime import timedelta
+from typing import Any
+from unittest.mock import PropertyMock, patch
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant, ServiceCall
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    async_mock_service,
+)
+
+from custom_components.poolwise.const import (
+    CONF_ACID_COUNTER,
+    CONF_ACID_DOSE_ACTION,
+    CONF_ACID_PUMP_STATE,
+    CONF_ACID_STOP_ACTION,
+    CONF_CHLORINE_COUNTER,
+    CONF_CHLORINE_DOSE_ACTION,
+    CONF_CHLORINE_PUMP_STATE,
+    CONF_CHLORINE_STOP_ACTION,
+    CONF_MANAGE_SWITCH,
+    CONF_OCCUPANCY_ENTITY,
+    CONF_ORP_SENSOR,
+    CONF_PH_SENSOR,
+    CONF_PUMP_SWITCH,
+    CONF_WATER_TEMPERATURE_SENSOR,
+    CONFIG_ENTRY_MINOR_VERSION,
+    CONFIG_ENTRY_VERSION,
+    DEFAULT_PARAMETERS,
+    DOMAIN,
+)
+
+PUMP = "switch.pool_pump"
+WATER = "sensor.pool_temp"
+MANAGE = "switch.pool_pump_manage"
+PH = "sensor.ph"
+ORP = "sensor.orp"
+ACID_COUNTER = "sensor.ph_total_volume_dosed"
+CHLORINE_COUNTER = "sensor.cl_total_volume_dosed"
+ACID_PUMP = "binary_sensor.pump_state_ph"
+CHLORINE_PUMP = "binary_sensor.pump_state_cl"
+OCCUPANCY = "input_boolean.home_occupied"
+
+ACID_DOSE = "esphome.pool_controller_ph_dose_volume_over_time"
+ACID_STOP = "esphome.pool_controller_ph_stop_dosing"
+CHLORINE_DOSE = "esphome.pool_controller_cl_dose_volume_over_time"
+CHLORINE_STOP = "esphome.pool_controller_cl_stop_dosing"
+
+SOURCES = {
+    CONF_PUMP_SWITCH: PUMP,
+    CONF_WATER_TEMPERATURE_SENSOR: WATER,
+    CONF_MANAGE_SWITCH: MANAGE,
+    CONF_PH_SENSOR: PH,
+    CONF_ORP_SENSOR: ORP,
+    CONF_ACID_COUNTER: ACID_COUNTER,
+    CONF_CHLORINE_COUNTER: CHLORINE_COUNTER,
+    CONF_ACID_PUMP_STATE: ACID_PUMP,
+    CONF_CHLORINE_PUMP_STATE: CHLORINE_PUMP,
+    CONF_ACID_DOSE_ACTION: ACID_DOSE,
+    CONF_ACID_STOP_ACTION: ACID_STOP,
+    CONF_CHLORINE_DOSE_ACTION: CHLORINE_DOSE,
+    CONF_CHLORINE_STOP_ACTION: CHLORINE_STOP,
+    CONF_OCCUPANCY_ENTITY: OCCUPANCY,
+}
+
+
+@pytest.fixture
+def entity_registry_enabled_by_default() -> Generator[None]:
+    """Create the entities that are disabled by default as enabled."""
+    with patch(
+        "homeassistant.helpers.entity.Entity.entity_registry_enabled_default",
+        new_callable=PropertyMock,
+        return_value=True,
+    ):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
+    """Enable loading the custom integration in every test."""
+
+
+def set_sources(
+    hass: HomeAssistant,
+    *,
+    pump: str = "off",
+    water: str = "24.0",
+    manage: str = "on",
+    ph: str = "7.4",
+    orp: str = "700",
+    acid_counter: str = "1000",
+    chlorine_counter: str = "3000",
+    acid_pump: str = "off",
+    chlorine_pump: str = "off",
+    occupancy: str = "on",
+) -> None:
+    """Create the states of the source entities."""
+    hass.states.async_set(PUMP, pump)
+    hass.states.async_set(WATER, water, {"unit_of_measurement": "°C"})
+    hass.states.async_set(MANAGE, manage)
+    hass.states.async_set(PH, ph)
+    hass.states.async_set(ORP, orp, {"unit_of_measurement": "mV"})
+    hass.states.async_set(ACID_COUNTER, acid_counter, {"unit_of_measurement": "mL"})
+    hass.states.async_set(
+        CHLORINE_COUNTER, chlorine_counter, {"unit_of_measurement": "mL"}
+    )
+    hass.states.async_set(ACID_PUMP, acid_pump)
+    hass.states.async_set(CHLORINE_PUMP, chlorine_pump)
+    hass.states.async_set(OCCUPANCY, occupancy)
+
+
+@pytest.fixture
+def entry_options() -> dict[str, Any]:
+    """Options of the config entry of the tests."""
+    return {**DEFAULT_PARAMETERS, **SOURCES}
+
+
+@pytest.fixture
+def mock_entry(entry_options: dict[str, Any]) -> MockConfigEntry:
+    """Return a PoolWise config entry (not yet added to hass)."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="PoolWise",
+        version=CONFIG_ENTRY_VERSION,
+        minor_version=CONFIG_ENTRY_MINOR_VERSION,
+        data={"name": "PoolWise"},
+        options=entry_options,
+    )
+
+
+@pytest.fixture
+def switch_calls(hass: HomeAssistant) -> list[ServiceCall]:
+    """Mock homeassistant.turn_on/off; the calls change the state like a switch."""
+    calls: list[ServiceCall] = []
+
+    def _apply(state: str):
+        async def _handler(call: ServiceCall) -> None:
+            calls.append(call)
+            entity_ids = call.data["entity_id"]
+            if isinstance(entity_ids, str):
+                entity_ids = [entity_ids]
+            for entity_id in entity_ids:
+                hass.states.async_set(entity_id, state)
+
+        return _handler
+
+    hass.services.async_register("homeassistant", "turn_on", _apply("on"))
+    hass.services.async_register("homeassistant", "turn_off", _apply("off"))
+    return calls
+
+
+@pytest.fixture
+def controller_calls(hass: HomeAssistant) -> dict[str, list[ServiceCall]]:
+    """Mock the dose and stop actions of the dosing controller."""
+    return {
+        action: async_mock_service(hass, *action.split(".", 1))
+        for action in (ACID_DOSE, ACID_STOP, CHLORINE_DOSE, CHLORINE_STOP)
+    }
+
+
+async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Add and set up the entry."""
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def advance(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, **delta: float
+) -> None:
+    """Move the clock forward in steps of at most one minute."""
+    remaining = timedelta(**delta)
+    step = timedelta(minutes=1)
+    while remaining > timedelta(0):
+        tick = min(step, remaining)
+        freezer.tick(tick)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        remaining -= tick

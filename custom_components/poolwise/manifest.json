@@ -1,0 +1,13 @@
+{
+  "domain": "poolwise",
+  "name": "PoolWise",
+  "after_dependencies": ["recorder"],
+  "codeowners": ["@horizonteroot"],
+  "config_flow": true,
+  "documentation": "https://github.com/horizonteroot/ha-poolwise",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/horizonteroot/ha-poolwise/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

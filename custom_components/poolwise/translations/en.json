@@ -1,0 +1,525 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PoolWise: filtration pump",
+        "description": "PoolWise works out how many hours the pool must be filtered and publishes them as sensors; it only switches the pump itself during a boost. Everything can be changed later in the options.",
+        "data": {
+          "name": "Name",
+          "pump_switch": "Pump switch",
+          "pump_running_entity": "Pump running source",
+          "pump_power_threshold": "Pump running power threshold",
+          "water_temperature_sensor": "Water temperature",
+          "manage_switch": "SolarSplit \"Manage\" switch",
+          "plan_sensor": "SolarSplit plan sensor"
+        },
+        "data_description": {
+          "name": "Name of the pool device.",
+          "pump_switch": "Switch of the filtration pump. PoolWise only switches it during a boost.",
+          "pump_running_entity": "What tells that water is really flowing: a flow switch, or a power sensor (the pump runs above the threshold below). Empty: the pump switch. A flow switch or a power sensor is safer, because a switch that is on does not prove the pump is moving water.",
+          "pump_power_threshold": "Only used when the source above is a power sensor: the pump is running above this power.",
+          "water_temperature_sensor": "Probe of the water temperature. If it is in the pipe it only measures the pool while the pump runs: PoolWise keeps the last reading taken with flow.",
+          "manage_switch": "Optional. The Manage switch of the pump's load in SolarSplit. A boost turns it off, runs the pump and restores it at the end.",
+          "plan_sensor": "Optional. The estimated cost sensor of the pump's load in SolarSplit (its plan attribute holds the planned hours). The card draws the plan of the day from it."
+        }
+      },
+      "controller": {
+        "title": "Dosing controller",
+        "description": "Entities and actions of the controller that measures pH and ORP and drives the peristaltic pumps (for example an ESPHome device). All of them are optional: leave empty what you do not have.",
+        "data": {
+          "ph_sensor": "pH",
+          "orp_sensor": "ORP",
+          "acid_counter": "Acid dosed (cumulative)",
+          "chlorine_counter": "Chlorine dosed (cumulative)",
+          "acid_pump_state": "Acid pump running",
+          "chlorine_pump_state": "Chlorine pump running",
+          "acid_dose_action": "Acid dose action",
+          "acid_stop_action": "Acid stop action",
+          "chlorine_dose_action": "Chlorine dose action",
+          "chlorine_stop_action": "Chlorine stop action",
+          "ph_calibration_buttons": "pH calibration buttons",
+          "orp_calibration_buttons": "ORP calibration buttons"
+        },
+        "data_description": {
+          "ph_sensor": "pH probe of the controller.",
+          "orp_sensor": "ORP probe of the controller, in mV.",
+          "acid_counter": "Total volume dosed by the acid pump, in mL. It may go back to zero when the controller restarts: only its increments are used.",
+          "chlorine_counter": "Total volume dosed by the chlorine pump, in mL. It may go back to zero when the controller restarts: only its increments are used.",
+          "acid_pump_state": "Binary sensor that is on while the acid pump doses. PoolWise uses it to confirm that a stop worked.",
+          "chlorine_pump_state": "Binary sensor that is on while the chlorine pump doses. PoolWise uses it to confirm that a stop worked.",
+          "acid_dose_action": "Action that doses a volume over a time, for example esphome.pool_controller_ph_dose_volume_over_time. It is called with the volume in mL and the duration in minutes.",
+          "acid_stop_action": "Action that stops the acid pump at once, for example esphome.pool_controller_ph_stop_dosing. The interlock calls it whenever the filtration pump is not running.",
+          "chlorine_dose_action": "Action that doses a volume over a time, for example esphome.pool_controller_cl_dose_volume_over_time. It is called with the volume in mL and the duration in minutes.",
+          "chlorine_stop_action": "Action that stops the chlorine pump at once, for example esphome.pool_controller_cl_stop_dosing. The interlock calls it whenever the filtration pump is not running.",
+          "ph_calibration_buttons": "Buttons of the controller that calibrate the pH probe (4.00, 7.00, 10.00, clear). Pressing one is logged as a calibration.",
+          "orp_calibration_buttons": "Buttons of the controller that calibrate the ORP probe. Pressing one is logged as a calibration."
+        }
+      },
+      "environment": {
+        "title": "Environment and notifications",
+        "description": "Optional inputs that improve the decisions and the learned model.",
+        "data": {
+          "secondary_ph_sensor": "Secondary pH",
+          "secondary_orp_sensor": "Secondary ORP",
+          "secondary_chlorine_sensor": "Secondary free chlorine",
+          "secondary_temperature_sensor": "Secondary water temperature",
+          "air_temperature_sensor": "Air temperature",
+          "uv_sensor": "UV index or irradiance",
+          "rain_sensor": "Rain",
+          "bathers_entity": "People in the pool",
+          "occupancy_entity": "House occupied",
+          "weather_entity": "Weather forecast",
+          "notify_service": "Notify action"
+        },
+        "data_description": {
+          "secondary_ph_sensor": "A second pH reading (for example a floating BLE probe), used to notice when the main probe drifts. It may be unknown most of the time.",
+          "secondary_orp_sensor": "A second ORP reading, used to notice when the main probe drifts.",
+          "secondary_chlorine_sensor": "Free chlorine in ppm from a second probe, shown and kept for reference.",
+          "secondary_temperature_sensor": "Water temperature from a second probe that is in the pool itself.",
+          "air_temperature_sensor": "Outdoor air temperature.",
+          "uv_sensor": "UV index or solar irradiance. Sunlight destroys chlorine: the model learns how much.",
+          "rain_sensor": "Rain rate or a binary rain sensor of a weather station.",
+          "bathers_entity": "Binary sensor that is on while someone is detected in the pool (for example by a camera). Bathers use up chlorine.",
+          "occupancy_entity": "On while the house is occupied. While it is off PoolWise filters the away hours; the chemistry goes on.",
+          "weather_entity": "Weather entity with a daily forecast, to estimate tomorrow's water temperature.",
+          "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant."
+        }
+      },
+      "bottles": {
+        "title": "Product bottles",
+        "description": "Capacity of each bottle. In \"already used\" enter what has been dosed from the bottles fitted now, to carry on from your current count.",
+        "data": {
+          "acid_capacity": "Acid bottle capacity",
+          "acid_initial_consumed": "Acid already used",
+          "acid_concentration": "Acid concentration",
+          "chlorine_capacity": "Chlorine bottle capacity",
+          "chlorine_initial_consumed": "Chlorine already used",
+          "chlorine_concentration": "Chlorine concentration"
+        },
+        "data_description": {
+          "acid_capacity": "Volume of a full bottle.",
+          "acid_initial_consumed": "What has already been dosed from the bottle fitted now.",
+          "acid_concentration": "Optional, for your records.",
+          "chlorine_capacity": "Volume of a full bottle.",
+          "chlorine_initial_consumed": "What has already been dosed from the bottle fitted now.",
+          "chlorine_concentration": "Optional, for your records."
+        }
+      }
+    },
+    "error": {
+      "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
+      "min_above_max": "The maximum must not be below the minimum."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "PoolWise options",
+        "menu_options": {
+          "pump": "Filtration pump",
+          "controller": "Dosing controller",
+          "environment": "Environment and notifications",
+          "filtration": "Filtration hours",
+          "bottles": "Product bottles"
+        }
+      },
+      "pump": {
+        "title": "Filtration pump",
+        "data": {
+          "pump_switch": "Pump switch",
+          "pump_running_entity": "Pump running source",
+          "pump_power_threshold": "Pump running power threshold",
+          "water_temperature_sensor": "Water temperature",
+          "manage_switch": "SolarSplit \"Manage\" switch",
+          "plan_sensor": "SolarSplit plan sensor"
+        },
+        "data_description": {
+          "pump_switch": "Switch of the filtration pump. PoolWise only switches it during a boost.",
+          "pump_running_entity": "What tells that water is really flowing: a flow switch, or a power sensor (the pump runs above the threshold below). Empty: the pump switch. A flow switch or a power sensor is safer, because a switch that is on does not prove the pump is moving water.",
+          "pump_power_threshold": "Only used when the source above is a power sensor: the pump is running above this power.",
+          "water_temperature_sensor": "Probe of the water temperature. If it is in the pipe it only measures the pool while the pump runs: PoolWise keeps the last reading taken with flow.",
+          "manage_switch": "Optional. The Manage switch of the pump's load in SolarSplit. A boost turns it off, runs the pump and restores it at the end.",
+          "plan_sensor": "Optional. The estimated cost sensor of the pump's load in SolarSplit (its plan attribute holds the planned hours). The card draws the plan of the day from it."
+        }
+      },
+      "controller": {
+        "title": "Dosing controller",
+        "description": "Entities and actions of the controller that measures pH and ORP and drives the peristaltic pumps (for example an ESPHome device). All of them are optional: leave empty what you do not have.",
+        "data": {
+          "ph_sensor": "pH",
+          "orp_sensor": "ORP",
+          "acid_counter": "Acid dosed (cumulative)",
+          "chlorine_counter": "Chlorine dosed (cumulative)",
+          "acid_pump_state": "Acid pump running",
+          "chlorine_pump_state": "Chlorine pump running",
+          "acid_dose_action": "Acid dose action",
+          "acid_stop_action": "Acid stop action",
+          "chlorine_dose_action": "Chlorine dose action",
+          "chlorine_stop_action": "Chlorine stop action",
+          "ph_calibration_buttons": "pH calibration buttons",
+          "orp_calibration_buttons": "ORP calibration buttons"
+        },
+        "data_description": {
+          "ph_sensor": "pH probe of the controller.",
+          "orp_sensor": "ORP probe of the controller, in mV.",
+          "acid_counter": "Total volume dosed by the acid pump, in mL. It may go back to zero when the controller restarts: only its increments are used.",
+          "chlorine_counter": "Total volume dosed by the chlorine pump, in mL. It may go back to zero when the controller restarts: only its increments are used.",
+          "acid_pump_state": "Binary sensor that is on while the acid pump doses. PoolWise uses it to confirm that a stop worked.",
+          "chlorine_pump_state": "Binary sensor that is on while the chlorine pump doses. PoolWise uses it to confirm that a stop worked.",
+          "acid_dose_action": "Action that doses a volume over a time, for example esphome.pool_controller_ph_dose_volume_over_time. It is called with the volume in mL and the duration in minutes.",
+          "acid_stop_action": "Action that stops the acid pump at once, for example esphome.pool_controller_ph_stop_dosing. The interlock calls it whenever the filtration pump is not running.",
+          "chlorine_dose_action": "Action that doses a volume over a time, for example esphome.pool_controller_cl_dose_volume_over_time. It is called with the volume in mL and the duration in minutes.",
+          "chlorine_stop_action": "Action that stops the chlorine pump at once, for example esphome.pool_controller_cl_stop_dosing. The interlock calls it whenever the filtration pump is not running.",
+          "ph_calibration_buttons": "Buttons of the controller that calibrate the pH probe (4.00, 7.00, 10.00, clear). Pressing one is logged as a calibration.",
+          "orp_calibration_buttons": "Buttons of the controller that calibrate the ORP probe. Pressing one is logged as a calibration."
+        }
+      },
+      "environment": {
+        "title": "Environment and notifications",
+        "description": "Optional inputs that improve the decisions and the learned model.",
+        "data": {
+          "secondary_ph_sensor": "Secondary pH",
+          "secondary_orp_sensor": "Secondary ORP",
+          "secondary_chlorine_sensor": "Secondary free chlorine",
+          "secondary_temperature_sensor": "Secondary water temperature",
+          "air_temperature_sensor": "Air temperature",
+          "uv_sensor": "UV index or irradiance",
+          "rain_sensor": "Rain",
+          "bathers_entity": "People in the pool",
+          "occupancy_entity": "House occupied",
+          "weather_entity": "Weather forecast",
+          "notify_service": "Notify action"
+        },
+        "data_description": {
+          "secondary_ph_sensor": "A second pH reading (for example a floating BLE probe), used to notice when the main probe drifts. It may be unknown most of the time.",
+          "secondary_orp_sensor": "A second ORP reading, used to notice when the main probe drifts.",
+          "secondary_chlorine_sensor": "Free chlorine in ppm from a second probe, shown and kept for reference.",
+          "secondary_temperature_sensor": "Water temperature from a second probe that is in the pool itself.",
+          "air_temperature_sensor": "Outdoor air temperature.",
+          "uv_sensor": "UV index or solar irradiance. Sunlight destroys chlorine: the model learns how much.",
+          "rain_sensor": "Rain rate or a binary rain sensor of a weather station.",
+          "bathers_entity": "Binary sensor that is on while someone is detected in the pool (for example by a camera). Bathers use up chlorine.",
+          "occupancy_entity": "On while the house is occupied. While it is off PoolWise filters the away hours; the chemistry goes on.",
+          "weather_entity": "Weather entity with a daily forecast, to estimate tomorrow's water temperature.",
+          "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant."
+        }
+      },
+      "filtration": {
+        "title": "Filtration hours",
+        "description": "How the hours of each day are worked out from the water temperature.",
+        "data": {
+          "temperature_min_run": "Pump run before trusting the temperature",
+          "temperature_max_age": "Temperature valid for",
+          "divisor": "Temperature divisor",
+          "min_hours": "Minimum hours",
+          "max_hours": "Maximum hours",
+          "winter_temperature": "Winter temperature",
+          "winter_hours": "Winter hours",
+          "solar_extra_hours": "Extra hours with solar surplus",
+          "fallback_hours": "Fallback hours",
+          "away_hours": "Away hours",
+          "recalc_delta": "Temperature change that recalculates",
+          "day_start": "Day start",
+          "deadline": "Deadline"
+        },
+        "data_description": {
+          "temperature_min_run": "Minutes the pump must have been running before the probe is taken as the pool temperature.",
+          "temperature_max_age": "Hours the last valid temperature is used. After that the fallback hours apply.",
+          "divisor": "Guaranteed hours = water temperature / divisor. 2 is the usual rule: 28 °C gives 14 h, limited by the maximum.",
+          "min_hours": "The guaranteed hours are never below this.",
+          "max_hours": "The guaranteed hours are never above this.",
+          "winter_temperature": "Below this water temperature the winter hours apply.",
+          "winter_hours": "Guaranteed hours with cold water.",
+          "solar_extra_hours": "Maximum hours = guaranteed hours + this. SolarSplit only uses them with surplus.",
+          "fallback_hours": "Guaranteed hours when there is no valid water temperature.",
+          "away_hours": "Guaranteed hours while the house is not occupied.",
+          "recalc_delta": "The hours are frozen when the day starts and only recalculated if the water temperature moves this much.",
+          "day_start": "Local time at which the filtration day starts. Use the same as the day start of the SolarSplit load.",
+          "deadline": "Local time by which the guaranteed hours should be done. It is published as a timestamp sensor for SolarSplit."
+        }
+      },
+      "bottles": {
+        "title": "Product bottles",
+        "description": "Capacity of each bottle. In \"already used\" enter what has been dosed from the bottles fitted now, to carry on from your current count.",
+        "data": {
+          "acid_capacity": "Acid bottle capacity",
+          "acid_concentration": "Acid concentration",
+          "chlorine_capacity": "Chlorine bottle capacity",
+          "chlorine_concentration": "Chlorine concentration",
+          "bottle_low_percent": "Bottle low below",
+          "bottle_low_days": "Bottle low with days left"
+        },
+        "data_description": {
+          "acid_capacity": "Volume of a full bottle.",
+          "acid_concentration": "Optional, for your records.",
+          "chlorine_capacity": "Volume of a full bottle.",
+          "chlorine_concentration": "Optional, for your records.",
+          "bottle_low_percent": "A bottle is low when this share or less is left.",
+          "bottle_low_days": "A bottle is also low when it will last this many days or fewer at the average rate."
+        }
+      }
+    },
+    "error": {
+      "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
+      "min_above_max": "The maximum must not be below the minimum."
+    }
+  },
+  "device": {
+    "acid_tank": {
+      "name": "Acid tank"
+    },
+    "chlorine_tank": {
+      "name": "Chlorine tank"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "water_temperature": {
+        "name": "Water temperature",
+        "state_attributes": {
+          "measured_at": {
+            "name": "Measured at"
+          },
+          "stale": {
+            "name": "Stale"
+          }
+        }
+      },
+      "guaranteed_hours": {
+        "name": "Guaranteed hours today",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "temperature": "Water temperature",
+              "winter": "Winter hours",
+              "minimum": "Minimum hours",
+              "maximum": "Maximum hours",
+              "fallback": "Fallback (no valid temperature)",
+              "away": "House not occupied",
+              "smart": "Learned model",
+              "chemistry": "Chemistry needs circulation"
+            }
+          },
+          "temperature": {
+            "name": "Temperature used"
+          },
+          "day": {
+            "name": "Day"
+          },
+          "away": {
+            "name": "Away"
+          },
+          "chemistry_extra_hours": {
+            "name": "Extra hours for chemistry"
+          }
+        }
+      },
+      "maximum_hours": {
+        "name": "Maximum hours today"
+      },
+      "filtration_deadline": {
+        "name": "Filtration deadline"
+      },
+      "filtered_hours_today": {
+        "name": "Filtered hours today",
+        "state_attributes": {
+          "day": {
+            "name": "Day"
+          },
+          "history": {
+            "name": "History"
+          }
+        }
+      },
+      "filtration_status": {
+        "name": "Filtration status",
+        "state": {
+          "boost": "Boost",
+          "running": "Filtering",
+          "pending": "Hours pending",
+          "guaranteed_done": "Guaranteed hours done",
+          "done": "Done for today"
+        },
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "temperature": "Water temperature",
+              "winter": "Winter hours",
+              "minimum": "Minimum hours",
+              "maximum": "Maximum hours",
+              "fallback": "Fallback (no valid temperature)",
+              "away": "House not occupied",
+              "smart": "Learned model",
+              "chemistry": "Chemistry needs circulation"
+            }
+          }
+        }
+      },
+      "filtration_reason": {
+        "name": "Filtration hours reason",
+        "state": {
+          "temperature": "Water temperature",
+          "winter": "Winter hours",
+          "minimum": "Minimum hours",
+          "maximum": "Maximum hours",
+          "fallback": "Fallback (no valid temperature)",
+          "away": "House not occupied",
+          "smart": "Learned model",
+          "chemistry": "Chemistry needs circulation"
+        }
+      },
+      "explanation": {
+        "name": "What I am doing",
+        "state_attributes": {
+          "text": {
+            "name": "Full text"
+          }
+        }
+      },
+      "boost_end": {
+        "name": "Boost end"
+      },
+      "acid_remaining": {
+        "name": "Remaining"
+      },
+      "acid_remaining_percent": {
+        "name": "Remaining level"
+      },
+      "acid_consumed": {
+        "name": "Acid dosed"
+      },
+      "acid_daily_consumption": {
+        "name": "Daily consumption"
+      },
+      "acid_days_remaining": {
+        "name": "Days remaining"
+      },
+      "chlorine_remaining": {
+        "name": "Remaining"
+      },
+      "chlorine_remaining_percent": {
+        "name": "Remaining level"
+      },
+      "chlorine_consumed": {
+        "name": "Chlorine dosed"
+      },
+      "chlorine_daily_consumption": {
+        "name": "Daily consumption"
+      },
+      "chlorine_days_remaining": {
+        "name": "Days remaining"
+      }
+    },
+    "binary_sensor": {
+      "pump_running": {
+        "name": "Pump running",
+        "state_attributes": {
+          "since": {
+            "name": "Since"
+          }
+        }
+      },
+      "urgency": {
+        "name": "Filtration urgency",
+        "state_attributes": {
+          "reasons": {
+            "name": "Reasons"
+          }
+        }
+      },
+      "boost_active": {
+        "name": "Boost active"
+      },
+      "acid_bottle_low": {
+        "name": "Bottle low"
+      },
+      "chlorine_bottle_low": {
+        "name": "Bottle low"
+      }
+    },
+    "button": {
+      "boost": {
+        "name": "Boost"
+      },
+      "cancel_boost": {
+        "name": "Cancel boost"
+      },
+      "acid_new_bottle": {
+        "name": "New bottle"
+      },
+      "chlorine_new_bottle": {
+        "name": "New bottle"
+      }
+    },
+    "number": {
+      "boost_duration": {
+        "name": "Boost duration"
+      }
+    }
+  },
+  "selector": {
+    "product": {
+      "options": {
+        "acid": "Acid (pH)",
+        "chlorine": "Chlorine (ORP)"
+      }
+    }
+  },
+  "services": {
+    "boost": {
+      "name": "Boost",
+      "description": "Runs the filtration pump now for a while, whatever the plan. If the SolarSplit Manage switch is configured it is turned off for the boost and restored at the end.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Hours. Empty: the boost duration set in PoolWise."
+        }
+      }
+    },
+    "cancel_boost": {
+      "name": "Cancel boost",
+      "description": "Ends the boost in progress: the pump is switched off and the SolarSplit Manage switch is restored.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        }
+      }
+    },
+    "new_bottle": {
+      "name": "New bottle",
+      "description": "Tells PoolWise that a new bottle of a product has been fitted.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Acid (pH) or chlorine (ORP)."
+        },
+        "consumed": {
+          "name": "Already used",
+          "description": "Volume already used of the bottle, in mL (0 for a full one)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "There is no loaded PoolWise entry with the ID {entry_id}."
+    },
+    "entry_not_loaded": {
+      "message": "PoolWise is not set up."
+    },
+    "entry_required": {
+      "message": "There is more than one pool: say which PoolWise entry the action is for."
+    }
+  }
+}

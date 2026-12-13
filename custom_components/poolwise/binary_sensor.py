@@ -1,0 +1,102 @@
+"""Binary sensors of PoolWise."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+    BinarySensorEntityDescription,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import PRODUCT_ACID, PRODUCT_CHLORINE
+from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
+from .entity import DEVICE_ACID_TANK, DEVICE_CHLORINE_TANK, DEVICE_MAIN, PoolWiseEntity
+
+PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoolWiseBinarySensorDescription(BinarySensorEntityDescription):
+    """Describe a PoolWise binary sensor."""
+
+    value_fn: Callable[[PoolWiseCoordinator], bool | None]
+    attributes_fn: Callable[[PoolWiseCoordinator], Mapping[str, Any]] | None = None
+    device: str = DEVICE_MAIN
+
+
+BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
+    PoolWiseBinarySensorDescription(
+        key="pump_running",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        value_fn=lambda c: c.pump_running,
+        attributes_fn=lambda c: {
+            "since": c.pump_running_since.isoformat() if c.pump_running_since else None
+        },
+    ),
+    PoolWiseBinarySensorDescription(
+        key="urgency",
+        value_fn=lambda c: c.urgency,
+        attributes_fn=lambda c: {"reasons": list(c.urgency_reasons)},
+    ),
+    PoolWiseBinarySensorDescription(
+        key="boost_active",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        value_fn=lambda c: c.boost.active,
+    ),
+    PoolWiseBinarySensorDescription(
+        key="acid_bottle_low",
+        device=DEVICE_ACID_TANK,
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: c.bottle_low(PRODUCT_ACID),
+    ),
+    PoolWiseBinarySensorDescription(
+        key="chlorine_bottle_low",
+        device=DEVICE_CHLORINE_TANK,
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: c.bottle_low(PRODUCT_CHLORINE),
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PoolWiseConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the binary sensors."""
+    coordinator = entry.runtime_data
+    async_add_entities(PoolWiseBinarySensor(coordinator, d) for d in BINARY_SENSORS)
+
+
+class PoolWiseBinarySensor(PoolWiseEntity, BinarySensorEntity):
+    """Binary sensor whose value comes from the coordinator."""
+
+    _platform = "binary_sensor"
+    entity_description: PoolWiseBinarySensorDescription
+
+    def __init__(
+        self,
+        coordinator: PoolWiseCoordinator,
+        description: PoolWiseBinarySensorDescription,
+    ) -> None:
+        """Initialise."""
+        super().__init__(coordinator, description.key, description.device)
+        self.entity_description = description
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return the state."""
+        return self.entity_description.value_fn(self.coordinator)
+
+    @property
+    def extra_state_attributes(self) -> Mapping[str, Any] | None:
+        """Return the attributes."""
+        if self.entity_description.attributes_fn is None:
+            return None
+        return self.entity_description.attributes_fn(self.coordinator)

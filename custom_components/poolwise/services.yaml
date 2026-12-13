@@ -1,0 +1,41 @@
+boost:
+  fields:
+    config_entry_id: &entry
+      required: false
+      selector:
+        config_entry:
+          integration: poolwise
+    duration:
+      required: false
+      selector:
+        number:
+          min: 0.5
+          max: 24
+          step: 0.5
+          unit_of_measurement: h
+          mode: box
+
+cancel_boost:
+  fields:
+    config_entry_id: *entry
+
+new_bottle:
+  fields:
+    config_entry_id: *entry
+    product: &product
+      required: true
+      selector:
+        select:
+          translation_key: product
+          options:
+            - acid
+            - chlorine
+    consumed:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 1
+          unit_of_measurement: mL
+          mode: box
