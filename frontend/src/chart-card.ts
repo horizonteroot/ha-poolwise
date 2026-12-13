@@ -15,9 +15,10 @@ import {
   toSpans,
   type StatisticPeriod,
 } from "./data";
-import { languageOf, num, t, type TextKey } from "./i18n";
-import { themeStyles } from "./styles";
-import type { ChartCardConfig, ChartRange, Point, ProbeSettings, Span } from "./types";
+import { num, t, type TextKey } from "./i18n";
+import { gapFallback, sized, themeStyles } from "./styles";
+import type {
+  HomeAssistant, ChartCardConfig, ChartRange, Point, ProbeSettings, Span } from "./types";
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
@@ -153,6 +154,8 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
   private _timer?: number;
   private _resize?: ResizeObserver;
 
+  protected breakpoints = { wide: 560, narrow: 559 };
+
   static getConfigElement(): HTMLElement {
     return document.createElement("poolwise-chart-card-editor");
   }
@@ -207,8 +210,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
 
   protected shouldUpdate(changed: Map<PropertyKey, unknown>): boolean {
     if (changed.size === 1 && changed.has("hass") && this._pool) {
-      const previous = changed.get("hass") as { locale?: { language: string } } | undefined;
-      return previous?.locale?.language !== this.hass?.locale?.language;
+      return this.languageChanged(changed.get("hass") as HomeAssistant | undefined);
     }
     return true;
   }
@@ -323,15 +325,15 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
   }
 
   // --- rendering -----------------------------------------------------------
-  protected render(): TemplateResult {
+  protected renderCard(): TemplateResult {
     if (!this._config || !this.hass) return html``;
-    const hass = this.hass;
+    const lang = this._lang;
     if (!this._pool) {
       return html`<ha-card>
         <div class="message">
           ${this._failed
-            ? html`<b>${t(hass, "error")}</b>${t(hass, "error_hint")}`
-            : t(hass, "loading")}
+            ? html`<b>${t(lang, "error")}</b>${t(lang, "error_hint")}`
+            : t(lang, "loading")}
         </div>
       </ha-card>`;
     }
@@ -339,7 +341,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
     const settings = this._pool.settings;
     return html`<ha-card>
       <div class="header">
-        <div class="title">${this._config.title || t(hass, "charts_title")}</div>
+        <div class="title">${this._config.title || t(lang, "charts_title")}</div>
         <div class="ranges ${this._busy ? "busy" : ""}" role="tablist">
           ${RANGES.map(
             (range) =>
@@ -349,19 +351,19 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
                 aria-selected=${range === this._range}
                 @click=${() => this._setRange(range)}
               >
-                ${t(hass, `range_${range}` as TextKey)}
+                ${t(lang, `range_${range}` as TextKey)}
               </button>`,
           )}
         </div>
       </div>
       ${!data || !this._width
-        ? html`<div class="message">${t(hass, "loading")}</div>`
+        ? html`<div class="message">${t(lang, "loading")}</div>`
         : html`
             ${this._show("show_ph")
               ? this._linePanel(
                   data,
-                  t(hass, "ph"),
-                  [{ points: data.ph, colour: "var(--pw-accent)", label: t(hass, "ph"), decimals: 2, unit: "" }],
+                  t(lang, "ph"),
+                  [{ points: data.ph, colour: "var(--pw-accent)", label: t(lang, "ph"), decimals: 2, unit: "" }],
                   settings.ph,
                   data.acidDoses,
                   "acid",
@@ -370,17 +372,17 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
             ${this._show("show_orp")
               ? this._linePanel(
                   data,
-                  t(hass, "orp"),
-                  [{ points: data.orp, colour: "var(--pw-accent)", label: t(hass, "orp"), decimals: 0, unit: " mV" }],
+                  t(lang, "orp"),
+                  [{ points: data.orp, colour: "var(--pw-accent)", label: t(lang, "orp"), decimals: 0, unit: " mV" }],
                   settings.orp,
                   data.chlorineDoses,
                   "chlorine",
                 )
               : nothing}
             ${this._show("show_temperature")
-              ? this._linePanel(data, t(hass, "temperature"), [
-                  { points: data.water, colour: "var(--pw-accent)", label: t(hass, "water"), decimals: 1, unit: " °C" },
-                  { points: data.air, colour: "var(--pw-air)", label: t(hass, "air"), decimals: 1, unit: " °C" },
+              ? this._linePanel(data, t(lang, "temperature"), [
+                  { points: data.water, colour: "var(--pw-accent)", label: t(lang, "water"), decimals: 1, unit: " °C" },
+                  { points: data.air, colour: "var(--pw-air)", label: t(lang, "air"), decimals: 1, unit: " °C" },
                 ])
               : nothing}
             <div class="bars-row">
@@ -392,7 +394,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
   }
 
   private _timeTicks(span: Span, range: ChartRange, width: number): Array<{ t: number; label: string }> {
-    const language = languageOf(this.hass);
+    const language = this._lang;
     const ticks: Array<{ t: number; label: string }> = [];
     const date = new Date(span.start);
     const room = Math.max(Math.floor(width / 64), 2);
@@ -436,7 +438,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
   }
 
   private _formatTime(time: number, range: ChartRange): string {
-    const language = languageOf(this.hass);
+    const language = this._lang;
     const date = new Date(time);
     if (range === "1y") {
       return date.toLocaleDateString(language, { day: "numeric", month: "short", year: "numeric" });
@@ -466,7 +468,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
     doses: Point[] = [],
     product?: "acid" | "chlorine",
   ): TemplateResult {
-    const hass = this.hass;
+    const lang = this._lang;
     const span = data.span;
     const geometry: Geometry = {
       width: Math.max(this._width - 34, 200),
@@ -543,12 +545,12 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
                 (s) => html`<span><i class="key" style="background:${s.colour}"></i>${s.label}</span>`,
               )
             : nothing}
-          ${settings ? html`<span><i class="key band-key"></i>${t(hass, "ideal_band")}</span>` : nothing}
+          ${settings ? html`<span><i class="key band-key"></i>${t(lang, "ideal_band")}</span>` : nothing}
           ${product && marks.length
-            ? html`<span><i class="key dose-key ${product}"></i>${t(hass, "dose")} ${t(hass, product).toLowerCase()}</span>`
+            ? html`<span><i class="key dose-key ${product}"></i>${t(lang, "dose")} ${t(lang, product).toLowerCase()}</span>`
             : nothing}
           ${data.pump.length
-            ? html`<span><i class="key pump-key"></i>${t(hass, "pump_running_band")}</span>`
+            ? html`<span><i class="key pump-key"></i>${t(lang, "pump_running_band")}</span>`
             : nothing}
         </span>
       </div>
@@ -572,7 +574,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
           ${yTicks.map(
             (tick) =>
               svg`<line class="grid-line" x1=${left} x2=${left + innerW} y1=${y(tick)} y2=${y(tick)} />
-                <text class="axis" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(hass, tick, yDecimals)}</text>`,
+                <text class="axis" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(lang, tick, yDecimals)}</text>`,
           )}
           ${xTicks.map(
             (tick) =>
@@ -592,7 +594,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
               <path class="line" d=${path(s.points)} stroke=${s.colour} />`;
           })}
           ${empty
-            ? svg`<text class="axis" x=${left + innerW / 2} y=${top + innerH / 2} text-anchor="middle">${t(hass, "no_data")}</text>`
+            ? svg`<text class="axis" x=${left + innerW / 2} y=${top + innerH / 2} text-anchor="middle">${t(lang, "no_data")}</text>`
             : nothing}
           ${hover !== null
             ? svg`<line class="cross" x1=${x(hover)} x2=${x(hover)} y1=${top} y2=${top + innerH} />
@@ -608,10 +610,10 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
               ${hoverPoints.map(
                 (item) =>
                   html`<span><i class="key" style="background:${item.series.colour}"></i>${item.series.label}
-                    ${num(hass, item.point!.v, item.series.decimals)}${item.series.unit}</span>`,
+                    ${num(lang, item.point!.v, item.series.decimals)}${item.series.unit}</span>`,
               )}
               ${doseNear && product
-                ? html`<span><i class="key dose-key ${product}"></i>${t(hass, "dose")} ${num(hass, doseNear.v, 0)} mL</span>`
+                ? html`<span><i class="key dose-key ${product}"></i>${t(lang, "dose")} ${num(lang, doseNear.v, 0)} mL</span>`
                 : nothing}
             </div>`
           : nothing}
@@ -630,7 +632,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
     half: boolean,
     average = false,
   ): TemplateResult {
-    const hass = this.hass;
+    const lang = this._lang;
     const full = Math.max(this._width - 34, 200);
     const wide = this._width >= 560;
     const width = half && wide ? Math.floor((full - 12) / 2) - 26 : full;
@@ -670,7 +672,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
           ${yTicks.map(
             (tick) =>
               svg`<line class="grid-line" x1=${left} x2=${left + innerW} y1=${y(tick)} y2=${y(tick)} />
-                <text class="axis" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(hass, tick, yDecimals)}</text>`,
+                <text class="axis" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(lang, tick, yDecimals)}</text>`,
           )}
           ${xTicks.map(
             (tick) =>
@@ -683,12 +685,12 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
                 const bx = x(p.t) + slot * 0.14 + index * barW;
                 if (bx < left - 1 || bx > left + innerW - 1) return nothing;
                 return svg`<rect class="bar" x=${bx} y=${y(p.v)} width=${Math.max(barW - 1, 1)} height=${Math.max(top + innerH - y(p.v), 1)} rx=${Math.min(barW / 3, 3)} fill=${group.colour}>
-                  <title>${this._formatTime(p.t, range === "24h" ? "24h" : "1y")}: ${num(hass, p.v, decimals)}${unit}</title>
+                  <title>${this._formatTime(p.t, range === "24h" ? "24h" : "1y")}: ${num(lang, p.v, decimals)}${unit}</title>
                 </rect>`;
               }),
           )}
           ${all.every((p) => p.v <= 0)
-            ? svg`<text class="axis" x=${left + innerW / 2} y=${top + innerH / 2} text-anchor="middle">${t(hass, "no_data")}</text>`
+            ? svg`<text class="axis" x=${left + innerW / 2} y=${top + innerH / 2} text-anchor="middle">${t(lang, "no_data")}</text>`
             : nothing}
         </svg>
       </div>
@@ -697,21 +699,21 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
 
   /** Large volumes read better in litres. */
   private _amount(value: number, decimals: number, unit: string): string {
-    if (unit === " mL" && value >= 10000) return `${num(this.hass, value / 1000, 1)} L`;
-    return `${num(this.hass, value, decimals)}${unit}`;
+    if (unit === " mL" && value >= 10000) return `${num(this._lang, value / 1000, 1)} L`;
+    return `${num(this._lang, value, decimals)}${unit}`;
   }
 
   private _consumptionPanel(data: ChartData): TemplateResult {
-    const hass = this.hass;
+    const lang = this._lang;
     const spec = SPECS[data.range];
     return this._barsPanel(
-      t(hass, "consumption"),
+      t(lang, "consumption"),
       data.barSpan,
       spec.barMs,
       data.range,
       [
-        { points: data.acidUse, colour: "var(--pw-acid)", label: t(hass, "acid") },
-        { points: data.chlorineUse, colour: "var(--pw-chlorine)", label: t(hass, "chlorine") },
+        { points: data.acidUse, colour: "var(--pw-acid)", label: t(lang, "acid") },
+        { points: data.chlorineUse, colour: "var(--pw-chlorine)", label: t(lang, "chlorine") },
       ],
       " mL",
       0,
@@ -720,14 +722,14 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
   }
 
   private _filtrationPanel(data: ChartData): TemplateResult {
-    const hass = this.hass;
+    const lang = this._lang;
     const spec = SPECS[data.range];
     return this._barsPanel(
-      t(hass, "filtration_hours"),
+      t(lang, "filtration_hours"),
       data.filtrationSpan,
       spec.filtration === "week" ? 7 * DAY : DAY,
       data.range === "24h" ? "7d" : data.range,
-      [{ points: data.filtration, colour: "var(--pw-accent)", label: t(hass, "average") }],
+      [{ points: data.filtration, colour: "var(--pw-accent)", label: t(lang, "average") }],
       " h",
       1,
       this._show("show_consumption"),
@@ -764,7 +766,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
       .ranges button.selected {
         color: #04121f;
         background: var(--pw-accent);
-        box-shadow: 0 0 14px color-mix(in srgb, var(--pw-accent) 50%, transparent);
+        box-shadow: 0 0 14px var(--pw-accent-50);
       }
       :host([theme="auto"]) .ranges button.selected {
         color: var(--text-primary-color, #fff);
@@ -779,20 +781,16 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
         grid-template-columns: 1fr;
         gap: 0 12px;
       }
-      @container (min-width: 560px) {
-        .bars-row {
-          grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-        }
-      }
+      ${sized("(min-width: 560px)", "pw-wide", [
+        [".bars-row", "grid-template-columns:repeat(auto-fit, minmax(0, 1fr))"],
+      ])}
       .bars-row .chart:last-child,
       .bars-row .chart {
         margin-bottom: 0;
       }
-      @container (max-width: 559px) {
-        .bars-row .chart:first-child:not(:last-child) {
-          margin-bottom: 12px;
-        }
-      }
+      ${sized("(max-width: 559px)", "pw-narrow", [
+        [".bars-row .chart:first-child:not(:last-child)", "margin-bottom:12px"],
+      ])}
       .chart-head {
         display: flex;
         justify-content: space-between;
@@ -949,6 +947,12 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
       .tip b {
         font-weight: 650;
       }
+      ${gapFallback([
+        [".chart-legend > span", "right", 12],
+        [".chart-legend span > *:first-child", "right", 5],
+        [".tip span > *:first-child", "right", 5],
+        [".tip > * + *", "top", 2],
+      ])}
     `,
   ];
 }

@@ -25,18 +25,27 @@ interface CardEntry {
 
 const registry = window as unknown as { customCards?: CardEntry[] };
 registry.customCards = registry.customCards || [];
+// The card picker reads these once, before any card exists: the language of
+// the page (Home Assistant sets it from the user profile) is all there is.
+const spanish = (document.documentElement.lang || navigator.language || "")
+  .toLowerCase()
+  .startsWith("es");
 const CARDS: CardEntry[] = [
   {
     type: "poolwise-card",
     name: "PoolWise",
-    description: "The pool at a glance: water, pH, ORP, filtration plan, bottles and probes.",
+    description: spanish
+      ? "La piscina de un vistazo: agua, pH, ORP, plan de filtrado, garrafas y sondas."
+      : "The pool at a glance: water, pH, ORP, filtration plan, bottles and probes.",
     preview: true,
     documentationURL: "https://github.com/horizonteroot/ha-poolwise",
   },
   {
     type: "poolwise-chart-card",
-    name: "PoolWise charts",
-    description: "pH, ORP, temperature, product dosed and filtration hours over time.",
+    name: spanish ? "Gráficas de PoolWise" : "PoolWise charts",
+    description: spanish
+      ? "pH, ORP, temperatura, producto dosificado y horas de filtrado a lo largo del tiempo."
+      : "pH, ORP, temperature, product dosed and filtration hours over time.",
     preview: true,
     documentationURL: "https://github.com/horizonteroot/ha-poolwise",
   },

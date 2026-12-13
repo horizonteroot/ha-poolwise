@@ -3,7 +3,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
 import { fetchEntries } from "./data";
-import { t, type TextKey } from "./i18n";
+import { resolveLanguage, t, type TextKey } from "./i18n";
 import type { EntryInfo, HomeAssistant } from "./types";
 
 type AnyConfig = Record<string, any>;
@@ -25,6 +25,7 @@ const CHART_SECTIONS = [
   "show_filtration",
 ];
 const RANGES = ["24h", "7d", "30d", "1y"];
+const LANGUAGES = ["auto", "es", "en"];
 
 abstract class PoolWiseEditorBase extends LitElement {
   static properties = {
@@ -58,6 +59,8 @@ abstract class PoolWiseEditorBase extends LitElement {
     const config: AnyConfig = { ...this._config };
     if (value === "" || value === undefined || value === null) delete config[key];
     else config[key] = value;
+    // The defaults are left out too.
+    if (key === "language" && value === "auto") delete config[key];
     // Sections are shown unless told otherwise: keep the YAML short.
     if (key.startsWith("show_") && value === true) delete config[key];
     this._config = config;
@@ -70,9 +73,15 @@ abstract class PoolWiseEditorBase extends LitElement {
     );
   }
 
+  /** The editor speaks the language of the card it edits. */
+  private get _lang(): string {
+    return resolveLanguage(this.hass, this._config.language);
+  }
+
   private _entrySelector(): TemplateResult {
     const hass = this.hass;
-    const label = t(hass, "ed_entry");
+    const lang = this._lang;
+    const label = t(lang, "ed_entry");
     if (customElements.get("ha-selector")) {
       return html`<ha-selector
         .hass=${hass}
@@ -93,7 +102,7 @@ abstract class PoolWiseEditorBase extends LitElement {
         @change=${(event: Event) => this._set("entry_id", (event.target as HTMLSelectElement).value)}
       >
         <option value="" ?selected=${!this._config.entry_id}>
-          ${entries.length === 1 ? `${entries[0].title} ${t(hass, "ed_only_entry")}` : "—"}
+          ${entries.length === 1 ? `${entries[0].title} ${t(lang, "ed_only_entry")}` : "—"}
         </option>
         ${entries.map(
           (entry) =>
@@ -108,11 +117,12 @@ abstract class PoolWiseEditorBase extends LitElement {
   protected render(): TemplateResult {
     const hass = this.hass;
     if (!hass) return html``;
+    const lang = this._lang;
     const config = this._config;
     return html`<div class="form">
       ${this._entrySelector()}
       <label class="field">
-        <span>${t(hass, "ed_title")}</span>
+        <span>${t(lang, "ed_title")}</span>
         <input
           type="text"
           .value=${config.title || ""}
@@ -120,27 +130,41 @@ abstract class PoolWiseEditorBase extends LitElement {
         />
       </label>
       <label class="field">
-        <span>${t(hass, "ed_theme")}</span>
+        <span>${t(lang, "ed_theme")}</span>
         <select @change=${(event: Event) => this._set("theme", (event.target as HTMLSelectElement).value)}>
-          <option value="glass" ?selected=${config.theme !== "auto"}>${t(hass, "ed_theme_glass")}</option>
-          <option value="auto" ?selected=${config.theme === "auto"}>${t(hass, "ed_theme_auto")}</option>
+          <option value="glass" ?selected=${config.theme !== "auto"}>${t(lang, "ed_theme_glass")}</option>
+          <option value="auto" ?selected=${config.theme === "auto"}>${t(lang, "ed_theme_auto")}</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>${t(lang, "ed_language")}</span>
+        <select @change=${(event: Event) => this._set("language", (event.target as HTMLSelectElement).value)}>
+          ${LANGUAGES.map(
+            (language) =>
+              html`<option
+                value=${language}
+                ?selected=${(LANGUAGES.includes(config.language) ? config.language : "auto") === language}
+              >
+                ${t(lang, `ed_language_${language}` as TextKey)}
+              </option>`,
+          )}
         </select>
       </label>
       ${this.withRange
         ? html`<label class="field">
-            <span>${t(hass, "ed_range")}</span>
+            <span>${t(lang, "ed_range")}</span>
             <select @change=${(event: Event) => this._set("range", (event.target as HTMLSelectElement).value)}>
               ${RANGES.map(
                 (range) =>
                   html`<option value=${range} ?selected=${(config.range || "24h") === range}>
-                    ${t(hass, `range_${range}` as TextKey)}
+                    ${t(lang, `range_${range}` as TextKey)}
                   </option>`,
               )}
             </select>
           </label>`
         : nothing}
       <fieldset>
-        <legend>${t(hass, "ed_sections")}</legend>
+        <legend>${t(lang, "ed_sections")}</legend>
         ${this.sections.map(
           (section) =>
             html`<label class="check">
@@ -149,7 +173,7 @@ abstract class PoolWiseEditorBase extends LitElement {
                 .checked=${config[section] !== false}
                 @change=${(event: Event) => this._set(section, (event.target as HTMLInputElement).checked)}
               />
-              <span>${t(hass, `ed_${section}` as TextKey)}</span>
+              <span>${t(lang, `ed_${section}` as TextKey)}</span>
             </label>`,
         )}
       </fieldset>

@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-13
+
+The cards on old browsers, their language and what they show without flow.
+
+### Fixed
+
+- **The cards did not appear on old browsers**, such as the Android WebView
+  of a wall tablet running Fully Kiosk Browser. The bundle carried ES2021
+  syntax from Lit (the `??=` operator, Chromium 85 and later), so an older
+  browser rejected the whole file and no card was defined. The bundle is now
+  plain ES2019, Lit included, and loads from **Chromium 80**.
+- The cards no longer depend on recent CSS: without `color-mix()` they use
+  fixed colours, without container queries they measure their own width, and
+  without `backdrop-filter` the glass is more opaque. `inset` is written out
+  and `gap` in flex rows has a margin fallback. On current browsers they look
+  exactly as before.
+- A card that cannot be drawn shows the error inside the card and in the
+  browser console instead of an empty space.
+- The names of the cards in the card picker are translated.
+
+### Added
+
+- Option **`language`** in both cards and their visual editors: `auto` (the
+  default: the language of the user profile, then the one of the server,
+  then English), `es` or `en`.
+- **Readings without flow** in the status card. While pH, ORP or the water
+  temperature have no validated reading, the card shows what the source
+  probe reads, in grey, labelled *no flow*, with the ideal band not coloured
+  and the needle dimmed, instead of dashes. With the pump running it says how
+  long is left (*valid in 6 min*), and a validated reading older than 24
+  hours says its age (*30 h ago*).
+- The `poolwise/config` websocket command also returns the source probes
+  (`sources.ph`, `sources.orp`, `sources.water_temperature`) and the minutes
+  of pump a reading needs (`settings.min_flow_minutes`,
+  `settings.temperature_min_run`). Nothing was removed.
+- The `Frontend` workflow checks that the bundle is valid ES2019 and loads
+  the cards in the current Chrome and in Chromium 80.
+
+### When updating
+
+- Restart Home Assistant and **reload the browser**: the address of the
+  bundle changes with its content, so a normal reload is enough on a
+  computer or in the mobile app (*Settings → Companion app → Debugging →
+  Reset frontend cache* if it is not).
+- **Fully Kiosk Browser**: clear its cache once and load the start URL
+  again: turn on *Settings → Advanced Web Settings → Clear Cache on Reload*
+  and reload, or press *Clear Cache* in its Remote Admin page. Keep *Android
+  System WebView* updated on the tablet when you can.
+- Nothing to configure: `language` is `auto` unless you set it.
+
 ## [0.6.0] - 2026-12-13
 
 Documentation, the boost blueprint and the migration guide (phase 6 of 6).

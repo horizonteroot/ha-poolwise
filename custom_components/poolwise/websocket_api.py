@@ -3,7 +3,9 @@
 - ``poolwise/entries``: the loaded entries, for the entry selector of the
   card editors;
 - ``poolwise/config``: what a card needs to draw one pool: its entities by
-  key, the source entities worth showing and the bands of pH and ORP.
+  key, the source entities worth showing (the raw probes among them, which
+  the card shows greyed out while there is no validated reading), the bands of
+  pH and ORP and how long the pump must run before a reading is valid.
 """
 
 from __future__ import annotations
@@ -20,10 +22,12 @@ from .const import (
     CONF_ACID_PUMP_STATE,
     CONF_AIR_TEMPERATURE_SENSOR,
     CONF_CHLORINE_PUMP_STATE,
+    CONF_MIN_FLOW_MINUTES,
     CONF_ORP_ALARM_HIGH,
     CONF_ORP_ALARM_LOW,
     CONF_ORP_BAND_HIGH,
     CONF_ORP_BAND_LOW,
+    CONF_ORP_SENSOR,
     CONF_ORP_SETPOINT,
     CONF_ORP_VALID_MAX,
     CONF_ORP_VALID_MIN,
@@ -31,11 +35,14 @@ from .const import (
     CONF_PH_ALARM_LOW,
     CONF_PH_BAND_HIGH,
     CONF_PH_BAND_LOW,
+    CONF_PH_SENSOR,
     CONF_PH_SETPOINT,
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
     CONF_PLAN_SENSOR,
     CONF_PUMP_SWITCH,
+    CONF_TEMPERATURE_MIN_RUN,
+    CONF_WATER_TEMPERATURE_SENSOR,
     DOMAIN,
 )
 from .coordinator import PoolWiseConfigEntry
@@ -117,6 +124,10 @@ def entry_config(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> dict[str, A
             "plan": options.get(CONF_PLAN_SENSOR),
             "acid_pump_state": options.get(CONF_ACID_PUMP_STATE),
             "chlorine_pump_state": options.get(CONF_CHLORINE_PUMP_STATE),
+            # The raw probes, before PoolWise validates them.
+            "ph": options.get(CONF_PH_SENSOR),
+            "orp": options.get(CONF_ORP_SENSOR),
+            "water_temperature": options.get(CONF_WATER_TEMPERATURE_SENSOR),
         },
         "settings": {
             **{
@@ -125,6 +136,9 @@ def entry_config(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> dict[str, A
             },
             "day_start": coordinator.day_start.isoformat(),
             "deadline": coordinator.deadline_time.isoformat(),
+            # Minutes of pump before a reading counts as valid.
+            "min_flow_minutes": float(options[CONF_MIN_FLOW_MINUTES]),
+            "temperature_min_run": float(options[CONF_TEMPERATURE_MIN_RUN]),
         },
     }
 

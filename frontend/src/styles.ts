@@ -1,6 +1,43 @@
 /** Look shared by both cards: dark glass by default, or the Home Assistant theme. */
 
-import { css } from "lit";
+import { css, unsafeCSS, type CSSResult } from "lit";
+
+/**
+ * Rules for a range of card widths. Written once, emitted twice: inside a
+ * container query, and under a class of the host for the browsers without
+ * container queries, where the card measures itself and sets that class.
+ */
+export function sized(
+  query: string,
+  hostClass: string,
+  rules: Array<[selector: string, declarations: string]>,
+): CSSResult {
+  const scoped = (selector: string): string =>
+    selector
+      .split(",")
+      .map((part) => `:host(.${hostClass}) ${part.trim()}`)
+      .join(",");
+  const inner = rules.map(([selector, body]) => `${selector}{${body}}`).join("");
+  const fallback = rules.map(([selector, body]) => `${scoped(selector)}{${body}}`).join("");
+  return unsafeCSS(`@container ${query}{${inner}}${fallback}`);
+}
+
+/**
+ * Margins that stand in for `gap` in flex containers, for the browsers that
+ * only know it in grids. The card sets the class when it detects them.
+ */
+export function gapFallback(
+  rules: Array<[selector: string, side: "left" | "right" | "top", pixels: number]>,
+): CSSResult {
+  return unsafeCSS(
+    rules
+      .map(
+        ([selector, side, pixels]) =>
+          `:host(.pw-no-gap) ${selector}{margin-${side}:${pixels}px}`,
+      )
+      .join(""),
+  );
+}
 
 export const themeStyles = css`
   :host {
@@ -32,6 +69,21 @@ export const themeStyles = css`
     --pw-chlorine: #34d399;
     --pw-air: #fda4af;
     --pw-radius: 22px;
+    /* Tints of the colours above. Fixed values here, for the browsers
+       without color-mix(); the real mixes are set further down. */
+    --pw-ok-40: rgba(74, 222, 128, 0.4);
+    --pw-ok-70: rgba(74, 222, 128, 0.7);
+    --pw-accent-4: rgba(94, 234, 255, 0.04);
+    --pw-accent-12: rgba(94, 234, 255, 0.12);
+    --pw-accent-25: rgba(94, 234, 255, 0.25);
+    --pw-accent-40: rgba(94, 234, 255, 0.4);
+    --pw-accent-50: rgba(94, 234, 255, 0.5);
+    --pw-accent-60: rgba(94, 234, 255, 0.6);
+    --pw-warn-45: rgba(251, 191, 36, 0.45);
+    --pw-bad-12: rgba(251, 113, 133, 0.12);
+    --pw-bad-50: rgba(251, 113, 133, 0.5);
+    --pw-acid-bubble: rgb(253, 206, 167);
+    --pw-chlorine-bubble: rgb(174, 237, 214);
   }
   :host([theme="auto"]) {
     --pw-bg: var(--ha-card-background, var(--card-background-color, #fff));
@@ -53,6 +105,50 @@ export const themeStyles = css`
     --pw-chlorine: #12a37a;
     --pw-air: #e0607a;
     --pw-radius: var(--ha-card-border-radius, 12px);
+    /* The theme colours are not known here: lines fall back to the plain
+       colour, fills to the panel tint and glows to nothing. */
+    --pw-ok-40: var(--pw-ok);
+    --pw-ok-70: transparent;
+    --pw-accent-4: var(--pw-panel);
+    --pw-accent-12: var(--pw-panel);
+    --pw-accent-25: var(--pw-accent);
+    --pw-accent-40: var(--pw-accent);
+    --pw-accent-50: transparent;
+    --pw-accent-60: transparent;
+    --pw-warn-45: var(--pw-warn);
+    --pw-bad-12: var(--pw-panel);
+    --pw-bad-50: var(--pw-bad);
+    --pw-acid-bubble: #fff;
+    --pw-chlorine-bubble: #fff;
+  }
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    :host,
+    :host([theme="auto"]) {
+      --pw-ok-40: color-mix(in srgb, var(--pw-ok) 40%, transparent);
+      --pw-ok-70: color-mix(in srgb, var(--pw-ok) 70%, transparent);
+      --pw-accent-4: color-mix(in srgb, var(--pw-accent) 4%, transparent);
+      --pw-accent-12: color-mix(in srgb, var(--pw-accent) 12%, transparent);
+      --pw-accent-25: color-mix(in srgb, var(--pw-accent) 25%, transparent);
+      --pw-accent-40: color-mix(in srgb, var(--pw-accent) 40%, transparent);
+      --pw-accent-50: color-mix(in srgb, var(--pw-accent) 50%, transparent);
+      --pw-accent-60: color-mix(in srgb, var(--pw-accent) 60%, transparent);
+      --pw-warn-45: color-mix(in srgb, var(--pw-warn) 45%, transparent);
+      --pw-bad-12: color-mix(in srgb, var(--pw-bad) 12%, transparent);
+      --pw-bad-50: color-mix(in srgb, var(--pw-bad) 50%, transparent);
+      --pw-acid-bubble: color-mix(in srgb, var(--pw-acid) 45%, #fff);
+      --pw-chlorine-bubble: color-mix(in srgb, var(--pw-chlorine) 40%, #fff);
+    }
+  }
+  /* Without the blur behind the card, the glass needs to be more opaque. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :host(:not([theme="auto"])) {
+      --pw-bg: linear-gradient(
+        150deg,
+        rgba(16, 34, 54, 0.95) 0%,
+        rgba(8, 20, 36, 0.93) 55%,
+        rgba(6, 26, 40, 0.94) 100%
+      );
+    }
   }
   ha-card {
     display: block;
@@ -122,20 +218,20 @@ export const themeStyles = css`
   }
   .chip.ok {
     color: var(--pw-ok);
-    border-color: color-mix(in srgb, var(--pw-ok) 40%, transparent);
+    border-color: var(--pw-ok-40);
   }
   .chip.accent {
     color: var(--pw-accent);
-    border-color: color-mix(in srgb, var(--pw-accent) 40%, transparent);
+    border-color: var(--pw-accent-40);
   }
   .chip.warn {
     color: var(--pw-warn);
-    border-color: color-mix(in srgb, var(--pw-warn) 45%, transparent);
+    border-color: var(--pw-warn-45);
   }
   .chip.bad {
     color: var(--pw-bad);
-    border-color: color-mix(in srgb, var(--pw-bad) 50%, transparent);
-    background: color-mix(in srgb, var(--pw-bad) 12%, transparent);
+    border-color: var(--pw-bad-50);
+    background: var(--pw-bad-12);
   }
   .dot {
     width: 8px;
@@ -155,4 +251,17 @@ export const themeStyles = css`
     color: var(--pw-text);
     margin-bottom: 4px;
   }
+  .message code {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--pw-bad);
+  }
+  ${gapFallback([
+    [".header > * + *", "left", 8],
+    [".chip > .dot", "right", 6],
+    [".chip > svg", "right", 6],
+  ])}
 `;

@@ -23,7 +23,7 @@ bottles**, and learns the pool to do all of it better.
 
 ## Project status
 
-> **0.6.0: the six phases are done.** Filtration hours, closed-loop chemistry
+> **0.6.1: the six phases are done.** Filtration hours, closed-loop chemistry
 > with a pump interlock, probe health, a smart mode that learns the pool, two
 > Lovelace cards and the documentation. Everything starts in shadow mode: read
 > [Safety](docs/safety.md) and the [migration guide](docs/migration.md) before
@@ -308,8 +308,23 @@ are kept in YAML, add `/poolwise/poolwise-card.js` as a JavaScript module
 yourself.
 
 To add one, edit a dashboard, press **Add card** and search for *PoolWise*.
-Both have a visual editor with the PoolWise entry to show, a title, the theme
-and what to show. The screenshots here use example data.
+Both have a visual editor with the PoolWise entry to show, a title, the theme,
+the language and what to show. The screenshots here use example data.
+
+The cards work on old browsers too, such as the WebView of a wall tablet
+running Fully Kiosk Browser: the bundle is plain ES2019 and needs Chromium 80
+or later (Chrome 80, Android System WebView 80). Where the browser lacks
+`color-mix()`, container queries or `backdrop-filter`, the cards fall back to
+fixed colours, to measuring their own width and to a more opaque background.
+If a card cannot be drawn, it says so inside the card and in the browser
+console instead of leaving an empty space.
+
+**Language.** With `language: auto` (the default) the cards use the language
+of your Home Assistant user profile; if it is not English or Spanish, the
+language of the server; and failing that, English. Set `language: es` or
+`language: en` to fix it, for example on a tablet whose user has another
+language. The sentence that says what PoolWise is doing is written by the
+integration, always in the language of the server.
 
 ### Status card
 
@@ -332,6 +347,12 @@ type: custom:poolwise-card
   with solar surplus and from the grid, and the deadline.
 - The bottles with their days remaining, the health of the probes and of the
   model, and the sentence that says what PoolWise is doing and why.
+- While there is no validated reading, no dashes: PoolWise only trusts pH, ORP
+  and the water temperature with the pump running for a while, so until then
+  the card shows what the source probe reads, in grey, with the label
+  *no flow*, the ideal band not coloured and the needle dimmed. With the pump
+  running it says how long is left (*valid in 6 min*), and a validated
+  reading older than 24 hours says its age (*30 h ago*).
 
 The default theme is dark glass, made for a dark tablet dashboard;
 `theme: auto` follows the Home Assistant theme. The card adapts to its width
@@ -342,6 +363,7 @@ The default theme is dark glass, made for a dark tablet dashboard;
 | `entry_id` | first entry | PoolWise entry to show |
 | `title` | name of the entry | |
 | `theme` | `glass` | `glass` or `auto` |
+| `language` | `auto` | `auto` (user profile, then server, then English), `es` or `en` |
 | `show_pool`, `show_gauges`, `show_sparklines`, `show_timeline`, `show_bottles`, `show_probes`, `show_explanation` | `true` | Blocks of the card |
 
 ### Chart card
@@ -363,6 +385,7 @@ read from the history and the long-term statistics of Home Assistant.
 | `entry_id` | first entry | PoolWise entry to show |
 | `title` | *Pool charts* | |
 | `theme` | `glass` | `glass` or `auto` |
+| `language` | `auto` | `auto` (user profile, then server, then English), `es` or `en` |
 | `range` | `24h` | `24h`, `7d`, `30d` or `1y` |
 | `show_ph`, `show_orp`, `show_temperature`, `show_consumption`, `show_filtration` | `true` | Charts of the card |
 
@@ -523,7 +546,8 @@ uv pip install --python .venv/bin/python -r requirements_test.txt
 
 The cards are built with `cd frontend && npm ci && npm run build` (see
 [frontend/README.md](frontend/README.md)); the `Frontend` workflow fails when
-the committed bundle does not match its sources.
+the committed bundle does not match its sources, when it is not valid ES2019
+or when the cards do not load in Chromium 80.
 
 The models in `custom_components/poolwise/model/` are pure Python and do not
 import Home Assistant. Every user-facing text lives in `tools/texts.py`, in

@@ -12,6 +12,7 @@ export interface HomeAssistant {
   states: Record<string, HassEntity>;
   language?: string;
   locale?: { language: string };
+  config?: { language?: string };
   themes?: { darkMode?: boolean };
   callWS<T>(message: Record<string, unknown>): Promise<T>;
   callService(
@@ -44,12 +45,19 @@ export interface PoolWiseConfig {
     plan: string | null;
     acid_pump_state: string | null;
     chlorine_pump_state: string | null;
+    /** The raw probes, before PoolWise validates them. */
+    ph?: string | null;
+    orp?: string | null;
+    water_temperature?: string | null;
   };
   settings: {
     ph: ProbeSettings;
     orp: ProbeSettings;
     day_start: string;
     deadline: string;
+    /** Minutes of pump before a reading counts as valid. */
+    min_flow_minutes?: number;
+    temperature_min_run?: number;
   };
 }
 
@@ -59,6 +67,7 @@ export interface EntryInfo {
 }
 
 export type Theme = "glass" | "auto";
+export type LanguageOption = "auto" | "es" | "en";
 export type ChartRange = "24h" | "7d" | "30d" | "1y";
 
 export interface StatusCardConfig {
@@ -66,6 +75,7 @@ export interface StatusCardConfig {
   entry_id?: string;
   title?: string;
   theme?: Theme;
+  language?: LanguageOption;
   show_pool?: boolean;
   show_gauges?: boolean;
   show_sparklines?: boolean;
@@ -80,6 +90,7 @@ export interface ChartCardConfig {
   entry_id?: string;
   title?: string;
   theme?: Theme;
+  language?: LanguageOption;
   range?: ChartRange;
   show_ph?: boolean;
   show_orp?: boolean;

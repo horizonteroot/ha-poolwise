@@ -28,8 +28,17 @@ midnight.setHours(0, 0, 0, 0);
 const today = midnight.getTime();
 const at = (hours) => new Date(today + hours * HOUR).toISOString();
 
+// lang: language of the user profile; server: language of the server.
 const language = params.get("lang") || "en";
-const spanish = language.startsWith("es");
+const serverLanguage = params.get("server") || language;
+const cardLanguage = params.get("language") || "auto";
+const shown = cardLanguage === "auto"
+  ? (/^(es|en)/.test(language) ? language : /^(es|en)/.test(serverLanguage) ? serverLanguage : "en")
+  : cardLanguage;
+const spanish = shown.startsWith("es");
+// flow: on (default) | off | waiting | old. What the cards show while the
+// probes have no validated reading.
+const flow = params.get("flow") || "on";
 
 const KEYS = {
   sensor: [
@@ -64,12 +73,15 @@ const SOURCES = {
   plan: "sensor.solarsplit_pool_pump_plan",
   acid_pump_state: "binary_sensor.acid_pump",
   chlorine_pump_state: "binary_sensor.chlorine_pump",
+  ph: "sensor.pool_ph",
+  orp: "sensor.pool_orp",
+  water_temperature: "sensor.pool_water_temperature",
 };
 
 const config = {
   entry_id: "demo",
   title: "PoolWise",
-  version: "0.5.0",
+  version: "0.6.1",
   entities,
   sources: SOURCES,
   settings: {
@@ -77,6 +89,8 @@ const config = {
     orp: { setpoint: 720, band_low: 680, band_high: 760, alarm_low: 600, alarm_high: 820, valid_min: 200, valid_max: 950 },
     day_start: "00:00:00",
     deadline: "17:00:00",
+    min_flow_minutes: 15,
+    temperature_min_run: 10,
   },
 };
 
@@ -117,7 +131,7 @@ const STATES = {
   orp_probe_life: ["64", {}],
   model_confidence: ["high", {}],
   smart_hours: ["6.5", {}],
-  pump_running: ["on", {}],
+  pump_running: ["on", { since: at(10.5) }],
   urgency: ["off", {}],
   boost_active: ["off", {}],
   interlock_alarm: ["off", {}],
@@ -140,6 +154,43 @@ states[SOURCES.air_temperature] = { entity_id: SOURCES.air_temperature, state: "
 states[SOURCES.pump_running] = { entity_id: SOURCES.pump_running, state: "on", attributes: {} };
 states[SOURCES.acid_pump_state] = { entity_id: SOURCES.acid_pump_state, state: "on", attributes: {} };
 states[SOURCES.chlorine_pump_state] = { entity_id: SOURCES.chlorine_pump_state, state: "off", attributes: {} };
+states[SOURCES.ph] = { entity_id: SOURCES.ph, state: "7.42", attributes: {} };
+states[SOURCES.orp] = { entity_id: SOURCES.orp, state: "712", attributes: { unit_of_measurement: "mV" } };
+states[SOURCES.water_temperature] = { entity_id: SOURCES.water_temperature, state: "26.4", attributes: {} };
+
+const patch = (key, state, attributes = {}) => {
+  const entity = states[entities[key]];
+  entity.state = state;
+  entity.attributes = { ...entity.attributes, ...attributes };
+};
+if (flow !== "on") {
+  const stopped = flow !== "waiting";
+  // The raw probes read on, whatever the pump does.
+  states[SOURCES.ph].state = "7.61";
+  states[SOURCES.orp].state = "655";
+  states[SOURCES.water_temperature].state = "24.9";
+  states[SOURCES.acid_pump_state].state = "off";
+  states[SOURCES.pump_running].state = stopped ? "off" : "on";
+  patch("pump_running", stopped ? "off" : "on", {
+    since: stopped ? null : new Date(now - 9 * 60000).toISOString(),
+  });
+  patch("filtration_status", stopped ? "pending" : "running");
+  patch("acid_status", stopped ? "pump_off" : "waiting_flow");
+  patch("chlorine_status", stopped ? "pump_off" : "waiting_flow");
+  if (flow === "old") {
+    const measured = new Date(now - 30 * HOUR).toISOString();
+    patch("ph", "7.42", { valid_now: false, measured_at: measured });
+    patch("orp", "712", { valid_now: false, measured_at: measured });
+    patch("water_temperature", "26.4", { measured_at: measured, stale: true });
+  } else {
+    patch("ph", "unknown", { valid_now: false, measured_at: null });
+    patch("orp", "unknown", { valid_now: false, measured_at: null });
+    patch("water_temperature", "unknown", { measured_at: null, stale: true });
+  }
+}
+// fail=1: a state the card cannot draw, to see its error message.
+if (params.get("fail")) states[entities.ph].attributes = null;
+
 states[SOURCES.plan] = {
   entity_id: SOURCES.plan,
   state: "3.3",
@@ -155,12 +206,14 @@ const STATE_TEXT = {
   en: {
     running: "Filtering", pending: "Pending", done: "Done", boost: "Boost",
     guaranteed_done: "Guaranteed hours done", dosing: "Dosing", in_band: "In band",
-    high: "High", medium: "Medium", low: "Low",
+    high: "High", medium: "Medium", low: "Low", pump_off: "Waiting for the pump",
+    waiting_flow: "Waiting for flow",
   },
   es: {
     running: "Filtrando", pending: "Pendiente", done: "Hecho", boost: "Boost",
     guaranteed_done: "Horas garantizadas hechas", dosing: "Dosificando", in_band: "En banda",
-    high: "Alta", medium: "Media", low: "Baja",
+    high: "Alta", medium: "Media", low: "Baja", pump_off: "Esperando a la bomba",
+    waiting_flow: "Esperando caudal",
   },
 };
 
@@ -281,9 +334,11 @@ export const hass = {
   states,
   language,
   locale: { language },
+  config: { language: serverLanguage },
   themes: { darkMode: params.get("mode") !== "light" },
+  // Home Assistant translates states into the language of the profile.
   formatEntityState: (stateObj) =>
-    (STATE_TEXT[spanish ? "es" : "en"][stateObj.state]) || stateObj.state,
+    (STATE_TEXT[language.startsWith("es") ? "es" : "en"][stateObj.state]) || stateObj.state,
   async callWS(message) {
     switch (message.type) {
       case "poolwise/entries":

@@ -16,10 +16,13 @@ import {
   valueAt,
 } from "./data";
 import { num, t } from "./i18n";
-import { themeStyles } from "./styles";
+import { gapFallback, sized, themeStyles } from "./styles";
 import type { Point, ProbeSettings, Span, StatusCardConfig } from "./types";
 
 const HOUR = 3600000;
+const MINUTE = 60000;
+/** A validated reading older than this says how old it is. */
+const OLD_READING = 24 * HOUR;
 const HISTORY_EVERY = 5 * 60 * 1000;
 const DOSING_STATES = new Set(["dosing", "dose_requested"]);
 
@@ -85,6 +88,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   private _fetching = false;
   private _timer?: number;
   private _observer?: IntersectionObserver;
+
+  protected breakpoints = { wide: 620, narrow: 380 };
 
   static getConfigElement(): HTMLElement {
     return document.createElement("poolwise-card-editor");
@@ -167,14 +172,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   }
 
   // --- rendering -----------------------------------------------------------
-  protected render(): TemplateResult {
+  protected renderCard(): TemplateResult {
     if (!this._config || !this.hass) return html``;
     if (!this._pool) {
       return html`<ha-card>
         <div class="message">
           ${this._failed
-            ? html`<b>${t(this.hass, "error")}</b>${t(this.hass, "error_hint")}`
-            : t(this.hass, "loading")}
+            ? html`<b>${t(this._lang, "error")}</b>${t(this._lang, "error_hint")}`
+            : t(this._lang, "loading")}
         </div>
       </ha-card>`;
     }
@@ -197,7 +202,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   }
 
   private _renderHeader(): TemplateResult {
-    const hass = this.hass;
+    const lang = this._lang;
     const status = this.entity("filtration_status");
     const statusClass =
       status?.state === "boost"
@@ -216,10 +221,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       </svg>
       <div class="title">${this._config?.title || this._pool?.title || "PoolWise"}</div>
       ${this.on("interlock_alarm")
-        ? html`<span class="chip bad"><span class="dot"></span>${t(hass, "interlock")}</span>`
+        ? html`<span class="chip bad"><span class="dot"></span>${t(lang, "interlock")}</span>`
         : nothing}
       ${this.on("urgency")
-        ? html`<span class="chip warn"><span class="dot"></span>${t(hass, "urgency")}</span>`
+        ? html`<span class="chip warn"><span class="dot"></span>${t(lang, "urgency")}</span>`
         : nothing}
       ${status
         ? html`<span class="chip ${statusClass}"
@@ -241,11 +246,40 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
 
   private _renderPool(): TemplateResult {
     const hass = this.hass;
+    const lang = this._lang;
     const pool = this._pool!;
-    const water = this.value("water_temperature");
-    const stale = this.entity("water_temperature")?.attributes.stale === true;
+    const waterState = this.entity("water_temperature");
+    let water = this.value("water_temperature");
+    const stale = waterState?.attributes.stale === true;
     const air = numeric(hass, pool.sources.air_temperature);
     const running = this.on("pump_running");
+    // Until the pump has run long enough there may be no validated
+    // temperature: the raw probe is shown instead, greyed out.
+    let waterRaw = false;
+    let waterNote: string | null = null;
+    let waterWarn = false;
+    const waterWait = this._validIn(pool.settings.temperature_min_run);
+    if (water === null) {
+      const raw = numeric(hass, pool.sources.water_temperature);
+      if (raw !== null) {
+        water = raw;
+        waterRaw = true;
+        waterNote = waterWait ?? t(lang, running === true ? "not_validated" : "no_flow");
+      } else {
+        waterNote = waterWait;
+      }
+    } else {
+      const age = this._age(waterState?.attributes.measured_at);
+      if (waterWait !== null && (stale || (age !== null && age > OLD_READING))) {
+        waterNote = waterWait;
+      } else if (age !== null && age > OLD_READING) {
+        waterNote = this._ago(age);
+        waterWarn = stale;
+      } else if (stale) {
+        waterNote = t(lang, "stale");
+        waterWarn = true;
+      }
+    }
     const acid = this._dosing("acid");
     const chlorine = this._dosing("chlorine");
     const [light, mid, deep] = waterColours(water);
@@ -262,10 +296,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     }
     const pumpText =
       running === true
-        ? t(hass, "pump_on")
+        ? t(lang, "pump_on")
         : running === false
-          ? t(hass, "pump_off")
-          : t(hass, "pump_unknown");
+          ? t(lang, "pump_off")
+          : t(lang, "pump_unknown");
     return html`<div
       class="pool ${running ? "running" : ""}"
       style="--pw-water-light:${light};--pw-water-mid:${mid};--pw-water-deep:${deep}"
@@ -307,13 +341,15 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       </svg>
       <div class="pool-overlay">
         <div class="temps">
-          <div class="water-temp">
-            <span class="big">${num(hass, water, 1)}</span><span class="unit">°C</span>
+          <div class="water-temp ${waterRaw ? "raw" : ""}">
+            <span class="big">${num(lang, water, 1)}</span><span class="unit">°C</span>
           </div>
           <div class="sub">
-            ${t(hass, "water")}${stale ? html` · <span class="warn-text">${t(hass, "stale")}</span>` : nothing}
+            ${t(lang, "water")}${waterNote
+              ? html` · <span class=${waterWarn ? "warn-text" : "note-text"}>${waterNote}</span>`
+              : nothing}
             ${air !== null
-              ? html`<span class="sep">·</span>${t(hass, "air")} ${num(hass, air, 1)} °C`
+              ? html`<span class="sep">·</span>${t(lang, "air")} ${num(lang, air, 1)} °C`
               : nothing}
           </div>
         </div>
@@ -327,10 +363,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             ${pumpText}
           </span>
           ${acid
-            ? html`<span class="chip dose acid"><span class="dot"></span>${t(hass, "acid")}</span>`
+            ? html`<span class="chip dose acid"><span class="dot"></span>${t(lang, "acid")}</span>`
             : nothing}
           ${chlorine
-            ? html`<span class="chip dose chlorine"><span class="dot"></span>${t(hass, "chlorine")}</span>`
+            ? html`<span class="chip dose chlorine"><span class="dot"></span>${t(lang, "chlorine")}</span>`
             : nothing}
           <button
             class="boost ${boostActive ? "active" : ""}"
@@ -342,18 +378,44 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             </svg>
             <span>
               ${boostActive
-                ? t(hass, "boost_cancel")
+                ? t(lang, "boost_cancel")
                 : duration !== null
-                  ? t(hass, "boost_start", { hours: num(hass, duration, duration % 1 ? 1 : 0) })
-                  : t(hass, "boost")}
+                  ? t(lang, "boost_start", { hours: num(lang, duration, duration % 1 ? 1 : 0) })
+                  : t(lang, "boost")}
               ${boostActive && left
-                ? html`<small>${t(hass, "boost_left", { time: left })}</small>`
+                ? html`<small>${t(lang, "boost_left", { time: left })}</small>`
                 : nothing}
             </span>
           </button>
         </div>
       </div>
     </div>`;
+  }
+
+  /** Milliseconds since an ISO time, null when it is not one. */
+  private _age(time: unknown): number | null {
+    const at = typeof time === "string" ? Date.parse(time) : NaN;
+    return Number.isFinite(at) ? Math.max(Date.now() - at, 0) : null;
+  }
+
+  /** "26 h ago", or in days from three days on. */
+  private _ago(age: number): string {
+    const hours = Math.floor(age / HOUR);
+    return hours >= 72
+      ? t(this._lang, "ago_days", { days: Math.floor(hours / 24) })
+      : t(this._lang, "ago_hours", { hours });
+  }
+
+  /**
+   * "valid in 6 min" while the pump is running but has not yet run the
+   * minutes a reading needs; null otherwise.
+   */
+  private _validIn(needed: number | undefined): string | null {
+    if (!needed || this.on("pump_running") !== true) return null;
+    const elapsed = this._age(this.entity("pump_running")?.attributes.since);
+    if (elapsed === null) return null;
+    const left = Math.ceil(needed - elapsed / MINUTE);
+    return left > 0 ? t(this._lang, "valid_in", { minutes: left }) : null;
   }
 
   private _bubbles(product: string, x: number): TemplateResult {
@@ -375,12 +437,32 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   }
 
   private _renderGauge(probe: "ph" | "orp", product: "acid" | "chlorine"): TemplateResult {
-    const hass = this.hass;
+    const lang = this._lang;
     const settings: ProbeSettings | undefined = this._pool?.settings[probe];
     const state = this.entity(probe);
-    const value = this.value(probe);
+    let value = this.value(probe);
     const decimals = probe === "ph" ? 2 : 0;
     const valid = state?.attributes.valid_now !== false;
+    // Without a validated reading the raw probe is shown, greyed out and
+    // without judging it against the band; a label says why.
+    let raw = false;
+    let flag: string | null = null;
+    if (value === null || !valid) {
+      const wait = this._validIn(this._pool?.settings.min_flow_minutes);
+      if (value === null) {
+        const reading = numeric(this.hass, this._pool?.sources[probe]);
+        if (reading !== null) {
+          value = reading;
+          raw = true;
+          flag = wait ?? t(lang, this.on("pump_running") === true ? "not_validated" : "no_flow");
+        } else {
+          flag = wait;
+        }
+      } else {
+        const age = this._age(state?.attributes.measured_at);
+        flag = wait ?? (age !== null && age > OLD_READING ? this._ago(age) : null);
+      }
+    }
     const points = probe === "ph" ? this._history.ph : this._history.orp;
     const cx = 60;
     const cy = 58;
@@ -402,19 +484,21 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       const [sx1, sy1] = polar(cx, cy, r + 8, angle(settings.setpoint));
       setpointTick = svg`<line class="setpoint" x1=${sx0} y1=${sy0} x2=${sx1} y2=${sy1} />`;
       if (value !== null) {
-        level =
-          value < settings.alarm_low || value > settings.alarm_high
-            ? "bad"
-            : value < settings.band_low || value > settings.band_high
-              ? "warn"
-              : "ok";
+        if (!raw) {
+          level =
+            value < settings.alarm_low || value > settings.alarm_high
+              ? "bad"
+              : value < settings.band_low || value > settings.band_high
+                ? "warn"
+                : "ok";
+        }
         const [mx, my] = polar(cx, cy, r, angle(value));
         marker = svg`<circle class="marker-glow" cx=${mx} cy=${my} r="9" /><circle class="marker" cx=${mx} cy=${my} r="5" />`;
       }
     }
     // Trend over the last hour.
     let trend: TemplateResult | typeof nothing = nothing;
-    if (value !== null && points.length > 1) {
+    if (value !== null && !raw && points.length > 1) {
       const before = valueAt(points, Date.now() - HOUR);
       if (before) {
         const delta = value - before.v;
@@ -425,30 +509,30 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           <svg viewBox="0 0 24 24" style="transform:rotate(${rotation}deg)" aria-hidden="true">
             <path d="M4 12h14m-5-6 6 6-6 6" />
           </svg>
-          ${sign}${num(hass, Math.abs(delta), decimals)}
+          ${sign}${num(lang, Math.abs(delta), decimals)}
         </span>`;
       }
     }
     const status = this.stateText(`${product}_status`);
     const blocked = this.on(`${product}_blocked`) === true;
     const alarm = this.on(`${probe}_alarm`) === true;
-    return html`<div class="panel gauge ${level} ${valid ? "" : "invalid"}">
+    return html`<div class="panel gauge ${level} ${valid ? "" : "invalid"} ${raw ? "raw" : ""}">
       <div class="gauge-top">
-        <span class="label">${t(hass, probe)}</span>
-        ${trend}
+        <span class="label">${t(lang, probe)}</span>
+        ${flag ? html`<span class="flag">${flag}</span>` : trend}
       </div>
       <svg class="dial" viewBox="0 0 120 92" aria-hidden="true">
         <path class="track" d=${arc(cx, cy, r, from, from + sweep)} />
         ${band}${setpointTick}${marker}
-        <text class="reading" x=${cx} y=${cy + 6} text-anchor="middle">${num(hass, value, decimals)}</text>
+        <text class="reading" x=${cx} y=${cy + 6} text-anchor="middle">${num(lang, value, decimals)}</text>
         <text class="reading-unit" x=${cx} y=${cy + 22} text-anchor="middle">
-          ${probe === "orp" ? "mV" : settings ? `${t(hass, "setpoint")} ${num(hass, settings.setpoint, 1)}` : ""}
+          ${probe === "orp" ? "mV" : settings ? `${t(lang, "setpoint")} ${num(lang, settings.setpoint, 1)}` : ""}
         </text>
       </svg>
       ${this._show("show_sparklines") ? this._renderSparkline(points, settings) : nothing}
       <div class="gauge-status ${blocked || alarm ? "bad-text" : ""}">
         <span class="swatch ${product}"></span>
-        <span class="ellipsis">${t(hass, product)}: ${blocked ? t(hass, "blocked") : (status ?? "—")}</span>
+        <span class="ellipsis">${t(lang, product)}: ${blocked ? t(lang, "blocked") : (status ?? "—")}</span>
       </div>
     </div>`;
   }
@@ -499,7 +583,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   }
 
   private _renderTimeline(): TemplateResult {
-    const hass = this.hass;
+    const lang = this._lang;
     const pool = this._pool!;
     const now = Date.now();
     const startHours = hoursOf(pool.settings.day_start, 0);
@@ -538,11 +622,11 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     const hasGrid = slots.some((slot) => slot.grid);
     return html`<div class="panel timeline">
       <div class="row-head">
-        <span class="label">${t(hass, "filtration")}</span>
+        <span class="label">${t(lang, "filtration")}</span>
         <span class="hours">
-          <b>${t(hass, "hours_of", { done: num(hass, filtered, 1), target: num(hass, guaranteed, 1) })}</b>
+          <b>${t(lang, "hours_of", { done: num(lang, filtered, 1), target: num(lang, guaranteed, 1) })}</b>
           ${maximum !== null
-            ? html`<span class="muted"> · ${t(hass, "hours_max", { max: num(hass, maximum, 1) })}</span>`
+            ? html`<span class="muted"> · ${t(lang, "hours_max", { max: num(lang, maximum, 1) })}</span>`
             : nothing}
         </span>
       </div>
@@ -559,7 +643,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           ${done.map((span) => bar(span, "slot done"))}
         </svg>
         ${deadline >= start && deadline <= end
-          ? html`<div class="mark deadline" style="left:${pct(deadline)}%" title=${t(hass, "deadline")}>
+          ? html`<div class="mark deadline" style="left:${pct(deadline)}%" title=${t(lang, "deadline")}>
               <span></span>
             </div>`
           : nothing}
@@ -572,11 +656,11 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         })}
       </div>
       <div class="legend">
-        <span><i class="key done"></i>${t(hass, "done")}</span>
-        ${hasSolar ? html`<span><i class="key solar"></i>${t(hass, "solar")}</span>` : nothing}
-        ${hasGrid ? html`<span><i class="key grid"></i>${t(hass, "grid")}</span>` : nothing}
-        ${pendingSpan ? html`<span><i class="key pending"></i>${t(hass, "pending")}</span>` : nothing}
-        <span><i class="key deadline"></i>${t(hass, "deadline")}
+        <span><i class="key done"></i>${t(lang, "done")}</span>
+        ${hasSolar ? html`<span><i class="key solar"></i>${t(lang, "solar")}</span>` : nothing}
+        ${hasGrid ? html`<span><i class="key grid"></i>${t(lang, "grid")}</span>` : nothing}
+        ${pendingSpan ? html`<span><i class="key pending"></i>${t(lang, "pending")}</span>` : nothing}
+        <span><i class="key deadline"></i>${t(lang, "deadline")}
           ${new Date(deadline).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
       </div>
     </div>`;
@@ -589,7 +673,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   }
 
   private _renderBottle(product: "acid" | "chlorine"): TemplateResult {
-    const hass = this.hass;
+    const lang = this._lang;
     const percent = this.value(`${product}_remaining_percent`);
     const remaining = this.value(`${product}_remaining`);
     const days = this.value(`${product}_days_remaining`);
@@ -612,26 +696,26 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         <path class="bottle-outline" d="M11 2h12v6l5 6v34a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V14l5-6z" />
       </svg>
       <div class="bottle-text">
-        <span class="label">${t(hass, product)}</span>
+        <span class="label">${t(lang, product)}</span>
         <span class="bottle-level">
-          ${num(hass, percent, 0)}<small> %</small>
+          ${num(lang, percent, 0)}<small> %</small>
           ${low
-            ? html`<span class="chip ${empty ? "bad" : "warn"} tiny">${t(hass, empty ? "empty" : "low")}</span>`
+            ? html`<span class="chip ${empty ? "bad" : "warn"} tiny">${t(lang, empty ? "empty" : "low")}</span>`
             : nothing}
         </span>
         <span class="muted small">
-          ${remaining !== null ? html`${num(hass, remaining / 1000, 1)} L` : "—"}
-          ${days !== null ? html` · ${t(hass, "days_left", { days: num(hass, days, 0) })}` : nothing}
+          ${remaining !== null ? html`${num(lang, remaining / 1000, 1)} L` : "—"}
+          ${days !== null ? html` · ${t(lang, "days_left", { days: num(lang, days, 0) })}` : nothing}
         </span>
         ${today !== null && today > 0
-          ? html`<span class="muted small">+${num(hass, today, 0)} mL</span>`
+          ? html`<span class="muted small">+${num(lang, today, 0)} mL</span>`
           : nothing}
       </div>
     </div>`;
   }
 
   private _renderProbes(): TemplateResult | typeof nothing {
-    const hass = this.hass;
+    const lang = this._lang;
     const probes = (["ph", "orp"] as const).filter(
       (probe) => this.eid(`${probe}_confidence`) || this.eid(`${probe}_calibration_due`),
     );
@@ -662,27 +746,27 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
                 ? "confidence_low"
                 : null;
         return html`<div class="probe">
-          <span class="chip ${cls}"><span class="dot"></span>${t(hass, probe === "ph" ? "probe_ph" : "probe_orp")}</span>
+          <span class="chip ${cls}"><span class="dot"></span>${t(lang, probe === "ph" ? "probe_ph" : "probe_orp")}</span>
           <span class="probe-text">
-            ${key ? t(hass, key) : "—"}
+            ${key ? t(lang, key) : "—"}
             ${due !== null
               ? html`<span class="muted">
                   ·
                   ${due >= 0
-                    ? t(hass, "recalibrate_in", { days: num(hass, due, 0) })
-                    : html`<span class="warn-text">${t(hass, "recalibrate_overdue", { days: num(hass, -due, 0) })}</span>`}
+                    ? t(lang, "recalibrate_in", { days: num(lang, due, 0) })
+                    : html`<span class="warn-text">${t(lang, "recalibrate_overdue", { days: num(lang, -due, 0) })}</span>`}
                 </span>`
               : nothing}
             ${life !== null
-              ? html`<span class="muted"> · ${t(hass, "life_left", { percent: num(hass, life, 0) })}</span>`
+              ? html`<span class="muted"> · ${t(lang, "life_left", { percent: num(lang, life, 0) })}</span>`
               : nothing}
           </span>
         </div>`;
       })}
       ${modelKey !== null
         ? html`<div class="probe">
-            <span class="chip accent"><span class="dot"></span>${t(hass, "model")}</span>
-            <span class="probe-text">${t(hass, modelKey)}</span>
+            <span class="chip accent"><span class="dot"></span>${t(lang, "model")}</span>
+            <span class="probe-text">${t(lang, modelKey)}</span>
           </div>`
         : nothing}
     </div>`;
@@ -712,7 +796,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         stroke-width: 1.600;
         stroke-linecap: round;
         stroke-linejoin: round;
-        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pw-accent) 60%, transparent));
+        filter: drop-shadow(0 0 6px var(--pw-accent-60));
       }
       .layout {
         display: grid;
@@ -744,7 +828,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .water {
         position: absolute;
-        inset: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         width: 100%;
         height: 100%;
         display: block;
@@ -820,11 +907,11 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .bubbles.acid .bubble {
         stroke: var(--pw-acid);
-        fill: color-mix(in srgb, var(--pw-acid) 45%, #fff);
+        fill: var(--pw-acid-bubble);
       }
       .bubbles.chlorine .bubble {
         stroke: var(--pw-chlorine);
-        fill: color-mix(in srgb, var(--pw-chlorine) 40%, #fff);
+        fill: var(--pw-chlorine-bubble);
       }
       .b1 {
         animation-delay: 0.350s;
@@ -866,7 +953,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .pool-overlay {
         position: absolute;
-        inset: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -909,6 +999,12 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .warn-text {
         color: var(--pw-warn);
+      }
+      .note-text {
+        opacity: 0.75;
+      }
+      .water-temp.raw {
+        opacity: 0.55;
       }
       .bad-text {
         color: var(--pw-bad);
@@ -1052,7 +1148,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         stroke-width: 7;
         stroke-linecap: round;
         opacity: 0.85;
-        filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pw-ok) 70%, transparent));
+        filter: drop-shadow(0 0 4px var(--pw-ok-70));
       }
       .setpoint {
         stroke: var(--pw-text);
@@ -1078,6 +1174,34 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .invalid .reading {
         opacity: 0.6;
+      }
+      /* A raw reading, not validated: grey, and the band is not coloured. */
+      .flag {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--pw-muted);
+        white-space: nowrap;
+        padding: 1px 7px;
+        border-radius: 999px;
+        border: 1px solid var(--pw-panel-border);
+        background: var(--pw-panel);
+      }
+      .raw .band {
+        stroke: var(--pw-muted);
+        opacity: 0.35;
+        filter: none;
+      }
+      .raw .marker {
+        fill: var(--pw-muted);
+        stroke: var(--pw-muted);
+        opacity: 0.55;
+      }
+      .raw .marker-glow {
+        opacity: 0;
+      }
+      .raw .reading {
+        fill: var(--pw-muted);
+        opacity: 1;
       }
       .reading-unit {
         fill: var(--pw-muted);
@@ -1160,7 +1284,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .slot.done {
         fill: var(--pw-accent);
-        filter: drop-shadow(0 0 3px color-mix(in srgb, var(--pw-accent) 60%, transparent));
+        filter: drop-shadow(0 0 3px var(--pw-accent-60));
       }
       .slot.solar {
         fill: var(--pw-solar);
@@ -1274,9 +1398,15 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         align-items: center;
         gap: 12px;
         --pw-product: var(--pw-acid);
+        --pw-product-line: var(--pw-product);
       }
       .bottle.chlorine {
         --pw-product: var(--pw-chlorine);
+      }
+      @supports (color: color-mix(in srgb, red 50%, blue)) {
+        .bottle {
+          --pw-product-line: color-mix(in srgb, var(--pw-product) 70%, var(--pw-text));
+        }
       }
       .bottle svg {
         width: 34px;
@@ -1297,7 +1427,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .bottle-outline {
         fill: none;
-        stroke: color-mix(in srgb, var(--pw-product) 70%, var(--pw-text));
+        stroke: var(--pw-product-line);
         stroke-width: 1.500;
         stroke-linejoin: round;
       }
@@ -1358,10 +1488,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         border-radius: 16px;
         background: linear-gradient(
           135deg,
-          color-mix(in srgb, var(--pw-accent) 12%, transparent),
-          color-mix(in srgb, var(--pw-accent) 4%, transparent)
+          var(--pw-accent-12),
+          var(--pw-accent-4)
         );
-        border: 1px solid color-mix(in srgb, var(--pw-accent) 25%, transparent);
+        border: 1px solid var(--pw-accent-25);
       }
       .explanation svg {
         width: 18px;
@@ -1377,45 +1507,48 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
 
       /* Wide: the pool on the left, the rest beside and below it. */
-      @container (min-width: 620px) {
-        .pool {
-          grid-column: 1;
-          height: auto;
-          min-height: 230px;
+      ${sized("(min-width: 620px)", "pw-wide", [
+        [".pool", "grid-column:1;height:auto;min-height:230px"],
+        [".gauges", "grid-column:2"],
+        [".bottles", "grid-column:1"],
+        [".probes", "grid-column:2"],
+        [".big", "font-size:54px"],
+      ])}
+      ${sized("(max-width: 380px)", "pw-narrow", [
+        ["ha-card", "padding:12px"],
+        [".bottles", "grid-template-columns:1fr"],
+        [".big", "font-size:38px"],
+        [".pool", "height:170px"],
+        [".reading", "font-size:23px"],
+        [".boost span small", "display:none"],
+      ])}
+      /* Without the blur behind them, the chips over the water need more body. */
+      @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        .pool-actions .chip {
+          background: rgba(4, 20, 36, 0.78);
         }
-        .gauges {
-          grid-column: 2;
+        .boost {
+          background: linear-gradient(135deg, rgba(40, 150, 190, 0.85), rgba(40, 96, 200, 0.85));
         }
-        .bottles {
-          grid-column: 1;
-        }
-        .probes {
-          grid-column: 2;
-        }
-        .big {
-          font-size: 54px;
-        }
-      }
-      @container (max-width: 380px) {
-        ha-card {
-          padding: 12px;
-        }
-        .bottles {
-          grid-template-columns: 1fr;
-        }
-        .big {
-          font-size: 38px;
-        }
-        .pool {
-          height: 170px;
-        }
-        .reading {
-          font-size: 23px;
-        }
-        .boost span small {
-          display: none;
+        .boost.active {
+          background: linear-gradient(135deg, rgba(214, 150, 20, 0.9), rgba(214, 96, 20, 0.9));
         }
       }
+      ${gapFallback([
+        [".water-temp > * + *", "left", 4],
+        [".pool-actions > * + *:not(.boost)", "left", 8],
+        [".boost > * + *", "left", 8],
+        [".gauge > * + *", "top", 4],
+        [".trend svg", "right", 3],
+        [".gauge-status > * + *", "left", 6],
+        [".legend > span", "right", 14],
+        [".legend span > i", "right", 5],
+        [".bottle > * + *", "left", 12],
+        [".bottle-level > .chip", "left", 6],
+        [".probes > * + *", "top", 8],
+        [".probe > * + *", "left", 10],
+        [".explanation > * + *", "left", 10],
+      ])}
       @media (prefers-reduced-motion: reduce) {
         .wave,
         .caustics,

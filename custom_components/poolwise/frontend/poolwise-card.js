@@ -1,4 +1,9 @@
-const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,s=Symbol(),i=new WeakMap;let a=class{constructor(t,e,i){if(this._$cssResult$=!0,i!==s)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e}get styleSheet(){let t=this.o;const s=this.t;if(e&&void 0===t){const e=void 0!==s&&1===s.length;e&&(t=i.get(s)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&i.set(s,t))}return t}toString(){return this.cssText}};const o=(t,...e)=>{const i=1===t.length?t[0]:e.reduce((e,s,i)=>e+(t=>{if(!0===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+t[i+1],t[0]);return new a(i,t,s)},r=e?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const s of t.cssRules)e+=s.cssText;return(t=>new a("string"==typeof t?t:t+"",void 0,s))(e)})(t):t,{is:n,defineProperty:l,getOwnPropertyDescriptor:p,getOwnPropertyNames:d,getOwnPropertySymbols:h,getPrototypeOf:c}=Object,u=globalThis,g=u.trustedTypes,f=g?g.emptyScript:"",m=u.reactiveElementPolyfillSupport,_=(t,e)=>t,b={toAttribute(t,e){switch(e){case Boolean:t=t?f:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t)}return t},fromAttribute(t,e){let s=t;switch(e){case Boolean:s=null!==t;break;case Number:s=null===t?null:Number(t);break;case Object:case Array:try{s=JSON.parse(t)}catch(t){s=null}}return s}},w=(t,e)=>!n(t,e),x={attribute:!0,type:String,converter:b,reflect:!1,useDefault:!1,hasChanged:w};Symbol.metadata??=Symbol("metadata"),u.litPropertyMetadata??=new WeakMap;let $=class extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,e=x){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(t,e),!e.noAccessor){const s=Symbol(),i=this.getPropertyDescriptor(t,s,e);void 0!==i&&l(this.prototype,t,i)}}static getPropertyDescriptor(t,e,s){const{get:i,set:a}=p(this.prototype,t)??{get(){return this[e]},set(t){this[e]=t}};return{get:i,set(e){const o=i?.call(this);a?.call(this,e),this.requestUpdate(t,o,s)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){return this.elementProperties.get(t)??x}static _$Ei(){if(this.hasOwnProperty(_("elementProperties")))return;const t=c(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(_("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(_("properties"))){const t=this.properties,e=[...d(t),...h(t)];for(const s of e)this.createProperty(s,t[s])}const t=this[Symbol.metadata];if(null!==t){const e=litPropertyMetadata.get(t);if(void 0!==e)for(const[t,s]of e)this.elementProperties.set(t,s)}this._$Eh=new Map;for(const[t,e]of this.elementProperties){const s=this._$Eu(t,e);void 0!==s&&this._$Eh.set(s,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){const e=[];if(Array.isArray(t)){const s=new Set(t.flat(1/0).reverse());for(const t of s)e.unshift(r(t))}else void 0!==t&&e.push(r(t));return e}static _$Eu(t,e){const s=e.attribute;return!1===s?void 0:"string"==typeof s?s:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this))}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.()}removeController(t){this._$EO?.delete(t)}_$E_(){const t=new Map,e=this.constructor.elementProperties;for(const s of e.keys())this.hasOwnProperty(s)&&(t.set(s,this[s]),delete this[s]);t.size>0&&(this._$Ep=t)}createRenderRoot(){const s=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return((s,i)=>{if(e)s.adoptedStyleSheets=i.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of i){const i=document.createElement("style"),a=t.litNonce;void 0!==a&&i.setAttribute("nonce",a),i.textContent=e.cssText,s.appendChild(i)}})(s,this.constructor.elementStyles),s}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(t=>t.hostConnected?.())}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.())}attributeChangedCallback(t,e,s){this._$AK(t,s)}_$ET(t,e){const s=this.constructor.elementProperties.get(t),i=this.constructor._$Eu(t,s);if(void 0!==i&&!0===s.reflect){const a=(void 0!==s.converter?.toAttribute?s.converter:b).toAttribute(e,s.type);this._$Em=t,null==a?this.removeAttribute(i):this.setAttribute(i,a),this._$Em=null}}_$AK(t,e){const s=this.constructor,i=s._$Eh.get(t);if(void 0!==i&&this._$Em!==i){const t=s.getPropertyOptions(i),a="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:b;this._$Em=i;const o=a.fromAttribute(e,t.type);this[i]=o??this._$Ej?.get(i)??o,this._$Em=null}}requestUpdate(t,e,s,i=!1,a){if(void 0!==t){const o=this.constructor;if(!1===i&&(a=this[t]),s??=o.getPropertyOptions(t),!((s.hasChanged??w)(a,e)||s.useDefault&&s.reflect&&a===this._$Ej?.get(t)&&!this.hasAttribute(o._$Eu(t,s))))return;this.C(t,e,s)}!1===this.isUpdatePending&&(this._$ES=this._$EP())}C(t,e,{useDefault:s,reflect:i,wrapped:a},o){s&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,o??e??this[t]),!0!==a||void 0!==o)||(this._$AL.has(t)||(this.hasUpdated||s||(e=void 0),this._$AL.set(t,e)),!0===i&&this._$Em!==t&&(this._$Eq??=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,e]of this._$Ep)this[t]=e;this._$Ep=void 0}const t=this.constructor.elementProperties;if(t.size>0)for(const[e,s]of t){const{wrapped:t}=s,i=this[e];!0!==t||this._$AL.has(e)||void 0===i||this.C(e,void 0,s,i)}}let t=!1;const e=this._$AL;try{t=this.shouldUpdate(e),t?(this.willUpdate(e),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(e)):this._$EM()}catch(e){throw t=!1,this._$EM(),e}t&&this._$AE(e)}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(t){}firstUpdated(t){}};$.elementStyles=[],$.shadowRootOptions={mode:"open"},$[_("elementProperties")]=new Map,$[_("finalized")]=new Map,m?.({ReactiveElement:$}),(u.reactiveElementVersions??=[]).push("2.1.2");const v=globalThis,y=t=>t,k=v.trustedTypes,A=k?k.createPolicy("lit-html",{createHTML:t=>t}):void 0,S="$lit$",M=`lit$${Math.random().toFixed(9).slice(2)}$`,E="?"+M,P=`<${E}>`,C=document,z=()=>C.createComment(""),H=t=>null===t||"object"!=typeof t&&"function"!=typeof t,T=Array.isArray,R="[ \t\n\f\r]",O=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,U=/-->/g,D=/>/g,L=RegExp(`>|${R}(?:([^\\s"'>=/]+)(${R}*=${R}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),N=/'/g,B=/"/g,j=/^(?:script|style|textarea|title)$/i,F=t=>(e,...s)=>({_$litType$:t,strings:e,values:s}),I=F(1),W=F(2),q=Symbol.for("lit-noChange"),G=Symbol.for("lit-nothing"),V=new WeakMap,X=C.createTreeWalker(C,129);function Z(t,e){if(!T(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==A?A.createHTML(e):e}const J=(t,e)=>{const s=t.length-1,i=[];let a,o=2===e?"<svg>":3===e?"<math>":"",r=O;for(let e=0;e<s;e++){const s=t[e];let n,l,p=-1,d=0;for(;d<s.length&&(r.lastIndex=d,l=r.exec(s),null!==l);)d=r.lastIndex,r===O?"!--"===l[1]?r=U:void 0!==l[1]?r=D:void 0!==l[2]?(j.test(l[2])&&(a=RegExp("</"+l[2],"g")),r=L):void 0!==l[3]&&(r=L):r===L?">"===l[0]?(r=a??O,p=-1):void 0===l[1]?p=-2:(p=r.lastIndex-l[2].length,n=l[1],r=void 0===l[3]?L:'"'===l[3]?B:N):r===B||r===N?r=L:r===U||r===D?r=O:(r=L,a=void 0);const h=r===L&&t[e+1].startsWith("/>")?" ":"";o+=r===O?s+P:p>=0?(i.push(n),s.slice(0,p)+S+s.slice(p)+M+h):s+M+(-2===p?e:h)}return[Z(t,o+(t[s]||"<?>")+(2===e?"</svg>":3===e?"</math>":"")),i]};class K{constructor({strings:t,_$litType$:e},s){let i;this.parts=[];let a=0,o=0;const r=t.length-1,n=this.parts,[l,p]=J(t,e);if(this.el=K.createElement(l,s),X.currentNode=this.el.content,2===e||3===e){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes)}for(;null!==(i=X.nextNode())&&n.length<r;){if(1===i.nodeType){if(i.hasAttributes())for(const t of i.getAttributeNames())if(t.endsWith(S)){const e=p[o++],s=i.getAttribute(t).split(M),r=/([.?@])?(.*)/.exec(e);n.push({type:1,index:a,name:r[2],strings:s,ctor:"."===r[1]?st:"?"===r[1]?it:"@"===r[1]?at:et}),i.removeAttribute(t)}else t.startsWith(M)&&(n.push({type:6,index:a}),i.removeAttribute(t));if(j.test(i.tagName)){const t=i.textContent.split(M),e=t.length-1;if(e>0){i.textContent=k?k.emptyScript:"";for(let s=0;s<e;s++)i.append(t[s],z()),X.nextNode(),n.push({type:2,index:++a});i.append(t[e],z())}}}else if(8===i.nodeType)if(i.data===E)n.push({type:2,index:a});else{let t=-1;for(;-1!==(t=i.data.indexOf(M,t+1));)n.push({type:7,index:a}),t+=M.length-1}a++}}static createElement(t,e){const s=C.createElement("template");return s.innerHTML=t,s}}function Y(t,e,s=t,i){if(e===q)return e;let a=void 0!==i?s._$Co?.[i]:s._$Cl;const o=H(e)?void 0:e._$litDirective$;return a?.constructor!==o&&(a?._$AO?.(!1),void 0===o?a=void 0:(a=new o(t),a._$AT(t,s,i)),void 0!==i?(s._$Co??=[])[i]=a:s._$Cl=a),void 0!==a&&(e=Y(t,a._$AS(t,e.values),a,i)),e}class Q{constructor(t,e){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:e},parts:s}=this._$AD,i=(t?.creationScope??C).importNode(e,!0);X.currentNode=i;let a=X.nextNode(),o=0,r=0,n=s[0];for(;void 0!==n;){if(o===n.index){let e;2===n.type?e=new tt(a,a.nextSibling,this,t):1===n.type?e=new n.ctor(a,n.name,n.strings,this,t):6===n.type&&(e=new ot(a,this,t)),this._$AV.push(e),n=s[++r]}o!==n?.index&&(a=X.nextNode(),o++)}return X.currentNode=C,i}p(t){let e=0;for(const s of this._$AV)void 0!==s&&(void 0!==s.strings?(s._$AI(t,s,e),e+=s.strings.length-2):s._$AI(t[e])),e++}}class tt{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,e,s,i){this.type=2,this._$AH=G,this._$AN=void 0,this._$AA=t,this._$AB=e,this._$AM=s,this.options=i,this._$Cv=i?.isConnected??!0}get parentNode(){let t=this._$AA.parentNode;const e=this._$AM;return void 0!==e&&11===t?.nodeType&&(t=e.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,e=this){t=Y(this,t,e),H(t)?t===G||null==t||""===t?(this._$AH!==G&&this._$AR(),this._$AH=G):t!==this._$AH&&t!==q&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):(t=>T(t)||"function"==typeof t?.[Symbol.iterator])(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==G&&H(this._$AH)?this._$AA.nextSibling.data=t:this.T(C.createTextNode(t)),this._$AH=t}$(t){const{values:e,_$litType$:s}=t,i="number"==typeof s?this._$AC(t):(void 0===s.el&&(s.el=K.createElement(Z(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===i)this._$AH.p(e);else{const t=new Q(i,this),s=t.u(this.options);t.p(e),this.T(s),this._$AH=t}}_$AC(t){let e=V.get(t.strings);return void 0===e&&V.set(t.strings,e=new K(t)),e}k(t){T(this._$AH)||(this._$AH=[],this._$AR());const e=this._$AH;let s,i=0;for(const a of t)i===e.length?e.push(s=new tt(this.O(z()),this.O(z()),this,this.options)):s=e[i],s._$AI(a),i++;i<e.length&&(this._$AR(s&&s._$AB.nextSibling,i),e.length=i)}_$AR(t=this._$AA.nextSibling,e){for(this._$AP?.(!1,!0,e);t!==this._$AB;){const e=y(t).nextSibling;y(t).remove(),t=e}}setConnected(t){void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t))}}class et{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,e,s,i,a){this.type=1,this._$AH=G,this._$AN=void 0,this.element=t,this.name=e,this._$AM=i,this.options=a,s.length>2||""!==s[0]||""!==s[1]?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=G}_$AI(t,e=this,s,i){const a=this.strings;let o=!1;if(void 0===a)t=Y(this,t,e,0),o=!H(t)||t!==this._$AH&&t!==q,o&&(this._$AH=t);else{const i=t;let r,n;for(t=a[0],r=0;r<a.length-1;r++)n=Y(this,i[s+r],e,r),n===q&&(n=this._$AH[r]),o||=!H(n)||n!==this._$AH[r],n===G?t=G:t!==G&&(t+=(n??"")+a[r+1]),this._$AH[r]=n}o&&!i&&this.j(t)}j(t){t===G?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"")}}class st extends et{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===G?void 0:t}}class it extends et{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==G)}}class at extends et{constructor(t,e,s,i,a){super(t,e,s,i,a),this.type=5}_$AI(t,e=this){if((t=Y(this,t,e,0)??G)===q)return;const s=this._$AH,i=t===G&&s!==G||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,a=t!==G&&(s===G||i);i&&this.element.removeEventListener(this.name,this,s),a&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t)}}class ot{constructor(t,e,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=e,this.options=s}get _$AU(){return this._$AM._$AU}_$AI(t){Y(this,t)}}const rt=v.litHtmlPolyfillSupport;rt?.(K,tt),(v.litHtmlVersions??=[]).push("3.3.3");const nt=globalThis;class lt extends ${constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=((t,e,s)=>{const i=s?.renderBefore??e;let a=i._$litPart$;if(void 0===a){const t=s?.renderBefore??null;i._$litPart$=a=new tt(e.insertBefore(z(),t),t,void 0,s??{})}return a._$AI(t),a})(e,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return q}}lt._$litElement$=!0,lt.finalized=!0,nt.litElementHydrateSupport?.({LitElement:lt});const pt=nt.litElementPolyfillSupport;pt?.({LitElement:lt}),(nt.litElementVersions??=[]).push("4.2.2");const dt=new Set(["unknown","unavailable","","none"]);function ht(t,e){if(!t||!e)return;const s=t.states[e];return s&&!dt.has(s.state)?s:void 0}function ct(t,e){const s=ht(t,e);if(!s)return null;const i=Number(s.state);return Number.isFinite(i)?i:null}function ut(t,e){const s=ht(t,e);return s?"on"===s.state||"off"!==s.state&&null:null}async function gt(t,e,s,i){const a=e.filter(Boolean);if(!a.length)return{};return await t.callWS({type:"history/history_during_period",start_time:s.toISOString(),end_time:i.toISOString(),entity_ids:a,minimal_response:!0,no_attributes:!0,significant_changes_only:!1})||{}}function ft(t){const e=[];for(const s of t||[]){if(dt.has(s.s))continue;const t=Number(s.s);Number.isFinite(t)&&e.push({t:1e3*s.lu,v:t})}return e}function mt(t,e,s=t=>"on"===t){const i=[];let a=null;for(const e of t||[]){const t=1e3*e.lu,o=s(e.s);o&&null===a&&(a=t),o||null===a||(i.push({start:a,end:t}),a=null)}return null!==a&&i.push({start:a,end:e}),i}function _t(t,e,s=240){if(t.length<=s)return t;const i=(e.end-e.start)/s,a=[];let o=0;for(let r=0;r<s;r++){const s=e.start+(r+1)*i;let n=0,l=0,p=1/0,d=-1/0;for(;o<t.length&&t[o].t<s;){const e=t[o].v;n+=e,l++,e<p&&(p=e),e>d&&(d=e),o++}l&&a.push({t:s-i/2,v:n/l,lo:p,hi:d})}return a}async function bt(t,e,s,i,a,o){const r=e.filter(Boolean);if(!r.length)return{};return await t.callWS({type:"recorder/statistics_during_period",start_time:s.toISOString(),end_time:i.toISOString(),statistic_ids:r,period:a,types:o})||{}}function wt(t){const e=[];for(const s of t||[])null!==s.change&&void 0!==s.change&&e.push({t:s.start,v:Math.max(s.change,0)});return e}function xt(t,e){let s=null,i=1/0;for(const a of t){const t=Math.abs(a.t-e);t<i&&(i=t,s=a)}return s}function $t(t,e){if(!t)return e;const[s,i,a]=t.split(":").map(Number);return Number.isFinite(s)?s+(i||0)/60+(a||0)/3600:e}class vt extends lt{constructor(){super(...arguments),this._failed=!1,this._loading=!1,this._retryAt=0}extraEntities(){return[]}poolReady(){}willUpdate(t){if(t.has("_config")){const t="auto"===this._config?.theme?"auto":"glass";this.getAttribute("theme")!==t&&this.setAttribute("theme",t)}this._maybeLoad()}shouldUpdate(t){if(t.size>1||!t.has("hass"))return!0;const e=t.get("hass");if(!e||!this.hass||!this._pool)return!0;if(e.locale?.language!==this.hass.locale?.language)return!0;const s=[...Object.values(this._pool.entities),...Object.values(this._pool.sources),...this.extraEntities()];for(const t of s)if(t&&e.states[t]!==this.hass.states[t])return!0;return!1}_maybeLoad(){if(!this.hass||!this._config||this._loading)return;const t=this._config.entry_id||null;this._pool&&this._loadedEntry===t||this._failed&&this._loadedEntry===t&&Date.now()<this._retryAt||(this._loading=!0,this._loadedEntry=t,function(t,e){const s={type:"poolwise/config"};return e&&(s.entry_id=e),t.callWS(s)}(this.hass,t||void 0).then(t=>{this._pool=t,this._failed=!1,this.poolReady()}).catch(()=>{this._pool=void 0,this._failed=!0,this._retryAt=Date.now()+3e4,window.setTimeout(()=>this.requestUpdate(),30100)}).finally(()=>{this._loading=!1}))}eid(t){return this._pool?.entities[t]}entity(t){return ht(this.hass,this.eid(t))}value(t){return ct(this.hass,this.eid(t))}on(t){return ut(this.hass,this.eid(t))}stateText(t){const e=this.entity(t);if(!e)return null;try{return this.hass?.formatEntityState?.(e)??e.state}catch{return e.state}}}vt.properties={hass:{attribute:!1},_config:{state:!0},_pool:{state:!0},_failed:{state:!0}};const yt={loading:"Loading PoolWise…",error:"PoolWise is not available",error_hint:"Check that the integration is set up and loaded.",water:"Water",air:"Air",stale:"old reading",pump_on:"Pump running",pump_off:"Pump stopped",pump_unknown:"Pump unknown",boost:"Boost",boost_start:"Boost {hours} h",boost_cancel:"Cancel boost",boost_left:"{time} left",urgency:"Urgent",interlock:"Dosing without flow",ph:"pH",orp:"ORP",setpoint:"setpoint",filtration:"Filtration today",done:"Done",solar:"Solar",grid:"Grid",pending:"Pending",deadline:"Deadline",hours_of:"{done} of {target} h",hours_max:"max {max} h",acid:"Acid",chlorine:"Chlorine",days_left:"{days} d left",low:"low",empty:"empty",blocked:"blocked",probes:"Probes",probe_ph:"pH probe",probe_orp:"ORP probe",confidence_high:"High confidence",confidence_medium:"Medium confidence",confidence_low:"Low confidence",recalibrate_in:"recalibrate in {days} d",recalibrate_overdue:"recalibration {days} d overdue",life_left:"{percent} % life",model:"Model",model_learning:"Learning",temperature:"Temperature",consumption:"Product dosed",filtration_hours:"Filtration hours per day",dose:"dose",average:"average",pump_running_band:"pump running",ideal_band:"ideal band",no_data:"No data in this range",range_24h:"24 h",range_7d:"7 d",range_30d:"30 d",range_1y:"1 year",charts_title:"Pool charts",ed_entry:"PoolWise entry",ed_title:"Title",ed_theme:"Style",ed_theme_glass:"Dark glass",ed_theme_auto:"Follow the Home Assistant theme",ed_range:"Default range",ed_show_pool:"Pool",ed_show_gauges:"pH and ORP gauges",ed_show_sparklines:"24 h mini charts",ed_show_timeline:"Filtration plan",ed_show_bottles:"Bottles",ed_show_probes:"Probes",ed_show_explanation:"What it is doing and why",ed_show_ph:"pH",ed_show_orp:"ORP",ed_show_temperature:"Temperature",ed_show_consumption:"Product dosed",ed_show_filtration:"Filtration hours",ed_sections:"Sections",ed_only_entry:"(the only pool)"},kt={loading:"Cargando PoolWise…",error:"PoolWise no está disponible",error_hint:"Comprueba que la integración está configurada y cargada.",water:"Agua",air:"Aire",stale:"lectura antigua",pump_on:"Bomba en marcha",pump_off:"Bomba parada",pump_unknown:"Bomba desconocida",boost:"Boost",boost_start:"Boost {hours} h",boost_cancel:"Cancelar Boost",boost_left:"quedan {time}",urgency:"Urgente",interlock:"Dosificación sin caudal",ph:"pH",orp:"ORP",setpoint:"consigna",filtration:"Filtrado de hoy",done:"Hecho",solar:"Solar",grid:"Red",pending:"Pendiente",deadline:"Hora límite",hours_of:"{done} de {target} h",hours_max:"máx. {max} h",acid:"Ácido",chlorine:"Cloro",days_left:"{days} d restantes",low:"baja",empty:"vacía",blocked:"bloqueado",probes:"Sondas",probe_ph:"Sonda de pH",probe_orp:"Sonda de ORP",confidence_high:"Confianza alta",confidence_medium:"Confianza media",confidence_low:"Confianza baja",recalibrate_in:"recalibrar en {days} d",recalibrate_overdue:"recalibración atrasada {days} d",life_left:"{percent} % de vida",model:"Modelo",model_learning:"Aprendiendo",temperature:"Temperatura",consumption:"Producto dosificado",filtration_hours:"Horas de filtrado por día",dose:"dosis",average:"media",pump_running_band:"bomba en marcha",ideal_band:"banda ideal",no_data:"Sin datos en este rango",range_24h:"24 h",range_7d:"7 d",range_30d:"30 d",range_1y:"1 año",charts_title:"Gráficas de la piscina",ed_entry:"Entrada de PoolWise",ed_title:"Título",ed_theme:"Estilo",ed_theme_glass:"Cristal oscuro",ed_theme_auto:"Seguir el tema de Home Assistant",ed_range:"Rango por defecto",ed_show_pool:"Piscina",ed_show_gauges:"Indicadores de pH y ORP",ed_show_sparklines:"Minigráficas de 24 h",ed_show_timeline:"Plan de filtrado",ed_show_bottles:"Garrafas",ed_show_probes:"Sondas",ed_show_explanation:"Qué está haciendo y por qué",ed_show_ph:"pH",ed_show_orp:"ORP",ed_show_temperature:"Temperatura",ed_show_consumption:"Producto dosificado",ed_show_filtration:"Horas de filtrado",ed_sections:"Secciones",ed_only_entry:"(la única piscina)"};function At(t){return t?.locale?.language||t?.language||"en"}function St(t){return At(t).toLowerCase().startsWith("es")}function Mt(t,e,s={}){let i=(St(t)?kt:yt)[e]??yt[e]??e;for(const[t,e]of Object.entries(s))i=i.replace(`{${t}}`,String(e));return i}function Et(t,e,s=1){if(null==e||!Number.isFinite(e))return"—";const i=e.toFixed(s);return St(t)?i.replace(".",","):i}const Pt=o`
+var t,e,i,a,s,o;const n=globalThis,r=n.ShadowRoot&&(void 0===n.ShadyCSS||n.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,l=Symbol(),d=new WeakMap;let p=class{constructor(t,e,i){if(this._$cssResult$=!0,i!==l)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e}get styleSheet(){let t=this.o;const e=this.t;if(r&&void 0===t){const i=void 0!==e&&1===e.length;i&&(t=d.get(e)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),i&&d.set(e,t))}return t}toString(){return this.cssText}};const c=t=>new p("string"==typeof t?t:t+"",void 0,l),h=(t,...e)=>{const i=1===t.length?t[0]:e.reduce((e,i,a)=>e+(t=>{if(!0===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(i)+t[a+1],t[0]);return new p(i,t,l)},u=r?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const i of t.cssRules)e+=i.cssText;return c(e)})(t):t,{is:g,defineProperty:f,getOwnPropertyDescriptor:_,getOwnPropertyNames:m,getOwnPropertySymbols:v,getPrototypeOf:b}=Object,w=globalThis,$=w.trustedTypes,x=$?$.emptyScript:"",y=w.reactiveElementPolyfillSupport,k=(t,e)=>t,A={toAttribute(t,e){switch(e){case Boolean:t=t?x:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t)}return t},fromAttribute(t,e){let i=t;switch(e){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t)}catch(t){i=null}}return i}},S=(t,e)=>!g(t,e),M={attribute:!0,type:String,converter:A,reflect:!1,useDefault:!1,hasChanged:S};null!==(t=Symbol.metadata)&&void 0!==t||(Symbol.metadata=Symbol("metadata")),null!==(e=w.litPropertyMetadata)&&void 0!==e||(w.litPropertyMetadata=new WeakMap);let E=class extends HTMLElement{static addInitializer(t){var e;this._$Ei(),(null!==(e=this.l)&&void 0!==e?e:this.l=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,e=M){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(t,e),!e.noAccessor){const i=Symbol(),a=this.getPropertyDescriptor(t,i,e);void 0!==a&&f(this.prototype,t,a)}}static getPropertyDescriptor(t,e,i){var a;const{get:s,set:o}=null!==(a=_(this.prototype,t))&&void 0!==a?a:{get(){return this[e]},set(t){this[e]=t}};return{get:s,set(e){const a=null==s?void 0:s.call(this);null==o||o.call(this,e),this.requestUpdate(t,a,i)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){var e;return null!==(e=this.elementProperties.get(t))&&void 0!==e?e:M}static _$Ei(){if(this.hasOwnProperty(k("elementProperties")))return;const t=b(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(k("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(k("properties"))){const t=this.properties,e=[...m(t),...v(t)];for(const i of e)this.createProperty(i,t[i])}const t=this[Symbol.metadata];if(null!==t){const e=litPropertyMetadata.get(t);if(void 0!==e)for(const[t,i]of e)this.elementProperties.set(t,i)}this._$Eh=new Map;for(const[t,e]of this.elementProperties){const i=this._$Eu(t,e);void 0!==i&&this._$Eh.set(i,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){const e=[];if(Array.isArray(t)){const i=new Set(t.flat(1/0).reverse());for(const t of i)e.unshift(u(t))}else void 0!==t&&e.push(u(t));return e}static _$Eu(t,e){const i=e.attribute;return!1===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){var t;this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),null===(t=this.constructor.l)||void 0===t||t.forEach(t=>t(this))}addController(t){var e,i;(null!==(e=this._$EO)&&void 0!==e?e:this._$EO=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&(null===(i=t.hostConnected)||void 0===i||i.call(t))}removeController(t){var e;null===(e=this._$EO)||void 0===e||e.delete(t)}_$E_(){const t=new Map,e=this.constructor.elementProperties;for(const i of e.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t)}createRenderRoot(){var t;const e=null!==(t=this.shadowRoot)&&void 0!==t?t:this.attachShadow(this.constructor.shadowRootOptions);return((t,e)=>{if(r)t.adoptedStyleSheets=e.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const i of e){const e=document.createElement("style"),a=n.litNonce;void 0!==a&&e.setAttribute("nonce",a),e.textContent=i.cssText,t.appendChild(e)}})(e,this.constructor.elementStyles),e}connectedCallback(){var t,e;null!==(t=this.renderRoot)&&void 0!==t||(this.renderRoot=this.createRenderRoot()),this.enableUpdating(!0),null===(e=this._$EO)||void 0===e||e.forEach(t=>{var e;return null===(e=t.hostConnected)||void 0===e?void 0:e.call(t)})}enableUpdating(t){}disconnectedCallback(){var t;null===(t=this._$EO)||void 0===t||t.forEach(t=>{var e;return null===(e=t.hostDisconnected)||void 0===e?void 0:e.call(t)})}attributeChangedCallback(t,e,i){this._$AK(t,i)}_$ET(t,e){var i;const a=this.constructor.elementProperties.get(t),s=this.constructor._$Eu(t,a);if(void 0!==s&&!0===a.reflect){const o=(void 0!==(null===(i=a.converter)||void 0===i?void 0:i.toAttribute)?a.converter:A).toAttribute(e,a.type);this._$Em=t,null==o?this.removeAttribute(s):this.setAttribute(s,o),this._$Em=null}}_$AK(t,e){var i,a,s;const o=this.constructor,n=o._$Eh.get(t);if(void 0!==n&&this._$Em!==n){const t=o.getPropertyOptions(n),r="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==(null===(i=t.converter)||void 0===i?void 0:i.fromAttribute)?t.converter:A;this._$Em=n;const l=r.fromAttribute(e,t.type);this[n]=null!==(s=null!=l?l:null===(a=this._$Ej)||void 0===a?void 0:a.get(n))&&void 0!==s?s:l,this._$Em=null}}requestUpdate(t,e,i,a=!1,s){var o,n;if(void 0!==t){const r=this.constructor;if(!1===a&&(s=this[t]),null!=i||(i=r.getPropertyOptions(t)),!((null!==(o=i.hasChanged)&&void 0!==o?o:S)(s,e)||i.useDefault&&i.reflect&&s===(null===(n=this._$Ej)||void 0===n?void 0:n.get(t))&&!this.hasAttribute(r._$Eu(t,i))))return;this.C(t,e,i)}!1===this.isUpdatePending&&(this._$ES=this._$EP())}C(t,e,{useDefault:i,reflect:a,wrapped:s},o){var n,r,l;i&&!(null!==(n=this._$Ej)&&void 0!==n?n:this._$Ej=new Map).has(t)&&(this._$Ej.set(t,null!==(r=null!=o?o:e)&&void 0!==r?r:this[t]),!0!==s||void 0!==o)||(this._$AL.has(t)||(this.hasUpdated||i||(e=void 0),this._$AL.set(t,e)),!0===a&&this._$Em!==t&&(null!==(l=this._$Eq)&&void 0!==l?l:this._$Eq=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){var t,e;if(!this.isUpdatePending)return;if(!this.hasUpdated){if(null!==(t=this.renderRoot)&&void 0!==t||(this.renderRoot=this.createRenderRoot()),this._$Ep){for(const[t,e]of this._$Ep)this[t]=e;this._$Ep=void 0}const e=this.constructor.elementProperties;if(e.size>0)for(const[t,i]of e){const{wrapped:e}=i,a=this[t];!0!==e||this._$AL.has(t)||void 0===a||this.C(t,void 0,i,a)}}let i=!1;const a=this._$AL;try{i=this.shouldUpdate(a),i?(this.willUpdate(a),null===(e=this._$EO)||void 0===e||e.forEach(t=>{var e;return null===(e=t.hostUpdate)||void 0===e?void 0:e.call(t)}),this.update(a)):this._$EM()}catch(a){throw i=!1,this._$EM(),a}i&&this._$AE(a)}willUpdate(t){}_$AE(t){var e;null===(e=this._$EO)||void 0===e||e.forEach(t=>{var e;return null===(e=t.hostUpdated)||void 0===e?void 0:e.call(t)}),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&(this._$Eq=this._$Eq.forEach(t=>this._$ET(t,this[t]))),this._$EM()}updated(t){}firstUpdated(t){}};E.elementStyles=[],E.shadowRootOptions={mode:"open"},E[k("elementProperties")]=new Map,E[k("finalized")]=new Map,null==y||y({ReactiveElement:E}),(null!==(i=w.reactiveElementVersions)&&void 0!==i?i:w.reactiveElementVersions=[]).push("2.1.2");const C=globalThis,P=t=>t,z=C.trustedTypes,H=z?z.createPolicy("lit-html",{createHTML:t=>t}):void 0,T="$lit$",R=`lit$${Math.random().toFixed(9).slice(2)}$`,D="?"+R,O=`<${D}>`,L=document,U=()=>L.createComment(""),N=t=>null===t||"object"!=typeof t&&"function"!=typeof t,B=Array.isArray,j="[ \t\n\f\r]",W=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,F=/-->/g,I=/>/g,q=RegExp(`>|${j}(?:([^\\s"'>=/]+)(${j}*=${j}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),G=/'/g,V=/"/g,X=/^(?:script|style|textarea|title)$/i,Z=t=>(e,...i)=>({_$litType$:t,strings:e,values:i}),J=Z(1),K=Z(2),Y=Symbol.for("lit-noChange"),Q=Symbol.for("lit-nothing"),tt=new WeakMap,et=L.createTreeWalker(L,129);function it(t,e){if(!B(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==H?H.createHTML(e):e}const at=(t,e)=>{const i=t.length-1,a=[];let s,o=2===e?"<svg>":3===e?"<math>":"",n=W;for(let e=0;e<i;e++){const i=t[e];let r,l,d=-1,p=0;for(;p<i.length&&(n.lastIndex=p,l=n.exec(i),null!==l);)p=n.lastIndex,n===W?"!--"===l[1]?n=F:void 0!==l[1]?n=I:void 0!==l[2]?(X.test(l[2])&&(s=RegExp("</"+l[2],"g")),n=q):void 0!==l[3]&&(n=q):n===q?">"===l[0]?(n=null!=s?s:W,d=-1):void 0===l[1]?d=-2:(d=n.lastIndex-l[2].length,r=l[1],n=void 0===l[3]?q:'"'===l[3]?V:G):n===V||n===G?n=q:n===F||n===I?n=W:(n=q,s=void 0);const c=n===q&&t[e+1].startsWith("/>")?" ":"";o+=n===W?i+O:d>=0?(a.push(r),i.slice(0,d)+T+i.slice(d)+R+c):i+R+(-2===d?e:c)}return[it(t,o+(t[i]||"<?>")+(2===e?"</svg>":3===e?"</math>":"")),a]};class st{constructor({strings:t,_$litType$:e},i){let a;this.parts=[];let s=0,o=0;const n=t.length-1,r=this.parts,[l,d]=at(t,e);if(this.el=st.createElement(l,i),et.currentNode=this.el.content,2===e||3===e){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes)}for(;null!==(a=et.nextNode())&&r.length<n;){if(1===a.nodeType){if(a.hasAttributes())for(const t of a.getAttributeNames())if(t.endsWith(T)){const e=d[o++],i=a.getAttribute(t).split(R),n=/([.?@])?(.*)/.exec(e);r.push({type:1,index:s,name:n[2],strings:i,ctor:"."===n[1]?dt:"?"===n[1]?pt:"@"===n[1]?ct:lt}),a.removeAttribute(t)}else t.startsWith(R)&&(r.push({type:6,index:s}),a.removeAttribute(t));if(X.test(a.tagName)){const t=a.textContent.split(R),e=t.length-1;if(e>0){a.textContent=z?z.emptyScript:"";for(let i=0;i<e;i++)a.append(t[i],U()),et.nextNode(),r.push({type:2,index:++s});a.append(t[e],U())}}}else if(8===a.nodeType)if(a.data===D)r.push({type:2,index:s});else{let t=-1;for(;-1!==(t=a.data.indexOf(R,t+1));)r.push({type:7,index:s}),t+=R.length-1}s++}}static createElement(t,e){const i=L.createElement("template");return i.innerHTML=t,i}}function ot(t,e,i=t,a){var s,o,n;if(e===Y)return e;let r=void 0!==a?null===(s=i._$Co)||void 0===s?void 0:s[a]:i._$Cl;const l=N(e)?void 0:e._$litDirective$;return(null==r?void 0:r.constructor)!==l&&(null===(o=null==r?void 0:r._$AO)||void 0===o||o.call(r,!1),void 0===l?r=void 0:(r=new l(t),r._$AT(t,i,a)),void 0!==a?(null!==(n=i._$Co)&&void 0!==n?n:i._$Co=[])[a]=r:i._$Cl=r),void 0!==r&&(e=ot(t,r._$AS(t,e.values),r,a)),e}class nt{constructor(t,e){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){var e;const{el:{content:i},parts:a}=this._$AD,s=(null!==(e=null==t?void 0:t.creationScope)&&void 0!==e?e:L).importNode(i,!0);et.currentNode=s;let o=et.nextNode(),n=0,r=0,l=a[0];for(;void 0!==l;){if(n===l.index){let e;2===l.type?e=new rt(o,o.nextSibling,this,t):1===l.type?e=new l.ctor(o,l.name,l.strings,this,t):6===l.type&&(e=new ht(o,this,t)),this._$AV.push(e),l=a[++r]}n!==(null==l?void 0:l.index)&&(o=et.nextNode(),n++)}return et.currentNode=L,s}p(t){let e=0;for(const i of this._$AV)void 0!==i&&(void 0!==i.strings?(i._$AI(t,i,e),e+=i.strings.length-2):i._$AI(t[e])),e++}}class rt{get _$AU(){var t,e;return null!==(e=null===(t=this._$AM)||void 0===t?void 0:t._$AU)&&void 0!==e?e:this._$Cv}constructor(t,e,i,a){var s;this.type=2,this._$AH=Q,this._$AN=void 0,this._$AA=t,this._$AB=e,this._$AM=i,this.options=a,this._$Cv=null===(s=null==a?void 0:a.isConnected)||void 0===s||s}get parentNode(){let t=this._$AA.parentNode;const e=this._$AM;return void 0!==e&&11===(null==t?void 0:t.nodeType)&&(t=e.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,e=this){t=ot(this,t,e),N(t)?t===Q||null==t||""===t?(this._$AH!==Q&&this._$AR(),this._$AH=Q):t!==this._$AH&&t!==Y&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):(t=>B(t)||"function"==typeof(null==t?void 0:t[Symbol.iterator]))(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==Q&&N(this._$AH)?this._$AA.nextSibling.data=t:this.T(L.createTextNode(t)),this._$AH=t}$(t){var e;const{values:i,_$litType$:a}=t,s="number"==typeof a?this._$AC(t):(void 0===a.el&&(a.el=st.createElement(it(a.h,a.h[0]),this.options)),a);if((null===(e=this._$AH)||void 0===e?void 0:e._$AD)===s)this._$AH.p(i);else{const t=new nt(s,this),e=t.u(this.options);t.p(i),this.T(e),this._$AH=t}}_$AC(t){let e=tt.get(t.strings);return void 0===e&&tt.set(t.strings,e=new st(t)),e}k(t){B(this._$AH)||(this._$AH=[],this._$AR());const e=this._$AH;let i,a=0;for(const s of t)a===e.length?e.push(i=new rt(this.O(U()),this.O(U()),this,this.options)):i=e[a],i._$AI(s),a++;a<e.length&&(this._$AR(i&&i._$AB.nextSibling,a),e.length=a)}_$AR(t=this._$AA.nextSibling,e){var i;for(null===(i=this._$AP)||void 0===i||i.call(this,!1,!0,e);t!==this._$AB;){const e=P(t).nextSibling;P(t).remove(),t=e}}setConnected(t){var e;void 0===this._$AM&&(this._$Cv=t,null===(e=this._$AP)||void 0===e||e.call(this,t))}}class lt{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,e,i,a,s){this.type=1,this._$AH=Q,this._$AN=void 0,this.element=t,this.name=e,this._$AM=a,this.options=s,i.length>2||""!==i[0]||""!==i[1]?(this._$AH=Array(i.length-1).fill(new String),this.strings=i):this._$AH=Q}_$AI(t,e=this,i,a){const s=this.strings;let o=!1;if(void 0===s)t=ot(this,t,e,0),o=!N(t)||t!==this._$AH&&t!==Y,o&&(this._$AH=t);else{const a=t;let n,r;for(t=s[0],n=0;n<s.length-1;n++)r=ot(this,a[i+n],e,n),r===Y&&(r=this._$AH[n]),o||(o=!N(r)||r!==this._$AH[n]),r===Q?t=Q:t!==Q&&(t+=(null!=r?r:"")+s[n+1]),this._$AH[n]=r}o&&!a&&this.j(t)}j(t){t===Q?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,null!=t?t:"")}}class dt extends lt{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===Q?void 0:t}}class pt extends lt{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==Q)}}class ct extends lt{constructor(t,e,i,a,s){super(t,e,i,a,s),this.type=5}_$AI(t,e=this){var i;if((t=null!==(i=ot(this,t,e,0))&&void 0!==i?i:Q)===Y)return;const a=this._$AH,s=t===Q&&a!==Q||t.capture!==a.capture||t.once!==a.once||t.passive!==a.passive,o=t!==Q&&(a===Q||s);s&&this.element.removeEventListener(this.name,this,a),o&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){var e,i;"function"==typeof this._$AH?this._$AH.call(null!==(i=null===(e=this.options)||void 0===e?void 0:e.host)&&void 0!==i?i:this.element,t):this._$AH.handleEvent(t)}}class ht{constructor(t,e,i){this.element=t,this.type=6,this._$AN=void 0,this._$AM=e,this.options=i}get _$AU(){return this._$AM._$AU}_$AI(t){ot(this,t)}}const ut=C.litHtmlPolyfillSupport;null==ut||ut(st,rt),(null!==(a=C.litHtmlVersions)&&void 0!==a?a:C.litHtmlVersions=[]).push("3.3.3");const gt=globalThis;class ft extends E{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){var t,e;const i=super.createRenderRoot();return null!==(t=(e=this.renderOptions).renderBefore)&&void 0!==t||(e.renderBefore=i.firstChild),i}update(t){const e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=((t,e,i)=>{var a,s;const o=null!==(a=null==i?void 0:i.renderBefore)&&void 0!==a?a:e;let n=o._$litPart$;if(void 0===n){const t=null!==(s=null==i?void 0:i.renderBefore)&&void 0!==s?s:null;o._$litPart$=n=new rt(e.insertBefore(U(),t),t,void 0,null!=i?i:{})}return n._$AI(t),n})(e,this.renderRoot,this.renderOptions)}connectedCallback(){var t;super.connectedCallback(),null===(t=this._$Do)||void 0===t||t.setConnected(!0)}disconnectedCallback(){var t;super.disconnectedCallback(),null===(t=this._$Do)||void 0===t||t.setConnected(!1)}render(){return Y}}ft._$litElement$=!0,ft.finalized=!0,null===(s=gt.litElementHydrateSupport)||void 0===s||s.call(gt,{LitElement:ft});const _t=gt.litElementPolyfillSupport;null==_t||_t({LitElement:ft}),(null!==(o=gt.litElementVersions)&&void 0!==o?o:gt.litElementVersions=[]).push("4.2.2");const mt=new Set(["unknown","unavailable","","none"]);function vt(t,e){if(!t||!e)return;const i=t.states[e];return i&&!mt.has(i.state)?i:void 0}function bt(t,e){const i=vt(t,e);if(!i)return null;const a=Number(i.state);return Number.isFinite(a)?a:null}function wt(t,e){const i=vt(t,e);return i?"on"===i.state||"off"!==i.state&&null:null}async function $t(t,e,i,a){const s=e.filter(Boolean);if(!s.length)return{};return await t.callWS({type:"history/history_during_period",start_time:i.toISOString(),end_time:a.toISOString(),entity_ids:s,minimal_response:!0,no_attributes:!0,significant_changes_only:!1})||{}}function xt(t){const e=[];for(const i of t||[]){if(mt.has(i.s))continue;const t=Number(i.s);Number.isFinite(t)&&e.push({t:1e3*i.lu,v:t})}return e}function yt(t,e,i=t=>"on"===t){const a=[];let s=null;for(const e of t||[]){const t=1e3*e.lu,o=i(e.s);o&&null===s&&(s=t),o||null===s||(a.push({start:s,end:t}),s=null)}return null!==s&&a.push({start:s,end:e}),a}function kt(t,e,i=240){if(t.length<=i)return t;const a=(e.end-e.start)/i,s=[];let o=0;for(let n=0;n<i;n++){const i=e.start+(n+1)*a;let r=0,l=0,d=1/0,p=-1/0;for(;o<t.length&&t[o].t<i;){const e=t[o].v;r+=e,l++,e<d&&(d=e),e>p&&(p=e),o++}l&&s.push({t:i-a/2,v:r/l,lo:d,hi:p})}return s}async function At(t,e,i,a,s,o){const n=e.filter(Boolean);if(!n.length)return{};return await t.callWS({type:"recorder/statistics_during_period",start_time:i.toISOString(),end_time:a.toISOString(),statistic_ids:n,period:s,types:o})||{}}function St(t){const e=[];for(const i of t||[])null!==i.change&&void 0!==i.change&&e.push({t:i.start,v:Math.max(i.change,0)});return e}function Mt(t,e){let i=null,a=1/0;for(const s of t){const t=Math.abs(s.t-e);t<a&&(a=t,i=s)}return i}function Et(t,e){if(!t)return e;const[i,a,s]=t.split(":").map(Number);return Number.isFinite(i)?i+(a||0)/60+(s||0)/3600:e}const Ct={loading:"Loading PoolWise…",error:"PoolWise is not available",error_hint:"Check that the integration is set up and loaded.",water:"Water",air:"Air",stale:"old reading",no_flow:"no flow",not_validated:"not validated",valid_in:"valid in {minutes} min",ago_hours:"{hours} h ago",ago_days:"{days} d ago",render_error:"PoolWise could not draw this card",pump_on:"Pump running",pump_off:"Pump stopped",pump_unknown:"Pump unknown",boost:"Boost",boost_start:"Boost {hours} h",boost_cancel:"Cancel boost",boost_left:"{time} left",urgency:"Urgent",interlock:"Dosing without flow",ph:"pH",orp:"ORP",setpoint:"setpoint",filtration:"Filtration today",done:"Done",solar:"Solar",grid:"Grid",pending:"Pending",deadline:"Deadline",hours_of:"{done} of {target} h",hours_max:"max {max} h",acid:"Acid",chlorine:"Chlorine",days_left:"{days} d left",low:"low",empty:"empty",blocked:"blocked",probes:"Probes",probe_ph:"pH probe",probe_orp:"ORP probe",confidence_high:"High confidence",confidence_medium:"Medium confidence",confidence_low:"Low confidence",recalibrate_in:"recalibrate in {days} d",recalibrate_overdue:"recalibration {days} d overdue",life_left:"{percent} % life",model:"Model",model_learning:"Learning",temperature:"Temperature",consumption:"Product dosed",filtration_hours:"Filtration hours per day",dose:"dose",average:"average",pump_running_band:"pump running",ideal_band:"ideal band",no_data:"No data in this range",range_24h:"24 h",range_7d:"7 d",range_30d:"30 d",range_1y:"1 year",charts_title:"Pool charts",ed_entry:"PoolWise entry",ed_title:"Title",ed_theme:"Style",ed_theme_glass:"Dark glass",ed_theme_auto:"Follow the Home Assistant theme",ed_language:"Language",ed_language_auto:"Automatic (your profile, then the server)",ed_language_es:"Spanish",ed_language_en:"English",ed_range:"Default range",ed_show_pool:"Pool",ed_show_gauges:"pH and ORP gauges",ed_show_sparklines:"24 h mini charts",ed_show_timeline:"Filtration plan",ed_show_bottles:"Bottles",ed_show_probes:"Probes",ed_show_explanation:"What it is doing and why",ed_show_ph:"pH",ed_show_orp:"ORP",ed_show_temperature:"Temperature",ed_show_consumption:"Product dosed",ed_show_filtration:"Filtration hours",ed_sections:"Sections",ed_only_entry:"(the only pool)"},Pt={loading:"Cargando PoolWise…",error:"PoolWise no está disponible",error_hint:"Comprueba que la integración está configurada y cargada.",water:"Agua",air:"Aire",stale:"lectura antigua",no_flow:"sin caudal",not_validated:"sin validar",valid_in:"válido en {minutes} min",ago_hours:"hace {hours} h",ago_days:"hace {days} d",render_error:"PoolWise no ha podido dibujar esta tarjeta",pump_on:"Bomba en marcha",pump_off:"Bomba parada",pump_unknown:"Bomba desconocida",boost:"Boost",boost_start:"Boost {hours} h",boost_cancel:"Cancelar Boost",boost_left:"quedan {time}",urgency:"Urgente",interlock:"Dosificación sin caudal",ph:"pH",orp:"ORP",setpoint:"consigna",filtration:"Filtrado de hoy",done:"Hecho",solar:"Solar",grid:"Red",pending:"Pendiente",deadline:"Hora límite",hours_of:"{done} de {target} h",hours_max:"máx. {max} h",acid:"Ácido",chlorine:"Cloro",days_left:"{days} d restantes",low:"baja",empty:"vacía",blocked:"bloqueado",probes:"Sondas",probe_ph:"Sonda de pH",probe_orp:"Sonda de ORP",confidence_high:"Confianza alta",confidence_medium:"Confianza media",confidence_low:"Confianza baja",recalibrate_in:"recalibrar en {days} d",recalibrate_overdue:"recalibración atrasada {days} d",life_left:"{percent} % de vida",model:"Modelo",model_learning:"Aprendiendo",temperature:"Temperatura",consumption:"Producto dosificado",filtration_hours:"Horas de filtrado por día",dose:"dosis",average:"media",pump_running_band:"bomba en marcha",ideal_band:"banda ideal",no_data:"Sin datos en este rango",range_24h:"24 h",range_7d:"7 d",range_30d:"30 d",range_1y:"1 año",charts_title:"Gráficas de la piscina",ed_entry:"Entrada de PoolWise",ed_title:"Título",ed_theme:"Estilo",ed_theme_glass:"Cristal oscuro",ed_theme_auto:"Seguir el tema de Home Assistant",ed_language:"Idioma",ed_language_auto:"Automático (tu perfil y, si no, el servidor)",ed_language_es:"Español",ed_language_en:"Inglés",ed_range:"Rango por defecto",ed_show_pool:"Piscina",ed_show_gauges:"Indicadores de pH y ORP",ed_show_sparklines:"Minigráficas de 24 h",ed_show_timeline:"Plan de filtrado",ed_show_bottles:"Garrafas",ed_show_probes:"Sondas",ed_show_explanation:"Qué está haciendo y por qué",ed_show_ph:"pH",ed_show_orp:"ORP",ed_show_temperature:"Temperatura",ed_show_consumption:"Producto dosificado",ed_show_filtration:"Horas de filtrado",ed_sections:"Secciones",ed_only_entry:"(la única piscina)"},zt={en:{boost:"Boost",running:"Filtering",pending:"Hours pending",guaranteed_done:"Guaranteed hours done",done:"Done for today"},es:{boost:"Boost",running:"Filtrando",pending:"Horas pendientes",guaranteed_done:"Horas garantizadas hechas",done:"Hecho por hoy"}},Ht={en:{off:"Off",management_off:"Automatic management off",not_configured:"Dose actions not set",pump_off:"Waiting for the pump",waiting_flow:"Waiting for flow",no_reading:"No reading",stale_reading:"Reading too old",out_of_range:"Reading not credible",verifying:"Probe being checked",dosing:"Dosing",mixing:"Mixing",blocked:"Blocked",in_range:"Fine",cannot_correct:"Cannot correct",ph_first:"pH goes first",ph_too_high:"pH too high",low_confidence:"Probe not trusted",bottle_empty:"Bottle empty",waiting_other:"Pause between products",daily_limit:"Daily limit reached",would_dose:"Would dose (shadow)",dose_requested:"Dose requested",retry_wait:"Waiting to retry"},es:{off:"Apagado",management_off:"Gestión automática apagada",not_configured:"Acciones de dosis sin configurar",pump_off:"Esperando a la bomba",waiting_flow:"Esperando caudal",no_reading:"Sin lectura",stale_reading:"Lectura antigua",out_of_range:"Lectura no creíble",verifying:"Verificando la sonda",dosing:"Dosificando",mixing:"Mezclando",blocked:"Bloqueado",in_range:"Correcto",cannot_correct:"No puede corregir",ph_first:"Primero el pH",ph_too_high:"pH demasiado alto",low_confidence:"Sonda no fiable",bottle_empty:"Garrafa vacía",waiting_other:"Pausa entre productos",daily_limit:"Tope diario alcanzado",would_dose:"Dosificaría (sombra)",dose_requested:"Dosis pedida",retry_wait:"Esperando para reintentar"}};function Tt(t){const e=(t||"").toLowerCase();return e.startsWith("es")||e.startsWith("en")}function Rt(t){return t.toLowerCase().startsWith("es")}function Dt(t){var e;return(null===(e=null==t?void 0:t.locale)||void 0===e?void 0:e.language)||(null==t?void 0:t.language)||void 0}function Ot(t,e){var i;if("es"===e||"en"===e)return e;const a=Dt(t);if(Tt(a))return a;const s=null===(i=null==t?void 0:t.config)||void 0===i?void 0:i.language;return Tt(s)?s:"en"}function Lt(t,e,i={}){var a,s;let o=null!==(s=null!==(a=(Rt(t)?Pt:Ct)[e])&&void 0!==a?a:Ct[e])&&void 0!==s?s:e;for(const[t,e]of Object.entries(i))o=o.replace(`{${t}}`,String(e));return o}function Ut(t,e,i=1){if(null==e||!Number.isFinite(e))return"—";const a=e.toFixed(i);return Rt(t)?a.replace(".",","):a}const Nt="undefined"!=typeof CSS&&"function"==typeof CSS.supports&&CSS.supports("container-type","inline-size");let Bt;class jt extends ft{constructor(){super(...arguments),this._failed=!1,this._loading=!1,this._retryAt=0}get _lang(){var t;return Ot(this.hass,null===(t=this._config)||void 0===t?void 0:t.language)}connectedCallback(){super.connectedCallback(),function(){if(void 0===Bt){if(!document.body)return!0;const t=document.createElement("div");t.style.cssText="display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden",t.appendChild(document.createElement("div")),t.appendChild(document.createElement("div")),document.body.appendChild(t),Bt=1===t.scrollHeight,document.body.removeChild(t)}return Bt}()||this.classList.add("pw-no-gap"),Nt||!("ResizeObserver"in window)||this._sizer||(this._sizer=new ResizeObserver(t=>{const e=t[0].contentRect.width;e&&(this.classList.toggle("pw-wide",e>=this.breakpoints.wide),this.classList.toggle("pw-narrow",e<=this.breakpoints.narrow))}),this._sizer.observe(this))}disconnectedCallback(){super.disconnectedCallback(),this._sizer&&(this._sizer.disconnect(),this._sizer=void 0)}render(){try{const t=this.renderCard();return this._lastError=void 0,t}catch(t){const e=t instanceof Error?t.message:String(t);return e!==this._lastError&&(this._lastError=e,console.error("PoolWise: the card could not be drawn",t)),J`<ha-card>
+        <div class="message">
+          <b>${Lt(this._lang,"render_error")}</b>
+          <code>${e}</code>
+        </div>
+      </ha-card>`}}languageChanged(t){var e;const i=null===(e=this._config)||void 0===e?void 0:e.language;return Ot(t,i)!==Ot(this.hass,i)||Dt(t)!==Dt(this.hass)}extraEntities(){return[]}poolReady(){}willUpdate(t){var e;if(t.has("_config")){const t="auto"===(null===(e=this._config)||void 0===e?void 0:e.theme)?"auto":"glass";this.getAttribute("theme")!==t&&this.setAttribute("theme",t)}this._maybeLoad()}shouldUpdate(t){if(t.size>1||!t.has("hass"))return!0;const e=t.get("hass");if(!e||!this.hass||!this._pool)return!0;if(this.languageChanged(e))return!0;const i=[...Object.values(this._pool.entities),...Object.values(this._pool.sources),...this.extraEntities()];for(const t of i)if(t&&e.states[t]!==this.hass.states[t])return!0;return!1}_maybeLoad(){if(!this.hass||!this._config||this._loading)return;const t=this._config.entry_id||null;this._pool&&this._loadedEntry===t||this._failed&&this._loadedEntry===t&&Date.now()<this._retryAt||(this._loading=!0,this._loadedEntry=t,function(t,e){const i={type:"poolwise/config"};return e&&(i.entry_id=e),t.callWS(i)}(this.hass,t||void 0).then(t=>{this._pool=t,this._failed=!1,this.poolReady()}).catch(()=>{this._pool=void 0,this._failed=!0,this._retryAt=Date.now()+3e4,window.setTimeout(()=>this.requestUpdate(),30100)}).finally(()=>{this._loading=!1}))}eid(t){var e;return null===(e=this._pool)||void 0===e?void 0:e.entities[t]}entity(t){return vt(this.hass,this.eid(t))}value(t){return bt(this.hass,this.eid(t))}on(t){return wt(this.hass,this.eid(t))}stateText(t){var e,i,a,s;const o=this.entity(t);if(!o)return null;const n=function(t,e,i){const a=Rt(t)?"es":"en";return"filtration_status"===e?zt[a][i]:"acid_status"===e||"chlorine_status"===e?Ht[a][i]:void 0}(this._lang,t,o.state);if(n&&!function(t,e){return!(!t||!e)&&t.toLowerCase().split("-")[0]===e.toLowerCase().split("-")[0]}(this._lang,Dt(this.hass)))return n;try{return null!==(s=null!==(a=null===(i=null===(e=this.hass)||void 0===e?void 0:e.formatEntityState)||void 0===i?void 0:i.call(e,o))&&void 0!==a?a:n)&&void 0!==s?s:o.state}catch{return null!=n?n:o.state}}}function Wt(t,e,i){const a=i.map(([t,e])=>`${t}{${e}}`).join(""),s=i.map(([t,i])=>`${(t=>t.split(",").map(t=>`:host(.${e}) ${t.trim()}`).join(","))(t)}{${i}}`).join("");return c(`@container ${t}{${a}}${s}`)}function Ft(t){return c(t.map(([t,e,i])=>`:host(.pw-no-gap) ${t}{margin-${e}:${i}px}`).join(""))}jt.properties={hass:{attribute:!1},_config:{state:!0},_pool:{state:!0},_failed:{state:!0}};const It=h`
   :host {
     display: block;
     container-type: inline-size;
@@ -28,6 +33,21 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
     --pw-chlorine: #34d399;
     --pw-air: #fda4af;
     --pw-radius: 22px;
+    /* Tints of the colours above. Fixed values here, for the browsers
+       without color-mix(); the real mixes are set further down. */
+    --pw-ok-40: rgba(74, 222, 128, 0.4);
+    --pw-ok-70: rgba(74, 222, 128, 0.7);
+    --pw-accent-4: rgba(94, 234, 255, 0.04);
+    --pw-accent-12: rgba(94, 234, 255, 0.12);
+    --pw-accent-25: rgba(94, 234, 255, 0.25);
+    --pw-accent-40: rgba(94, 234, 255, 0.4);
+    --pw-accent-50: rgba(94, 234, 255, 0.5);
+    --pw-accent-60: rgba(94, 234, 255, 0.6);
+    --pw-warn-45: rgba(251, 191, 36, 0.45);
+    --pw-bad-12: rgba(251, 113, 133, 0.12);
+    --pw-bad-50: rgba(251, 113, 133, 0.5);
+    --pw-acid-bubble: rgb(253, 206, 167);
+    --pw-chlorine-bubble: rgb(174, 237, 214);
   }
   :host([theme="auto"]) {
     --pw-bg: var(--ha-card-background, var(--card-background-color, #fff));
@@ -49,6 +69,50 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
     --pw-chlorine: #12a37a;
     --pw-air: #e0607a;
     --pw-radius: var(--ha-card-border-radius, 12px);
+    /* The theme colours are not known here: lines fall back to the plain
+       colour, fills to the panel tint and glows to nothing. */
+    --pw-ok-40: var(--pw-ok);
+    --pw-ok-70: transparent;
+    --pw-accent-4: var(--pw-panel);
+    --pw-accent-12: var(--pw-panel);
+    --pw-accent-25: var(--pw-accent);
+    --pw-accent-40: var(--pw-accent);
+    --pw-accent-50: transparent;
+    --pw-accent-60: transparent;
+    --pw-warn-45: var(--pw-warn);
+    --pw-bad-12: var(--pw-panel);
+    --pw-bad-50: var(--pw-bad);
+    --pw-acid-bubble: #fff;
+    --pw-chlorine-bubble: #fff;
+  }
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    :host,
+    :host([theme="auto"]) {
+      --pw-ok-40: color-mix(in srgb, var(--pw-ok) 40%, transparent);
+      --pw-ok-70: color-mix(in srgb, var(--pw-ok) 70%, transparent);
+      --pw-accent-4: color-mix(in srgb, var(--pw-accent) 4%, transparent);
+      --pw-accent-12: color-mix(in srgb, var(--pw-accent) 12%, transparent);
+      --pw-accent-25: color-mix(in srgb, var(--pw-accent) 25%, transparent);
+      --pw-accent-40: color-mix(in srgb, var(--pw-accent) 40%, transparent);
+      --pw-accent-50: color-mix(in srgb, var(--pw-accent) 50%, transparent);
+      --pw-accent-60: color-mix(in srgb, var(--pw-accent) 60%, transparent);
+      --pw-warn-45: color-mix(in srgb, var(--pw-warn) 45%, transparent);
+      --pw-bad-12: color-mix(in srgb, var(--pw-bad) 12%, transparent);
+      --pw-bad-50: color-mix(in srgb, var(--pw-bad) 50%, transparent);
+      --pw-acid-bubble: color-mix(in srgb, var(--pw-acid) 45%, #fff);
+      --pw-chlorine-bubble: color-mix(in srgb, var(--pw-chlorine) 40%, #fff);
+    }
+  }
+  /* Without the blur behind the card, the glass needs to be more opaque. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :host(:not([theme="auto"])) {
+      --pw-bg: linear-gradient(
+        150deg,
+        rgba(16, 34, 54, 0.95) 0%,
+        rgba(8, 20, 36, 0.93) 55%,
+        rgba(6, 26, 40, 0.94) 100%
+      );
+    }
   }
   ha-card {
     display: block;
@@ -118,20 +182,20 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
   }
   .chip.ok {
     color: var(--pw-ok);
-    border-color: color-mix(in srgb, var(--pw-ok) 40%, transparent);
+    border-color: var(--pw-ok-40);
   }
   .chip.accent {
     color: var(--pw-accent);
-    border-color: color-mix(in srgb, var(--pw-accent) 40%, transparent);
+    border-color: var(--pw-accent-40);
   }
   .chip.warn {
     color: var(--pw-warn);
-    border-color: color-mix(in srgb, var(--pw-warn) 45%, transparent);
+    border-color: var(--pw-warn-45);
   }
   .chip.bad {
     color: var(--pw-bad);
-    border-color: color-mix(in srgb, var(--pw-bad) 50%, transparent);
-    background: color-mix(in srgb, var(--pw-bad) 12%, transparent);
+    border-color: var(--pw-bad-50);
+    background: var(--pw-bad-12);
   }
   .dot {
     width: 8px;
@@ -151,94 +215,103 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
     color: var(--pw-text);
     margin-bottom: 4px;
   }
-`,Ct=36e5,zt=864e5,Ht=3e5,Tt=["24h","7d","30d","1y"],Rt={"24h":{length:zt,lines:null,history:!0,doses:"hour",bars:"hour",barMs:Ct,filtration:"day",filtrationLength:7*zt},"7d":{length:7*zt,lines:"5minute",history:!0,doses:"hour",bars:"day",barMs:zt,filtration:"day",filtrationLength:7*zt},"30d":{length:30*zt,lines:"hour",history:!1,doses:"hour",bars:"day",barMs:zt,filtration:"day",filtrationLength:30*zt},"1y":{length:365*zt,lines:"day",history:!1,doses:"day",bars:"week",barMs:7*zt,filtration:"week",filtrationLength:365*zt}};function Ot(t,e,s=4){const i=(e-t||1)/s,a=10**Math.floor(Math.log10(i)),o=[1,2,2.5,5,10].map(t=>t*a).find(t=>t>=i)??i,r=[];for(let s=Math.ceil(t/o)*o;s<=e+1e-6*o;s+=o)r.push(Number(s.toFixed(6)));return r}function Ut(t){const e=t.length>1?Math.abs(t[1]-t[0]):1;return e>=1?0:e>=.1?1:2}class Dt extends vt{constructor(){super(...arguments),this._range="24h",this._hover=null,this._width=0,this._busy=!1,this._loadedAt=0,this._request=0}static getConfigElement(){return document.createElement("poolwise-chart-card-editor")}static getStubConfig(){return{theme:"glass",range:"24h"}}setConfig(t){if(!t)throw new Error("Invalid configuration");const e=this._config?.range;this._config={...t},t.range&&t.range!==e&&Tt.includes(t.range)&&(this._range=t.range,this._loadedAt=0)}getCardSize(){return 12}getGridOptions(){return{columns:12,min_columns:6,rows:"auto",min_rows:4}}connectedCallback(){super.connectedCallback(),this._timer=window.setInterval(()=>this._load(),6e4),this._resize=new ResizeObserver(t=>{const e=Math.floor(t[0].contentRect.width);e&&Math.abs(e-this._width)>4&&(this._width=e)}),this._resize.observe(this)}disconnectedCallback(){super.disconnectedCallback(),window.clearInterval(this._timer),this._resize?.disconnect()}poolReady(){this._loadedAt=0,this._load()}extraEntities(){return[]}shouldUpdate(t){if(1===t.size&&t.has("hass")&&this._pool){const e=t.get("hass");return e?.locale?.language!==this.hass?.locale?.language}return!0}_show(t){return!1!==this._config?.[t]}_setRange(t){t!==this._range&&(this._range=t,this._hover=null,this._loadedAt=0,this._load())}async _load(){const t=this.hass,e=this._pool;if(!t||!e)return;const s=Date.now();if(s-this._loadedAt<Ht)return;this._loadedAt=s;const i=++this._request,a=this._range,o=Rt[a],r={start:s-o.length,end:s},n=new Date(r.start),l=new Date(s),p=e.entities,d=e.sources.air_temperature||"",h=[p.ph,p.orp,p.water_temperature,d].filter(Boolean);this._busy=!0;try{const e=o.history?[p.pump_running,p.acid_dosed_today,p.chlorine_dosed_today,...o.lines?[]:h]:[],c=new Date(s);c.setHours(24,0,0,0);const u="hour"===o.bars?Math.ceil(s/Ct)*Ct:c.getTime(),g={start:u-o.length,end:u},f={start:c.getTime()-o.filtrationLength,end:c.getTime()},[m,_,b,w,x]=await Promise.all([e.length?gt(t,e,n,l):Promise.resolve({}),o.lines?bt(t,h,n,l,o.lines,["mean","min","max"]):Promise.resolve({}),o.history?Promise.resolve({}):bt(t,[p.acid_consumed,p.chlorine_consumed],n,l,o.doses,["change"]),bt(t,[p.acid_consumed,p.chlorine_consumed],new Date(g.start),l,o.bars,["change"]),bt(t,[p.filtered_hours_today],new Date(f.start),l,o.filtration,["change","max"])]);if(i!==this._request)return;const $=m,v=t=>t?o.lines?function(t){const e=[];for(const s of t||[])null!==s.mean&&void 0!==s.mean&&e.push({t:(s.start+s.end)/2,v:s.mean,lo:s.min??void 0,hi:s.max??void 0});return e}(_[t]):_t(ft($[t]),r,288):[],y=(t,e)=>o.history?function(t,e=1){const s=[];for(let i=1;i<t.length;i++){const a=t[i].v-t[i-1].v;if(a>=e){const e=s[s.length-1];e&&t[i].t-e.t<6e5?e.v+=a:s.push({t:t[i].t,v:a})}}return s}(ft($[t])):wt(b[e]).filter(t=>t.v>=1),k="week"===o.filtration?7:1;this._data={range:a,span:r,ph:v(p.ph),orp:v(p.orp),water:v(p.water_temperature),air:v(d),pump:o.history?mt($[p.pump_running],s):[],acidDoses:y(p.acid_dosed_today,p.acid_consumed),chlorineDoses:y(p.chlorine_dosed_today,p.chlorine_consumed),acidUse:wt(w[p.acid_consumed]),chlorineUse:wt(w[p.chlorine_consumed]),filtration:(x[p.filtered_hours_today]||[]).map(t=>{const e=1===k?t.max??t.change:t.change??7*t.max;return{t:t.start,v:Math.max(Number(e)||0,0)/k}}),filtrationSpan:f,barSpan:g}}catch{i===this._request&&(this._loadedAt=s-Ht+3e4)}finally{i===this._request&&(this._busy=!1)}}render(){if(!this._config||!this.hass)return I``;const t=this.hass;if(!this._pool)return I`<ha-card>
+  .message code {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--pw-bad);
+  }
+  ${Ft([[".header > * + *","left",8],[".chip > .dot","right",6],[".chip > svg","right",6]])}
+`,qt=36e5,Gt=864e5,Vt=3e5,Xt=["24h","7d","30d","1y"],Zt={"24h":{length:Gt,lines:null,history:!0,doses:"hour",bars:"hour",barMs:qt,filtration:"day",filtrationLength:7*Gt},"7d":{length:7*Gt,lines:"5minute",history:!0,doses:"hour",bars:"day",barMs:Gt,filtration:"day",filtrationLength:7*Gt},"30d":{length:30*Gt,lines:"hour",history:!1,doses:"hour",bars:"day",barMs:Gt,filtration:"day",filtrationLength:30*Gt},"1y":{length:365*Gt,lines:"day",history:!1,doses:"day",bars:"week",barMs:7*Gt,filtration:"week",filtrationLength:365*Gt}};function Jt(t,e,i=4){var a;const s=(e-t||1)/i,o=10**Math.floor(Math.log10(s)),n=null!==(a=[1,2,2.5,5,10].map(t=>t*o).find(t=>t>=s))&&void 0!==a?a:s,r=[];for(let i=Math.ceil(t/n)*n;i<=e+1e-6*n;i+=n)r.push(Number(i.toFixed(6)));return r}function Kt(t){const e=t.length>1?Math.abs(t[1]-t[0]):1;return e>=1?0:e>=.1?1:2}class Yt extends jt{constructor(){super(...arguments),this._range="24h",this._hover=null,this._width=0,this._busy=!1,this._loadedAt=0,this._request=0,this.breakpoints={wide:560,narrow:559}}static getConfigElement(){return document.createElement("poolwise-chart-card-editor")}static getStubConfig(){return{theme:"glass",range:"24h"}}setConfig(t){var e;if(!t)throw new Error("Invalid configuration");const i=null===(e=this._config)||void 0===e?void 0:e.range;this._config={...t},t.range&&t.range!==i&&Xt.includes(t.range)&&(this._range=t.range,this._loadedAt=0)}getCardSize(){return 12}getGridOptions(){return{columns:12,min_columns:6,rows:"auto",min_rows:4}}connectedCallback(){super.connectedCallback(),this._timer=window.setInterval(()=>this._load(),6e4),this._resize=new ResizeObserver(t=>{const e=Math.floor(t[0].contentRect.width);e&&Math.abs(e-this._width)>4&&(this._width=e)}),this._resize.observe(this)}disconnectedCallback(){var t;super.disconnectedCallback(),window.clearInterval(this._timer),null===(t=this._resize)||void 0===t||t.disconnect()}poolReady(){this._loadedAt=0,this._load()}extraEntities(){return[]}shouldUpdate(t){return 1!==t.size||!t.has("hass")||!this._pool||this.languageChanged(t.get("hass"))}_show(t){var e;return!1!==(null===(e=this._config)||void 0===e?void 0:e[t])}_setRange(t){t!==this._range&&(this._range=t,this._hover=null,this._loadedAt=0,this._load())}async _load(){const t=this.hass,e=this._pool;if(!t||!e)return;const i=Date.now();if(i-this._loadedAt<Vt)return;this._loadedAt=i;const a=++this._request,s=this._range,o=Zt[s],n={start:i-o.length,end:i},r=new Date(n.start),l=new Date(i),d=e.entities,p=e.sources.air_temperature||"",c=[d.ph,d.orp,d.water_temperature,p].filter(Boolean);this._busy=!0;try{const e=o.history?[d.pump_running,d.acid_dosed_today,d.chlorine_dosed_today,...o.lines?[]:c]:[],h=new Date(i);h.setHours(24,0,0,0);const u="hour"===o.bars?Math.ceil(i/qt)*qt:h.getTime(),g={start:u-o.length,end:u},f={start:h.getTime()-o.filtrationLength,end:h.getTime()},[_,m,v,b,w]=await Promise.all([e.length?$t(t,e,r,l):Promise.resolve({}),o.lines?At(t,c,r,l,o.lines,["mean","min","max"]):Promise.resolve({}),o.history?Promise.resolve({}):At(t,[d.acid_consumed,d.chlorine_consumed],r,l,o.doses,["change"]),At(t,[d.acid_consumed,d.chlorine_consumed],new Date(g.start),l,o.bars,["change"]),At(t,[d.filtered_hours_today],new Date(f.start),l,o.filtration,["change","max"])]);if(a!==this._request)return;const $=_,x=t=>t?o.lines?function(t){var e,i;const a=[];for(const s of t||[])null!==s.mean&&void 0!==s.mean&&a.push({t:(s.start+s.end)/2,v:s.mean,lo:null!==(e=s.min)&&void 0!==e?e:void 0,hi:null!==(i=s.max)&&void 0!==i?i:void 0});return a}(m[t]):kt(xt($[t]),n,288):[],y=(t,e)=>o.history?function(t,e=1){const i=[];for(let a=1;a<t.length;a++){const s=t[a].v-t[a-1].v;if(s>=e){const e=i[i.length-1];e&&t[a].t-e.t<6e5?e.v+=s:i.push({t:t[a].t,v:s})}}return i}(xt($[t])):St(v[e]).filter(t=>t.v>=1),k="week"===o.filtration?7:1;this._data={range:s,span:n,ph:x(d.ph),orp:x(d.orp),water:x(d.water_temperature),air:x(p),pump:o.history?yt($[d.pump_running],i):[],acidDoses:y(d.acid_dosed_today,d.acid_consumed),chlorineDoses:y(d.chlorine_dosed_today,d.chlorine_consumed),acidUse:St(b[d.acid_consumed]),chlorineUse:St(b[d.chlorine_consumed]),filtration:(w[d.filtered_hours_today]||[]).map(t=>{var e,i;const a=1===k?null!==(e=t.max)&&void 0!==e?e:t.change:null!==(i=t.change)&&void 0!==i?i:7*t.max;return{t:t.start,v:Math.max(Number(a)||0,0)/k}}),filtrationSpan:f,barSpan:g}}catch{a===this._request&&(this._loadedAt=i-Vt+3e4)}finally{a===this._request&&(this._busy=!1)}}renderCard(){if(!this._config||!this.hass)return J``;const t=this._lang;if(!this._pool)return J`<ha-card>
         <div class="message">
-          ${this._failed?I`<b>${Mt(t,"error")}</b>${Mt(t,"error_hint")}`:Mt(t,"loading")}
+          ${this._failed?J`<b>${Lt(t,"error")}</b>${Lt(t,"error_hint")}`:Lt(t,"loading")}
         </div>
-      </ha-card>`;const e=this._data&&this._data.range===this._range?this._data:void 0,s=this._pool.settings;return I`<ha-card>
+      </ha-card>`;const e=this._data&&this._data.range===this._range?this._data:void 0,i=this._pool.settings;return J`<ha-card>
       <div class="header">
-        <div class="title">${this._config.title||Mt(t,"charts_title")}</div>
+        <div class="title">${this._config.title||Lt(t,"charts_title")}</div>
         <div class="ranges ${this._busy?"busy":""}" role="tablist">
-          ${Tt.map(e=>I`<button
+          ${Xt.map(e=>J`<button
                 role="tab"
                 class=${e===this._range?"selected":""}
                 aria-selected=${e===this._range}
                 @click=${()=>this._setRange(e)}
               >
-                ${Mt(t,`range_${e}`)}
+                ${Lt(t,`range_${e}`)}
               </button>`)}
         </div>
       </div>
-      ${e&&this._width?I`
-            ${this._show("show_ph")?this._linePanel(e,Mt(t,"ph"),[{points:e.ph,colour:"var(--pw-accent)",label:Mt(t,"ph"),decimals:2,unit:""}],s.ph,e.acidDoses,"acid"):G}
-            ${this._show("show_orp")?this._linePanel(e,Mt(t,"orp"),[{points:e.orp,colour:"var(--pw-accent)",label:Mt(t,"orp"),decimals:0,unit:" mV"}],s.orp,e.chlorineDoses,"chlorine"):G}
-            ${this._show("show_temperature")?this._linePanel(e,Mt(t,"temperature"),[{points:e.water,colour:"var(--pw-accent)",label:Mt(t,"water"),decimals:1,unit:" °C"},{points:e.air,colour:"var(--pw-air)",label:Mt(t,"air"),decimals:1,unit:" °C"}]):G}
+      ${e&&this._width?J`
+            ${this._show("show_ph")?this._linePanel(e,Lt(t,"ph"),[{points:e.ph,colour:"var(--pw-accent)",label:Lt(t,"ph"),decimals:2,unit:""}],i.ph,e.acidDoses,"acid"):Q}
+            ${this._show("show_orp")?this._linePanel(e,Lt(t,"orp"),[{points:e.orp,colour:"var(--pw-accent)",label:Lt(t,"orp"),decimals:0,unit:" mV"}],i.orp,e.chlorineDoses,"chlorine"):Q}
+            ${this._show("show_temperature")?this._linePanel(e,Lt(t,"temperature"),[{points:e.water,colour:"var(--pw-accent)",label:Lt(t,"water"),decimals:1,unit:" °C"},{points:e.air,colour:"var(--pw-air)",label:Lt(t,"air"),decimals:1,unit:" °C"}]):Q}
             <div class="bars-row">
-              ${this._show("show_consumption")?this._consumptionPanel(e):G}
-              ${this._show("show_filtration")?this._filtrationPanel(e):G}
+              ${this._show("show_consumption")?this._consumptionPanel(e):Q}
+              ${this._show("show_filtration")?this._filtrationPanel(e):Q}
             </div>
-          `:I`<div class="message">${Mt(t,"loading")}</div>`}
-    </ha-card>`}_timeTicks(t,e,s){const i=At(this.hass),a=[],o=new Date(t.start),r=Math.max(Math.floor(s/64),2);if("24h"===e){const e=r>=8?3:r>=4?6:12;o.setMinutes(0,0,0),o.setHours(Math.ceil((o.getHours()+.01)/e)*e);for(let s=o.getTime();s<=t.end;s+=e*Ct)a.push({t:s,label:`${String(new Date(s).getHours()).padStart(2,"0")}:00`})}else if("7d"===e||"30d"===e){const s="7d"===e?7:30,n=Math.max(Math.ceil(s/r),1);o.setHours(0,0,0,0),o.getTime()<t.start&&o.setDate(o.getDate()+1);for(let s=0;o.getTime()<t.end;s++)s%n===0&&a.push({t:o.getTime(),label:"7d"===e?o.toLocaleDateString(i,{weekday:"short",day:"numeric"}):o.toLocaleDateString(i,{day:"numeric",month:"short"})}),o.setDate(o.getDate()+1)}else{const e=r>=12?1:r>=6?2:3;o.setDate(1),o.setHours(0,0,0,0),o.setMonth(o.getMonth()+1);for(let s=0;o.getTime()<=t.end;s++)s%e===0&&a.push({t:o.getTime(),label:o.toLocaleDateString(i,{month:"short"})}),o.setMonth(o.getMonth()+1)}return a}_formatTime(t,e){const s=At(this.hass),i=new Date(t);return"1y"===e?i.toLocaleDateString(s,{day:"numeric",month:"short",year:"numeric"}):i.toLocaleString(s,{weekday:"24h"===e?void 0:"short",day:"24h"===e?void 0:"numeric",month:"30d"===e?"short":void 0,hour:"2-digit",minute:"2-digit"})}_pointer(t,e,s){const i=t.currentTarget.getBoundingClientRect(),a=t.clientX-i.left,o=e.width-e.left-e.right,r=Math.min(Math.max((a-e.left)/o,0),1);this._hover=s.start+r*(s.end-s.start)}_linePanel(t,e,s,i,a=[],o){const r=this.hass,n=t.span,l={width:Math.max(this._width-34,200),height:150,left:38,right:8,top:8,bottom:20},{width:p,height:d,left:h,right:c,top:u,bottom:g}=l,f=p-h-c,m=d-u-g,_=s.flatMap(t=>t.points),b=_.length<2;let w=b?0:Math.min(..._.map(t=>t.lo??t.v)),x=b?1:Math.max(..._.map(t=>t.hi??t.v));if(i){const t=.5*(i.band_high-i.band_low);w=Math.min(w,i.band_low-t),x=Math.max(x,i.band_high+t)}const $=.08*(x-w)||.5;w-=$,x+=$;const v=t=>h+(t-n.start)/(n.end-n.start)*f,y=t=>u+m-(t-w)/(x-w)*m,k=Ot(w,x,4),A=Ut(k),S=this._timeTicks(n,t.range,f),M=Math.max(...a.map(t=>t.v),1),E=a.length>40,P=a.length>240?[]:a,C=this._hover,z=null===C?[]:s.map(t=>({series:t,point:xt(t.points,C)})).filter(t=>null!==t.point),H=null===C?null:xt(a,C),T=H&&null!==C&&Math.abs(H.t-C)<(n.end-n.start)/60?H:null;return I`<div class="panel chart">
+          `:J`<div class="message">${Lt(t,"loading")}</div>`}
+    </ha-card>`}_timeTicks(t,e,i){const a=this._lang,s=[],o=new Date(t.start),n=Math.max(Math.floor(i/64),2);if("24h"===e){const e=n>=8?3:n>=4?6:12;o.setMinutes(0,0,0),o.setHours(Math.ceil((o.getHours()+.01)/e)*e);for(let i=o.getTime();i<=t.end;i+=e*qt)s.push({t:i,label:`${String(new Date(i).getHours()).padStart(2,"0")}:00`})}else if("7d"===e||"30d"===e){const i="7d"===e?7:30,r=Math.max(Math.ceil(i/n),1);o.setHours(0,0,0,0),o.getTime()<t.start&&o.setDate(o.getDate()+1);for(let i=0;o.getTime()<t.end;i++)i%r===0&&s.push({t:o.getTime(),label:"7d"===e?o.toLocaleDateString(a,{weekday:"short",day:"numeric"}):o.toLocaleDateString(a,{day:"numeric",month:"short"})}),o.setDate(o.getDate()+1)}else{const e=n>=12?1:n>=6?2:3;o.setDate(1),o.setHours(0,0,0,0),o.setMonth(o.getMonth()+1);for(let i=0;o.getTime()<=t.end;i++)i%e===0&&s.push({t:o.getTime(),label:o.toLocaleDateString(a,{month:"short"})}),o.setMonth(o.getMonth()+1)}return s}_formatTime(t,e){const i=this._lang,a=new Date(t);return"1y"===e?a.toLocaleDateString(i,{day:"numeric",month:"short",year:"numeric"}):a.toLocaleString(i,{weekday:"24h"===e?void 0:"short",day:"24h"===e?void 0:"numeric",month:"30d"===e?"short":void 0,hour:"2-digit",minute:"2-digit"})}_pointer(t,e,i){const a=t.currentTarget.getBoundingClientRect(),s=t.clientX-a.left,o=e.width-e.left-e.right,n=Math.min(Math.max((s-e.left)/o,0),1);this._hover=i.start+n*(i.end-i.start)}_linePanel(t,e,i,a,s=[],o){const n=this._lang,r=t.span,l={width:Math.max(this._width-34,200),height:150,left:38,right:8,top:8,bottom:20},{width:d,height:p,left:c,right:h,top:u,bottom:g}=l,f=d-c-h,_=p-u-g,m=i.flatMap(t=>t.points),v=m.length<2;let b=v?0:Math.min(...m.map(t=>{var e;return null!==(e=t.lo)&&void 0!==e?e:t.v})),w=v?1:Math.max(...m.map(t=>{var e;return null!==(e=t.hi)&&void 0!==e?e:t.v}));if(a){const t=.5*(a.band_high-a.band_low);b=Math.min(b,a.band_low-t),w=Math.max(w,a.band_high+t)}const $=.08*(w-b)||.5;b-=$,w+=$;const x=t=>c+(t-r.start)/(r.end-r.start)*f,y=t=>u+_-(t-b)/(w-b)*_,k=Jt(b,w,4),A=Kt(k),S=this._timeTicks(r,t.range,f),M=Math.max(...s.map(t=>t.v),1),E=s.length>40,C=s.length>240?[]:s,P=this._hover,z=null===P?[]:i.map(t=>({series:t,point:Mt(t.points,P)})).filter(t=>null!==t.point),H=null===P?null:Mt(s,P),T=H&&null!==P&&Math.abs(H.t-P)<(r.end-r.start)/60?H:null;return J`<div class="panel chart">
       <div class="chart-head">
         <span class="label">${e}</span>
         <span class="chart-legend">
-          ${s.length>1?s.map(t=>I`<span><i class="key" style="background:${t.colour}"></i>${t.label}</span>`):G}
-          ${i?I`<span><i class="key band-key"></i>${Mt(r,"ideal_band")}</span>`:G}
-          ${o&&P.length?I`<span><i class="key dose-key ${o}"></i>${Mt(r,"dose")} ${Mt(r,o).toLowerCase()}</span>`:G}
-          ${t.pump.length?I`<span><i class="key pump-key"></i>${Mt(r,"pump_running_band")}</span>`:G}
+          ${i.length>1?i.map(t=>J`<span><i class="key" style="background:${t.colour}"></i>${t.label}</span>`):Q}
+          ${a?J`<span><i class="key band-key"></i>${Lt(n,"ideal_band")}</span>`:Q}
+          ${o&&C.length?J`<span><i class="key dose-key ${o}"></i>${Lt(n,"dose")} ${Lt(n,o).toLowerCase()}</span>`:Q}
+          ${t.pump.length?J`<span><i class="key pump-key"></i>${Lt(n,"pump_running_band")}</span>`:Q}
         </span>
       </div>
       <div class="chart-body">
         <svg
-          width=${p}
-          height=${d}
-          viewBox="0 0 ${p} ${d}"
-          @pointermove=${t=>this._pointer(t,l,n)}
-          @pointerdown=${t=>this._pointer(t,l,n)}
+          width=${d}
+          height=${p}
+          viewBox="0 0 ${d} ${p}"
+          @pointermove=${t=>this._pointer(t,l,r)}
+          @pointerdown=${t=>this._pointer(t,l,r)}
           @pointerleave=${()=>this._hover=null}
         >
-          ${t.pump.map(t=>W`<rect class="pump-stripe" x=${v(Math.max(t.start,n.start))} y=${u} width=${Math.max(v(t.end)-v(Math.max(t.start,n.start)),.5)} height=${m} />`)}
-          ${i?W`<rect class="ideal" x=${h} y=${y(i.band_high)} width=${f} height=${Math.max(y(i.band_low)-y(i.band_high),0)} rx="3" />
-                <line class="target" x1=${h} x2=${h+f} y1=${y(i.setpoint)} y2=${y(i.setpoint)} />`:G}
-          ${k.map(t=>W`<line class="grid-line" x1=${h} x2=${h+f} y1=${y(t)} y2=${y(t)} />
-                <text class="axis" x=${h-6} y=${y(t)+3.5} text-anchor="end">${Et(r,t,A)}</text>`)}
-          ${S.map(t=>W`<line class="grid-line x" x1=${v(t.t)} x2=${v(t.t)} y1=${u} y2=${u+m} />
-                <text class="axis" x=${v(t.t)} y=${d-5} text-anchor="middle">${t.label}</text>`)}
-          ${P.map(t=>{const e=(E?3:4)+(E?3:6)*Math.sqrt(t.v/M),s=v(t.t),i=u+m;return W`<path class="dose-mark ${o??""}" d="M${s-e/2} ${i} L${s} ${i-e} L${s+e/2} ${i} Z" />
-              ${E?G:W`<line class="dose-line ${o??""}" x1=${s} x2=${s} y1=${u} y2=${i-e} />`}`})}
-          ${s.map(e=>{const s=(e=>{const s=e.filter(t=>void 0!==t.lo&&void 0!==t.hi);if(s.length<2||"24h"===t.range)return"";const i=s.map((t,e)=>`${e?"L":"M"}${v(t.t).toFixed(1)} ${y(t.hi).toFixed(1)}`),a=s.slice().reverse().map(t=>`L${v(t.t).toFixed(1)} ${y(t.lo).toFixed(1)}`);return`${i.join(" ")} ${a.join(" ")} Z`})(e.points);return W`${s?W`<path class="envelope" d=${s} fill=${e.colour} />`:G}
-              <path class="line" d=${(t=>{let e="",s=0;const i=Math.max((n.end-n.start)/40,72e5);for(const a of t)e+=`${e&&a.t-s<i?"L":"M"}${v(a.t).toFixed(1)} ${y(a.v).toFixed(1)} `,s=a.t;return e})(e.points)} stroke=${e.colour} />`})}
-          ${b?W`<text class="axis" x=${h+f/2} y=${u+m/2} text-anchor="middle">${Mt(r,"no_data")}</text>`:G}
-          ${null!==C?W`<line class="cross" x1=${v(C)} x2=${v(C)} y1=${u} y2=${u+m} />
-                ${z.map(t=>W`<circle class="cross-dot" cx=${v(t.point.t)} cy=${y(t.point.v)} r="4" stroke=${t.series.colour} />`)}`:G}
+          ${t.pump.map(t=>K`<rect class="pump-stripe" x=${x(Math.max(t.start,r.start))} y=${u} width=${Math.max(x(t.end)-x(Math.max(t.start,r.start)),.5)} height=${_} />`)}
+          ${a?K`<rect class="ideal" x=${c} y=${y(a.band_high)} width=${f} height=${Math.max(y(a.band_low)-y(a.band_high),0)} rx="3" />
+                <line class="target" x1=${c} x2=${c+f} y1=${y(a.setpoint)} y2=${y(a.setpoint)} />`:Q}
+          ${k.map(t=>K`<line class="grid-line" x1=${c} x2=${c+f} y1=${y(t)} y2=${y(t)} />
+                <text class="axis" x=${c-6} y=${y(t)+3.5} text-anchor="end">${Ut(n,t,A)}</text>`)}
+          ${S.map(t=>K`<line class="grid-line x" x1=${x(t.t)} x2=${x(t.t)} y1=${u} y2=${u+_} />
+                <text class="axis" x=${x(t.t)} y=${p-5} text-anchor="middle">${t.label}</text>`)}
+          ${C.map(t=>{const e=(E?3:4)+(E?3:6)*Math.sqrt(t.v/M),i=x(t.t),a=u+_;return K`<path class="dose-mark ${null!=o?o:""}" d="M${i-e/2} ${a} L${i} ${a-e} L${i+e/2} ${a} Z" />
+              ${E?Q:K`<line class="dose-line ${null!=o?o:""}" x1=${i} x2=${i} y1=${u} y2=${a-e} />`}`})}
+          ${i.map(e=>{const i=(e=>{const i=e.filter(t=>void 0!==t.lo&&void 0!==t.hi);if(i.length<2||"24h"===t.range)return"";const a=i.map((t,e)=>`${e?"L":"M"}${x(t.t).toFixed(1)} ${y(t.hi).toFixed(1)}`),s=i.slice().reverse().map(t=>`L${x(t.t).toFixed(1)} ${y(t.lo).toFixed(1)}`);return`${a.join(" ")} ${s.join(" ")} Z`})(e.points);return K`${i?K`<path class="envelope" d=${i} fill=${e.colour} />`:Q}
+              <path class="line" d=${(t=>{let e="",i=0;const a=Math.max((r.end-r.start)/40,72e5);for(const s of t)e+=`${e&&s.t-i<a?"L":"M"}${x(s.t).toFixed(1)} ${y(s.v).toFixed(1)} `,i=s.t;return e})(e.points)} stroke=${e.colour} />`})}
+          ${v?K`<text class="axis" x=${c+f/2} y=${u+_/2} text-anchor="middle">${Lt(n,"no_data")}</text>`:Q}
+          ${null!==P?K`<line class="cross" x1=${x(P)} x2=${x(P)} y1=${u} y2=${u+_} />
+                ${z.map(t=>K`<circle class="cross-dot" cx=${x(t.point.t)} cy=${y(t.point.v)} r="4" stroke=${t.series.colour} />`)}`:Q}
         </svg>
-        ${null!==C&&z.length?I`<div class="tip ${v(C)>p/2?"left":""}" style="left:${v(C)}px">
-              <b>${this._formatTime(C,t.range)}</b>
-              ${z.map(t=>I`<span><i class="key" style="background:${t.series.colour}"></i>${t.series.label}
-                    ${Et(r,t.point.v,t.series.decimals)}${t.series.unit}</span>`)}
-              ${T&&o?I`<span><i class="key dose-key ${o}"></i>${Mt(r,"dose")} ${Et(r,T.v,0)} mL</span>`:G}
-            </div>`:G}
+        ${null!==P&&z.length?J`<div class="tip ${x(P)>d/2?"left":""}" style="left:${x(P)}px">
+              <b>${this._formatTime(P,t.range)}</b>
+              ${z.map(t=>J`<span><i class="key" style="background:${t.series.colour}"></i>${t.series.label}
+                    ${Ut(n,t.point.v,t.series.decimals)}${t.series.unit}</span>`)}
+              ${T&&o?J`<span><i class="key dose-key ${o}"></i>${Lt(n,"dose")} ${Ut(n,T.v,0)} mL</span>`:Q}
+            </div>`:Q}
       </div>
-    </div>`}_barsPanel(t,e,s,i,a,o,r,n,l=!1){const p=this.hass,d=Math.max(this._width-34,200),h=this._width>=560,c=n&&h?Math.floor((d-12)/2)-26:d,u=130,g=38,f=c-g-8,m=102,_=a.flatMap(t=>t.points),b=1.12*Math.max(..._.map(t=>t.v),0)||1,w=t=>g+(t-e.start)/(e.end-e.start)*f,x=t=>110-t/b*m,$=Ot(0,b,3),v=Ut($),y=Math.max(s/(e.end-e.start)*f,2),k=Math.max(.72*y/a.length,1),A=this._timeTicks(e,i,f);return I`<div class="panel chart">
+    </div>`}_barsPanel(t,e,i,a,s,o,n,r,l=!1){const d=this._lang,p=Math.max(this._width-34,200),c=this._width>=560,h=r&&c?Math.floor((p-12)/2)-26:p,u=130,g=38,f=h-g-8,_=102,m=s.flatMap(t=>t.points),v=1.12*Math.max(...m.map(t=>t.v),0)||1,b=t=>g+(t-e.start)/(e.end-e.start)*f,w=t=>110-t/v*_,$=Jt(0,v,3),x=Kt($),y=Math.max(i/(e.end-e.start)*f,2),k=Math.max(.72*y/s.length,1),A=this._timeTicks(e,a,f);return J`<div class="panel chart">
       <div class="chart-head">
         <span class="label">${t}</span>
         <span class="chart-legend">
-          ${a.map(t=>I`<span><i class="key" style="background:${t.colour}"></i>${t.label}
-                <b>${this._amount((t=>{const e=t.reduce((t,e)=>t+e.v,0);return l?t.length?e/t.length:0:e})(t.points),r,o)}</b></span>`)}
+          ${s.map(t=>J`<span><i class="key" style="background:${t.colour}"></i>${t.label}
+                <b>${this._amount((t=>{const e=t.reduce((t,e)=>t+e.v,0);return l?t.length?e/t.length:0:e})(t.points),n,o)}</b></span>`)}
         </span>
       </div>
       <div class="chart-body">
-        <svg width=${c} height=${u} viewBox="0 0 ${c} ${u}">
-          ${$.map(t=>W`<line class="grid-line" x1=${g} x2=${g+f} y1=${x(t)} y2=${x(t)} />
-                <text class="axis" x=${32} y=${x(t)+3.5} text-anchor="end">${Et(p,t,v)}</text>`)}
-          ${A.map(t=>W`<text class="axis" x=${w(t.t)+(s===zt?y/2:0)} y=${125} text-anchor="middle">${t.label}</text>`)}
-          ${a.map((t,a)=>t.points.filter(t=>t.v>0&&t.t+s>e.start).map(e=>{const s=w(e.t)+.14*y+a*k;return s<37||s>g+f-1?G:W`<rect class="bar" x=${s} y=${x(e.v)} width=${Math.max(k-1,1)} height=${Math.max(110-x(e.v),1)} rx=${Math.min(k/3,3)} fill=${t.colour}>
-                  <title>${this._formatTime(e.t,"24h"===i?"24h":"1y")}: ${Et(p,e.v,r)}${o}</title>
+        <svg width=${h} height=${u} viewBox="0 0 ${h} ${u}">
+          ${$.map(t=>K`<line class="grid-line" x1=${g} x2=${g+f} y1=${w(t)} y2=${w(t)} />
+                <text class="axis" x=${32} y=${w(t)+3.5} text-anchor="end">${Ut(d,t,x)}</text>`)}
+          ${A.map(t=>K`<text class="axis" x=${b(t.t)+(i===Gt?y/2:0)} y=${125} text-anchor="middle">${t.label}</text>`)}
+          ${s.map((t,s)=>t.points.filter(t=>t.v>0&&t.t+i>e.start).map(e=>{const i=b(e.t)+.14*y+s*k;return i<37||i>g+f-1?Q:K`<rect class="bar" x=${i} y=${w(e.v)} width=${Math.max(k-1,1)} height=${Math.max(110-w(e.v),1)} rx=${Math.min(k/3,3)} fill=${t.colour}>
+                  <title>${this._formatTime(e.t,"24h"===a?"24h":"1y")}: ${Ut(d,e.v,n)}${o}</title>
                 </rect>`}))}
-          ${_.every(t=>t.v<=0)?W`<text class="axis" x=${g+f/2} y=${59} text-anchor="middle">${Mt(p,"no_data")}</text>`:G}
+          ${m.every(t=>t.v<=0)?K`<text class="axis" x=${g+f/2} y=${59} text-anchor="middle">${Lt(d,"no_data")}</text>`:Q}
         </svg>
       </div>
-    </div>`}_amount(t,e,s){return" mL"===s&&t>=1e4?`${Et(this.hass,t/1e3,1)} L`:`${Et(this.hass,t,e)}${s}`}_consumptionPanel(t){const e=this.hass,s=Rt[t.range];return this._barsPanel(Mt(e,"consumption"),t.barSpan,s.barMs,t.range,[{points:t.acidUse,colour:"var(--pw-acid)",label:Mt(e,"acid")},{points:t.chlorineUse,colour:"var(--pw-chlorine)",label:Mt(e,"chlorine")}]," mL",0,this._show("show_filtration"))}_filtrationPanel(t){const e=this.hass,s=Rt[t.range];return this._barsPanel(Mt(e,"filtration_hours"),t.filtrationSpan,"week"===s.filtration?7*zt:zt,"24h"===t.range?"7d":t.range,[{points:t.filtration,colour:"var(--pw-accent)",label:Mt(e,"average")}]," h",1,this._show("show_consumption"),!0)}}Dt.properties={...vt.properties,_range:{state:!0},_data:{state:!0},_hover:{state:!0},_width:{state:!0},_busy:{state:!0}},Dt.styles=[Pt,o`
+    </div>`}_amount(t,e,i){return" mL"===i&&t>=1e4?`${Ut(this._lang,t/1e3,1)} L`:`${Ut(this._lang,t,e)}${i}`}_consumptionPanel(t){const e=this._lang,i=Zt[t.range];return this._barsPanel(Lt(e,"consumption"),t.barSpan,i.barMs,t.range,[{points:t.acidUse,colour:"var(--pw-acid)",label:Lt(e,"acid")},{points:t.chlorineUse,colour:"var(--pw-chlorine)",label:Lt(e,"chlorine")}]," mL",0,this._show("show_filtration"))}_filtrationPanel(t){const e=this._lang,i=Zt[t.range];return this._barsPanel(Lt(e,"filtration_hours"),t.filtrationSpan,"week"===i.filtration?7*Gt:Gt,"24h"===t.range?"7d":t.range,[{points:t.filtration,colour:"var(--pw-accent)",label:Lt(e,"average")}]," h",1,this._show("show_consumption"),!0)}}Yt.properties={...jt.properties,_range:{state:!0},_data:{state:!0},_hover:{state:!0},_width:{state:!0},_busy:{state:!0}},Yt.styles=[It,h`
       .ranges {
         display: inline-flex;
         padding: 3px;
@@ -265,7 +338,7 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       .ranges button.selected {
         color: #04121f;
         background: var(--pw-accent);
-        box-shadow: 0 0 14px color-mix(in srgb, var(--pw-accent) 50%, transparent);
+        box-shadow: 0 0 14px var(--pw-accent-50);
       }
       :host([theme="auto"]) .ranges button.selected {
         color: var(--text-primary-color, #fff);
@@ -280,20 +353,12 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         grid-template-columns: 1fr;
         gap: 0 12px;
       }
-      @container (min-width: 560px) {
-        .bars-row {
-          grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-        }
-      }
+      ${Wt("(min-width: 560px)","pw-wide",[[".bars-row","grid-template-columns:repeat(auto-fit, minmax(0, 1fr))"]])}
       .bars-row .chart:last-child,
       .bars-row .chart {
         margin-bottom: 0;
       }
-      @container (max-width: 559px) {
-        .bars-row .chart:first-child:not(:last-child) {
-          margin-bottom: 12px;
-        }
-      }
+      ${Wt("(max-width: 559px)","pw-narrow",[[".bars-row .chart:first-child:not(:last-child)","margin-bottom:12px"]])}
       .chart-head {
         display: flex;
         justify-content: space-between;
@@ -450,29 +515,30 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       .tip b {
         font-weight: 650;
       }
-    `];const Lt=["show_pool","show_gauges","show_sparklines","show_timeline","show_bottles","show_probes","show_explanation"],Nt=["show_ph","show_orp","show_temperature","show_consumption","show_filtration"],Bt=["24h","7d","30d","1y"];class jt extends lt{constructor(){super(...arguments),this._config={},this._asked=!1}setConfig(t){this._config={...t}}willUpdate(){var t;this.hass&&!this._asked&&(this._asked=!0,(t=this.hass,t.callWS({type:"poolwise/entries"})).then(t=>this._entries=t).catch(()=>this._entries=[]))}_set(t,e){const s={...this._config};""===e||null==e?delete s[t]:s[t]=e,t.startsWith("show_")&&!0===e&&delete s[t],this._config=s,this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:s},bubbles:!0,composed:!0}))}_entrySelector(){const t=this.hass,e=Mt(t,"ed_entry");if(customElements.get("ha-selector"))return I`<ha-selector
+      ${Ft([[".chart-legend > span","right",12],[".chart-legend span > *:first-child","right",5],[".tip span > *:first-child","right",5],[".tip > * + *","top",2]])}
+    `];const Qt=["show_pool","show_gauges","show_sparklines","show_timeline","show_bottles","show_probes","show_explanation"],te=["show_ph","show_orp","show_temperature","show_consumption","show_filtration"],ee=["24h","7d","30d","1y"],ie=["auto","es","en"];class ae extends ft{constructor(){super(...arguments),this._config={},this._asked=!1}setConfig(t){this._config={...t}}willUpdate(){var t;this.hass&&!this._asked&&(this._asked=!0,(t=this.hass,t.callWS({type:"poolwise/entries"})).then(t=>this._entries=t).catch(()=>this._entries=[]))}_set(t,e){const i={...this._config};""===e||null==e?delete i[t]:i[t]=e,"language"===t&&"auto"===e&&delete i[t],t.startsWith("show_")&&!0===e&&delete i[t],this._config=i,this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:i},bubbles:!0,composed:!0}))}get _lang(){return Ot(this.hass,this._config.language)}_entrySelector(){const t=this.hass,e=this._lang,i=Lt(e,"ed_entry");if(customElements.get("ha-selector"))return J`<ha-selector
         .hass=${t}
         .selector=${{config_entry:{integration:"poolwise"}}}
         .value=${this._config.entry_id}
-        .label=${e}
+        .label=${i}
         .required=${!1}
         @value-changed=${t=>{t.stopPropagation(),this._set("entry_id",t.detail.value)}}
-      ></ha-selector>`;const s=this._entries||[];return I`<label class="field">
-      <span>${e}</span>
+      ></ha-selector>`;const a=this._entries||[];return J`<label class="field">
+      <span>${i}</span>
       <select
         @change=${t=>this._set("entry_id",t.target.value)}
       >
         <option value="" ?selected=${!this._config.entry_id}>
-          ${1===s.length?`${s[0].title} ${Mt(t,"ed_only_entry")}`:"—"}
+          ${1===a.length?`${a[0].title} ${Lt(e,"ed_only_entry")}`:"—"}
         </option>
-        ${s.map(t=>I`<option value=${t.entry_id} ?selected=${t.entry_id===this._config.entry_id}>
+        ${a.map(t=>J`<option value=${t.entry_id} ?selected=${t.entry_id===this._config.entry_id}>
               ${t.title}
             </option>`)}
       </select>
-    </label>`}render(){const t=this.hass;if(!t)return I``;const e=this._config;return I`<div class="form">
+    </label>`}render(){if(!this.hass)return J``;const t=this._lang,e=this._config;return J`<div class="form">
       ${this._entrySelector()}
       <label class="field">
-        <span>${Mt(t,"ed_title")}</span>
+        <span>${Lt(t,"ed_title")}</span>
         <input
           type="text"
           .value=${e.title||""}
@@ -480,32 +546,43 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         />
       </label>
       <label class="field">
-        <span>${Mt(t,"ed_theme")}</span>
+        <span>${Lt(t,"ed_theme")}</span>
         <select @change=${t=>this._set("theme",t.target.value)}>
-          <option value="glass" ?selected=${"auto"!==e.theme}>${Mt(t,"ed_theme_glass")}</option>
-          <option value="auto" ?selected=${"auto"===e.theme}>${Mt(t,"ed_theme_auto")}</option>
+          <option value="glass" ?selected=${"auto"!==e.theme}>${Lt(t,"ed_theme_glass")}</option>
+          <option value="auto" ?selected=${"auto"===e.theme}>${Lt(t,"ed_theme_auto")}</option>
         </select>
       </label>
-      ${this.withRange?I`<label class="field">
-            <span>${Mt(t,"ed_range")}</span>
+      <label class="field">
+        <span>${Lt(t,"ed_language")}</span>
+        <select @change=${t=>this._set("language",t.target.value)}>
+          ${ie.map(i=>J`<option
+                value=${i}
+                ?selected=${(ie.includes(e.language)?e.language:"auto")===i}
+              >
+                ${Lt(t,`ed_language_${i}`)}
+              </option>`)}
+        </select>
+      </label>
+      ${this.withRange?J`<label class="field">
+            <span>${Lt(t,"ed_range")}</span>
             <select @change=${t=>this._set("range",t.target.value)}>
-              ${Bt.map(s=>I`<option value=${s} ?selected=${(e.range||"24h")===s}>
-                    ${Mt(t,`range_${s}`)}
+              ${ee.map(i=>J`<option value=${i} ?selected=${(e.range||"24h")===i}>
+                    ${Lt(t,`range_${i}`)}
                   </option>`)}
             </select>
-          </label>`:G}
+          </label>`:Q}
       <fieldset>
-        <legend>${Mt(t,"ed_sections")}</legend>
-        ${this.sections.map(s=>I`<label class="check">
+        <legend>${Lt(t,"ed_sections")}</legend>
+        ${this.sections.map(i=>J`<label class="check">
               <input
                 type="checkbox"
-                .checked=${!1!==e[s]}
-                @change=${t=>this._set(s,t.target.checked)}
+                .checked=${!1!==e[i]}
+                @change=${t=>this._set(i,t.target.checked)}
               />
-              <span>${Mt(t,`ed_${s}`)}</span>
+              <span>${Lt(t,`ed_${i}`)}</span>
             </label>`)}
       </fieldset>
-    </div>`}}jt.properties={hass:{attribute:!1},_config:{state:!0},_entries:{state:!0}},jt.styles=o`
+    </div>`}}ae.properties={hass:{attribute:!1},_config:{state:!0},_entries:{state:!0}},ae.styles=h`
     .form {
       display: flex;
       flex-direction: column;
@@ -562,38 +639,38 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       height: 18px;
       accent-color: var(--primary-color);
     }
-  `;const Ft=36e5,It=new Set(["dosing","dose_requested"]);function Wt(t,e,s){let i=`M0 ${t}`;for(let t=0;t<800;t+=s)i+=` q ${s/4} ${-e} ${s/2} 0 t ${s/2} 0`;return`${i} V 170 H 0 Z`}const qt=[Wt(44,7,200),Wt(50,5,160),Wt(56,4,100)];function Gt(t,e,s,i){const a=i*Math.PI/180;return[t+s*Math.cos(a),e+s*Math.sin(a)]}function Vt(t,e,s,i,a){const[o,r]=Gt(t,e,s,i),[n,l]=Gt(t,e,s,a),p=a-i>180?1:0;return`M ${o.toFixed(2)} ${r.toFixed(2)} A ${s} ${s} 0 ${p} 1 ${n.toFixed(2)} ${l.toFixed(2)}`}class Xt extends vt{constructor(){super(...arguments),this._history={at:0,ph:[],orp:[],pump:[]},this._visible=!0,this._fetching=!1}static getConfigElement(){return document.createElement("poolwise-card-editor")}static getStubConfig(){return{theme:"glass"}}setConfig(t){if(!t)throw new Error("Invalid configuration");this._config={...t}}getCardSize(){return 9}getGridOptions(){return{columns:12,min_columns:4,rows:"auto",min_rows:4}}connectedCallback(){super.connectedCallback(),this._timer=window.setInterval(()=>{this._maybeFetchHistory(),this._visible&&this.requestUpdate()},6e4),"IntersectionObserver"in window&&(this._observer=new IntersectionObserver(t=>{this._visible=t.some(t=>t.isIntersecting)}),this._observer.observe(this))}disconnectedCallback(){super.disconnectedCallback(),window.clearInterval(this._timer),this._observer?.disconnect()}poolReady(){this._history={at:0,ph:[],orp:[],pump:[]},this._maybeFetchHistory()}_show(t){return!1!==this._config?.[t]}_maybeFetchHistory(){if(!this.hass||!this._pool||this._fetching)return;const t=Date.now();if(t-this._history.at<3e5)return;const e=this._pool,s=e.entities.ph,i=e.entities.orp,a=e.entities.pump_running,o=new Date(t-24*Ft);this._fetching=!0,gt(this.hass,[s,i,a],o,new Date(t)).then(e=>{const r={start:o.getTime(),end:t};this._history={at:t,ph:_t(ft(e[s]),r,144),orp:_t(ft(e[i]),r,144),pump:mt(e[a],t)}}).catch(()=>{this._history={...this._history,at:t}}).finally(()=>{this._fetching=!1})}render(){if(!this._config||!this.hass)return I``;if(!this._pool)return I`<ha-card>
+  `;const se=36e5,oe=24*se,ne=new Set(["dosing","dose_requested"]);function re(t,e,i){let a=`M0 ${t}`;for(let t=0;t<800;t+=i)a+=` q ${i/4} ${-e} ${i/2} 0 t ${i/2} 0`;return`${a} V 170 H 0 Z`}const le=[re(44,7,200),re(50,5,160),re(56,4,100)];function de(t,e,i,a){const s=a*Math.PI/180;return[t+i*Math.cos(s),e+i*Math.sin(s)]}function pe(t,e,i,a,s){const[o,n]=de(t,e,i,a),[r,l]=de(t,e,i,s),d=s-a>180?1:0;return`M ${o.toFixed(2)} ${n.toFixed(2)} A ${i} ${i} 0 ${d} 1 ${r.toFixed(2)} ${l.toFixed(2)}`}class ce extends jt{constructor(){super(...arguments),this._history={at:0,ph:[],orp:[],pump:[]},this._visible=!0,this._fetching=!1,this.breakpoints={wide:620,narrow:380}}static getConfigElement(){return document.createElement("poolwise-card-editor")}static getStubConfig(){return{theme:"glass"}}setConfig(t){if(!t)throw new Error("Invalid configuration");this._config={...t}}getCardSize(){return 9}getGridOptions(){return{columns:12,min_columns:4,rows:"auto",min_rows:4}}connectedCallback(){super.connectedCallback(),this._timer=window.setInterval(()=>{this._maybeFetchHistory(),this._visible&&this.requestUpdate()},6e4),"IntersectionObserver"in window&&(this._observer=new IntersectionObserver(t=>{this._visible=t.some(t=>t.isIntersecting)}),this._observer.observe(this))}disconnectedCallback(){var t;super.disconnectedCallback(),window.clearInterval(this._timer),null===(t=this._observer)||void 0===t||t.disconnect()}poolReady(){this._history={at:0,ph:[],orp:[],pump:[]},this._maybeFetchHistory()}_show(t){var e;return!1!==(null===(e=this._config)||void 0===e?void 0:e[t])}_maybeFetchHistory(){if(!this.hass||!this._pool||this._fetching)return;const t=Date.now();if(t-this._history.at<3e5)return;const e=this._pool,i=e.entities.ph,a=e.entities.orp,s=e.entities.pump_running,o=new Date(t-24*se);this._fetching=!0,$t(this.hass,[i,a,s],o,new Date(t)).then(e=>{const n={start:o.getTime(),end:t};this._history={at:t,ph:kt(xt(e[i]),n,144),orp:kt(xt(e[a]),n,144),pump:yt(e[s],t)}}).catch(()=>{this._history={...this._history,at:t}}).finally(()=>{this._fetching=!1})}renderCard(){if(!this._config||!this.hass)return J``;if(!this._pool)return J`<ha-card>
         <div class="message">
-          ${this._failed?I`<b>${Mt(this.hass,"error")}</b>${Mt(this.hass,"error_hint")}`:Mt(this.hass,"loading")}
+          ${this._failed?J`<b>${Lt(this._lang,"error")}</b>${Lt(this._lang,"error_hint")}`:Lt(this._lang,"loading")}
         </div>
-      </ha-card>`;const t=this._show("show_gauges");return I`<ha-card class=${this._visible?"":"paused"}>
+      </ha-card>`;const t=this._show("show_gauges");return J`<ha-card class=${this._visible?"":"paused"}>
       ${this._renderHeader()}
       <div class="layout">
-        ${this._show("show_pool")?this._renderPool():G}
-        ${t?I`<div class="gauges">
+        ${this._show("show_pool")?this._renderPool():Q}
+        ${t?J`<div class="gauges">
               ${this._renderGauge("ph","acid")}${this._renderGauge("orp","chlorine")}
-            </div>`:G}
-        ${this._show("show_timeline")?this._renderTimeline():G}
-        ${this._show("show_bottles")?this._renderBottles():G}
-        ${this._show("show_probes")?this._renderProbes():G}
-        ${this._show("show_explanation")?this._renderExplanation():G}
+            </div>`:Q}
+        ${this._show("show_timeline")?this._renderTimeline():Q}
+        ${this._show("show_bottles")?this._renderBottles():Q}
+        ${this._show("show_probes")?this._renderProbes():Q}
+        ${this._show("show_explanation")?this._renderExplanation():Q}
       </div>
-    </ha-card>`}_renderHeader(){const t=this.hass,e=this.entity("filtration_status"),s="boost"===e?.state?"warn":"running"===e?.state?"accent":"pending"===e?.state?"":"ok";return I`<div class="header">
+    </ha-card>`}_renderHeader(){var t,e;const i=this._lang,a=this.entity("filtration_status"),s="boost"===(null==a?void 0:a.state)?"warn":"running"===(null==a?void 0:a.state)?"accent":"pending"===(null==a?void 0:a.state)?"":"ok";return J`<div class="header">
       <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
         <path
           d="M2 16c1.7 0 1.7 1.5 3.3 1.5S7 16 8.700 16s1.700 1.500 3.300 1.500S13.700 16 15.300 16s1.700 1.500 3.400 1.500S20.300 16 22 16M2 20c1.700 0 1.700 1.500 3.300 1.500S7 20 8.700 20s1.700 1.500 3.300 1.500 1.700-1.500 3.300-1.500 1.700 1.500 3.400 1.500S20.300 20 22 20"
         />
         <path d="M12 3c2.600 3 4 5 4 7a4 4 0 0 1-8 0c0-2 1.400-4 4-7z" />
       </svg>
-      <div class="title">${this._config?.title||this._pool?.title||"PoolWise"}</div>
-      ${this.on("interlock_alarm")?I`<span class="chip bad"><span class="dot"></span>${Mt(t,"interlock")}</span>`:G}
-      ${this.on("urgency")?I`<span class="chip warn"><span class="dot"></span>${Mt(t,"urgency")}</span>`:G}
-      ${e?I`<span class="chip ${s}"
+      <div class="title">${(null===(t=this._config)||void 0===t?void 0:t.title)||(null===(e=this._pool)||void 0===e?void 0:e.title)||"PoolWise"}</div>
+      ${this.on("interlock_alarm")?J`<span class="chip bad"><span class="dot"></span>${Lt(i,"interlock")}</span>`:Q}
+      ${this.on("urgency")?J`<span class="chip warn"><span class="dot"></span>${Lt(i,"urgency")}</span>`:Q}
+      ${a?J`<span class="chip ${s}"
             ><span class="dot"></span>${this.stateText("filtration_status")}</span
-          >`:G}
-    </div>`}_dosing(t){const e=this.entity(`${t}_status`)?.state;if(e&&It.has(e))return!0;const s="acid"===t?this._pool?.sources.acid_pump_state:this._pool?.sources.chlorine_pump_state;return!0===ut(this.hass,s)}_renderPool(){const t=this.hass,e=this._pool,s=this.value("water_temperature"),i=!0===this.entity("water_temperature")?.attributes.stale,a=ct(t,e.sources.air_temperature),o=this.on("pump_running"),r=this._dosing("acid"),n=this._dosing("chlorine"),[l,p,d]=function(t){const e=t??24,s=Math.min(Math.max((e-12)/20,0),1),i=214-44*s;return[`hsl(${i} 92% ${62+6*s}%)`,`hsl(${i+4} 88% ${42+6*s}%)`,`hsl(${i+10} 85% ${20+6*s}%)`]}(s),h=!0===this.on("boost_active"),c=this.entity("boost_end")?.state,u=this.value("boost_duration");let g="";if(h&&c){const t=Math.max(0,Math.round((Date.parse(c)-Date.now())/6e4));g=t>=60?`${Math.floor(t/60)} h ${String(t%60).padStart(2,"0")} min`:`${t} min`}const f=Mt(t,!0===o?"pump_on":!1===o?"pump_off":"pump_unknown");return I`<div
-      class="pool ${o?"running":""}"
-      style="--pw-water-light:${l};--pw-water-mid:${p};--pw-water-deep:${d}"
+          >`:Q}
+    </div>`}_dosing(t){var e,i,a;const s=null===(e=this.entity(`${t}_status`))||void 0===e?void 0:e.state;if(s&&ne.has(s))return!0;const o="acid"===t?null===(i=this._pool)||void 0===i?void 0:i.sources.acid_pump_state:null===(a=this._pool)||void 0===a?void 0:a.sources.chlorine_pump_state;return!0===wt(this.hass,o)}_renderPool(){var t;const e=this.hass,i=this._lang,a=this._pool,s=this.entity("water_temperature");let o=this.value("water_temperature");const n=!0===(null==s?void 0:s.attributes.stale),r=bt(e,a.sources.air_temperature),l=this.on("pump_running");let d=!1,p=null,c=!1;const h=this._validIn(a.settings.temperature_min_run);if(null===o){const t=bt(e,a.sources.water_temperature);null!==t?(o=t,d=!0,p=null!=h?h:Lt(i,!0===l?"not_validated":"no_flow")):p=h}else{const t=this._age(null==s?void 0:s.attributes.measured_at);null!==h&&(n||null!==t&&t>oe)?p=h:null!==t&&t>oe?(p=this._ago(t),c=n):n&&(p=Lt(i,"stale"),c=!0)}const u=this._dosing("acid"),g=this._dosing("chlorine"),[f,_,m]=function(t){const e=null!=t?t:24,i=Math.min(Math.max((e-12)/20,0),1),a=214-44*i;return[`hsl(${a} 92% ${62+6*i}%)`,`hsl(${a+4} 88% ${42+6*i}%)`,`hsl(${a+10} 85% ${20+6*i}%)`]}(o),v=!0===this.on("boost_active"),b=null===(t=this.entity("boost_end"))||void 0===t?void 0:t.state,w=this.value("boost_duration");let $="";if(v&&b){const t=Math.max(0,Math.round((Date.parse(b)-Date.now())/6e4));$=t>=60?`${Math.floor(t/60)} h ${String(t%60).padStart(2,"0")} min`:`${t} min`}const x=Lt(i,!0===l?"pump_on":!1===l?"pump_off":"pump_unknown");return J`<div
+      class="pool ${l?"running":""}"
+      style="--pw-water-light:${f};--pw-water-mid:${_};--pw-water-deep:${m}"
     >
       <svg class="water" viewBox="0 0 400 170" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
         <defs>
@@ -611,9 +688,9 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
           </radialGradient>
         </defs>
         <rect width="400" height="170" fill="url(#pw-sky)" />
-        <g class="wave w1"><path d=${qt[0]} fill="var(--pw-water-light)" opacity="0.35" /></g>
-        <g class="wave w2"><path d=${qt[1]} fill="var(--pw-water-mid)" opacity="0.7" /></g>
-        <g class="wave w3"><path d=${qt[2]} fill="url(#pw-depth)" /></g>
+        <g class="wave w1"><path d=${le[0]} fill="var(--pw-water-light)" opacity="0.35" /></g>
+        <g class="wave w2"><path d=${le[1]} fill="var(--pw-water-mid)" opacity="0.7" /></g>
+        <g class="wave w3"><path d=${le[2]} fill="url(#pw-depth)" /></g>
         <g class="caustics">
           <ellipse cx="90" cy="118" rx="60" ry="7" fill="url(#pw-glint)" opacity="0.5" />
           <ellipse cx="250" cy="140" rx="80" ry="8" fill="url(#pw-glint)" opacity="0.35" />
@@ -622,82 +699,82 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         <g class="jet">
           <rect x="390" y="88" width="14" height="14" rx="4" fill="rgba(255,255,255,0.75)" />
           <rect x="386" y="91" width="6" height="8" rx="2" fill="rgba(255,255,255,0.9)" />
-          ${[0,1,2].map(t=>W`<rect class="streak s${t}" x="344" y=${90+4.5*t} width="38" height="1.600" rx="0.800" fill="#fff" />`)}
+          ${[0,1,2].map(t=>K`<rect class="streak s${t}" x="344" y=${90+4.5*t} width="38" height="1.600" rx="0.800" fill="#fff" />`)}
         </g>
-        ${r?this._bubbles("acid",374):G}
-        ${n?this._bubbles("chlorine",352):G}
+        ${u?this._bubbles("acid",374):Q}
+        ${g?this._bubbles("chlorine",352):Q}
       </svg>
       <div class="pool-overlay">
         <div class="temps">
-          <div class="water-temp">
-            <span class="big">${Et(t,s,1)}</span><span class="unit">°C</span>
+          <div class="water-temp ${d?"raw":""}">
+            <span class="big">${Ut(i,o,1)}</span><span class="unit">°C</span>
           </div>
           <div class="sub">
-            ${Mt(t,"water")}${i?I` · <span class="warn-text">${Mt(t,"stale")}</span>`:G}
-            ${null!==a?I`<span class="sep">·</span>${Mt(t,"air")} ${Et(t,a,1)} °C`:G}
+            ${Lt(i,"water")}${p?J` · <span class=${c?"warn-text":"note-text"}>${p}</span>`:Q}
+            ${null!==r?J`<span class="sep">·</span>${Lt(i,"air")} ${Ut(i,r,1)} °C`:Q}
           </div>
         </div>
         <div class="pool-actions">
-          <span class="chip ${o?"accent":""} pump-chip">
-            <svg class="fan ${o?"spin":""}" viewBox="0 0 24 24" aria-hidden="true">
+          <span class="chip ${l?"accent":""} pump-chip">
+            <svg class="fan ${l?"spin":""}" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm.500-9c4.500 0 4.600 3.600 2.200 4.800-1 .500-1.400 1.600-1.600 2.500.400.200.800.500 1.100.900 3.700-2 7.700-1.200 7.700 2.300 0 4.500-3.600 4.600-4.800 2.200-.500-1-1.600-1.400-2.500-1.600-.200.400-.500.800-.900 1.100 2 3.700 1.200 7.700-2.300 7.700-4.500 0-4.600-3.600-2.200-4.800 1-.500 1.400-1.600 1.600-2.500-.400-.200-.800-.500-1.100-.900-3.700 2-7.700 1.200-7.700-2.300 0-4.500 3.600-4.600 4.800-2.200.500 1 1.600 1.400 2.500 1.600.200-.400.500-.800.900-1.100-2-3.700-1.200-7.700 2.300-7.700z"
               />
             </svg>
-            ${f}
+            ${x}
           </span>
-          ${r?I`<span class="chip dose acid"><span class="dot"></span>${Mt(t,"acid")}</span>`:G}
-          ${n?I`<span class="chip dose chlorine"><span class="dot"></span>${Mt(t,"chlorine")}</span>`:G}
+          ${u?J`<span class="chip dose acid"><span class="dot"></span>${Lt(i,"acid")}</span>`:Q}
+          ${g?J`<span class="chip dose chlorine"><span class="dot"></span>${Lt(i,"chlorine")}</span>`:Q}
           <button
-            class="boost ${h?"active":""}"
+            class="boost ${v?"active":""}"
             @click=${this._toggleBoost}
-            ?disabled=${!this.eid(h?"cancel_boost":"boost")}
+            ?disabled=${!this.eid(v?"cancel_boost":"boost")}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M13 2 4.500 13.500H11L10 22l8.500-11.500H12L13 2z" />
             </svg>
             <span>
-              ${h?Mt(t,"boost_cancel"):null!==u?Mt(t,"boost_start",{hours:Et(t,u,u%1?1:0)}):Mt(t,"boost")}
-              ${h&&g?I`<small>${Mt(t,"boost_left",{time:g})}</small>`:G}
+              ${v?Lt(i,"boost_cancel"):null!==w?Lt(i,"boost_start",{hours:Ut(i,w,w%1?1:0)}):Lt(i,"boost")}
+              ${v&&$?J`<small>${Lt(i,"boost_left",{time:$})}</small>`:Q}
             </span>
           </button>
         </div>
       </div>
-    </div>`}_bubbles(t,e){return W`<g class="bubbles ${t}">
-      ${[0,1,2,3,4,5,6].map(t=>W`<circle class="bubble b${t}" cx=${e+7*t%16-8} cy="104" r=${1.6+t%3*.9} />`)}
-    </g>`}_toggleBoost(){if(!this.hass)return;const t=!0===this.on("boost_active"),e=this.eid(t?"cancel_boost":"boost");e&&this.hass.callService("button","press",{entity_id:e})}_renderGauge(t,e){const s=this.hass,i=this._pool?.settings[t],a=this.entity(t),o=this.value(t),r="ph"===t?2:0,n=!1!==a?.attributes.valid_now,l="ph"===t?this._history.ph:this._history.orp,p=60,d=58;let h=G,c=G,u=G,g="none";if(i){const t=.08*(i.alarm_high-i.alarm_low),e=i.alarm_low-t,s=i.alarm_high+t,a=t=>150+240*Math.min(Math.max((t-e)/(s-e),0),1);h=W`<path class="band" d=${Vt(p,d,46,a(i.band_low),a(i.band_high))} />`;const[r,n]=Gt(p,d,38,a(i.setpoint)),[l,f]=Gt(p,d,54,a(i.setpoint));if(u=W`<line class="setpoint" x1=${r} y1=${n} x2=${l} y2=${f} />`,null!==o){g=o<i.alarm_low||o>i.alarm_high?"bad":o<i.band_low||o>i.band_high?"warn":"ok";const[t,e]=Gt(p,d,46,a(o));c=W`<circle class="marker-glow" cx=${t} cy=${e} r="9" /><circle class="marker" cx=${t} cy=${e} r="5" />`}}let f=G;if(null!==o&&l.length>1){const e=function(t,e){let s=null;for(const i of t){if(i.t>e)break;s=i}return s}(l,Date.now()-Ft);if(e){const i=o-e.v,a="ph"===t?.03:5;f=I`<span class="trend" title="1 h">
+    </div>`}_age(t){const e="string"==typeof t?Date.parse(t):NaN;return Number.isFinite(e)?Math.max(Date.now()-e,0):null}_ago(t){const e=Math.floor(t/se);return e>=72?Lt(this._lang,"ago_days",{days:Math.floor(e/24)}):Lt(this._lang,"ago_hours",{hours:e})}_validIn(t){var e;if(!t||!0!==this.on("pump_running"))return null;const i=this._age(null===(e=this.entity("pump_running"))||void 0===e?void 0:e.attributes.since);if(null===i)return null;const a=Math.ceil(t-i/6e4);return a>0?Lt(this._lang,"valid_in",{minutes:a}):null}_bubbles(t,e){return K`<g class="bubbles ${t}">
+      ${[0,1,2,3,4,5,6].map(t=>K`<circle class="bubble b${t}" cx=${e+7*t%16-8} cy="104" r=${1.6+t%3*.9} />`)}
+    </g>`}_toggleBoost(){if(!this.hass)return;const t=!0===this.on("boost_active"),e=this.eid(t?"cancel_boost":"boost");e&&this.hass.callService("button","press",{entity_id:e})}_renderGauge(t,e){var i,a,s;const o=this._lang,n=null===(i=this._pool)||void 0===i?void 0:i.settings[t],r=this.entity(t);let l=this.value(t);const d="ph"===t?2:0,p=!1!==(null==r?void 0:r.attributes.valid_now);let c=!1,h=null;if(null===l||!p){const e=this._validIn(null===(a=this._pool)||void 0===a?void 0:a.settings.min_flow_minutes);if(null===l){const i=bt(this.hass,null===(s=this._pool)||void 0===s?void 0:s.sources[t]);null!==i?(l=i,c=!0,h=null!=e?e:Lt(o,!0===this.on("pump_running")?"not_validated":"no_flow")):h=e}else{const t=this._age(null==r?void 0:r.attributes.measured_at);h=null!=e?e:null!==t&&t>oe?this._ago(t):null}}const u="ph"===t?this._history.ph:this._history.orp,g=60,f=58;let _=Q,m=Q,v=Q,b="none";if(n){const t=.08*(n.alarm_high-n.alarm_low),e=n.alarm_low-t,i=n.alarm_high+t,a=t=>150+240*Math.min(Math.max((t-e)/(i-e),0),1);_=K`<path class="band" d=${pe(g,f,46,a(n.band_low),a(n.band_high))} />`;const[s,o]=de(g,f,38,a(n.setpoint)),[r,d]=de(g,f,54,a(n.setpoint));if(v=K`<line class="setpoint" x1=${s} y1=${o} x2=${r} y2=${d} />`,null!==l){c||(b=l<n.alarm_low||l>n.alarm_high?"bad":l<n.band_low||l>n.band_high?"warn":"ok");const[t,e]=de(g,f,46,a(l));m=K`<circle class="marker-glow" cx=${t} cy=${e} r="9" /><circle class="marker" cx=${t} cy=${e} r="5" />`}}let w=Q;if(null!==l&&!c&&u.length>1){const e=function(t,e){let i=null;for(const a of t){if(a.t>e)break;i=a}return i}(u,Date.now()-se);if(e){const i=l-e.v,a="ph"===t?.03:5;w=J`<span class="trend" title="1 h">
           <svg viewBox="0 0 24 24" style="transform:rotate(${i>a?-40:i<-a?40:0}deg)" aria-hidden="true">
             <path d="M4 12h14m-5-6 6 6-6 6" />
           </svg>
-          ${i>0?"+":i<0?"−":"±"}${Et(s,Math.abs(i),r)}
-        </span>`}}const m=this.stateText(`${e}_status`),_=!0===this.on(`${e}_blocked`),b=!0===this.on(`${t}_alarm`);return I`<div class="panel gauge ${g} ${n?"":"invalid"}">
+          ${i>0?"+":i<0?"−":"±"}${Ut(o,Math.abs(i),d)}
+        </span>`}}const $=this.stateText(`${e}_status`),x=!0===this.on(`${e}_blocked`),y=!0===this.on(`${t}_alarm`);return J`<div class="panel gauge ${b} ${p?"":"invalid"} ${c?"raw":""}">
       <div class="gauge-top">
-        <span class="label">${Mt(s,t)}</span>
-        ${f}
+        <span class="label">${Lt(o,t)}</span>
+        ${h?J`<span class="flag">${h}</span>`:w}
       </div>
       <svg class="dial" viewBox="0 0 120 92" aria-hidden="true">
-        <path class="track" d=${Vt(p,d,46,150,390)} />
-        ${h}${u}${c}
-        <text class="reading" x=${p} y=${64} text-anchor="middle">${Et(s,o,r)}</text>
-        <text class="reading-unit" x=${p} y=${80} text-anchor="middle">
-          ${"orp"===t?"mV":i?`${Mt(s,"setpoint")} ${Et(s,i.setpoint,1)}`:""}
+        <path class="track" d=${pe(g,f,46,150,390)} />
+        ${_}${v}${m}
+        <text class="reading" x=${g} y=${64} text-anchor="middle">${Ut(o,l,d)}</text>
+        <text class="reading-unit" x=${g} y=${80} text-anchor="middle">
+          ${"orp"===t?"mV":n?`${Lt(o,"setpoint")} ${Ut(o,n.setpoint,1)}`:""}
         </text>
       </svg>
-      ${this._show("show_sparklines")?this._renderSparkline(l,i):G}
-      <div class="gauge-status ${_||b?"bad-text":""}">
+      ${this._show("show_sparklines")?this._renderSparkline(u,n):Q}
+      <div class="gauge-status ${x||y?"bad-text":""}">
         <span class="swatch ${e}"></span>
-        <span class="ellipsis">${Mt(s,e)}: ${_?Mt(s,"blocked"):m??"—"}</span>
+        <span class="ellipsis">${Lt(o,e)}: ${x?Lt(o,"blocked"):null!=$?$:"—"}</span>
       </div>
-    </div>`}_renderSparkline(t,e){const s=200,i=34;if(t.length<2)return I`<svg class="spark" viewBox="0 0 ${s} ${i}" preserveAspectRatio="none"></svg>`;const a=Date.now(),o=a-24*Ft;let r=Math.min(...t.map(t=>t.v)),n=Math.max(...t.map(t=>t.v));e&&(r=Math.min(r,e.band_low),n=Math.max(n,e.band_high));const l=.12*(n-r)||1;r-=l,n+=l;const p=t=>(t-o)/(a-o)*s,d=t=>i-(t-r)/(n-r)*i,h=t.map((t,e)=>`${e?"L":"M"}${p(t.t).toFixed(1)} ${d(t.v).toFixed(1)}`).join(" "),c=`${h} L${p(t[t.length-1].t).toFixed(1)} 34 L${p(t[0].t).toFixed(1)} 34 Z`;return I`<svg class="spark" viewBox="0 0 ${s} ${i}" preserveAspectRatio="none" aria-hidden="true">
-      ${e?W`<rect class="spark-band" x="0" width=${s} y=${d(e.band_high)} height=${Math.max(d(e.band_low)-d(e.band_high),0)} />`:G}
-      <path class="spark-area" d=${c} />
-      <path class="spark-line" d=${h} />
-    </svg>`}_planSlots(){const t=ht(this.hass,this._pool?.sources.plan)?.attributes.plan;if(!Array.isArray(t))return[];const e=[];for(const s of t){const t=Date.parse(s?.start),i=Number(s?.hours);!Number.isFinite(t)||!Number.isFinite(i)||i<=0||e.push({start:t,end:t+i*Ft,grid:!0===s.grid})}return e}_renderTimeline(){const t=this.hass,e=this._pool,s=Date.now(),i=$t(e.settings.day_start,0),a=function(t,e){const s=new Date(t-36e5*e);return s.setHours(0,0,0,0),s.getTime()+36e5*e}(s,i),o=a+24*Ft,r=t=>Math.min(Math.max((t-a)/(o-a)*100,0),100),n=this.value("filtered_hours_today"),l=this.value("guaranteed_hours"),p=this.value("maximum_hours"),d=this.entity("filtration_deadline")?.state;let h=d?Date.parse(d):NaN;Number.isFinite(h)||(h=a+($t(e.settings.deadline,17)-i+24)%24*Ft);const c=!0===this.on("pump_running"),u=this._history.pump.map(t=>({start:Math.max(t.start,a),end:Math.min(t.end>=this._history.at&&c?s:t.end,s)})).filter(t=>t.end>t.start),g=this._planSlots().filter(t=>t.end>s&&t.start<o),f=Math.max((l??0)-(n??0),0);let m=null;if(!g.length&&f>.05){const t=Math.max(s,Math.min(h,o)-f*Ft);m={start:t,end:Math.min(t+f*Ft,o)}}const _=(t,e)=>W`<rect class=${e} x=${10*r(t.start)} y="0" width=${Math.max(10*(r(t.end)-r(t.start)),1.5)} height="30" rx="2" />`,b=g.some(t=>!t.grid),w=g.some(t=>t.grid);return I`<div class="panel timeline">
+    </div>`}_renderSparkline(t,e){const i=200,a=34;if(t.length<2)return J`<svg class="spark" viewBox="0 0 ${i} ${a}" preserveAspectRatio="none"></svg>`;const s=Date.now(),o=s-24*se;let n=Math.min(...t.map(t=>t.v)),r=Math.max(...t.map(t=>t.v));e&&(n=Math.min(n,e.band_low),r=Math.max(r,e.band_high));const l=.12*(r-n)||1;n-=l,r+=l;const d=t=>(t-o)/(s-o)*i,p=t=>a-(t-n)/(r-n)*a,c=t.map((t,e)=>`${e?"L":"M"}${d(t.t).toFixed(1)} ${p(t.v).toFixed(1)}`).join(" "),h=`${c} L${d(t[t.length-1].t).toFixed(1)} 34 L${d(t[0].t).toFixed(1)} 34 Z`;return J`<svg class="spark" viewBox="0 0 ${i} ${a}" preserveAspectRatio="none" aria-hidden="true">
+      ${e?K`<rect class="spark-band" x="0" width=${i} y=${p(e.band_high)} height=${Math.max(p(e.band_low)-p(e.band_high),0)} />`:Q}
+      <path class="spark-area" d=${h} />
+      <path class="spark-line" d=${c} />
+    </svg>`}_planSlots(){var t,e;const i=null===(e=vt(this.hass,null===(t=this._pool)||void 0===t?void 0:t.sources.plan))||void 0===e?void 0:e.attributes.plan;if(!Array.isArray(i))return[];const a=[];for(const t of i){const e=Date.parse(null==t?void 0:t.start),i=Number(null==t?void 0:t.hours);!Number.isFinite(e)||!Number.isFinite(i)||i<=0||a.push({start:e,end:e+i*se,grid:!0===t.grid})}return a}_renderTimeline(){var t;const e=this._lang,i=this._pool,a=Date.now(),s=Et(i.settings.day_start,0),o=function(t,e){const i=new Date(t-36e5*e);return i.setHours(0,0,0,0),i.getTime()+36e5*e}(a,s),n=o+24*se,r=t=>Math.min(Math.max((t-o)/(n-o)*100,0),100),l=this.value("filtered_hours_today"),d=this.value("guaranteed_hours"),p=this.value("maximum_hours"),c=null===(t=this.entity("filtration_deadline"))||void 0===t?void 0:t.state;let h=c?Date.parse(c):NaN;Number.isFinite(h)||(h=o+(Et(i.settings.deadline,17)-s+24)%24*se);const u=!0===this.on("pump_running"),g=this._history.pump.map(t=>({start:Math.max(t.start,o),end:Math.min(t.end>=this._history.at&&u?a:t.end,a)})).filter(t=>t.end>t.start),f=this._planSlots().filter(t=>t.end>a&&t.start<n),_=Math.max((null!=d?d:0)-(null!=l?l:0),0);let m=null;if(!f.length&&_>.05){const t=Math.max(a,Math.min(h,n)-_*se);m={start:t,end:Math.min(t+_*se,n)}}const v=(t,e)=>K`<rect class=${e} x=${10*r(t.start)} y="0" width=${Math.max(10*(r(t.end)-r(t.start)),1.5)} height="30" rx="2" />`,b=f.some(t=>!t.grid),w=f.some(t=>t.grid);return J`<div class="panel timeline">
       <div class="row-head">
-        <span class="label">${Mt(t,"filtration")}</span>
+        <span class="label">${Lt(e,"filtration")}</span>
         <span class="hours">
-          <b>${Mt(t,"hours_of",{done:Et(t,n,1),target:Et(t,l,1)})}</b>
-          ${null!==p?I`<span class="muted"> · ${Mt(t,"hours_max",{max:Et(t,p,1)})}</span>`:G}
+          <b>${Lt(e,"hours_of",{done:Ut(e,l,1),target:Ut(e,d,1)})}</b>
+          ${null!==p?J`<span class="muted"> · ${Lt(e,"hours_max",{max:Ut(e,p,1)})}</span>`:Q}
         </span>
       </div>
       <div class="bar-wrap">
@@ -708,29 +785,29 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
             </pattern>
           </defs>
           <rect class="bar-track" x="0" y="0" width="1000" height="30" rx="6" />
-          ${g.map(t=>_(t,t.grid?"slot grid":"slot solar"))}
-          ${m?_(m,"slot pending"):G}
-          ${u.map(t=>_(t,"slot done"))}
+          ${f.map(t=>v(t,t.grid?"slot grid":"slot solar"))}
+          ${m?v(m,"slot pending"):Q}
+          ${g.map(t=>v(t,"slot done"))}
         </svg>
-        ${h>=a&&h<=o?I`<div class="mark deadline" style="left:${r(h)}%" title=${Mt(t,"deadline")}>
+        ${h>=o&&h<=n?J`<div class="mark deadline" style="left:${r(h)}%" title=${Lt(e,"deadline")}>
               <span></span>
-            </div>`:G}
-        <div class="mark now" style="left:${r(s)}%"><span></span></div>
+            </div>`:Q}
+        <div class="mark now" style="left:${r(a)}%"><span></span></div>
       </div>
       <div class="ticks">
-        ${[0,6,12,18,24].map(t=>{const e=(Math.round(i)+t)%24;return I`<span style="left:${t/24*100}%">${String(e).padStart(2,"0")}</span>`})}
+        ${[0,6,12,18,24].map(t=>{const e=(Math.round(s)+t)%24;return J`<span style="left:${t/24*100}%">${String(e).padStart(2,"0")}</span>`})}
       </div>
       <div class="legend">
-        <span><i class="key done"></i>${Mt(t,"done")}</span>
-        ${b?I`<span><i class="key solar"></i>${Mt(t,"solar")}</span>`:G}
-        ${w?I`<span><i class="key grid"></i>${Mt(t,"grid")}</span>`:G}
-        ${m?I`<span><i class="key pending"></i>${Mt(t,"pending")}</span>`:G}
-        <span><i class="key deadline"></i>${Mt(t,"deadline")}
+        <span><i class="key done"></i>${Lt(e,"done")}</span>
+        ${b?J`<span><i class="key solar"></i>${Lt(e,"solar")}</span>`:Q}
+        ${w?J`<span><i class="key grid"></i>${Lt(e,"grid")}</span>`:Q}
+        ${m?J`<span><i class="key pending"></i>${Lt(e,"pending")}</span>`:Q}
+        <span><i class="key deadline"></i>${Lt(e,"deadline")}
           ${new Date(h).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span>
       </div>
-    </div>`}_renderBottles(){return I`<div class="bottles">
+    </div>`}_renderBottles(){return J`<div class="bottles">
       ${this._renderBottle("acid")}${this._renderBottle("chlorine")}
-    </div>`}_renderBottle(t){const e=this.hass,s=this.value(`${t}_remaining_percent`),i=this.value(`${t}_remaining`),a=this.value(`${t}_days_remaining`),o=!0===this.on(`${t}_bottle_low`),r=null!==s&&s<=0,n=Math.min(Math.max(s??0,0),100)/100*40,l=this.value(`${t}_dosed_today`);return I`<div class="panel bottle ${t} ${o?"low":""}">
+    </div>`}_renderBottle(t){const e=this._lang,i=this.value(`${t}_remaining_percent`),a=this.value(`${t}_remaining`),s=this.value(`${t}_days_remaining`),o=!0===this.on(`${t}_bottle_low`),n=null!==i&&i<=0,r=Math.min(Math.max(null!=i?i:0,0),100)/100*40,l=this.value(`${t}_dosed_today`);return J`<div class="panel bottle ${t} ${o?"low":""}">
       <svg viewBox="0 0 34 56" aria-hidden="true">
         <defs>
           <clipPath id="pw-bottle-${t}">
@@ -739,44 +816,44 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         </defs>
         <g clip-path="url(#pw-bottle-${t})">
           <rect class="bottle-bg" x="0" y="0" width="34" height="56" />
-          <rect class="bottle-fill" x="0" y=${52-n} width="34" height=${n+4} />
+          <rect class="bottle-fill" x="0" y=${52-r} width="34" height=${r+4} />
         </g>
         <path class="bottle-outline" d="M11 2h12v6l5 6v34a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V14l5-6z" />
       </svg>
       <div class="bottle-text">
-        <span class="label">${Mt(e,t)}</span>
+        <span class="label">${Lt(e,t)}</span>
         <span class="bottle-level">
-          ${Et(e,s,0)}<small> %</small>
-          ${o?I`<span class="chip ${r?"bad":"warn"} tiny">${Mt(e,r?"empty":"low")}</span>`:G}
+          ${Ut(e,i,0)}<small> %</small>
+          ${o?J`<span class="chip ${n?"bad":"warn"} tiny">${Lt(e,n?"empty":"low")}</span>`:Q}
         </span>
         <span class="muted small">
-          ${null!==i?I`${Et(e,i/1e3,1)} L`:"—"}
-          ${null!==a?I` · ${Mt(e,"days_left",{days:Et(e,a,0)})}`:G}
+          ${null!==a?J`${Ut(e,a/1e3,1)} L`:"—"}
+          ${null!==s?J` · ${Lt(e,"days_left",{days:Ut(e,s,0)})}`:Q}
         </span>
-        ${null!==l&&l>0?I`<span class="muted small">+${Et(e,l,0)} mL</span>`:G}
+        ${null!==l&&l>0?J`<span class="muted small">+${Ut(e,l,0)} mL</span>`:Q}
       </div>
-    </div>`}_renderProbes(){const t=this.hass,e=["ph","orp"].filter(t=>this.eid(`${t}_confidence`)||this.eid(`${t}_calibration_due`)),s=this.entity("model_confidence")?.state??null,i="high"===s?"confidence_high":"medium"===s?"confidence_medium":"low"===s?"confidence_low":"learning"===s?"model_learning":null;return e.length||null!==i?I`<div class="panel probes">
-      ${e.map(e=>{const s=this.entity(`${e}_confidence`)?.state,i=this.value(`${e}_calibration_due`),a=this.value(`${e}_probe_life`),o="high"===s?"confidence_high":"medium"===s?"confidence_medium":"low"===s?"confidence_low":null;return I`<div class="probe">
-          <span class="chip ${"high"===s?"ok":"medium"===s?"warn":"low"===s?"bad":""}"><span class="dot"></span>${Mt(t,"ph"===e?"probe_ph":"probe_orp")}</span>
+    </div>`}_renderProbes(){var t,e;const i=this._lang,a=["ph","orp"].filter(t=>this.eid(`${t}_confidence`)||this.eid(`${t}_calibration_due`)),s=null!==(e=null===(t=this.entity("model_confidence"))||void 0===t?void 0:t.state)&&void 0!==e?e:null,o="high"===s?"confidence_high":"medium"===s?"confidence_medium":"low"===s?"confidence_low":"learning"===s?"model_learning":null;return a.length||null!==o?J`<div class="panel probes">
+      ${a.map(t=>{var e;const a=null===(e=this.entity(`${t}_confidence`))||void 0===e?void 0:e.state,s=this.value(`${t}_calibration_due`),o=this.value(`${t}_probe_life`),n="high"===a?"confidence_high":"medium"===a?"confidence_medium":"low"===a?"confidence_low":null;return J`<div class="probe">
+          <span class="chip ${"high"===a?"ok":"medium"===a?"warn":"low"===a?"bad":""}"><span class="dot"></span>${Lt(i,"ph"===t?"probe_ph":"probe_orp")}</span>
           <span class="probe-text">
-            ${o?Mt(t,o):"—"}
-            ${null!==i?I`<span class="muted">
+            ${n?Lt(i,n):"—"}
+            ${null!==s?J`<span class="muted">
                   ·
-                  ${i>=0?Mt(t,"recalibrate_in",{days:Et(t,i,0)}):I`<span class="warn-text">${Mt(t,"recalibrate_overdue",{days:Et(t,-i,0)})}</span>`}
-                </span>`:G}
-            ${null!==a?I`<span class="muted"> · ${Mt(t,"life_left",{percent:Et(t,a,0)})}</span>`:G}
+                  ${s>=0?Lt(i,"recalibrate_in",{days:Ut(i,s,0)}):J`<span class="warn-text">${Lt(i,"recalibrate_overdue",{days:Ut(i,-s,0)})}</span>`}
+                </span>`:Q}
+            ${null!==o?J`<span class="muted"> · ${Lt(i,"life_left",{percent:Ut(i,o,0)})}</span>`:Q}
           </span>
         </div>`})}
-      ${null!==i?I`<div class="probe">
-            <span class="chip accent"><span class="dot"></span>${Mt(t,"model")}</span>
-            <span class="probe-text">${Mt(t,i)}</span>
-          </div>`:G}
-    </div>`:G}_renderExplanation(){const t=this.entity("explanation");if(!t)return G;const e=String(t.attributes.text||t.state);return I`<div class="explanation">
+      ${null!==o?J`<div class="probe">
+            <span class="chip accent"><span class="dot"></span>${Lt(i,"model")}</span>
+            <span class="probe-text">${Lt(i,o)}</span>
+          </div>`:Q}
+    </div>`:Q}_renderExplanation(){const t=this.entity("explanation");if(!t)return Q;const e=String(t.attributes.text||t.state);return J`<div class="explanation">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 3a9 9 0 0 0-7.800 13.500L3 21l4.700-1.200A9 9 0 1 0 12 3zm-1 5h2v2h-2zm0 4h2v5h-2z" />
       </svg>
       <p>${e}</p>
-    </div>`}}Xt.properties={...vt.properties,_history:{state:!0},_visible:{state:!0}},Xt.styles=[Pt,o`
+    </div>`}}ce.properties={...jt.properties,_history:{state:!0},_visible:{state:!0}},ce.styles=[It,h`
       .logo {
         width: 26px;
         height: 26px;
@@ -786,7 +863,7 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         stroke-width: 1.600;
         stroke-linecap: round;
         stroke-linejoin: round;
-        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pw-accent) 60%, transparent));
+        filter: drop-shadow(0 0 6px var(--pw-accent-60));
       }
       .layout {
         display: grid;
@@ -818,7 +895,10 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       }
       .water {
         position: absolute;
-        inset: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         width: 100%;
         height: 100%;
         display: block;
@@ -894,11 +974,11 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       }
       .bubbles.acid .bubble {
         stroke: var(--pw-acid);
-        fill: color-mix(in srgb, var(--pw-acid) 45%, #fff);
+        fill: var(--pw-acid-bubble);
       }
       .bubbles.chlorine .bubble {
         stroke: var(--pw-chlorine);
-        fill: color-mix(in srgb, var(--pw-chlorine) 40%, #fff);
+        fill: var(--pw-chlorine-bubble);
       }
       .b1 {
         animation-delay: 0.350s;
@@ -940,7 +1020,10 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       }
       .pool-overlay {
         position: absolute;
-        inset: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -983,6 +1066,12 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       }
       .warn-text {
         color: var(--pw-warn);
+      }
+      .note-text {
+        opacity: 0.75;
+      }
+      .water-temp.raw {
+        opacity: 0.55;
       }
       .bad-text {
         color: var(--pw-bad);
@@ -1126,7 +1215,7 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         stroke-width: 7;
         stroke-linecap: round;
         opacity: 0.85;
-        filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pw-ok) 70%, transparent));
+        filter: drop-shadow(0 0 4px var(--pw-ok-70));
       }
       .setpoint {
         stroke: var(--pw-text);
@@ -1152,6 +1241,34 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       }
       .invalid .reading {
         opacity: 0.6;
+      }
+      /* A raw reading, not validated: grey, and the band is not coloured. */
+      .flag {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--pw-muted);
+        white-space: nowrap;
+        padding: 1px 7px;
+        border-radius: 999px;
+        border: 1px solid var(--pw-panel-border);
+        background: var(--pw-panel);
+      }
+      .raw .band {
+        stroke: var(--pw-muted);
+        opacity: 0.35;
+        filter: none;
+      }
+      .raw .marker {
+        fill: var(--pw-muted);
+        stroke: var(--pw-muted);
+        opacity: 0.55;
+      }
+      .raw .marker-glow {
+        opacity: 0;
+      }
+      .raw .reading {
+        fill: var(--pw-muted);
+        opacity: 1;
       }
       .reading-unit {
         fill: var(--pw-muted);
@@ -1234,7 +1351,7 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       }
       .slot.done {
         fill: var(--pw-accent);
-        filter: drop-shadow(0 0 3px color-mix(in srgb, var(--pw-accent) 60%, transparent));
+        filter: drop-shadow(0 0 3px var(--pw-accent-60));
       }
       .slot.solar {
         fill: var(--pw-solar);
@@ -1348,9 +1465,15 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         align-items: center;
         gap: 12px;
         --pw-product: var(--pw-acid);
+        --pw-product-line: var(--pw-product);
       }
       .bottle.chlorine {
         --pw-product: var(--pw-chlorine);
+      }
+      @supports (color: color-mix(in srgb, red 50%, blue)) {
+        .bottle {
+          --pw-product-line: color-mix(in srgb, var(--pw-product) 70%, var(--pw-text));
+        }
       }
       .bottle svg {
         width: 34px;
@@ -1371,7 +1494,7 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       }
       .bottle-outline {
         fill: none;
-        stroke: color-mix(in srgb, var(--pw-product) 70%, var(--pw-text));
+        stroke: var(--pw-product-line);
         stroke-width: 1.500;
         stroke-linejoin: round;
       }
@@ -1432,10 +1555,10 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         border-radius: 16px;
         background: linear-gradient(
           135deg,
-          color-mix(in srgb, var(--pw-accent) 12%, transparent),
-          color-mix(in srgb, var(--pw-accent) 4%, transparent)
+          var(--pw-accent-12),
+          var(--pw-accent-4)
         );
-        border: 1px solid color-mix(in srgb, var(--pw-accent) 25%, transparent);
+        border: 1px solid var(--pw-accent-25);
       }
       .explanation svg {
         width: 18px;
@@ -1451,45 +1574,21 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       }
 
       /* Wide: the pool on the left, the rest beside and below it. */
-      @container (min-width: 620px) {
-        .pool {
-          grid-column: 1;
-          height: auto;
-          min-height: 230px;
+      ${Wt("(min-width: 620px)","pw-wide",[[".pool","grid-column:1;height:auto;min-height:230px"],[".gauges","grid-column:2"],[".bottles","grid-column:1"],[".probes","grid-column:2"],[".big","font-size:54px"]])}
+      ${Wt("(max-width: 380px)","pw-narrow",[["ha-card","padding:12px"],[".bottles","grid-template-columns:1fr"],[".big","font-size:38px"],[".pool","height:170px"],[".reading","font-size:23px"],[".boost span small","display:none"]])}
+      /* Without the blur behind them, the chips over the water need more body. */
+      @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        .pool-actions .chip {
+          background: rgba(4, 20, 36, 0.78);
         }
-        .gauges {
-          grid-column: 2;
+        .boost {
+          background: linear-gradient(135deg, rgba(40, 150, 190, 0.85), rgba(40, 96, 200, 0.85));
         }
-        .bottles {
-          grid-column: 1;
-        }
-        .probes {
-          grid-column: 2;
-        }
-        .big {
-          font-size: 54px;
+        .boost.active {
+          background: linear-gradient(135deg, rgba(214, 150, 20, 0.9), rgba(214, 96, 20, 0.9));
         }
       }
-      @container (max-width: 380px) {
-        ha-card {
-          padding: 12px;
-        }
-        .bottles {
-          grid-template-columns: 1fr;
-        }
-        .big {
-          font-size: 38px;
-        }
-        .pool {
-          height: 170px;
-        }
-        .reading {
-          font-size: 23px;
-        }
-        .boost span small {
-          display: none;
-        }
-      }
+      ${Ft([[".water-temp > * + *","left",4],[".pool-actions > * + *:not(.boost)","left",8],[".boost > * + *","left",8],[".gauge > * + *","top",4],[".trend svg","right",3],[".gauge-status > * + *","left",6],[".legend > span","right",14],[".legend span > i","right",5],[".bottle > * + *","left",12],[".bottle-level > .chip","left",6],[".probes > * + *","top",8],[".probe > * + *","left",10],[".explanation > * + *","left",10]])}
       @media (prefers-reduced-motion: reduce) {
         .wave,
         .caustics,
@@ -1514,4 +1613,4 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
           transition: none;
         }
       }
-    `];const Zt=[["poolwise-card",Xt],["poolwise-chart-card",Dt],["poolwise-card-editor",class extends jt{constructor(){super(...arguments),this.sections=Lt,this.withRange=!1}}],["poolwise-chart-card-editor",class extends jt{constructor(){super(...arguments),this.sections=Nt,this.withRange=!0}}]];for(const[t,e]of Zt)customElements.get(t)||customElements.define(t,e);const Jt=window;Jt.customCards=Jt.customCards||[];const Kt=[{type:"poolwise-card",name:"PoolWise",description:"The pool at a glance: water, pH, ORP, filtration plan, bottles and probes.",preview:!0,documentationURL:"https://github.com/horizonteroot/ha-poolwise"},{type:"poolwise-chart-card",name:"PoolWise charts",description:"pH, ORP, temperature, product dosed and filtration hours over time.",preview:!0,documentationURL:"https://github.com/horizonteroot/ha-poolwise"}];for(const t of Kt)Jt.customCards.some(e=>e.type===t.type)||Jt.customCards.push(t);
+    `];const he=[["poolwise-card",ce],["poolwise-chart-card",Yt],["poolwise-card-editor",class extends ae{constructor(){super(...arguments),this.sections=Qt,this.withRange=!1}}],["poolwise-chart-card-editor",class extends ae{constructor(){super(...arguments),this.sections=te,this.withRange=!0}}]];for(const[t,e]of he)customElements.get(t)||customElements.define(t,e);const ue=window;ue.customCards=ue.customCards||[];const ge=(document.documentElement.lang||navigator.language||"").toLowerCase().startsWith("es"),fe=[{type:"poolwise-card",name:"PoolWise",description:ge?"La piscina de un vistazo: agua, pH, ORP, plan de filtrado, garrafas y sondas.":"The pool at a glance: water, pH, ORP, filtration plan, bottles and probes.",preview:!0,documentationURL:"https://github.com/horizonteroot/ha-poolwise"},{type:"poolwise-chart-card",name:ge?"Gráficas de PoolWise":"PoolWise charts",description:ge?"pH, ORP, temperatura, producto dosificado y horas de filtrado a lo largo del tiempo.":"pH, ORP, temperature, product dosed and filtration hours over time.",preview:!0,documentationURL:"https://github.com/horizonteroot/ha-poolwise"}];for(const t of fe)ue.customCards.some(e=>e.type===t.type)||ue.customCards.push(t);

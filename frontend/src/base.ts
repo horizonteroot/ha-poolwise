@@ -1,8 +1,9 @@
 /** What both cards share: the PoolWise config of their entry and its entities. */
 
-import { LitElement, type PropertyValues } from "lit";
+import { LitElement, html, type PropertyValues, type TemplateResult } from "lit";
 
 import { fetchConfig, isOn, numeric, usable } from "./data";
+import { profileLanguage, resolveLanguage, sameLanguage, stateLabel, t } from "./i18n";
 import type { HassEntity, HomeAssistant, PoolWiseConfig, Theme } from "./types";
 
 const RETRY_MS = 30000;
@@ -10,6 +11,30 @@ const RETRY_MS = 30000;
 interface BaseConfig {
   entry_id?: string;
   theme?: Theme;
+  language?: string;
+}
+
+const CONTAINER_QUERIES =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("container-type", "inline-size");
+
+let flexGap: boolean | undefined;
+
+/** Whether `gap` works in flex containers (it came later than in grids). */
+function supportsFlexGap(): boolean {
+  if (flexGap === undefined) {
+    if (!document.body) return true;
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden";
+    probe.appendChild(document.createElement("div"));
+    probe.appendChild(document.createElement("div"));
+    document.body.appendChild(probe);
+    flexGap = probe.scrollHeight === 1;
+    document.body.removeChild(probe);
+  }
+  return flexGap;
 }
 
 export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
@@ -28,6 +53,72 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
   private _loading = false;
   private _loadedEntry?: string | null;
   private _retryAt = 0;
+  private _sizer?: ResizeObserver;
+  private _lastError?: string;
+
+  /** Card widths, in pixels, from which it is wide and up to which it is narrow. */
+  protected abstract breakpoints: { wide: number; narrow: number };
+
+  /** The card itself; `render` wraps it so that a failure does not blank it. */
+  protected abstract renderCard(): TemplateResult;
+
+  /** Language of the texts: the option of the card, or the one of Home Assistant. */
+  protected get _lang(): string {
+    return resolveLanguage(this.hass, this._config?.language);
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (!supportsFlexGap()) this.classList.add("pw-no-gap");
+    // Without container queries the card measures itself and says so with
+    // classes that the styles understand.
+    if (!CONTAINER_QUERIES && "ResizeObserver" in window && !this._sizer) {
+      this._sizer = new ResizeObserver((entries) => {
+        const width = entries[0].contentRect.width;
+        if (!width) return;
+        this.classList.toggle("pw-wide", width >= this.breakpoints.wide);
+        this.classList.toggle("pw-narrow", width <= this.breakpoints.narrow);
+      });
+      this._sizer.observe(this);
+    }
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this._sizer) {
+      this._sizer.disconnect();
+      this._sizer = undefined;
+    }
+  }
+
+  protected render(): TemplateResult {
+    try {
+      const result = this.renderCard();
+      this._lastError = undefined;
+      return result;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (detail !== this._lastError) {
+        this._lastError = detail;
+        console.error("PoolWise: the card could not be drawn", error);
+      }
+      return html`<ha-card>
+        <div class="message">
+          <b>${t(this._lang, "render_error")}</b>
+          <code>${detail}</code>
+        </div>
+      </ha-card>`;
+    }
+  }
+
+  /** Whether the language of the texts changes between two `hass` objects. */
+  protected languageChanged(previous: HomeAssistant | undefined): boolean {
+    const option = this._config?.language;
+    return (
+      resolveLanguage(previous, option) !== resolveLanguage(this.hass, option) ||
+      profileLanguage(previous) !== profileLanguage(this.hass)
+    );
+  }
 
   /** Entities, besides those of PoolWise, whose changes redraw the card. */
   protected extraEntities(): Array<string | null | undefined> {
@@ -49,7 +140,7 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
     if (changed.size > 1 || !changed.has("hass")) return true;
     const previous = changed.get("hass") as HomeAssistant | undefined;
     if (!previous || !this.hass || !this._pool) return true;
-    if (previous.locale?.language !== this.hass.locale?.language) return true;
+    if (this.languageChanged(previous)) return true;
     const ids = [
       ...Object.values(this._pool.entities),
       ...Object.values(this._pool.sources),
@@ -104,14 +195,20 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
     return isOn(this.hass, this.eid(key));
   }
 
-  /** Translated state of an entity, as Home Assistant shows it. */
+  /**
+   * Translated state of an entity. Home Assistant translates it into the
+   * language of the user profile; when the card speaks another one, the card
+   * names the state itself.
+   */
   protected stateText(key: string): string | null {
     const state = this.entity(key);
     if (!state) return null;
+    const own = stateLabel(this._lang, key, state.state);
+    if (own && !sameLanguage(this._lang, profileLanguage(this.hass))) return own;
     try {
-      return this.hass?.formatEntityState?.(state) ?? state.state;
+      return this.hass?.formatEntityState?.(state) ?? own ?? state.state;
     } catch {
-      return state.state;
+      return own ?? state.state;
     }
   }
 }

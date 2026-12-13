@@ -6,7 +6,8 @@
     <title>PoolWise cards demo</title>
     <style>
       /* Query: ?view=status|charts|both &theme=glass|auto &mode=dark|light
-         &lang=en|es &range=24h|7d|30d|1y &width=520 &now=13:40 */
+         &lang=en|es &range=24h|7d|30d|1y &width=520 &now=13:40
+         &server=en|es &language=auto|es|en &flow=on|off|waiting|old &fail=1 */
       html,
       body {
         margin: 0;
@@ -52,7 +53,12 @@
   <body>
     <div id="stage"></div>
     <script type="module">
-      import { hass } from "./mock.js";
+      // Written for old browsers too (no top-level await): the smoke test
+      // loads this page in an old Chromium.
+      const params = new URLSearchParams(location.search);
+      const errors = [];
+      window.addEventListener("error", (event) => errors.push(String(event.message)));
+      window.addEventListener("unhandledrejection", (event) => errors.push(String(event.reason)));
 
       // Home Assistant provides ha-card; the demo needs a stand-in.
       customElements.define(
@@ -64,39 +70,102 @@
         },
       );
 
-      await import("../../custom_components/poolwise/frontend/poolwise-card.js");
+      const bundle = params.get("bundle") || "../../custom_components/poolwise/frontend/poolwise-card.js";
+      let cards = [];
 
-      const params = new URLSearchParams(location.search);
-      const view = params.get("view") || "both";
-      const theme = params.get("theme") || "glass";
-      if (params.get("mode") === "light") document.body.classList.add("light");
-      const stage = document.getElementById("stage");
-      const width = Number(params.get("width")) || (view === "charts" ? 760 : 520);
-      stage.style.gridTemplateColumns =
-        view === "both" ? `${width}px minmax(0, 760px)` : `${width}px`;
-      stage.style.width = "fit-content";
+      function build(hass) {
+        const view = params.get("view") || "both";
+        const theme = params.get("theme") || "glass";
+        if (params.get("mode") === "light") document.body.classList.add("light");
+        const stage = document.getElementById("stage");
+        const width = Number(params.get("width")) || (view === "charts" ? 760 : 520);
+        stage.style.gridTemplateColumns =
+          view === "both" ? `${width}px minmax(0, 760px)` : `${width}px`;
+        stage.style.width = "fit-content";
 
-      const add = (tag, config) => {
-        const card = document.createElement(tag);
-        card.setConfig(config);
-        card.hass = hass;
-        stage.appendChild(card);
-        return card;
-      };
-      if (view !== "charts" && view !== "editor") add("poolwise-card", { type: "custom:poolwise-card", theme });
-      if (view !== "status" && view !== "editor") {
-        add("poolwise-chart-card", {
-          type: "custom:poolwise-chart-card",
-          theme,
-          range: params.get("range") || "24h",
+        const language = params.get("language");
+        const add = (tag, config) => {
+          const card = document.createElement(tag);
+          if (language) config.language = language;
+          card.setConfig(config);
+          card.hass = hass;
+          stage.appendChild(card);
+          cards.push(card);
+          return card;
+        };
+        if (view !== "charts" && view !== "editor") add("poolwise-card", { type: "custom:poolwise-card", theme });
+        if (view !== "status" && view !== "editor") {
+          add("poolwise-chart-card", {
+            type: "custom:poolwise-chart-card",
+            theme,
+            range: params.get("range") || "24h",
+          });
+        }
+        if (view === "editor") {
+          const editor = document.createElement("poolwise-card-editor");
+          editor.hass = hass;
+          editor.setConfig(language ? { type: "custom:poolwise-card", language } : { type: "custom:poolwise-card" });
+          stage.appendChild(editor);
+          cards.push(editor);
+        }
+      }
+
+      // ?test=1: leave a summary of what was drawn in the page, for the smoke
+      // test (frontend/scripts/smoke.mjs), which cannot look into shadow DOM.
+      function report(failure) {
+        const texts = (root, selector) =>
+          Array.from(root.querySelectorAll(selector)).map((node) => node.textContent.replace(/\s+/g, " ").trim());
+        const column = (root, selector) => {
+          const node = root.querySelector(selector);
+          return node ? getComputedStyle(node).gridColumnStart : null;
+        };
+        const summary = {
+          userAgent: navigator.userAgent,
+          failure: failure ? String(failure) : null,
+          errors,
+          defined: ["poolwise-card", "poolwise-chart-card", "poolwise-card-editor", "poolwise-chart-card-editor"].filter(
+            (name) => customElements.get(name),
+          ),
+          cards: cards.map((card) => {
+            const root = card.shadowRoot;
+            if (!root) return { tag: card.localName, rendered: false };
+            return {
+              tag: card.localName,
+              rendered: true,
+              classes: card.className,
+              haCard: root.querySelectorAll("ha-card").length,
+              message: texts(root, ".message").join(" | "),
+              title: texts(root, ".title").join(" | "),
+              gauges: root.querySelectorAll(".gauge").length,
+              rawGauges: root.querySelectorAll(".gauge.raw").length,
+              flags: texts(root, ".flag"),
+              sub: texts(root, ".sub").join(" | "),
+              chips: texts(root, ".chip"),
+              status: texts(root, ".gauge-status"),
+              charts: root.querySelectorAll(".chart svg").length,
+              labels: texts(root, ".field > span"),
+              poolColumn: column(root, ".pool"),
+              gaugesColumn: column(root, ".gauges"),
+            };
+          }),
+        };
+        const output = document.createElement("pre");
+        output.id = "smoke";
+        output.hidden = true;
+        output.textContent = encodeURIComponent(JSON.stringify(summary));
+        document.body.appendChild(output);
+      }
+
+      const testing = params.get("test");
+      import("./mock.js")
+        .then((mock) => import(bundle).then(() => build(mock.hass)))
+        .then(() => {
+          if (testing) setTimeout(() => report(null), 2500);
+        })
+        .catch((error) => {
+          console.error(error);
+          if (testing) report(error);
         });
-      }
-      if (view === "editor") {
-        const editor = document.createElement("poolwise-card-editor");
-        editor.hass = hass;
-        editor.setConfig({ type: "custom:poolwise-card" });
-        stage.appendChild(editor);
-      }
     </script>
   </body>
 </html>

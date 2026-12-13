@@ -9,6 +9,12 @@ const EN = {
   water: "Water",
   air: "Air",
   stale: "old reading",
+  no_flow: "no flow",
+  not_validated: "not validated",
+  valid_in: "valid in {minutes} min",
+  ago_hours: "{hours} h ago",
+  ago_days: "{days} d ago",
+  render_error: "PoolWise could not draw this card",
   pump_on: "Pump running",
   pump_off: "Pump stopped",
   pump_unknown: "Pump unknown",
@@ -64,6 +70,10 @@ const EN = {
   ed_theme: "Style",
   ed_theme_glass: "Dark glass",
   ed_theme_auto: "Follow the Home Assistant theme",
+  ed_language: "Language",
+  ed_language_auto: "Automatic (your profile, then the server)",
+  ed_language_es: "Spanish",
+  ed_language_en: "English",
   ed_range: "Default range",
   ed_show_pool: "Pool",
   ed_show_gauges: "pH and ORP gauges",
@@ -90,6 +100,12 @@ const ES: Record<Key, string> = {
   water: "Agua",
   air: "Aire",
   stale: "lectura antigua",
+  no_flow: "sin caudal",
+  not_validated: "sin validar",
+  valid_in: "válido en {minutes} min",
+  ago_hours: "hace {hours} h",
+  ago_days: "hace {days} d",
+  render_error: "PoolWise no ha podido dibujar esta tarjeta",
   pump_on: "Bomba en marcha",
   pump_off: "Bomba parada",
   pump_unknown: "Bomba desconocida",
@@ -145,6 +161,10 @@ const ES: Record<Key, string> = {
   ed_theme: "Estilo",
   ed_theme_glass: "Cristal oscuro",
   ed_theme_auto: "Seguir el tema de Home Assistant",
+  ed_language: "Idioma",
+  ed_language_auto: "Automático (tu perfil y, si no, el servidor)",
+  ed_language_es: "Español",
+  ed_language_en: "Inglés",
   ed_range: "Rango por defecto",
   ed_show_pool: "Piscina",
   ed_show_gauges: "Indicadores de pH y ORP",
@@ -162,21 +182,126 @@ const ES: Record<Key, string> = {
   ed_only_entry: "(la única piscina)",
 };
 
-export function languageOf(hass?: HomeAssistant): string {
-  return hass?.locale?.language || hass?.language || "en";
+/** States of the PoolWise sensors the cards show, as the integration names them. */
+const FILTRATION_STATES: Record<"en" | "es", Record<string, string>> = {
+  en: {
+    boost: "Boost",
+    running: "Filtering",
+    pending: "Hours pending",
+    guaranteed_done: "Guaranteed hours done",
+    done: "Done for today",
+  },
+  es: {
+    boost: "Boost",
+    running: "Filtrando",
+    pending: "Horas pendientes",
+    guaranteed_done: "Horas garantizadas hechas",
+    done: "Hecho por hoy",
+  },
+};
+
+const CHEMISTRY_STATES: Record<"en" | "es", Record<string, string>> = {
+  en: {
+    off: "Off",
+    management_off: "Automatic management off",
+    not_configured: "Dose actions not set",
+    pump_off: "Waiting for the pump",
+    waiting_flow: "Waiting for flow",
+    no_reading: "No reading",
+    stale_reading: "Reading too old",
+    out_of_range: "Reading not credible",
+    verifying: "Probe being checked",
+    dosing: "Dosing",
+    mixing: "Mixing",
+    blocked: "Blocked",
+    in_range: "Fine",
+    cannot_correct: "Cannot correct",
+    ph_first: "pH goes first",
+    ph_too_high: "pH too high",
+    low_confidence: "Probe not trusted",
+    bottle_empty: "Bottle empty",
+    waiting_other: "Pause between products",
+    daily_limit: "Daily limit reached",
+    would_dose: "Would dose (shadow)",
+    dose_requested: "Dose requested",
+    retry_wait: "Waiting to retry",
+  },
+  es: {
+    off: "Apagado",
+    management_off: "Gestión automática apagada",
+    not_configured: "Acciones de dosis sin configurar",
+    pump_off: "Esperando a la bomba",
+    waiting_flow: "Esperando caudal",
+    no_reading: "Sin lectura",
+    stale_reading: "Lectura antigua",
+    out_of_range: "Lectura no creíble",
+    verifying: "Verificando la sonda",
+    dosing: "Dosificando",
+    mixing: "Mezclando",
+    blocked: "Bloqueado",
+    in_range: "Correcto",
+    cannot_correct: "No puede corregir",
+    ph_first: "Primero el pH",
+    ph_too_high: "pH demasiado alto",
+    low_confidence: "Sonda no fiable",
+    bottle_empty: "Garrafa vacía",
+    waiting_other: "Pausa entre productos",
+    daily_limit: "Tope diario alcanzado",
+    would_dose: "Dosificaría (sombra)",
+    dose_requested: "Dosis pedida",
+    retry_wait: "Esperando para reintentar",
+  },
+};
+
+function supported(language: string | undefined | null): language is string {
+  const code = (language || "").toLowerCase();
+  return code.startsWith("es") || code.startsWith("en");
 }
 
-export function isSpanish(hass?: HomeAssistant): boolean {
-  return languageOf(hass).toLowerCase().startsWith("es");
+export function isSpanish(language: string): boolean {
+  return language.toLowerCase().startsWith("es");
 }
 
-/** Text of a key in the language of Home Assistant. */
+/** Language the user picked in their Home Assistant profile. */
+export function profileLanguage(hass?: HomeAssistant): string | undefined {
+  return hass?.locale?.language || hass?.language || undefined;
+}
+
+/**
+ * Language of a card. With `es` or `en` in its options, that one. Otherwise
+ * the language of the user profile; if it is missing or the cards are not
+ * translated into it, the language of the server; and failing that, English.
+ */
+export function resolveLanguage(hass: HomeAssistant | undefined, option?: string): string {
+  if (option === "es" || option === "en") return option;
+  const profile = profileLanguage(hass);
+  if (supported(profile)) return profile;
+  const server = hass?.config?.language;
+  if (supported(server)) return server;
+  return "en";
+}
+
+/** Whether two language tags are the same language (es-419 and es are). */
+export function sameLanguage(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  return a.toLowerCase().split("-")[0] === b.toLowerCase().split("-")[0];
+}
+
+/** Name of a state of a PoolWise sensor in a language, if the cards know it. */
+export function stateLabel(language: string, key: string, state: string): string | undefined {
+  const code = isSpanish(language) ? "es" : "en";
+  if (key === "filtration_status") return FILTRATION_STATES[code][state];
+  if (key === "acid_status" || key === "chlorine_status") return CHEMISTRY_STATES[code][state];
+  return undefined;
+}
+
+/** Text of a key in a language. */
 export function t(
-  hass: HomeAssistant | undefined,
+  language: string,
   key: Key,
   values: Record<string, string | number> = {},
 ): string {
-  let text = (isSpanish(hass) ? ES : EN)[key] ?? EN[key] ?? key;
+  let text = (isSpanish(language) ? ES : EN)[key] ?? EN[key] ?? key;
   for (const [name, value] of Object.entries(values)) {
     text = text.replace(`{${name}}`, String(value));
   }
@@ -185,7 +310,7 @@ export function t(
 
 /** Format a number with the decimal separator of the language. */
 export function num(
-  hass: HomeAssistant | undefined,
+  language: string,
   value: number | null | undefined,
   decimals = 1,
 ): string {
@@ -193,7 +318,7 @@ export function num(
     return "—";
   }
   const text = value.toFixed(decimals);
-  return isSpanish(hass) ? text.replace(".", ",") : text;
+  return isSpanish(language) ? text.replace(".", ",") : text;
 }
 
 export type { Key as TextKey };
