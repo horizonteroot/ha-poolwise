@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PoolWise cards demo</title>
+    <style>
+      /* Query: ?view=status|charts|both &theme=glass|auto &mode=dark|light
+         &lang=en|es &range=24h|7d|30d|1y &width=520 &now=13:40 */
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        font-family: Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        padding: 24px;
+        box-sizing: border-box;
+        color: #e8f1fa;
+        background:
+          radial-gradient(900px 600px at 12% -10%, #14406b 0%, transparent 60%),
+          radial-gradient(800px 600px at 100% 100%, #0b4a55 0%, transparent 55%), #07111d;
+        --primary-text-color: #e8f1fa;
+        --secondary-text-color: #9fb3c8;
+        --card-background-color: #16212e;
+        --ha-card-background: #16212e;
+        --divider-color: rgba(255, 255, 255, 0.12);
+        --primary-color: #03a9f4;
+        --secondary-background-color: #0f1924;
+        --ha-card-border-radius: 16px;
+      }
+      body.light {
+        color: #1c2733;
+        background: #eef2f6;
+        --primary-text-color: #1c2733;
+        --secondary-text-color: #5d6b7a;
+        --card-background-color: #ffffff;
+        --ha-card-background: #ffffff;
+        --divider-color: rgba(0, 0, 0, 0.12);
+        --primary-color: #0288d1;
+        --secondary-background-color: #f3f6f9;
+      }
+      #stage {
+        display: grid;
+        gap: 24px;
+        margin: 0 auto;
+        align-items: start;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script type="module">
+      import { hass } from "./mock.js";
+
+      // Home Assistant provides ha-card; the demo needs a stand-in.
+      customElements.define(
+        "ha-card",
+        class extends HTMLElement {
+          connectedCallback() {
+            this.style.display = "block";
+          }
+        },
+      );
+
+      await import("../../custom_components/poolwise/frontend/poolwise-card.js");
+
+      const params = new URLSearchParams(location.search);
+      const view = params.get("view") || "both";
+      const theme = params.get("theme") || "glass";
+      if (params.get("mode") === "light") document.body.classList.add("light");
+      const stage = document.getElementById("stage");
+      const width = Number(params.get("width")) || (view === "charts" ? 760 : 520);
+      stage.style.gridTemplateColumns =
+        view === "both" ? `${width}px minmax(0, 760px)` : `${width}px`;
+      stage.style.width = "fit-content";
+
+      const add = (tag, config) => {
+        const card = document.createElement(tag);
+        card.setConfig(config);
+        card.hass = hass;
+        stage.appendChild(card);
+        return card;
+      };
+      if (view !== "charts" && view !== "editor") add("poolwise-card", { type: "custom:poolwise-card", theme });
+      if (view !== "status" && view !== "editor") {
+        add("poolwise-chart-card", {
+          type: "custom:poolwise-chart-card",
+          theme,
+          range: params.get("range") || "24h",
+        });
+      }
+      if (view === "editor") {
+        const editor = document.createElement("poolwise-card-editor");
+        editor.hass = hass;
+        editor.setConfig({ type: "custom:poolwise-card" });
+        stage.appendChild(editor);
+      }
+    </script>
+  </body>
+</html>

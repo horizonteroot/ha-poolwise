@@ -1,0 +1,153 @@
+"""Websocket commands for the PoolWise cards.
+
+- ``poolwise/entries``: the loaded entries, for the entry selector of the
+  card editors;
+- ``poolwise/config``: what a card needs to draw one pool: its entities by
+  key, the source entities worth showing and the bands of pH and ORP.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+import voluptuous as vol
+
+from .const import (
+    CONF_ACID_PUMP_STATE,
+    CONF_AIR_TEMPERATURE_SENSOR,
+    CONF_CHLORINE_PUMP_STATE,
+    CONF_ORP_ALARM_HIGH,
+    CONF_ORP_ALARM_LOW,
+    CONF_ORP_BAND_HIGH,
+    CONF_ORP_BAND_LOW,
+    CONF_ORP_SETPOINT,
+    CONF_ORP_VALID_MAX,
+    CONF_ORP_VALID_MIN,
+    CONF_PH_ALARM_HIGH,
+    CONF_PH_ALARM_LOW,
+    CONF_PH_BAND_HIGH,
+    CONF_PH_BAND_LOW,
+    CONF_PH_SETPOINT,
+    CONF_PH_VALID_MAX,
+    CONF_PH_VALID_MIN,
+    CONF_PLAN_SENSOR,
+    CONF_PUMP_SWITCH,
+    DOMAIN,
+)
+from .coordinator import PoolWiseConfigEntry
+
+PROBE_SETTINGS = {
+    "ph": {
+        "setpoint": CONF_PH_SETPOINT,
+        "band_low": CONF_PH_BAND_LOW,
+        "band_high": CONF_PH_BAND_HIGH,
+        "alarm_low": CONF_PH_ALARM_LOW,
+        "alarm_high": CONF_PH_ALARM_HIGH,
+        "valid_min": CONF_PH_VALID_MIN,
+        "valid_max": CONF_PH_VALID_MAX,
+    },
+    "orp": {
+        "setpoint": CONF_ORP_SETPOINT,
+        "band_low": CONF_ORP_BAND_LOW,
+        "band_high": CONF_ORP_BAND_HIGH,
+        "alarm_low": CONF_ORP_ALARM_LOW,
+        "alarm_high": CONF_ORP_ALARM_HIGH,
+        "valid_min": CONF_ORP_VALID_MIN,
+        "valid_max": CONF_ORP_VALID_MAX,
+    },
+}
+
+
+def _loaded_entries(hass: HomeAssistant) -> list[PoolWiseConfigEntry]:
+    return [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.state is ConfigEntryState.LOADED
+    ]
+
+
+@callback
+def async_register_commands(hass: HomeAssistant) -> None:
+    """Register the commands."""
+    websocket_api.async_register_command(hass, ws_entries)
+    websocket_api.async_register_command(hass, ws_config)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "poolwise/entries"})
+@callback
+def ws_entries(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """List the loaded entries."""
+    connection.send_result(
+        msg["id"],
+        [
+            {"entry_id": entry.entry_id, "title": entry.title}
+            for entry in _loaded_entries(hass)
+        ],
+    )
+
+
+def entry_config(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> dict[str, Any]:
+    """What a card needs to know about one pool."""
+    coordinator = entry.runtime_data
+    options = coordinator.options
+    prefix = f"{entry.entry_id}_"
+    registry = er.async_get(hass)
+    entities = {
+        item.unique_id.removeprefix(prefix): item.entity_id
+        for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if item.unique_id.startswith(prefix) and item.disabled_by is None
+    }
+    return {
+        "entry_id": entry.entry_id,
+        "title": entry.title,
+        "version": coordinator.sw_version,
+        "entities": entities,
+        "sources": {
+            "pump": options.get(CONF_PUMP_SWITCH),
+            "pump_running": coordinator.pump_running_entity,
+            "air_temperature": options.get(CONF_AIR_TEMPERATURE_SENSOR),
+            "plan": options.get(CONF_PLAN_SENSOR),
+            "acid_pump_state": options.get(CONF_ACID_PUMP_STATE),
+            "chlorine_pump_state": options.get(CONF_CHLORINE_PUMP_STATE),
+        },
+        "settings": {
+            **{
+                probe: {name: float(options[key]) for name, key in keys.items()}
+                for probe, keys in PROBE_SETTINGS.items()
+            },
+            "day_start": coordinator.day_start.isoformat(),
+            "deadline": coordinator.deadline_time.isoformat(),
+        },
+    }
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "poolwise/config", vol.Optional("entry_id"): str}
+)
+@callback
+def ws_config(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Entities and settings of one entry (the first one by default)."""
+    entries = _loaded_entries(hass)
+    entry_id = msg.get("entry_id")
+    entry = next(
+        (e for e in entries if entry_id in (None, e.entry_id)),
+        None,
+    )
+    if entry is None:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "PoolWise entry not found"
+        )
+        return
+    connection.send_result(msg["id"], entry_config(hass, entry))

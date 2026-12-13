@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-13
+
+The Lovelace cards (phase 5 of 6).
+
+### Added
+
+- **`poolwise-card`**, the status card: an animated pool (waves that follow
+  the pump, colour by temperature, bubbles while dosing), arc gauges of pH and
+  ORP with band, setpoint and trend, temperatures, pump and boost button, the
+  filtration of the day on a 24 hour line with the SolarSplit plan, bottles,
+  probe and model health, the explanation and 24 hour sparklines. Dark glass
+  theme by default, or the theme of Home Assistant.
+- **`poolwise-chart-card`**, the charts: pH and ORP over their bands with the
+  doses and the pump, water against air temperature, product dosed and hours
+  filtered a day, over 24 hours, 7 days, 30 days or a year.
+- Both have a visual editor and choose the PoolWise entry to show. English
+  and Spanish.
+- **The integration serves the cards and registers them** as a dashboard
+  resource by itself, and removes the resource with the last entry. No
+  external requests.
+- Websocket commands `poolwise/entries` and `poolwise/config` for the cards.
+- Sources in `frontend/` (TypeScript and Lit) with the compiled bundle
+  committed; a workflow checks that the bundle matches its sources.
+
+### When updating
+
+- Restart Home Assistant and reload the browser (or the companion app) once:
+  the cards then appear in *Add card* as *PoolWise* and *PoolWise charts*.
+- With dashboard resources kept in YAML, add `/poolwise/poolwise-card.js` as
+  a module yourself.
+- To see the SolarSplit plan on the filtration line, set its plan sensor in
+  *Configure → Filtration pump*.
+
 ## [0.4.0] - 2026-12-13
 
 Smart mode and the pool model (phase 4 of 6).

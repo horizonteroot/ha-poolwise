@@ -1,0 +1,227 @@
+/** Visual editors of both cards. */
+
+import { LitElement, css, html, nothing, type TemplateResult } from "lit";
+
+import { fetchEntries } from "./data";
+import { t, type TextKey } from "./i18n";
+import type { EntryInfo, HomeAssistant } from "./types";
+
+type AnyConfig = Record<string, any>;
+
+const STATUS_SECTIONS = [
+  "show_pool",
+  "show_gauges",
+  "show_sparklines",
+  "show_timeline",
+  "show_bottles",
+  "show_probes",
+  "show_explanation",
+];
+const CHART_SECTIONS = [
+  "show_ph",
+  "show_orp",
+  "show_temperature",
+  "show_consumption",
+  "show_filtration",
+];
+const RANGES = ["24h", "7d", "30d", "1y"];
+
+abstract class PoolWiseEditorBase extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _entries: { state: true },
+  };
+
+  hass?: HomeAssistant;
+  protected _config: AnyConfig = {};
+  protected _entries?: EntryInfo[];
+  private _asked = false;
+
+  protected abstract sections: string[];
+  protected abstract withRange: boolean;
+
+  setConfig(config: AnyConfig): void {
+    this._config = { ...config };
+  }
+
+  protected willUpdate(): void {
+    if (this.hass && !this._asked) {
+      this._asked = true;
+      fetchEntries(this.hass)
+        .then((entries) => (this._entries = entries))
+        .catch(() => (this._entries = []));
+    }
+  }
+
+  private _set(key: string, value: unknown): void {
+    const config: AnyConfig = { ...this._config };
+    if (value === "" || value === undefined || value === null) delete config[key];
+    else config[key] = value;
+    // Sections are shown unless told otherwise: keep the YAML short.
+    if (key.startsWith("show_") && value === true) delete config[key];
+    this._config = config;
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _entrySelector(): TemplateResult {
+    const hass = this.hass;
+    const label = t(hass, "ed_entry");
+    if (customElements.get("ha-selector")) {
+      return html`<ha-selector
+        .hass=${hass}
+        .selector=${{ config_entry: { integration: "poolwise" } }}
+        .value=${this._config.entry_id}
+        .label=${label}
+        .required=${false}
+        @value-changed=${(event: CustomEvent) => {
+          event.stopPropagation();
+          this._set("entry_id", event.detail.value);
+        }}
+      ></ha-selector>`;
+    }
+    const entries = this._entries || [];
+    return html`<label class="field">
+      <span>${label}</span>
+      <select
+        @change=${(event: Event) => this._set("entry_id", (event.target as HTMLSelectElement).value)}
+      >
+        <option value="" ?selected=${!this._config.entry_id}>
+          ${entries.length === 1 ? `${entries[0].title} ${t(hass, "ed_only_entry")}` : "—"}
+        </option>
+        ${entries.map(
+          (entry) =>
+            html`<option value=${entry.entry_id} ?selected=${entry.entry_id === this._config.entry_id}>
+              ${entry.title}
+            </option>`,
+        )}
+      </select>
+    </label>`;
+  }
+
+  protected render(): TemplateResult {
+    const hass = this.hass;
+    if (!hass) return html``;
+    const config = this._config;
+    return html`<div class="form">
+      ${this._entrySelector()}
+      <label class="field">
+        <span>${t(hass, "ed_title")}</span>
+        <input
+          type="text"
+          .value=${config.title || ""}
+          @change=${(event: Event) => this._set("title", (event.target as HTMLInputElement).value.trim())}
+        />
+      </label>
+      <label class="field">
+        <span>${t(hass, "ed_theme")}</span>
+        <select @change=${(event: Event) => this._set("theme", (event.target as HTMLSelectElement).value)}>
+          <option value="glass" ?selected=${config.theme !== "auto"}>${t(hass, "ed_theme_glass")}</option>
+          <option value="auto" ?selected=${config.theme === "auto"}>${t(hass, "ed_theme_auto")}</option>
+        </select>
+      </label>
+      ${this.withRange
+        ? html`<label class="field">
+            <span>${t(hass, "ed_range")}</span>
+            <select @change=${(event: Event) => this._set("range", (event.target as HTMLSelectElement).value)}>
+              ${RANGES.map(
+                (range) =>
+                  html`<option value=${range} ?selected=${(config.range || "24h") === range}>
+                    ${t(hass, `range_${range}` as TextKey)}
+                  </option>`,
+              )}
+            </select>
+          </label>`
+        : nothing}
+      <fieldset>
+        <legend>${t(hass, "ed_sections")}</legend>
+        ${this.sections.map(
+          (section) =>
+            html`<label class="check">
+              <input
+                type="checkbox"
+                .checked=${config[section] !== false}
+                @change=${(event: Event) => this._set(section, (event.target as HTMLInputElement).checked)}
+              />
+              <span>${t(hass, `ed_${section}` as TextKey)}</span>
+            </label>`,
+        )}
+      </fieldset>
+    </div>`;
+  }
+
+  static styles = css`
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      color: var(--primary-text-color);
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .field > span,
+    legend {
+      color: var(--secondary-text-color);
+      font-size: 12px;
+    }
+    input[type="text"],
+    select {
+      font: inherit;
+      font-size: 14px;
+      color: var(--primary-text-color);
+      background: var(--input-fill-color, var(--secondary-background-color, transparent));
+      border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.4));
+      border-radius: 8px;
+      padding: 10px 12px;
+      min-height: 42px;
+      box-sizing: border-box;
+    }
+    input[type="text"]:focus,
+    select:focus {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -1px;
+    }
+    fieldset {
+      border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.4));
+      border-radius: 8px;
+      margin: 0;
+      padding: 8px 12px 12px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 6px 12px;
+    }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      min-height: 32px;
+      cursor: pointer;
+    }
+    .check input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary-color);
+    }
+  `;
+}
+
+export class PoolWiseCardEditor extends PoolWiseEditorBase {
+  protected sections = STATUS_SECTIONS;
+  protected withRange = false;
+}
+
+export class PoolWiseChartCardEditor extends PoolWiseEditorBase {
+  protected sections = CHART_SECTIONS;
+  protected withRange = true;
+}

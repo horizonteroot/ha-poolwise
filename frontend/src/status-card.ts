@@ -1,0 +1,1445 @@
+/** poolwise-card: the state of the pool at a glance. */
+
+import { css, html, nothing, svg, type TemplateResult } from "lit";
+
+import { PoolWiseBase } from "./base";
+import {
+  dayStart,
+  downsample,
+  fetchHistory,
+  hoursOf,
+  isOn,
+  numeric,
+  toPoints,
+  toSpans,
+  usable,
+  valueAt,
+} from "./data";
+import { num, t } from "./i18n";
+import { themeStyles } from "./styles";
+import type { Point, ProbeSettings, Span, StatusCardConfig } from "./types";
+
+const HOUR = 3600000;
+const HISTORY_EVERY = 5 * 60 * 1000;
+const DOSING_STATES = new Set(["dosing", "dose_requested"]);
+
+interface PlanSlot {
+  start: number;
+  end: number;
+  grid: boolean;
+}
+
+/** Water colour for a temperature: deep blue when cold, turquoise when warm. */
+function waterColours(temperature: number | null): [string, string, string] {
+  const value = temperature ?? 24;
+  const ratio = Math.min(Math.max((value - 12) / 20, 0), 1);
+  const hue = 214 - ratio * 44;
+  return [
+    `hsl(${hue} 92% ${62 + ratio * 6}%)`,
+    `hsl(${hue + 4} 88% ${42 + ratio * 6}%)`,
+    `hsl(${hue + 10} 85% ${20 + ratio * 6}%)`,
+  ];
+}
+
+/** A wavy surface as an SVG path, two tiles wide so it can scroll. */
+function wavePath(y: number, amplitude: number, period: number): string {
+  let path = `M0 ${y}`;
+  for (let x = 0; x < 800; x += period) {
+    path += ` q ${period / 4} ${-amplitude} ${period / 2} 0 t ${period / 2} 0`;
+  }
+  return `${path} V 170 H 0 Z`;
+}
+
+const WAVES = [
+  wavePath(44, 7, 200),
+  wavePath(50, 5, 160),
+  wavePath(56, 4, 100),
+];
+
+function polar(cx: number, cy: number, r: number, degrees: number): [number, number] {
+  const radians = (degrees * Math.PI) / 180;
+  return [cx + r * Math.cos(radians), cy + r * Math.sin(radians)];
+}
+
+function arc(cx: number, cy: number, r: number, from: number, to: number): string {
+  const [x0, y0] = polar(cx, cy, r, from);
+  const [x1, y1] = polar(cx, cy, r, to);
+  const large = to - from > 180 ? 1 : 0;
+  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+
+export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
+  static properties = {
+    ...PoolWiseBase.properties,
+    _history: { state: true },
+    _visible: { state: true },
+  };
+
+  private _history: {
+    at: number;
+    ph: Point[];
+    orp: Point[];
+    pump: Span[];
+  } = { at: 0, ph: [], orp: [], pump: [] };
+  private _visible = true;
+  private _fetching = false;
+  private _timer?: number;
+  private _observer?: IntersectionObserver;
+
+  static getConfigElement(): HTMLElement {
+    return document.createElement("poolwise-card-editor");
+  }
+
+  static getStubConfig(): Partial<StatusCardConfig> {
+    return { theme: "glass" };
+  }
+
+  setConfig(config: StatusCardConfig): void {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { ...config };
+  }
+
+  getCardSize(): number {
+    return 9;
+  }
+
+  getGridOptions(): Record<string, number | string> {
+    return { columns: 12, min_columns: 4, rows: "auto", min_rows: 4 };
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    // The boost countdown and the "now" marker move without state changes.
+    this._timer = window.setInterval(() => {
+      this._maybeFetchHistory();
+      if (this._visible) this.requestUpdate();
+    }, 60000);
+    if ("IntersectionObserver" in window) {
+      this._observer = new IntersectionObserver((entries) => {
+        this._visible = entries.some((entry) => entry.isIntersecting);
+      });
+      this._observer.observe(this);
+    }
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.clearInterval(this._timer);
+    this._observer?.disconnect();
+  }
+
+  protected poolReady(): void {
+    this._history = { at: 0, ph: [], orp: [], pump: [] };
+    this._maybeFetchHistory();
+  }
+
+  private _show(section: keyof StatusCardConfig): boolean {
+    return this._config?.[section] !== false;
+  }
+
+  /** History of pH, ORP and the pump: at most one request every 5 minutes. */
+  private _maybeFetchHistory(): void {
+    if (!this.hass || !this._pool || this._fetching) return;
+    const now = Date.now();
+    if (now - this._history.at < HISTORY_EVERY) return;
+    const pool = this._pool;
+    const ph = pool.entities.ph;
+    const orp = pool.entities.orp;
+    const pump = pool.entities.pump_running;
+    const start = new Date(now - 24 * HOUR);
+    this._fetching = true;
+    fetchHistory(this.hass, [ph, orp, pump], start, new Date(now))
+      .then((result) => {
+        const span = { start: start.getTime(), end: now };
+        this._history = {
+          at: now,
+          ph: downsample(toPoints(result[ph]), span, 144),
+          orp: downsample(toPoints(result[orp]), span, 144),
+          pump: toSpans(result[pump], now),
+        };
+      })
+      .catch(() => {
+        this._history = { ...this._history, at: now };
+      })
+      .finally(() => {
+        this._fetching = false;
+      });
+  }
+
+  // --- rendering -----------------------------------------------------------
+  protected render(): TemplateResult {
+    if (!this._config || !this.hass) return html``;
+    if (!this._pool) {
+      return html`<ha-card>
+        <div class="message">
+          ${this._failed
+            ? html`<b>${t(this.hass, "error")}</b>${t(this.hass, "error_hint")}`
+            : t(this.hass, "loading")}
+        </div>
+      </ha-card>`;
+    }
+    const showGauges = this._show("show_gauges");
+    return html`<ha-card class=${this._visible ? "" : "paused"}>
+      ${this._renderHeader()}
+      <div class="layout">
+        ${this._show("show_pool") ? this._renderPool() : nothing}
+        ${showGauges
+          ? html`<div class="gauges">
+              ${this._renderGauge("ph", "acid")}${this._renderGauge("orp", "chlorine")}
+            </div>`
+          : nothing}
+        ${this._show("show_timeline") ? this._renderTimeline() : nothing}
+        ${this._show("show_bottles") ? this._renderBottles() : nothing}
+        ${this._show("show_probes") ? this._renderProbes() : nothing}
+        ${this._show("show_explanation") ? this._renderExplanation() : nothing}
+      </div>
+    </ha-card>`;
+  }
+
+  private _renderHeader(): TemplateResult {
+    const hass = this.hass;
+    const status = this.entity("filtration_status");
+    const statusClass =
+      status?.state === "boost"
+        ? "warn"
+        : status?.state === "running"
+          ? "accent"
+          : status?.state === "pending"
+            ? ""
+            : "ok";
+    return html`<div class="header">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M2 16c1.7 0 1.7 1.5 3.3 1.5S7 16 8.700 16s1.700 1.500 3.300 1.500S13.700 16 15.300 16s1.700 1.500 3.400 1.500S20.300 16 22 16M2 20c1.700 0 1.700 1.500 3.300 1.500S7 20 8.700 20s1.700 1.500 3.300 1.500 1.700-1.500 3.300-1.500 1.700 1.500 3.400 1.500S20.300 20 22 20"
+        />
+        <path d="M12 3c2.600 3 4 5 4 7a4 4 0 0 1-8 0c0-2 1.400-4 4-7z" />
+      </svg>
+      <div class="title">${this._config?.title || this._pool?.title || "PoolWise"}</div>
+      ${this.on("interlock_alarm")
+        ? html`<span class="chip bad"><span class="dot"></span>${t(hass, "interlock")}</span>`
+        : nothing}
+      ${this.on("urgency")
+        ? html`<span class="chip warn"><span class="dot"></span>${t(hass, "urgency")}</span>`
+        : nothing}
+      ${status
+        ? html`<span class="chip ${statusClass}"
+            ><span class="dot"></span>${this.stateText("filtration_status")}</span
+          >`
+        : nothing}
+    </div>`;
+  }
+
+  private _dosing(product: "acid" | "chlorine"): boolean {
+    const status = this.entity(`${product}_status`)?.state;
+    if (status && DOSING_STATES.has(status)) return true;
+    const source =
+      product === "acid"
+        ? this._pool?.sources.acid_pump_state
+        : this._pool?.sources.chlorine_pump_state;
+    return isOn(this.hass, source) === true;
+  }
+
+  private _renderPool(): TemplateResult {
+    const hass = this.hass;
+    const pool = this._pool!;
+    const water = this.value("water_temperature");
+    const stale = this.entity("water_temperature")?.attributes.stale === true;
+    const air = numeric(hass, pool.sources.air_temperature);
+    const running = this.on("pump_running");
+    const acid = this._dosing("acid");
+    const chlorine = this._dosing("chlorine");
+    const [light, mid, deep] = waterColours(water);
+    const boostActive = this.on("boost_active") === true;
+    const boostEnd = this.entity("boost_end")?.state;
+    const duration = this.value("boost_duration");
+    let left = "";
+    if (boostActive && boostEnd) {
+      const minutes = Math.max(0, Math.round((Date.parse(boostEnd) - Date.now()) / 60000));
+      left =
+        minutes >= 60
+          ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`
+          : `${minutes} min`;
+    }
+    const pumpText =
+      running === true
+        ? t(hass, "pump_on")
+        : running === false
+          ? t(hass, "pump_off")
+          : t(hass, "pump_unknown");
+    return html`<div
+      class="pool ${running ? "running" : ""}"
+      style="--pw-water-light:${light};--pw-water-mid:${mid};--pw-water-deep:${deep}"
+    >
+      <svg class="water" viewBox="0 0 400 170" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="pw-depth" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="var(--pw-water-mid)" />
+            <stop offset="1" stop-color="var(--pw-water-deep)" />
+          </linearGradient>
+          <linearGradient id="pw-sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="var(--pw-water-light)" stop-opacity="0.05" />
+            <stop offset="1" stop-color="var(--pw-water-light)" stop-opacity="0.22" />
+          </linearGradient>
+          <radialGradient id="pw-glint" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" stop-color="#fff" stop-opacity="0.55" />
+            <stop offset="1" stop-color="#fff" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <rect width="400" height="170" fill="url(#pw-sky)" />
+        <g class="wave w1"><path d=${WAVES[0]} fill="var(--pw-water-light)" opacity="0.35" /></g>
+        <g class="wave w2"><path d=${WAVES[1]} fill="var(--pw-water-mid)" opacity="0.7" /></g>
+        <g class="wave w3"><path d=${WAVES[2]} fill="url(#pw-depth)" /></g>
+        <g class="caustics">
+          <ellipse cx="90" cy="118" rx="60" ry="7" fill="url(#pw-glint)" opacity="0.5" />
+          <ellipse cx="250" cy="140" rx="80" ry="8" fill="url(#pw-glint)" opacity="0.35" />
+          <ellipse cx="340" cy="104" rx="46" ry="5" fill="url(#pw-glint)" opacity="0.4" />
+        </g>
+        <g class="jet">
+          <rect x="390" y="88" width="14" height="14" rx="4" fill="rgba(255,255,255,0.75)" />
+          <rect x="386" y="91" width="6" height="8" rx="2" fill="rgba(255,255,255,0.9)" />
+          ${[0, 1, 2].map(
+            (i) =>
+              svg`<rect class="streak s${i}" x="344" y=${90 + i * 4.5} width="38" height="1.600" rx="0.800" fill="#fff" />`,
+          )}
+        </g>
+        ${acid ? this._bubbles("acid", 374) : nothing}
+        ${chlorine ? this._bubbles("chlorine", 352) : nothing}
+      </svg>
+      <div class="pool-overlay">
+        <div class="temps">
+          <div class="water-temp">
+            <span class="big">${num(hass, water, 1)}</span><span class="unit">°C</span>
+          </div>
+          <div class="sub">
+            ${t(hass, "water")}${stale ? html` · <span class="warn-text">${t(hass, "stale")}</span>` : nothing}
+            ${air !== null
+              ? html`<span class="sep">·</span>${t(hass, "air")} ${num(hass, air, 1)} °C`
+              : nothing}
+          </div>
+        </div>
+        <div class="pool-actions">
+          <span class="chip ${running ? "accent" : ""} pump-chip">
+            <svg class="fan ${running ? "spin" : ""}" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm.500-9c4.500 0 4.600 3.600 2.200 4.800-1 .500-1.400 1.600-1.600 2.500.400.200.800.500 1.100.900 3.700-2 7.700-1.200 7.700 2.300 0 4.500-3.600 4.600-4.800 2.200-.500-1-1.600-1.400-2.500-1.600-.200.400-.500.800-.900 1.100 2 3.700 1.200 7.700-2.300 7.700-4.500 0-4.600-3.600-2.200-4.800 1-.500 1.400-1.600 1.600-2.500-.400-.200-.800-.500-1.100-.900-3.700 2-7.700 1.200-7.700-2.300 0-4.500 3.600-4.600 4.800-2.200.500 1 1.600 1.400 2.500 1.600.200-.400.500-.800.900-1.100-2-3.700-1.200-7.700 2.300-7.700z"
+              />
+            </svg>
+            ${pumpText}
+          </span>
+          ${acid
+            ? html`<span class="chip dose acid"><span class="dot"></span>${t(hass, "acid")}</span>`
+            : nothing}
+          ${chlorine
+            ? html`<span class="chip dose chlorine"><span class="dot"></span>${t(hass, "chlorine")}</span>`
+            : nothing}
+          <button
+            class="boost ${boostActive ? "active" : ""}"
+            @click=${this._toggleBoost}
+            ?disabled=${!this.eid(boostActive ? "cancel_boost" : "boost")}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13 2 4.500 13.500H11L10 22l8.500-11.500H12L13 2z" />
+            </svg>
+            <span>
+              ${boostActive
+                ? t(hass, "boost_cancel")
+                : duration !== null
+                  ? t(hass, "boost_start", { hours: num(hass, duration, duration % 1 ? 1 : 0) })
+                  : t(hass, "boost")}
+              ${boostActive && left
+                ? html`<small>${t(hass, "boost_left", { time: left })}</small>`
+                : nothing}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  private _bubbles(product: string, x: number): TemplateResult {
+    return svg`<g class="bubbles ${product}">
+      ${[0, 1, 2, 3, 4, 5, 6].map(
+        (i) =>
+          svg`<circle class="bubble b${i}" cx=${x + ((i * 7) % 16) - 8} cy="104" r=${1.600 + (i % 3) * 0.900} />`,
+      )}
+    </g>`;
+  }
+
+  private _toggleBoost(): void {
+    if (!this.hass) return;
+    const active = this.on("boost_active") === true;
+    const entityId = this.eid(active ? "cancel_boost" : "boost");
+    if (entityId) {
+      this.hass.callService("button", "press", { entity_id: entityId });
+    }
+  }
+
+  private _renderGauge(probe: "ph" | "orp", product: "acid" | "chlorine"): TemplateResult {
+    const hass = this.hass;
+    const settings: ProbeSettings | undefined = this._pool?.settings[probe];
+    const state = this.entity(probe);
+    const value = this.value(probe);
+    const decimals = probe === "ph" ? 2 : 0;
+    const valid = state?.attributes.valid_now !== false;
+    const points = probe === "ph" ? this._history.ph : this._history.orp;
+    const cx = 60;
+    const cy = 58;
+    const r = 46;
+    const from = 150;
+    const sweep = 240;
+    let band: TemplateResult | typeof nothing = nothing;
+    let marker: TemplateResult | typeof nothing = nothing;
+    let setpointTick: TemplateResult | typeof nothing = nothing;
+    let level = "none";
+    if (settings) {
+      const pad = (settings.alarm_high - settings.alarm_low) * 0.08;
+      const lo = settings.alarm_low - pad;
+      const hi = settings.alarm_high + pad;
+      const angle = (v: number): number =>
+        from + (Math.min(Math.max((v - lo) / (hi - lo), 0), 1) * sweep);
+      band = svg`<path class="band" d=${arc(cx, cy, r, angle(settings.band_low), angle(settings.band_high))} />`;
+      const [sx0, sy0] = polar(cx, cy, r - 8, angle(settings.setpoint));
+      const [sx1, sy1] = polar(cx, cy, r + 8, angle(settings.setpoint));
+      setpointTick = svg`<line class="setpoint" x1=${sx0} y1=${sy0} x2=${sx1} y2=${sy1} />`;
+      if (value !== null) {
+        level =
+          value < settings.alarm_low || value > settings.alarm_high
+            ? "bad"
+            : value < settings.band_low || value > settings.band_high
+              ? "warn"
+              : "ok";
+        const [mx, my] = polar(cx, cy, r, angle(value));
+        marker = svg`<circle class="marker-glow" cx=${mx} cy=${my} r="9" /><circle class="marker" cx=${mx} cy=${my} r="5" />`;
+      }
+    }
+    // Trend over the last hour.
+    let trend: TemplateResult | typeof nothing = nothing;
+    if (value !== null && points.length > 1) {
+      const before = valueAt(points, Date.now() - HOUR);
+      if (before) {
+        const delta = value - before.v;
+        const threshold = probe === "ph" ? 0.03 : 5;
+        const rotation = delta > threshold ? -40 : delta < -threshold ? 40 : 0;
+        const sign = delta > 0 ? "+" : delta < 0 ? "−" : "±";
+        trend = html`<span class="trend" title="1 h">
+          <svg viewBox="0 0 24 24" style="transform:rotate(${rotation}deg)" aria-hidden="true">
+            <path d="M4 12h14m-5-6 6 6-6 6" />
+          </svg>
+          ${sign}${num(hass, Math.abs(delta), decimals)}
+        </span>`;
+      }
+    }
+    const status = this.stateText(`${product}_status`);
+    const blocked = this.on(`${product}_blocked`) === true;
+    const alarm = this.on(`${probe}_alarm`) === true;
+    return html`<div class="panel gauge ${level} ${valid ? "" : "invalid"}">
+      <div class="gauge-top">
+        <span class="label">${t(hass, probe)}</span>
+        ${trend}
+      </div>
+      <svg class="dial" viewBox="0 0 120 92" aria-hidden="true">
+        <path class="track" d=${arc(cx, cy, r, from, from + sweep)} />
+        ${band}${setpointTick}${marker}
+        <text class="reading" x=${cx} y=${cy + 6} text-anchor="middle">${num(hass, value, decimals)}</text>
+        <text class="reading-unit" x=${cx} y=${cy + 22} text-anchor="middle">
+          ${probe === "orp" ? "mV" : settings ? `${t(hass, "setpoint")} ${num(hass, settings.setpoint, 1)}` : ""}
+        </text>
+      </svg>
+      ${this._show("show_sparklines") ? this._renderSparkline(points, settings) : nothing}
+      <div class="gauge-status ${blocked || alarm ? "bad-text" : ""}">
+        <span class="swatch ${product}"></span>
+        <span class="ellipsis">${t(hass, product)}: ${blocked ? t(hass, "blocked") : (status ?? "—")}</span>
+      </div>
+    </div>`;
+  }
+
+  private _renderSparkline(points: Point[], settings?: ProbeSettings): TemplateResult {
+    const width = 200;
+    const height = 34;
+    if (points.length < 2) {
+      return html`<svg class="spark" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"></svg>`;
+    }
+    const end = Date.now();
+    const start = end - 24 * HOUR;
+    let lo = Math.min(...points.map((p) => p.v));
+    let hi = Math.max(...points.map((p) => p.v));
+    if (settings) {
+      lo = Math.min(lo, settings.band_low);
+      hi = Math.max(hi, settings.band_high);
+    }
+    const margin = (hi - lo) * 0.12 || 1;
+    lo -= margin;
+    hi += margin;
+    const x = (time: number): number => ((time - start) / (end - start)) * width;
+    const y = (v: number): number => height - ((v - lo) / (hi - lo)) * height;
+    const line = points
+      .map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`)
+      .join(" ");
+    const area = `${line} L${x(points[points.length - 1].t).toFixed(1)} ${height} L${x(points[0].t).toFixed(1)} ${height} Z`;
+    return html`<svg class="spark" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+      ${settings
+        ? svg`<rect class="spark-band" x="0" width=${width} y=${y(settings.band_high)} height=${Math.max(y(settings.band_low) - y(settings.band_high), 0)} />`
+        : nothing}
+      <path class="spark-area" d=${area} />
+      <path class="spark-line" d=${line} />
+    </svg>`;
+  }
+
+  private _planSlots(): PlanSlot[] {
+    const plan = usable(this.hass, this._pool?.sources.plan)?.attributes.plan;
+    if (!Array.isArray(plan)) return [];
+    const slots: PlanSlot[] = [];
+    for (const slot of plan) {
+      const start = Date.parse(slot?.start);
+      const hours = Number(slot?.hours);
+      if (!Number.isFinite(start) || !Number.isFinite(hours) || hours <= 0) continue;
+      slots.push({ start, end: start + hours * HOUR, grid: slot.grid === true });
+    }
+    return slots;
+  }
+
+  private _renderTimeline(): TemplateResult {
+    const hass = this.hass;
+    const pool = this._pool!;
+    const now = Date.now();
+    const startHours = hoursOf(pool.settings.day_start, 0);
+    const start = dayStart(now, startHours);
+    const end = start + 24 * HOUR;
+    const pct = (time: number): number =>
+      Math.min(Math.max(((time - start) / (end - start)) * 100, 0), 100);
+    const filtered = this.value("filtered_hours_today");
+    const guaranteed = this.value("guaranteed_hours");
+    const maximum = this.value("maximum_hours");
+    const deadlineState = this.entity("filtration_deadline")?.state;
+    let deadline = deadlineState ? Date.parse(deadlineState) : NaN;
+    if (!Number.isFinite(deadline)) {
+      deadline = start + ((hoursOf(pool.settings.deadline, 17) - startHours + 24) % 24) * HOUR;
+    }
+    const running = this.on("pump_running") === true;
+    const done: Span[] = this._history.pump
+      .map((span) => ({
+        start: Math.max(span.start, start),
+        // The span still open when the history was read goes on until now.
+        end: Math.min(span.end >= this._history.at && running ? now : span.end, now),
+      }))
+      .filter((span) => span.end > span.start);
+    const slots = this._planSlots().filter((slot) => slot.end > now && slot.start < end);
+    const pending = Math.max((guaranteed ?? 0) - (filtered ?? 0), 0);
+    // Without a plan, the pending hours are drawn right before the deadline.
+    let pendingSpan: Span | null = null;
+    if (!slots.length && pending > 0.05) {
+      const from = Math.max(now, Math.min(deadline, end) - pending * HOUR);
+      pendingSpan = { start: from, end: Math.min(from + pending * HOUR, end) };
+    }
+    const bar = (span: Span, cls: string): TemplateResult =>
+      svg`<rect class=${cls} x=${pct(span.start) * 10} y="0" width=${Math.max((pct(span.end) - pct(span.start)) * 10, 1.500)} height="30" rx="2" />`;
+    const ticks = [0, 6, 12, 18, 24];
+    const hasSolar = slots.some((slot) => !slot.grid);
+    const hasGrid = slots.some((slot) => slot.grid);
+    return html`<div class="panel timeline">
+      <div class="row-head">
+        <span class="label">${t(hass, "filtration")}</span>
+        <span class="hours">
+          <b>${t(hass, "hours_of", { done: num(hass, filtered, 1), target: num(hass, guaranteed, 1) })}</b>
+          ${maximum !== null
+            ? html`<span class="muted"> · ${t(hass, "hours_max", { max: num(hass, maximum, 1) })}</span>`
+            : nothing}
+        </span>
+      </div>
+      <div class="bar-wrap">
+        <svg class="bar" viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <pattern id="pw-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="4" height="8" fill="currentColor" />
+            </pattern>
+          </defs>
+          <rect class="bar-track" x="0" y="0" width="1000" height="30" rx="6" />
+          ${slots.map((slot) => bar(slot, slot.grid ? "slot grid" : "slot solar"))}
+          ${pendingSpan ? bar(pendingSpan, "slot pending") : nothing}
+          ${done.map((span) => bar(span, "slot done"))}
+        </svg>
+        ${deadline >= start && deadline <= end
+          ? html`<div class="mark deadline" style="left:${pct(deadline)}%" title=${t(hass, "deadline")}>
+              <span></span>
+            </div>`
+          : nothing}
+        <div class="mark now" style="left:${pct(now)}%"><span></span></div>
+      </div>
+      <div class="ticks">
+        ${ticks.map((tick) => {
+          const hour = (Math.round(startHours) + tick) % 24;
+          return html`<span style="left:${(tick / 24) * 100}%">${String(hour).padStart(2, "0")}</span>`;
+        })}
+      </div>
+      <div class="legend">
+        <span><i class="key done"></i>${t(hass, "done")}</span>
+        ${hasSolar ? html`<span><i class="key solar"></i>${t(hass, "solar")}</span>` : nothing}
+        ${hasGrid ? html`<span><i class="key grid"></i>${t(hass, "grid")}</span>` : nothing}
+        ${pendingSpan ? html`<span><i class="key pending"></i>${t(hass, "pending")}</span>` : nothing}
+        <span><i class="key deadline"></i>${t(hass, "deadline")}
+          ${new Date(deadline).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+      </div>
+    </div>`;
+  }
+
+  private _renderBottles(): TemplateResult {
+    return html`<div class="bottles">
+      ${this._renderBottle("acid")}${this._renderBottle("chlorine")}
+    </div>`;
+  }
+
+  private _renderBottle(product: "acid" | "chlorine"): TemplateResult {
+    const hass = this.hass;
+    const percent = this.value(`${product}_remaining_percent`);
+    const remaining = this.value(`${product}_remaining`);
+    const days = this.value(`${product}_days_remaining`);
+    const low = this.on(`${product}_bottle_low`) === true;
+    const empty = percent !== null && percent <= 0;
+    const level = Math.min(Math.max(percent ?? 0, 0), 100);
+    const fillHeight = (level / 100) * 40;
+    const today = this.value(`${product}_dosed_today`);
+    return html`<div class="panel bottle ${product} ${low ? "low" : ""}">
+      <svg viewBox="0 0 34 56" aria-hidden="true">
+        <defs>
+          <clipPath id="pw-bottle-${product}">
+            <path d="M11 2h12v6l5 6v34a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V14l5-6z" />
+          </clipPath>
+        </defs>
+        <g clip-path="url(#pw-bottle-${product})">
+          <rect class="bottle-bg" x="0" y="0" width="34" height="56" />
+          <rect class="bottle-fill" x="0" y=${52 - fillHeight} width="34" height=${fillHeight + 4} />
+        </g>
+        <path class="bottle-outline" d="M11 2h12v6l5 6v34a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V14l5-6z" />
+      </svg>
+      <div class="bottle-text">
+        <span class="label">${t(hass, product)}</span>
+        <span class="bottle-level">
+          ${num(hass, percent, 0)}<small> %</small>
+          ${low
+            ? html`<span class="chip ${empty ? "bad" : "warn"} tiny">${t(hass, empty ? "empty" : "low")}</span>`
+            : nothing}
+        </span>
+        <span class="muted small">
+          ${remaining !== null ? html`${num(hass, remaining / 1000, 1)} L` : "—"}
+          ${days !== null ? html` · ${t(hass, "days_left", { days: num(hass, days, 0) })}` : nothing}
+        </span>
+        ${today !== null && today > 0
+          ? html`<span class="muted small">+${num(hass, today, 0)} mL</span>`
+          : nothing}
+      </div>
+    </div>`;
+  }
+
+  private _renderProbes(): TemplateResult | typeof nothing {
+    const hass = this.hass;
+    const probes = (["ph", "orp"] as const).filter(
+      (probe) => this.eid(`${probe}_confidence`) || this.eid(`${probe}_calibration_due`),
+    );
+    const model = this.entity("model_confidence")?.state ?? null;
+    const modelKey =
+      model === "high"
+        ? "confidence_high"
+        : model === "medium"
+          ? "confidence_medium"
+          : model === "low"
+            ? "confidence_low"
+            : model === "learning"
+              ? "model_learning"
+              : null;
+    if (!probes.length && modelKey === null) return nothing;
+    return html`<div class="panel probes">
+      ${probes.map((probe) => {
+        const confidence = this.entity(`${probe}_confidence`)?.state;
+        const due = this.value(`${probe}_calibration_due`);
+        const life = this.value(`${probe}_probe_life`);
+        const cls = confidence === "high" ? "ok" : confidence === "medium" ? "warn" : confidence === "low" ? "bad" : "";
+        const key =
+          confidence === "high"
+            ? "confidence_high"
+            : confidence === "medium"
+              ? "confidence_medium"
+              : confidence === "low"
+                ? "confidence_low"
+                : null;
+        return html`<div class="probe">
+          <span class="chip ${cls}"><span class="dot"></span>${t(hass, probe === "ph" ? "probe_ph" : "probe_orp")}</span>
+          <span class="probe-text">
+            ${key ? t(hass, key) : "—"}
+            ${due !== null
+              ? html`<span class="muted">
+                  ·
+                  ${due >= 0
+                    ? t(hass, "recalibrate_in", { days: num(hass, due, 0) })
+                    : html`<span class="warn-text">${t(hass, "recalibrate_overdue", { days: num(hass, -due, 0) })}</span>`}
+                </span>`
+              : nothing}
+            ${life !== null
+              ? html`<span class="muted"> · ${t(hass, "life_left", { percent: num(hass, life, 0) })}</span>`
+              : nothing}
+          </span>
+        </div>`;
+      })}
+      ${modelKey !== null
+        ? html`<div class="probe">
+            <span class="chip accent"><span class="dot"></span>${t(hass, "model")}</span>
+            <span class="probe-text">${t(hass, modelKey)}</span>
+          </div>`
+        : nothing}
+    </div>`;
+  }
+
+  private _renderExplanation(): TemplateResult | typeof nothing {
+    const state = this.entity("explanation");
+    if (!state) return nothing;
+    const text = String(state.attributes.text || state.state);
+    return html`<div class="explanation">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3a9 9 0 0 0-7.800 13.500L3 21l4.700-1.200A9 9 0 1 0 12 3zm-1 5h2v2h-2zm0 4h2v5h-2z" />
+      </svg>
+      <p>${text}</p>
+    </div>`;
+  }
+
+  static styles = [
+    themeStyles,
+    css`
+      .logo {
+        width: 26px;
+        height: 26px;
+        flex: none;
+        fill: none;
+        stroke: var(--pw-accent);
+        stroke-width: 1.600;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pw-accent) 60%, transparent));
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .layout > * {
+        grid-column: 1 / -1;
+      }
+      .gauges,
+      .bottles {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      /* Pool */
+      .pool {
+        position: relative;
+        height: 190px;
+        border-radius: 18px;
+        overflow: hidden;
+        border: 1px solid var(--pw-panel-border);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.12));
+        --pw-wave: 15s;
+      }
+      .pool.running {
+        --pw-wave: 5.500s;
+      }
+      .water {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .wave {
+        animation: pw-drift var(--pw-wave) linear infinite;
+        will-change: transform;
+      }
+      .wave.w2 {
+        animation-duration: calc(var(--pw-wave) * 1.500);
+        animation-direction: reverse;
+      }
+      .wave.w3 {
+        animation-duration: calc(var(--pw-wave) * 0.800);
+      }
+      @keyframes pw-drift {
+        from {
+          transform: translateX(0);
+        }
+        to {
+          transform: translateX(-400px);
+        }
+      }
+      .caustics {
+        animation: pw-shimmer 7s ease-in-out infinite alternate;
+        mix-blend-mode: screen;
+      }
+      @keyframes pw-shimmer {
+        from {
+          transform: translateX(-14px);
+          opacity: 0.55;
+        }
+        to {
+          transform: translateX(14px);
+          opacity: 1;
+        }
+      }
+      .jet {
+        opacity: 0.5;
+      }
+      .streak {
+        opacity: 0;
+      }
+      .running .streak {
+        animation: pw-streak 1.400s linear infinite;
+      }
+      .streak.s1 {
+        animation-delay: 0.450s;
+      }
+      .streak.s2 {
+        animation-delay: 0.900s;
+      }
+      @keyframes pw-streak {
+        0% {
+          transform: translateX(8px);
+          opacity: 0;
+        }
+        30% {
+          opacity: 0.7;
+        }
+        100% {
+          transform: translateX(-70px);
+          opacity: 0;
+        }
+      }
+      .bubble {
+        fill: rgba(255, 255, 255, 0.85);
+        stroke-width: 0.800;
+        animation: pw-rise 2.600s ease-in infinite;
+        transform-box: fill-box;
+        transform-origin: center;
+        opacity: 0;
+      }
+      .bubbles.acid .bubble {
+        stroke: var(--pw-acid);
+        fill: color-mix(in srgb, var(--pw-acid) 45%, #fff);
+      }
+      .bubbles.chlorine .bubble {
+        stroke: var(--pw-chlorine);
+        fill: color-mix(in srgb, var(--pw-chlorine) 40%, #fff);
+      }
+      .b1 {
+        animation-delay: 0.350s;
+      }
+      .b2 {
+        animation-delay: 0.750s;
+      }
+      .b3 {
+        animation-delay: 1.100s;
+      }
+      .b4 {
+        animation-delay: 1.500s;
+      }
+      .b5 {
+        animation-delay: 1.900s;
+      }
+      .b6 {
+        animation-delay: 2.250s;
+      }
+      @keyframes pw-rise {
+        0% {
+          transform: translate(0, 0) scale(0.6);
+          opacity: 0;
+        }
+        15% {
+          opacity: 0.95;
+        }
+        100% {
+          transform: translate(-22px, -50px) scale(1.300);
+          opacity: 0;
+        }
+      }
+      .paused .wave,
+      .paused .caustics,
+      .paused .streak,
+      .paused .bubble,
+      .paused .spin {
+        animation-play-state: paused;
+      }
+      .pool-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 12px 14px;
+        color: #fff;
+      }
+      .temps {
+        text-shadow: 0 2px 14px rgba(0, 20, 40, 0.55);
+      }
+      :host([theme="auto"]) .temps {
+        color: var(--pw-text);
+        text-shadow: none;
+      }
+      .water-temp {
+        display: flex;
+        align-items: baseline;
+        gap: 4px;
+        line-height: 1;
+      }
+      .big {
+        font-size: 46px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .unit {
+        font-size: 20px;
+        font-weight: 500;
+        opacity: 0.85;
+      }
+      .sub {
+        margin-top: 4px;
+        font-size: 13px;
+        font-weight: 500;
+        opacity: 0.92;
+      }
+      .sep {
+        margin: 0 6px;
+        opacity: 0.6;
+      }
+      .warn-text {
+        color: var(--pw-warn);
+      }
+      .bad-text {
+        color: var(--pw-bad);
+      }
+      .pool-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .pool-actions .chip {
+        background: rgba(4, 20, 36, 0.5);
+        border-color: rgba(255, 255, 255, 0.16);
+        color: #fff;
+        -webkit-backdrop-filter: blur(6px);
+        backdrop-filter: blur(6px);
+      }
+      .pool-actions .chip.accent {
+        color: #b9f6ff;
+      }
+      .chip.dose.acid {
+        color: var(--pw-acid);
+      }
+      .chip.dose.chlorine {
+        color: var(--pw-chlorine);
+      }
+      .fan {
+        width: 15px;
+        height: 15px;
+        fill: currentColor;
+      }
+      .fan.spin {
+        animation: pw-spin 1.600s linear infinite;
+      }
+      @keyframes pw-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .boost {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        background: linear-gradient(135deg, rgba(94, 234, 255, 0.3), rgba(59, 130, 246, 0.34));
+        color: #fff;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 650;
+        cursor: pointer;
+        -webkit-backdrop-filter: blur(6px);
+        backdrop-filter: blur(6px);
+        box-shadow: 0 4px 18px rgba(0, 180, 255, 0.25);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+        text-align: left;
+      }
+      .boost:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 22px rgba(0, 200, 255, 0.4);
+      }
+      .boost:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .boost.active {
+        background: linear-gradient(135deg, rgba(251, 191, 36, 0.5), rgba(249, 115, 22, 0.5));
+        box-shadow: 0 4px 18px rgba(251, 146, 60, 0.35);
+      }
+      .boost svg {
+        width: 16px;
+        height: 16px;
+        fill: currentColor;
+        flex: none;
+      }
+      .boost small {
+        display: block;
+        font-size: 11px;
+        font-weight: 500;
+        opacity: 0.85;
+      }
+
+      /* Gauges */
+      .gauge {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        --pw-level: var(--pw-muted);
+      }
+      .gauge.ok {
+        --pw-level: var(--pw-ok);
+      }
+      .gauge.warn {
+        --pw-level: var(--pw-warn);
+      }
+      .gauge.bad {
+        --pw-level: var(--pw-bad);
+      }
+      .gauge-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        min-height: 18px;
+      }
+      .trend {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--pw-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .trend svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: var(--pw-level);
+        stroke-width: 2.400;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .dial {
+        width: 100%;
+        max-width: 190px;
+        align-self: center;
+        display: block;
+        overflow: visible;
+      }
+      .track {
+        fill: none;
+        stroke: var(--pw-faint);
+        stroke-width: 7;
+        stroke-linecap: round;
+      }
+      .band {
+        fill: none;
+        stroke: var(--pw-ok);
+        stroke-width: 7;
+        stroke-linecap: round;
+        opacity: 0.85;
+        filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pw-ok) 70%, transparent));
+      }
+      .setpoint {
+        stroke: var(--pw-text);
+        stroke-width: 1.800;
+        stroke-linecap: round;
+        opacity: 0.9;
+      }
+      .marker {
+        fill: #fff;
+        stroke: var(--pw-level);
+        stroke-width: 2.500;
+      }
+      .marker-glow {
+        fill: var(--pw-level);
+        opacity: 0.3;
+      }
+      .reading {
+        fill: var(--pw-text);
+        font-size: 25px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em;
+      }
+      .invalid .reading {
+        opacity: 0.6;
+      }
+      .reading-unit {
+        fill: var(--pw-muted);
+        font-size: 8.500px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+      }
+      .spark {
+        width: 100%;
+        height: 34px;
+        display: block;
+      }
+      .spark-band {
+        fill: var(--pw-ok);
+        opacity: 0.12;
+      }
+      .spark-area {
+        fill: var(--pw-accent);
+        opacity: 0.1;
+      }
+      .spark-line {
+        fill: none;
+        stroke: var(--pw-accent);
+        stroke-width: 1.600;
+        vector-effect: non-scaling-stroke;
+        stroke-linejoin: round;
+      }
+      .gauge-status {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--pw-muted);
+        min-width: 0;
+      }
+      .ellipsis {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .swatch {
+        width: 8px;
+        height: 8px;
+        border-radius: 3px;
+        flex: none;
+      }
+      .swatch.acid {
+        background: var(--pw-acid);
+      }
+      .swatch.chlorine {
+        background: var(--pw-chlorine);
+      }
+
+      /* Timeline */
+      .row-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+      }
+      .hours {
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .bar-wrap {
+        position: relative;
+        height: 30px;
+      }
+      .bar {
+        width: 100%;
+        height: 100%;
+        display: block;
+        border-radius: 8px;
+      }
+      .bar-track {
+        fill: var(--pw-faint);
+        opacity: 0.6;
+      }
+      .slot.done {
+        fill: var(--pw-accent);
+        filter: drop-shadow(0 0 3px color-mix(in srgb, var(--pw-accent) 60%, transparent));
+      }
+      .slot.solar {
+        fill: var(--pw-solar);
+        opacity: 0.75;
+      }
+      .slot.grid {
+        fill: var(--pw-grid);
+        opacity: 0.8;
+      }
+      .slot.pending {
+        color: var(--pw-muted);
+        fill: url(#pw-hatch);
+        opacity: 0.6;
+      }
+      .mark {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        width: 0;
+      }
+      .mark span {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: -1px;
+        width: 2px;
+        border-radius: 2px;
+      }
+      .mark.now span {
+        background: var(--pw-text);
+        box-shadow: 0 0 8px var(--pw-text);
+      }
+      .mark.now::before {
+        content: "";
+        position: absolute;
+        top: -3px;
+        left: -4px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--pw-text);
+      }
+      .mark.deadline span {
+        background: repeating-linear-gradient(
+          to bottom,
+          var(--pw-bad) 0 4px,
+          transparent 4px 7px
+        );
+      }
+      .ticks {
+        position: relative;
+        height: 16px;
+        margin-top: 4px;
+        font-size: 10px;
+        color: var(--pw-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .ticks span {
+        position: absolute;
+        transform: translateX(-50%);
+      }
+      .ticks span:first-child {
+        transform: none;
+      }
+      .ticks span:last-child {
+        transform: translateX(-100%);
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin-top: 6px;
+        font-size: 11.500px;
+        color: var(--pw-muted);
+      }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .key {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        display: inline-block;
+      }
+      .key.done {
+        background: var(--pw-accent);
+      }
+      .key.solar {
+        background: var(--pw-solar);
+      }
+      .key.grid {
+        background: var(--pw-grid);
+      }
+      .key.pending {
+        background: repeating-linear-gradient(
+          45deg,
+          var(--pw-muted) 0 2px,
+          transparent 2px 4px
+        );
+      }
+      .key.deadline {
+        width: 2px;
+        background: var(--pw-bad);
+      }
+
+      /* Bottles */
+      .bottle {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        --pw-product: var(--pw-acid);
+      }
+      .bottle.chlorine {
+        --pw-product: var(--pw-chlorine);
+      }
+      .bottle svg {
+        width: 34px;
+        height: 56px;
+        flex: none;
+      }
+      .bottle-bg {
+        fill: var(--pw-faint);
+        opacity: 0.5;
+      }
+      .bottle-fill {
+        fill: var(--pw-product);
+        opacity: 0.85;
+        transition: y 0.6s ease, height 0.6s ease;
+      }
+      .bottle.low .bottle-fill {
+        fill: var(--pw-warn);
+      }
+      .bottle-outline {
+        fill: none;
+        stroke: color-mix(in srgb, var(--pw-product) 70%, var(--pw-text));
+        stroke-width: 1.500;
+        stroke-linejoin: round;
+      }
+      .bottle-text {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+      }
+      .bottle-level {
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.150;
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .bottle-level small {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--pw-muted);
+        margin-left: -3px;
+      }
+      .small {
+        font-size: 12px;
+      }
+      .chip.tiny {
+        padding: 1px 7px;
+        font-size: 10.500px;
+      }
+
+      /* Probes */
+      .probes {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .probe {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        flex-wrap: wrap;
+      }
+      .probe-text {
+        font-size: 12.500px;
+        min-width: 0;
+      }
+
+      /* Explanation */
+      .explanation {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--pw-accent) 12%, transparent),
+          color-mix(in srgb, var(--pw-accent) 4%, transparent)
+        );
+        border: 1px solid color-mix(in srgb, var(--pw-accent) 25%, transparent);
+      }
+      .explanation svg {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        margin-top: 1px;
+        fill: var(--pw-accent);
+      }
+      .explanation p {
+        margin: 0;
+        font-size: 13.500px;
+        line-height: 1.450;
+      }
+
+      /* Wide: the pool on the left, the rest beside and below it. */
+      @container (min-width: 620px) {
+        .pool {
+          grid-column: 1;
+          height: auto;
+          min-height: 230px;
+        }
+        .gauges {
+          grid-column: 2;
+        }
+        .bottles {
+          grid-column: 1;
+        }
+        .probes {
+          grid-column: 2;
+        }
+        .big {
+          font-size: 54px;
+        }
+      }
+      @container (max-width: 380px) {
+        ha-card {
+          padding: 12px;
+        }
+        .bottles {
+          grid-template-columns: 1fr;
+        }
+        .big {
+          font-size: 38px;
+        }
+        .pool {
+          height: 170px;
+        }
+        .reading {
+          font-size: 23px;
+        }
+        .boost span small {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wave,
+        .caustics,
+        .streak,
+        .bubble,
+        .spin {
+          animation: none !important;
+        }
+        .bubble {
+          opacity: 0.8;
+          transform: translate(-10px, -40px);
+        }
+        .bubble.b1,
+        .bubble.b4 {
+          transform: translate(-16px, -62px);
+        }
+        .bubble.b2,
+        .bubble.b5 {
+          transform: translate(-4px, -22px);
+        }
+        .boost {
+          transition: none;
+        }
+      }
+    `,
+  ];
+}

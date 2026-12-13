@@ -15,9 +15,15 @@ controller (for example an ESPHome device with peristaltic pumps), follows the
 **life and calibration of the probes** and the **level of the product
 bottles**, and learns the pool to do all of it better.
 
+<p align="center">
+  <img src="docs/images/card-status.png" alt="PoolWise status card" width="360">
+  &nbsp;
+  <img src="docs/images/card-charts.png" alt="PoolWise chart card" width="500">
+</p>
+
 ## Project status
 
-> **0.4.0: phase 4 of 6.** PoolWise works out the filtration hours of the day
+> **0.5.0: phase 5 of 6.** PoolWise works out the filtration hours of the day
 > from the water temperature, publishes them for
 > [SolarSplit](https://github.com/horizonteroot/ha-solarsplit), counts the
 > hours filtered, follows the product bottles, has a boost, **keeps pH and
@@ -25,7 +31,8 @@ bottles**, and learns the pool to do all of it better.
 > **watches the probes**: their age, their calibrations and how far their
 > readings can be trusted. A **smart mode** learns the pool (how it warms,
 > how its pH drifts, how much chlorine it asks for and how few hours keep it
-> stable) and starts in shadow. Each product starts in shadow mode too: read
+> stable) and starts in shadow. Two **Lovelace cards** come with the
+> integration. Each product starts in shadow mode too: read
 > [Safety](docs/safety.md) before switching one to automatic.
 
 | Phase | Content | Status |
@@ -34,7 +41,7 @@ bottles**, and learns the pool to do all of it better.
 | 2 | Closed-loop chemistry (shadow and automatic), pump interlock, warnings, manual dose | ✅ Done |
 | 3 | Probes: life, calibrations, reference readings, confidence, guided check | ✅ Done |
 | 4 | Smart mode: pool model, learning, history import, smart hours, forecast urgency | ✅ Done |
-| 5 | Status card and chart card, registered automatically | ⏳ Planned |
+| 5 | Status card and chart card, registered automatically | ✅ Done |
 | 6 | Full documentation, screenshots, boost blueprint, migration guide | ⏳ Planned |
 
 ## Design principles
@@ -296,6 +303,98 @@ statistics of your sensors from the recorder and starts the thermal, pH and
 chlorine parts from them. It is done once; `poolwise.reset_learning` with
 *Import the history again* repeats it.
 
+## Cards
+
+PoolWise brings its own two Lovelace cards. There is nothing to install: the
+integration serves them and adds them to the dashboard resources by itself
+when it is set up (and removes the resource when the last PoolWise entry is
+deleted). Nothing is loaded from the internet. If your dashboard resources
+are kept in YAML, add `/poolwise/poolwise-card.js` as a JavaScript module
+yourself.
+
+To add one, edit a dashboard, press **Add card** and search for *PoolWise*.
+Both have a visual editor with the PoolWise entry to show, a title, the theme
+and what to show. The screenshots here use example data.
+
+### Status card
+
+```yaml
+type: custom:poolwise-card
+```
+
+| | |
+| --- | --- |
+| <img src="docs/images/card-status.png" alt="Status card, glass theme" width="340"> | <img src="docs/images/card-status-light.png" alt="Status card following a light theme" width="340"> |
+
+- An animated pool: the waves move faster with the pump running, the water
+  colour follows its temperature and bubbles rise at the injector while a
+  product is dosed.
+- Arc gauges of pH and ORP with the ideal band, the setpoint, the value and
+  the trend of the last hour, and a 24 hour sparkline of each.
+- Water and air temperature, the pump, and the boost with its button.
+- The filtration of the day on a 24 hour line: hours done and, read from the
+  SolarSplit plan when its sensor is set in the options, the hours planned
+  with solar surplus and from the grid, and the deadline.
+- The bottles with their days remaining, the health of the probes and of the
+  model, and the sentence that says what PoolWise is doing and why.
+
+The default theme is dark glass, made for a dark tablet dashboard;
+`theme: auto` follows the Home Assistant theme. The card adapts to its width
+(4 to 12 columns in a sections view) and honours *reduce motion*.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `entry_id` | first entry | PoolWise entry to show |
+| `title` | name of the entry | |
+| `theme` | `glass` | `glass` or `auto` |
+| `show_pool`, `show_gauges`, `show_sparklines`, `show_timeline`, `show_bottles`, `show_probes`, `show_explanation` | `true` | Blocks of the card |
+
+### Chart card
+
+```yaml
+type: custom:poolwise-chart-card
+range: 7d
+```
+
+<img src="docs/images/card-charts.png" alt="Chart card" width="640">
+
+pH and ORP over their ideal bands with a mark at each dose and stripes while
+the pump runs, the water against the air temperature, the product dosed and
+the hours filtered each day. Ranges of 24 hours, 7 days, 30 days and 1 year,
+read from the history and the long-term statistics of Home Assistant.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `entry_id` | first entry | PoolWise entry to show |
+| `title` | *Pool charts* | |
+| `theme` | `glass` | `glass` or `auto` |
+| `range` | `24h` | `24h`, `7d`, `30d` or `1y` |
+| `show_ph`, `show_orp`, `show_temperature`, `show_consumption`, `show_filtration` | `true` | Charts of the card |
+
+### A dashboard view
+
+```yaml
+type: sections
+title: Pool
+max_columns: 3
+sections:
+  - type: grid
+    cards:
+      - type: custom:poolwise-card
+        grid_options:
+          columns: 12
+  - type: grid
+    column_span: 2
+    cards:
+      - type: custom:poolwise-chart-card
+        range: 7d
+        grid_options:
+          columns: 12
+```
+
+The sources of the cards are in [`frontend/`](frontend/) (TypeScript and
+Lit); the compiled bundle is committed, so there is no build step to install.
+
 ## Using it with SolarSplit
 
 Set the daily objective of the pump's relay load in SolarSplit to these
@@ -376,6 +475,10 @@ translated.
 | `poolwise.cancel_boost` | End the boost in progress |
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` in mL) |
 | `poolwise.dose` | Manual dose (`product`, `volume` in mL), within the interlock and the limits |
+| `poolwise.reference_reading` | Readings of a test kit or photometer (`ph`, `orp`, `free_chlorine`) |
+| `poolwise.log_calibration` | A probe was calibrated (`probe`, optional `kind`) |
+| `poolwise.new_probe` | A new probe was fitted (`probe`) |
+| `poolwise.reset_learning` | Forget everything learned (optional `import_history`) |
 
 ## Documentation
 
@@ -390,6 +493,10 @@ uv pip install --python .venv/bin/python -r requirements_test.txt
 .venv/bin/pytest
 .venv/bin/ruff check .
 ```
+
+The cards are built with `cd frontend && npm ci && npm run build` (see
+[frontend/README.md](frontend/README.md)); the `Frontend` workflow fails when
+the committed bundle does not match its sources.
 
 The models in `custom_components/poolwise/model/` are pure Python and do not
 import Home Assistant. Every user-facing text lives in `tools/texts.py`, in

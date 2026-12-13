@@ -10,8 +10,14 @@ from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
+from .frontend import (
+    async_register_frontend,
+    async_serve_bundle,
+    async_unregister_frontend,
+)
 from .services import async_setup_services
 from .storage import PoolWiseStore
+from .websocket_api import async_register_commands
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -28,6 +34,8 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the actions (they work with any loaded entry)."""
     async_setup_services(hass)
+    async_register_commands(hass)
+    await async_serve_bundle(hass)
     return True
 
 
@@ -46,6 +54,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> 
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _async_link_devices(hass, entry)
+    await async_register_frontend(hass)
     if coordinator.smart.wants_history:
         # Start the pool model from what the recorder already knows.
         entry.async_create_background_task(
@@ -77,3 +86,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) ->
 async def async_remove_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> None:
     """Delete the saved state when the entry is removed."""
     await PoolWiseStore(hass, entry.entry_id).async_remove()
+    if not hass.config_entries.async_entries(DOMAIN):
+        await async_unregister_frontend(hass)

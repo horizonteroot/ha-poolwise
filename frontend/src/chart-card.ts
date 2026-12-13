@@ -1,0 +1,954 @@
+/** poolwise-chart-card: the history of the pool, drawn in plain SVG. */
+
+import { css, html, nothing, svg, type TemplateResult } from "lit";
+
+import { PoolWiseBase } from "./base";
+import {
+  changePoints,
+  downsample,
+  fetchHistory,
+  fetchStatistics,
+  meanPoints,
+  nearest,
+  toIncrements,
+  toPoints,
+  toSpans,
+  type StatisticPeriod,
+} from "./data";
+import { languageOf, num, t, type TextKey } from "./i18n";
+import { themeStyles } from "./styles";
+import type { ChartCardConfig, ChartRange, Point, ProbeSettings, Span } from "./types";
+
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+const REFRESH_EVERY = 5 * 60 * 1000;
+const RANGES: ChartRange[] = ["24h", "7d", "30d", "1y"];
+
+interface RangeSpec {
+  length: number;
+  /** Statistics period of the lines; null: raw history. */
+  lines: StatisticPeriod | null;
+  /** Whether pump stripes and dose counters come from the raw history. */
+  history: boolean;
+  doses: StatisticPeriod;
+  bars: StatisticPeriod;
+  barMs: number;
+  filtration: StatisticPeriod;
+  filtrationLength: number;
+}
+
+const SPECS: Record<ChartRange, RangeSpec> = {
+  "24h": {
+    length: DAY,
+    lines: null,
+    history: true,
+    doses: "hour",
+    bars: "hour",
+    barMs: HOUR,
+    filtration: "day",
+    filtrationLength: 7 * DAY,
+  },
+  "7d": {
+    length: 7 * DAY,
+    lines: "5minute",
+    history: true,
+    doses: "hour",
+    bars: "day",
+    barMs: DAY,
+    filtration: "day",
+    filtrationLength: 7 * DAY,
+  },
+  "30d": {
+    length: 30 * DAY,
+    lines: "hour",
+    history: false,
+    doses: "hour",
+    bars: "day",
+    barMs: DAY,
+    filtration: "day",
+    filtrationLength: 30 * DAY,
+  },
+  "1y": {
+    length: 365 * DAY,
+    lines: "day",
+    history: false,
+    doses: "day",
+    bars: "week",
+    barMs: 7 * DAY,
+    filtration: "week",
+    filtrationLength: 365 * DAY,
+  },
+};
+
+interface ChartData {
+  range: ChartRange;
+  span: Span;
+  ph: Point[];
+  orp: Point[];
+  water: Point[];
+  air: Point[];
+  pump: Span[];
+  acidDoses: Point[];
+  chlorineDoses: Point[];
+  acidUse: Point[];
+  chlorineUse: Point[];
+  filtration: Point[];
+  filtrationSpan: Span;
+  barSpan: Span;
+}
+
+interface Series {
+  points: Point[];
+  colour: string;
+  label: string;
+  decimals: number;
+  unit: string;
+}
+
+interface Geometry {
+  width: number;
+  height: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** Round tick values that cover a range. */
+function niceTicks(lo: number, hi: number, count = 4): number[] {
+  const span = hi - lo || 1;
+  const raw = span / count;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const step =
+    [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= raw) ?? raw;
+  const ticks: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) {
+    ticks.push(Number(v.toFixed(6)));
+  }
+  return ticks;
+}
+
+function decimalsFor(ticks: number[]): number {
+  const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 1;
+  return step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+}
+
+export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
+  static properties = {
+    ...PoolWiseBase.properties,
+    _range: { state: true },
+    _data: { state: true },
+    _hover: { state: true },
+    _width: { state: true },
+    _busy: { state: true },
+  };
+
+  private _range: ChartRange = "24h";
+  private _data?: ChartData;
+  private _hover: number | null = null;
+  private _width = 0;
+  private _busy = false;
+  private _loadedAt = 0;
+  private _request = 0;
+  private _timer?: number;
+  private _resize?: ResizeObserver;
+
+  static getConfigElement(): HTMLElement {
+    return document.createElement("poolwise-chart-card-editor");
+  }
+
+  static getStubConfig(): Partial<ChartCardConfig> {
+    return { theme: "glass", range: "24h" };
+  }
+
+  setConfig(config: ChartCardConfig): void {
+    if (!config) throw new Error("Invalid configuration");
+    const previous = this._config?.range;
+    this._config = { ...config };
+    if (config.range && config.range !== previous && RANGES.includes(config.range)) {
+      this._range = config.range;
+      this._loadedAt = 0;
+    }
+  }
+
+  getCardSize(): number {
+    return 12;
+  }
+
+  getGridOptions(): Record<string, number | string> {
+    return { columns: 12, min_columns: 6, rows: "auto", min_rows: 4 };
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this._timer = window.setInterval(() => this._load(), 60000);
+    this._resize = new ResizeObserver((entries) => {
+      const width = Math.floor(entries[0].contentRect.width);
+      if (width && Math.abs(width - this._width) > 4) this._width = width;
+    });
+    this._resize.observe(this);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.clearInterval(this._timer);
+    this._resize?.disconnect();
+  }
+
+  protected poolReady(): void {
+    this._loadedAt = 0;
+    this._load();
+  }
+
+  /** The charts only change with their data, not with every state. */
+  protected extraEntities(): string[] {
+    return [];
+  }
+
+  protected shouldUpdate(changed: Map<PropertyKey, unknown>): boolean {
+    if (changed.size === 1 && changed.has("hass") && this._pool) {
+      const previous = changed.get("hass") as { locale?: { language: string } } | undefined;
+      return previous?.locale?.language !== this.hass?.locale?.language;
+    }
+    return true;
+  }
+
+  private _show(section: keyof ChartCardConfig): boolean {
+    return this._config?.[section] !== false;
+  }
+
+  private _setRange(range: ChartRange): void {
+    if (range === this._range) return;
+    this._range = range;
+    this._hover = null;
+    this._loadedAt = 0;
+    this._load();
+  }
+
+  private async _load(): Promise<void> {
+    const hass = this.hass;
+    const pool = this._pool;
+    if (!hass || !pool) return;
+    const now = Date.now();
+    if (now - this._loadedAt < REFRESH_EVERY) return;
+    this._loadedAt = now;
+    const request = ++this._request;
+    const range = this._range;
+    const spec = SPECS[range];
+    const span: Span = { start: now - spec.length, end: now };
+    const start = new Date(span.start);
+    const end = new Date(now);
+    const e = pool.entities;
+    const air = pool.sources.air_temperature || "";
+    const lineIds = [e.ph, e.orp, e.water_temperature, air].filter(Boolean);
+    this._busy = true;
+    try {
+      const historyIds = spec.history
+        ? [e.pump_running, e.acid_dosed_today, e.chlorine_dosed_today, ...(spec.lines ? [] : lineIds)]
+        : [];
+      // Bars cover whole buckets: their spans end with the bucket under way.
+      const tomorrow = new Date(now);
+      tomorrow.setHours(24, 0, 0, 0);
+      const barEnd =
+        spec.bars === "hour" ? Math.ceil(now / HOUR) * HOUR : tomorrow.getTime();
+      const barSpan: Span = { start: barEnd - spec.length, end: barEnd };
+      const filtrationSpan: Span = {
+        start: tomorrow.getTime() - spec.filtrationLength,
+        end: tomorrow.getTime(),
+      };
+      const [history, lines, doses, bars, filtration] = await Promise.all([
+        historyIds.length ? fetchHistory(hass, historyIds, start, end) : Promise.resolve({}),
+        spec.lines
+          ? fetchStatistics(hass, lineIds, start, end, spec.lines, ["mean", "min", "max"])
+          : Promise.resolve({}),
+        spec.history
+          ? Promise.resolve({})
+          : fetchStatistics(hass, [e.acid_consumed, e.chlorine_consumed], start, end, spec.doses, ["change"]),
+        fetchStatistics(
+          hass,
+          [e.acid_consumed, e.chlorine_consumed],
+          new Date(barSpan.start),
+          end,
+          spec.bars,
+          ["change"],
+        ),
+        fetchStatistics(
+          hass,
+          [e.filtered_hours_today],
+          new Date(filtrationSpan.start),
+          end,
+          spec.filtration,
+          ["change", "max"],
+        ),
+      ]);
+      if (request !== this._request) return;
+      const h = history as Record<string, any[]>;
+      const line = (id: string | undefined): Point[] => {
+        if (!id) return [];
+        return spec.lines
+          ? meanPoints((lines as Record<string, any[]>)[id])
+          : downsample(toPoints(h[id]), span, 288);
+      };
+      const doseMarks = (counter: string, consumed: string): Point[] =>
+        spec.history
+          ? toIncrements(toPoints(h[counter]))
+          : changePoints((doses as Record<string, any[]>)[consumed]).filter((p) => p.v >= 1);
+      const perDay = spec.filtration === "week" ? 7 : 1;
+      this._data = {
+        range,
+        span,
+        ph: line(e.ph),
+        orp: line(e.orp),
+        water: line(e.water_temperature),
+        air: line(air),
+        pump: spec.history ? toSpans(h[e.pump_running], now) : [],
+        acidDoses: doseMarks(e.acid_dosed_today, e.acid_consumed),
+        chlorineDoses: doseMarks(e.chlorine_dosed_today, e.chlorine_consumed),
+        acidUse: changePoints((bars as Record<string, any[]>)[e.acid_consumed]),
+        chlorineUse: changePoints((bars as Record<string, any[]>)[e.chlorine_consumed]),
+        filtration: ((filtration as Record<string, any[]>)[e.filtered_hours_today] || [])
+          .map((item) => {
+            // A counter that resets every day: its maximum is the day's total.
+            const day = perDay === 1 ? (item.max ?? item.change) : (item.change ?? item.max * 7);
+            return { t: item.start as number, v: Math.max(Number(day) || 0, 0) / perDay };
+          }),
+        filtrationSpan,
+        barSpan,
+      };
+    } catch {
+      if (request === this._request) this._loadedAt = now - REFRESH_EVERY + 30000;
+    } finally {
+      if (request === this._request) this._busy = false;
+    }
+  }
+
+  // --- rendering -----------------------------------------------------------
+  protected render(): TemplateResult {
+    if (!this._config || !this.hass) return html``;
+    const hass = this.hass;
+    if (!this._pool) {
+      return html`<ha-card>
+        <div class="message">
+          ${this._failed
+            ? html`<b>${t(hass, "error")}</b>${t(hass, "error_hint")}`
+            : t(hass, "loading")}
+        </div>
+      </ha-card>`;
+    }
+    const data = this._data && this._data.range === this._range ? this._data : undefined;
+    const settings = this._pool.settings;
+    return html`<ha-card>
+      <div class="header">
+        <div class="title">${this._config.title || t(hass, "charts_title")}</div>
+        <div class="ranges ${this._busy ? "busy" : ""}" role="tablist">
+          ${RANGES.map(
+            (range) =>
+              html`<button
+                role="tab"
+                class=${range === this._range ? "selected" : ""}
+                aria-selected=${range === this._range}
+                @click=${() => this._setRange(range)}
+              >
+                ${t(hass, `range_${range}` as TextKey)}
+              </button>`,
+          )}
+        </div>
+      </div>
+      ${!data || !this._width
+        ? html`<div class="message">${t(hass, "loading")}</div>`
+        : html`
+            ${this._show("show_ph")
+              ? this._linePanel(
+                  data,
+                  t(hass, "ph"),
+                  [{ points: data.ph, colour: "var(--pw-accent)", label: t(hass, "ph"), decimals: 2, unit: "" }],
+                  settings.ph,
+                  data.acidDoses,
+                  "acid",
+                )
+              : nothing}
+            ${this._show("show_orp")
+              ? this._linePanel(
+                  data,
+                  t(hass, "orp"),
+                  [{ points: data.orp, colour: "var(--pw-accent)", label: t(hass, "orp"), decimals: 0, unit: " mV" }],
+                  settings.orp,
+                  data.chlorineDoses,
+                  "chlorine",
+                )
+              : nothing}
+            ${this._show("show_temperature")
+              ? this._linePanel(data, t(hass, "temperature"), [
+                  { points: data.water, colour: "var(--pw-accent)", label: t(hass, "water"), decimals: 1, unit: " °C" },
+                  { points: data.air, colour: "var(--pw-air)", label: t(hass, "air"), decimals: 1, unit: " °C" },
+                ])
+              : nothing}
+            <div class="bars-row">
+              ${this._show("show_consumption") ? this._consumptionPanel(data) : nothing}
+              ${this._show("show_filtration") ? this._filtrationPanel(data) : nothing}
+            </div>
+          `}
+    </ha-card>`;
+  }
+
+  private _timeTicks(span: Span, range: ChartRange, width: number): Array<{ t: number; label: string }> {
+    const language = languageOf(this.hass);
+    const ticks: Array<{ t: number; label: string }> = [];
+    const date = new Date(span.start);
+    const room = Math.max(Math.floor(width / 64), 2);
+    if (range === "24h") {
+      const every = room >= 8 ? 3 : room >= 4 ? 6 : 12;
+      date.setMinutes(0, 0, 0);
+      date.setHours(Math.ceil((date.getHours() + 0.01) / every) * every);
+      for (let time = date.getTime(); time <= span.end; time += every * HOUR) {
+        ticks.push({ t: time, label: `${String(new Date(time).getHours()).padStart(2, "0")}:00` });
+      }
+    } else if (range === "7d" || range === "30d") {
+      const days = range === "7d" ? 7 : 30;
+      const every = Math.max(Math.ceil(days / room), 1);
+      date.setHours(0, 0, 0, 0);
+      if (date.getTime() < span.start) date.setDate(date.getDate() + 1);
+      for (let i = 0; date.getTime() < span.end; i++) {
+        if (i % every === 0) {
+          ticks.push({
+            t: date.getTime(),
+            label:
+              range === "7d"
+                ? date.toLocaleDateString(language, { weekday: "short", day: "numeric" })
+                : date.toLocaleDateString(language, { day: "numeric", month: "short" }),
+          });
+        }
+        date.setDate(date.getDate() + 1);
+      }
+    } else {
+      const every = room >= 12 ? 1 : room >= 6 ? 2 : 3;
+      date.setDate(1);
+      date.setHours(0, 0, 0, 0);
+      date.setMonth(date.getMonth() + 1);
+      for (let i = 0; date.getTime() <= span.end; i++) {
+        if (i % every === 0) {
+          ticks.push({ t: date.getTime(), label: date.toLocaleDateString(language, { month: "short" }) });
+        }
+        date.setMonth(date.getMonth() + 1);
+      }
+    }
+    return ticks;
+  }
+
+  private _formatTime(time: number, range: ChartRange): string {
+    const language = languageOf(this.hass);
+    const date = new Date(time);
+    if (range === "1y") {
+      return date.toLocaleDateString(language, { day: "numeric", month: "short", year: "numeric" });
+    }
+    return date.toLocaleString(language, {
+      weekday: range === "24h" ? undefined : "short",
+      day: range === "24h" ? undefined : "numeric",
+      month: range === "30d" ? "short" : undefined,
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  private _pointer(event: PointerEvent, geometry: Geometry, span: Span): void {
+    const rect = (event.currentTarget as SVGElement).getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const inner = geometry.width - geometry.left - geometry.right;
+    const ratio = Math.min(Math.max((x - geometry.left) / inner, 0), 1);
+    this._hover = span.start + ratio * (span.end - span.start);
+  }
+
+  private _linePanel(
+    data: ChartData,
+    title: string,
+    series: Series[],
+    settings?: ProbeSettings,
+    doses: Point[] = [],
+    product?: "acid" | "chlorine",
+  ): TemplateResult {
+    const hass = this.hass;
+    const span = data.span;
+    const geometry: Geometry = {
+      width: Math.max(this._width - 34, 200),
+      height: 150,
+      left: 38,
+      right: 8,
+      top: 8,
+      bottom: 20,
+    };
+    const { width, height, left, right, top, bottom } = geometry;
+    const innerW = width - left - right;
+    const innerH = height - top - bottom;
+    const all = series.flatMap((s) => s.points);
+    const empty = all.length < 2;
+    let lo = empty ? 0 : Math.min(...all.map((p) => p.lo ?? p.v));
+    let hi = empty ? 1 : Math.max(...all.map((p) => p.hi ?? p.v));
+    if (settings) {
+      const pad = (settings.band_high - settings.band_low) * 0.5;
+      lo = Math.min(lo, settings.band_low - pad);
+      hi = Math.max(hi, settings.band_high + pad);
+    }
+    const margin = (hi - lo) * 0.08 || 0.5;
+    lo -= margin;
+    hi += margin;
+    const x = (time: number): number => left + ((time - span.start) / (span.end - span.start)) * innerW;
+    const y = (v: number): number => top + innerH - ((v - lo) / (hi - lo)) * innerH;
+    const yTicks = niceTicks(lo, hi, 4);
+    const yDecimals = decimalsFor(yTicks);
+    const xTicks = this._timeTicks(span, data.range, innerW);
+    const maxDose = Math.max(...doses.map((d) => d.v), 1);
+    // Many doses: smaller marks without guide lines; too many to tell apart
+    // (a year of them): none, the consumption bars already show them.
+    const dense = doses.length > 40;
+    const marks = doses.length > 240 ? [] : doses;
+    const path = (points: Point[]): string => {
+      let d = "";
+      let previous = 0;
+      // A gap in the data (pump stopped, sensor away) breaks the line.
+      const gap = Math.max((span.end - span.start) / 40, 2 * HOUR);
+      for (const p of points) {
+        d += `${d && p.t - previous < gap ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)} `;
+        previous = p.t;
+      }
+      return d;
+    };
+    const envelope = (points: Point[]): string => {
+      const usable = points.filter((p) => p.lo !== undefined && p.hi !== undefined);
+      if (usable.length < 2 || data.range === "24h") return "";
+      const upper = usable.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.hi!).toFixed(1)}`);
+      const lower = usable
+        .slice()
+        .reverse()
+        .map((p) => `L${x(p.t).toFixed(1)} ${y(p.lo!).toFixed(1)}`);
+      return `${upper.join(" ")} ${lower.join(" ")} Z`;
+    };
+    const hover = this._hover;
+    const hoverPoints =
+      hover === null
+        ? []
+        : series
+            .map((s) => ({ series: s, point: nearest(s.points, hover) }))
+            .filter((item) => item.point !== null);
+    const hoverDose = hover === null ? null : nearest(doses, hover);
+    const doseNear =
+      hoverDose && hover !== null && Math.abs(hoverDose.t - hover) < (span.end - span.start) / 60
+        ? hoverDose
+        : null;
+    return html`<div class="panel chart">
+      <div class="chart-head">
+        <span class="label">${title}</span>
+        <span class="chart-legend">
+          ${series.length > 1
+            ? series.map(
+                (s) => html`<span><i class="key" style="background:${s.colour}"></i>${s.label}</span>`,
+              )
+            : nothing}
+          ${settings ? html`<span><i class="key band-key"></i>${t(hass, "ideal_band")}</span>` : nothing}
+          ${product && marks.length
+            ? html`<span><i class="key dose-key ${product}"></i>${t(hass, "dose")} ${t(hass, product).toLowerCase()}</span>`
+            : nothing}
+          ${data.pump.length
+            ? html`<span><i class="key pump-key"></i>${t(hass, "pump_running_band")}</span>`
+            : nothing}
+        </span>
+      </div>
+      <div class="chart-body">
+        <svg
+          width=${width}
+          height=${height}
+          viewBox="0 0 ${width} ${height}"
+          @pointermove=${(event: PointerEvent) => this._pointer(event, geometry, span)}
+          @pointerdown=${(event: PointerEvent) => this._pointer(event, geometry, span)}
+          @pointerleave=${() => (this._hover = null)}
+        >
+          ${data.pump.map(
+            (run) =>
+              svg`<rect class="pump-stripe" x=${x(Math.max(run.start, span.start))} y=${top} width=${Math.max(x(run.end) - x(Math.max(run.start, span.start)), 0.5)} height=${innerH} />`,
+          )}
+          ${settings
+            ? svg`<rect class="ideal" x=${left} y=${y(settings.band_high)} width=${innerW} height=${Math.max(y(settings.band_low) - y(settings.band_high), 0)} rx="3" />
+                <line class="target" x1=${left} x2=${left + innerW} y1=${y(settings.setpoint)} y2=${y(settings.setpoint)} />`
+            : nothing}
+          ${yTicks.map(
+            (tick) =>
+              svg`<line class="grid-line" x1=${left} x2=${left + innerW} y1=${y(tick)} y2=${y(tick)} />
+                <text class="axis" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(hass, tick, yDecimals)}</text>`,
+          )}
+          ${xTicks.map(
+            (tick) =>
+              svg`<line class="grid-line x" x1=${x(tick.t)} x2=${x(tick.t)} y1=${top} y2=${top + innerH} />
+                <text class="axis" x=${x(tick.t)} y=${height - 5} text-anchor="middle">${tick.label}</text>`,
+          )}
+          ${marks.map((dose) => {
+            const size = (dense ? 3 : 4) + (dense ? 3 : 6) * Math.sqrt(dose.v / maxDose);
+            const cx = x(dose.t);
+            const base = top + innerH;
+            return svg`<path class="dose-mark ${product ?? ""}" d="M${cx - size / 2} ${base} L${cx} ${base - size} L${cx + size / 2} ${base} Z" />
+              ${dense ? nothing : svg`<line class="dose-line ${product ?? ""}" x1=${cx} x2=${cx} y1=${top} y2=${base - size} />`}`;
+          })}
+          ${series.map((s) => {
+            const area = envelope(s.points);
+            return svg`${area ? svg`<path class="envelope" d=${area} fill=${s.colour} />` : nothing}
+              <path class="line" d=${path(s.points)} stroke=${s.colour} />`;
+          })}
+          ${empty
+            ? svg`<text class="axis" x=${left + innerW / 2} y=${top + innerH / 2} text-anchor="middle">${t(hass, "no_data")}</text>`
+            : nothing}
+          ${hover !== null
+            ? svg`<line class="cross" x1=${x(hover)} x2=${x(hover)} y1=${top} y2=${top + innerH} />
+                ${hoverPoints.map(
+                  (item) =>
+                    svg`<circle class="cross-dot" cx=${x(item.point!.t)} cy=${y(item.point!.v)} r="4" stroke=${item.series.colour} />`,
+                )}`
+            : nothing}
+        </svg>
+        ${hover !== null && hoverPoints.length
+          ? html`<div class="tip ${x(hover) > width / 2 ? "left" : ""}" style="left:${x(hover)}px">
+              <b>${this._formatTime(hover, data.range)}</b>
+              ${hoverPoints.map(
+                (item) =>
+                  html`<span><i class="key" style="background:${item.series.colour}"></i>${item.series.label}
+                    ${num(hass, item.point!.v, item.series.decimals)}${item.series.unit}</span>`,
+              )}
+              ${doseNear && product
+                ? html`<span><i class="key dose-key ${product}"></i>${t(hass, "dose")} ${num(hass, doseNear.v, 0)} mL</span>`
+                : nothing}
+            </div>`
+          : nothing}
+      </div>
+    </div>`;
+  }
+
+  private _barsPanel(
+    title: string,
+    span: Span,
+    barMs: number,
+    range: ChartRange,
+    groups: Array<{ points: Point[]; colour: string; label: string }>,
+    unit: string,
+    decimals: number,
+    half: boolean,
+    average = false,
+  ): TemplateResult {
+    const hass = this.hass;
+    const full = Math.max(this._width - 34, 200);
+    const wide = this._width >= 560;
+    const width = half && wide ? Math.floor((full - 12) / 2) - 26 : full;
+    const height = 130;
+    const left = 38;
+    const right = 8;
+    const top = 8;
+    const bottom = 20;
+    const innerW = width - left - right;
+    const innerH = height - top - bottom;
+    const all = groups.flatMap((g) => g.points);
+    const hi = Math.max(...all.map((p) => p.v), 0) * 1.12 || 1;
+    const x = (time: number): number => left + ((time - span.start) / (span.end - span.start)) * innerW;
+    const y = (v: number): number => top + innerH - (v / hi) * innerH;
+    const yTicks = niceTicks(0, hi, 3);
+    const yDecimals = decimalsFor(yTicks);
+    const slot = Math.max((barMs / (span.end - span.start)) * innerW, 2);
+    const barW = Math.max((slot * 0.72) / groups.length, 1);
+    const xTicks = this._timeTicks(span, range, innerW);
+    const total = (points: Point[]): number => {
+      const sum = points.reduce((acc, p) => acc + p.v, 0);
+      return average ? (points.length ? sum / points.length : 0) : sum;
+    };
+    return html`<div class="panel chart">
+      <div class="chart-head">
+        <span class="label">${title}</span>
+        <span class="chart-legend">
+          ${groups.map(
+            (g) =>
+              html`<span><i class="key" style="background:${g.colour}"></i>${g.label}
+                <b>${this._amount(total(g.points), decimals, unit)}</b></span>`,
+          )}
+        </span>
+      </div>
+      <div class="chart-body">
+        <svg width=${width} height=${height} viewBox="0 0 ${width} ${height}">
+          ${yTicks.map(
+            (tick) =>
+              svg`<line class="grid-line" x1=${left} x2=${left + innerW} y1=${y(tick)} y2=${y(tick)} />
+                <text class="axis" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(hass, tick, yDecimals)}</text>`,
+          )}
+          ${xTicks.map(
+            (tick) =>
+              svg`<text class="axis" x=${x(tick.t) + (barMs === DAY ? slot / 2 : 0)} y=${height - 5} text-anchor="middle">${tick.label}</text>`,
+          )}
+          ${groups.map((group, index) =>
+            group.points
+              .filter((p) => p.v > 0 && p.t + barMs > span.start)
+              .map((p) => {
+                const bx = x(p.t) + slot * 0.14 + index * barW;
+                if (bx < left - 1 || bx > left + innerW - 1) return nothing;
+                return svg`<rect class="bar" x=${bx} y=${y(p.v)} width=${Math.max(barW - 1, 1)} height=${Math.max(top + innerH - y(p.v), 1)} rx=${Math.min(barW / 3, 3)} fill=${group.colour}>
+                  <title>${this._formatTime(p.t, range === "24h" ? "24h" : "1y")}: ${num(hass, p.v, decimals)}${unit}</title>
+                </rect>`;
+              }),
+          )}
+          ${all.every((p) => p.v <= 0)
+            ? svg`<text class="axis" x=${left + innerW / 2} y=${top + innerH / 2} text-anchor="middle">${t(hass, "no_data")}</text>`
+            : nothing}
+        </svg>
+      </div>
+    </div>`;
+  }
+
+  /** Large volumes read better in litres. */
+  private _amount(value: number, decimals: number, unit: string): string {
+    if (unit === " mL" && value >= 10000) return `${num(this.hass, value / 1000, 1)} L`;
+    return `${num(this.hass, value, decimals)}${unit}`;
+  }
+
+  private _consumptionPanel(data: ChartData): TemplateResult {
+    const hass = this.hass;
+    const spec = SPECS[data.range];
+    return this._barsPanel(
+      t(hass, "consumption"),
+      data.barSpan,
+      spec.barMs,
+      data.range,
+      [
+        { points: data.acidUse, colour: "var(--pw-acid)", label: t(hass, "acid") },
+        { points: data.chlorineUse, colour: "var(--pw-chlorine)", label: t(hass, "chlorine") },
+      ],
+      " mL",
+      0,
+      this._show("show_filtration"),
+    );
+  }
+
+  private _filtrationPanel(data: ChartData): TemplateResult {
+    const hass = this.hass;
+    const spec = SPECS[data.range];
+    return this._barsPanel(
+      t(hass, "filtration_hours"),
+      data.filtrationSpan,
+      spec.filtration === "week" ? 7 * DAY : DAY,
+      data.range === "24h" ? "7d" : data.range,
+      [{ points: data.filtration, colour: "var(--pw-accent)", label: t(hass, "average") }],
+      " h",
+      1,
+      this._show("show_consumption"),
+      true,
+    );
+  }
+
+  static styles = [
+    themeStyles,
+    css`
+      .ranges {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--pw-panel);
+        border: 1px solid var(--pw-panel-border);
+        flex: none;
+      }
+      .ranges.busy {
+        opacity: 0.7;
+      }
+      .ranges button {
+        border: 0;
+        background: none;
+        color: var(--pw-muted);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 650;
+        padding: 5px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .ranges button.selected {
+        color: #04121f;
+        background: var(--pw-accent);
+        box-shadow: 0 0 14px color-mix(in srgb, var(--pw-accent) 50%, transparent);
+      }
+      :host([theme="auto"]) .ranges button.selected {
+        color: var(--text-primary-color, #fff);
+        box-shadow: none;
+      }
+      .chart {
+        margin-bottom: 12px;
+        padding: 10px 12px 8px;
+      }
+      .bars-row {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0 12px;
+      }
+      @container (min-width: 560px) {
+        .bars-row {
+          grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+        }
+      }
+      .bars-row .chart:last-child,
+      .bars-row .chart {
+        margin-bottom: 0;
+      }
+      @container (max-width: 559px) {
+        .bars-row .chart:first-child:not(:last-child) {
+          margin-bottom: 12px;
+        }
+      }
+      .chart-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 4px 12px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
+      }
+      .chart-legend {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        font-size: 11.5px;
+        color: var(--pw-muted);
+      }
+      .chart-legend span,
+      .tip span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+      }
+      .chart-legend b {
+        color: var(--pw-text);
+        font-weight: 650;
+      }
+      .key {
+        width: 10px;
+        height: 3px;
+        border-radius: 2px;
+        display: inline-block;
+        flex: none;
+      }
+      .band-key {
+        height: 8px;
+        background: var(--pw-ok);
+        opacity: 0.35;
+      }
+      .pump-key {
+        height: 8px;
+        background: var(--pw-accent);
+        opacity: 0.22;
+      }
+      .dose-key {
+        width: 0;
+        height: 0;
+        border-radius: 0;
+        border-left: 5px solid transparent;
+        border-right: 5px solid transparent;
+        border-bottom: 8px solid var(--pw-acid);
+        background: none !important;
+      }
+      .dose-key.chlorine {
+        border-bottom-color: var(--pw-chlorine);
+      }
+      .chart-body {
+        position: relative;
+        touch-action: pan-y;
+      }
+      svg {
+        display: block;
+        max-width: 100%;
+      }
+      .axis {
+        fill: var(--pw-muted);
+        font-size: 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .grid-line {
+        stroke: var(--pw-faint);
+        stroke-width: 1;
+        opacity: 0.7;
+      }
+      .grid-line.x {
+        stroke-dasharray: 2 4;
+        opacity: 0.5;
+      }
+      .ideal {
+        fill: var(--pw-ok);
+        opacity: 0.13;
+      }
+      .target {
+        stroke: var(--pw-ok);
+        stroke-width: 1;
+        stroke-dasharray: 5 4;
+        opacity: 0.7;
+      }
+      .pump-stripe {
+        fill: var(--pw-accent);
+        opacity: 0.09;
+      }
+      .line {
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .envelope {
+        opacity: 0.14;
+      }
+      .dose-mark {
+        fill: var(--pw-acid);
+      }
+      .dose-mark.chlorine {
+        fill: var(--pw-chlorine);
+      }
+      .dose-line {
+        stroke: var(--pw-acid);
+        stroke-width: 1;
+        stroke-dasharray: 1 4;
+        opacity: 0.55;
+      }
+      .dose-line.chlorine {
+        stroke: var(--pw-chlorine);
+      }
+      .bar {
+        opacity: 0.9;
+      }
+      .cross {
+        stroke: var(--pw-text);
+        stroke-width: 1;
+        opacity: 0.5;
+        pointer-events: none;
+      }
+      .cross-dot {
+        fill: var(--pw-text);
+        stroke-width: 2;
+        pointer-events: none;
+      }
+      .tip {
+        position: absolute;
+        top: 4px;
+        transform: translateX(10px);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px 9px;
+        border-radius: 10px;
+        font-size: 11.5px;
+        pointer-events: none;
+        white-space: nowrap;
+        color: var(--pw-text);
+        background: rgba(6, 18, 32, 0.88);
+        border: 1px solid var(--pw-panel-border);
+        z-index: 1;
+      }
+      :host([theme="auto"]) .tip {
+        background: var(--card-background-color, #fff);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+      }
+      .tip.left {
+        transform: translateX(calc(-100% - 10px));
+      }
+      .tip b {
+        font-weight: 650;
+      }
+    `,
+  ];
+}
