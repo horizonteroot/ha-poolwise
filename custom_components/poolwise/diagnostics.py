@@ -51,5 +51,11 @@ async def async_get_config_entry_diagnostics(
             **coordinator.probes.as_dict(),
             "confidence": coordinator.probes.confidences(),
         },
+        "smart": {
+            **coordinator.smart.as_dict(),
+            "mode": coordinator.smart.mode,
+            "levels": coordinator.smart.model.levels(),
+            "water_forecast": coordinator.smart.water_forecast(),
+        },
         "explanation": coordinator.explanation,
     }

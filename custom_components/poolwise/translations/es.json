@@ -69,7 +69,8 @@
           "bathers_entity": "Personas en la piscina",
           "occupancy_entity": "Casa habitada",
           "weather_entity": "Previsión del tiempo",
-          "notify_service": "Acción de notificación"
+          "notify_service": "Acción de notificación",
+          "import_history": "Importar el historial"
         },
         "data_description": {
           "secondary_ph_sensor": "Una segunda lectura de pH (por ejemplo una sonda BLE flotante), para notar cuándo se desvía la sonda principal. Puede estar desconocida casi siempre.",
@@ -82,7 +83,8 @@
           "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
           "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
           "weather_entity": "Entidad weather con previsión diaria, para estimar la temperatura del agua de mañana.",
-          "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant."
+          "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant.",
+          "import_history": "Arrancar el modelo de la piscina con las estadísticas a largo plazo que el recorder ya tiene de estos sensores (hasta un año). Se hace una vez, en segundo plano."
         }
       },
       "bottles": {
@@ -194,7 +196,8 @@
           "bathers_entity": "Personas en la piscina",
           "occupancy_entity": "Casa habitada",
           "weather_entity": "Previsión del tiempo",
-          "notify_service": "Acción de notificación"
+          "notify_service": "Acción de notificación",
+          "import_history": "Importar el historial"
         },
         "data_description": {
           "secondary_ph_sensor": "Una segunda lectura de pH (por ejemplo una sonda BLE flotante), para notar cuándo se desvía la sonda principal. Puede estar desconocida casi siempre.",
@@ -207,7 +210,8 @@
           "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
           "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
           "weather_entity": "Entidad weather con previsión diaria, para estimar la temperatura del agua de mañana.",
-          "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant."
+          "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant.",
+          "import_history": "Arrancar el modelo de la piscina con las estadísticas a largo plazo que el recorder ya tiene de estos sensores (hasta un año). Se hace una vez, en segundo plano."
         }
       },
       "filtration": {
@@ -554,6 +558,168 @@
       },
       "boost_end": {
         "name": "Fin del Boost"
+      },
+      "smart_hours": {
+        "name": "Horas del modo inteligente",
+        "state_attributes": {
+          "mode": {
+            "name": "Modo",
+            "state": {
+              "basic": "Básico",
+              "smart_shadow": "Inteligente (sombra)",
+              "smart": "Inteligente"
+            }
+          },
+          "learned": {
+            "name": "Aprendidas"
+          },
+          "applied": {
+            "name": "Aplicadas hoy"
+          },
+          "shadow": {
+            "name": "En sombra"
+          },
+          "table": {
+            "name": "Horas por temperatura del agua"
+          }
+        }
+      },
+      "model_confidence": {
+        "name": "Confianza del modelo",
+        "state": {
+          "learning": "Aprendiendo",
+          "low": "Baja",
+          "medium": "Media",
+          "high": "Alta"
+        },
+        "state_attributes": {
+          "thermal": {
+            "name": "Modelo térmico",
+            "state": {
+              "learning": "Aprendiendo",
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta"
+            }
+          },
+          "ph": {
+            "name": "Modelo de pH",
+            "state": {
+              "learning": "Aprendiendo",
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta"
+            }
+          },
+          "chlorine": {
+            "name": "Modelo de cloro",
+            "state": {
+              "learning": "Aprendiendo",
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta"
+            }
+          },
+          "filtration": {
+            "name": "Modelo de filtrado",
+            "state": {
+              "learning": "Aprendiendo",
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta"
+            }
+          },
+          "thermal_base": {
+            "name": "Térmico: cambio base (°C/día)"
+          },
+          "thermal_air": {
+            "name": "Térmico: por °C de aire sobre el agua"
+          },
+          "thermal_uv": {
+            "name": "Térmico: por punto de índice UV"
+          },
+          "thermal_pump": {
+            "name": "Térmico: por hora de bomba"
+          },
+          "thermal_samples": {
+            "name": "Térmico: días aprendidos"
+          },
+          "thermal_error": {
+            "name": "Térmico: error habitual (°C)"
+          },
+          "ph_drift_base": {
+            "name": "Deriva de pH a 25 °C (por día)"
+          },
+          "ph_drift_temperature": {
+            "name": "Deriva de pH: por 10 °C de agua"
+          },
+          "ph_drift_pump": {
+            "name": "Deriva de pH: por 10 horas de bomba"
+          },
+          "ph_samples": {
+            "name": "pH: días aprendidos"
+          },
+          "ph_error": {
+            "name": "pH: error habitual"
+          },
+          "chlorine_demand_base": {
+            "name": "Demanda de cloro a 25 °C (mV/día)"
+          },
+          "chlorine_demand_temperature": {
+            "name": "Demanda de cloro: por 10 °C de agua"
+          },
+          "chlorine_demand_uv": {
+            "name": "Demanda de cloro: por 10 puntos de índice UV"
+          },
+          "chlorine_demand_bathers": {
+            "name": "Demanda de cloro: por hora de baño"
+          },
+          "chlorine_demand_rain": {
+            "name": "Demanda de cloro: por hora de lluvia"
+          },
+          "chlorine_samples": {
+            "name": "Cloro: días aprendidos"
+          },
+          "chlorine_error": {
+            "name": "Cloro: error habitual (mV)"
+          },
+          "days": {
+            "name": "Días aprendidos"
+          },
+          "imported_days": {
+            "name": "Días importados del historial"
+          },
+          "last_learned": {
+            "name": "Último día aprendido"
+          }
+        }
+      },
+      "water_temperature_forecast": {
+        "name": "Temperatura del agua mañana",
+        "state_attributes": {
+          "air_temperature": {
+            "name": "Temperatura del aire prevista"
+          },
+          "uv_index": {
+            "name": "Índice UV previsto"
+          },
+          "source": {
+            "name": "Origen",
+            "state": {
+              "weather": "Previsión del tiempo",
+              "today": "Igual que hoy"
+            }
+          }
+        }
+      },
+      "tomorrow_hours": {
+        "name": "Horas garantizadas mañana"
+      },
+      "ph_drift": {
+        "name": "Deriva del pH"
+      },
+      "chlorine_demand": {
+        "name": "Demanda de cloro"
       },
       "ph": {
         "name": "pH",
@@ -1157,6 +1323,9 @@
       "cancel_boost": {
         "name": "Cancelar Boost"
       },
+      "reset_learning": {
+        "name": "Reiniciar aprendizaje"
+      },
       "acid_resume": {
         "name": "Reanudar ácido"
       },
@@ -1206,6 +1375,14 @@
       }
     },
     "select": {
+      "filtration_mode": {
+        "name": "Modo de filtrado",
+        "state": {
+          "basic": "Básico",
+          "smart_shadow": "Inteligente (sombra)",
+          "smart": "Inteligente"
+        }
+      },
       "acid_mode": {
         "name": "Modo del ácido",
         "state": {
@@ -1365,6 +1542,20 @@
         "kind": {
           "name": "Tipo",
           "description": "Qué se ha hecho."
+        }
+      }
+    },
+    "reset_learning": {
+      "name": "Reiniciar aprendizaje",
+      "description": "Olvida todo lo aprendido: el modelo de la piscina, la respuesta a las dosis y los tiempos de estabilización. La configuración, las garrafas y las sondas se quedan.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "import_history": {
+          "name": "Importar el historial otra vez",
+          "description": "Empezar de nuevo desde las estadísticas del recorder."
         }
       }
     },

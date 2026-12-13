@@ -37,6 +37,7 @@ from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, PROBE_DEVICES, TANK_DEVICES, PoolWiseEntity
 from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
 from .model.filtration import FILTRATION_REASONS
+from .model.pool import LEVELS, MODE_SMART_SHADOW
 from .model.probes import CONFIDENCES
 
 PARALLEL_UPDATES = 0
@@ -89,6 +90,31 @@ def _filtered_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
 def _explanation_state(c: PoolWiseCoordinator) -> str:
     explanation = c.explanation
     return explanation if len(explanation) <= 255 else explanation[:252] + "..."
+
+
+def _smart_hours(c: PoolWiseCoordinator) -> float | None:
+    proposal = c.smart.proposal(None if c.water_stale else c.water.value)
+    return None if proposal is None else proposal[0]
+
+
+def _smart_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    proposal = c.smart.proposal(None if c.water_stale else c.water.value)
+    return {
+        "mode": c.smart.mode,
+        "learned": None if proposal is None else proposal[1],
+        "applied": c.target.smart,
+        "shadow": c.smart.mode == MODE_SMART_SHADOW,
+        "table": c.smart.model.table(),
+    }
+
+
+def _forecast_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    forecast = c.smart.water_forecast() or {}
+    return {
+        "air_temperature": forecast.get("air"),
+        "uv_index": forecast.get("uv"),
+        "source": forecast.get("source"),
+    }
 
 
 MAIN_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
@@ -155,6 +181,60 @@ MAIN_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         key="boost_end",
         device_class=SensorDeviceClass.TIMESTAMP,
         value_fn=lambda c: c.boost.ends_at if c.boost.active else None,
+    ),
+    PoolWiseSensorDescription(
+        key="smart_hours",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=_smart_hours,
+        attributes_fn=_smart_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="model_confidence",
+        device_class=SensorDeviceClass.ENUM,
+        options=LEVELS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.smart.model.level(),
+        attributes_fn=lambda c: c.smart.attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="water_temperature_forecast",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: (c.smart.water_forecast() or {}).get("temperature"),
+        attributes_fn=_forecast_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="tomorrow_hours",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: c.smart.tomorrow_hours(),
+    ),
+    PoolWiseSensorDescription(
+        key="ph_drift",
+        native_unit_of_measurement="pH/d",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=3,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: round(c.smart.model.ph_drift(c.water.value), 3),
+    ),
+    PoolWiseSensorDescription(
+        key="chlorine_demand",
+        native_unit_of_measurement="mV/h",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: round(
+            c.smart.model.chlorine_demand(c.water.value, c.smart.accumulator_uv())
+            / 24.0,
+            2,
+        ),
     ),
 )
 

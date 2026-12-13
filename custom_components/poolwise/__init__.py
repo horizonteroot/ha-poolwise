@@ -46,6 +46,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> 
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _async_link_devices(hass, entry)
+    if coordinator.smart.wants_history:
+        # Start the pool model from what the recorder already knows.
+        entry.async_create_background_task(
+            hass, coordinator.smart.async_import_history(), "poolwise history import"
+        )
     return True
 
 

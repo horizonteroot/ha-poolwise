@@ -48,6 +48,11 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
         press_fn=lambda c: c.boost.async_finish(),
     ),
     PoolWiseButtonDescription(
+        key="reset_learning",
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.async_reset_learning(),
+    ),
+    PoolWiseButtonDescription(
         key="acid_resume",
         entity_category=EntityCategory.CONFIG,
         press_fn=lambda c: c.async_resume(PRODUCT_ACID),

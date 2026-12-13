@@ -41,6 +41,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "explain_reason_chemistry": (
             "Extra circulation because the chemistry needs a correction."
         ),
+        "explain_smart_shadow": (
+            "Smart mode in shadow: it would filter {smart} h instead of {basic} h."
+        ),
     },
     "es": {
         "product_acid": "ácido",
@@ -77,6 +80,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         ),
         "explain_reason_chemistry": (
             "Circulación extra porque la química necesita una corrección."
+        ),
+        "explain_smart_shadow": (
+            "Modo inteligente en sombra: filtraría {smart} h en vez de {basic} h."
         ),
     },
 }

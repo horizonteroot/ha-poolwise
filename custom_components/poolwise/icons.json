@@ -125,6 +125,24 @@
       },
       "orp_deviation": {
         "default": "mdi:plus-minus-variant"
+      },
+      "smart_hours": {
+        "default": "mdi:brain"
+      },
+      "model_confidence": {
+        "default": "mdi:head-cog-outline"
+      },
+      "water_temperature_forecast": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "tomorrow_hours": {
+        "default": "mdi:calendar-clock"
+      },
+      "ph_drift": {
+        "default": "mdi:trending-up"
+      },
+      "chlorine_demand": {
+        "default": "mdi:trending-down"
       }
     },
     "binary_sensor": {
@@ -195,6 +213,9 @@
       },
       "orp_new_probe": {
         "default": "mdi:new-box"
+      },
+      "reset_learning": {
+        "default": "mdi:restart"
       }
     },
     "number": {
@@ -217,6 +238,13 @@
       },
       "chlorine_mode": {
         "default": "mdi:flask-plus-outline"
+      },
+      "filtration_mode": {
+        "default": "mdi:brain",
+        "state": {
+          "basic": "mdi:calculator-variant-outline",
+          "smart_shadow": "mdi:eye-outline"
+        }
       }
     },
     "switch": {
@@ -249,6 +277,9 @@
     },
     "new_probe": {
       "service": "mdi:new-box"
+    },
+    "reset_learning": {
+      "service": "mdi:restart"
     }
   }
 }

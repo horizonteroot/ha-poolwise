@@ -62,6 +62,7 @@ CONF_BATHERS_ENTITY = "bathers_entity"
 CONF_OCCUPANCY_ENTITY = "occupancy_entity"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_NOTIFY_SERVICE = "notify_service"
+CONF_IMPORT_HISTORY = "import_history"
 
 COUNTER_KEYS = {
     PRODUCT_ACID: CONF_ACID_COUNTER,
@@ -341,6 +342,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_FLAT_HOURS: 24.0,
     CONF_PROBE_WARNING_DAYS: 14.0,
     CONF_LOW_CONFIDENCE_POLICY: "stop",
+    CONF_IMPORT_HISTORY: True,
 }
 
 # --- Settings changed from entities (kept in the store, not in options) ----
@@ -348,6 +350,7 @@ SETTING_BOOST_DURATION = "boost_duration"  # h
 SETTING_MANAGEMENT = "management"  # master switch of the automatic management
 SETTING_ACID_MODE = "acid_mode"
 SETTING_CHLORINE_MODE = "chlorine_mode"
+SETTING_FILTRATION_MODE = "filtration_mode"  # basic, smart_shadow or smart
 MODE_SETTINGS = {
     PRODUCT_ACID: SETTING_ACID_MODE,
     PRODUCT_CHLORINE: SETTING_CHLORINE_MODE,
@@ -357,6 +360,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_MANAGEMENT: True,
     SETTING_ACID_MODE: "shadow",
     SETTING_CHLORINE_MODE: "shadow",
+    SETTING_FILTRATION_MODE: "smart_shadow",
 }
 
 # --- Services --------------------------------------------------------------
@@ -367,6 +371,8 @@ SERVICE_DOSE = "dose"
 SERVICE_REFERENCE_READING = "reference_reading"
 SERVICE_LOG_CALIBRATION = "log_calibration"
 SERVICE_NEW_PROBE = "new_probe"
+SERVICE_RESET_LEARNING = "reset_learning"
+ATTR_IMPORT_HISTORY = "import_history"
 ATTR_VOLUME = "volume"
 ATTR_PROBE = "probe"
 ATTR_KIND = "kind"

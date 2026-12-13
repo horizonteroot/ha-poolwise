@@ -112,3 +112,12 @@ new_probe:
   fields:
     config_entry_id: *entry
     probe: *probe
+
+reset_learning:
+  fields:
+    config_entry_id: *entry
+    import_history:
+      required: false
+      default: false
+      selector:
+        boolean:

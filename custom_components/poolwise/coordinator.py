@@ -66,8 +66,10 @@ from .model.filtration import (
     deadline_datetime,
     filtration_day,
 )
+from .model.pool import MODE_SMART_SHADOW
 from .notifier import Notifier
 from .probe_health import ProbeManager
+from .smart import SmartManager
 from .storage import PoolWiseStore, StoredData
 
 _LOGGER = logging.getLogger(__name__)
@@ -141,6 +143,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
         self.dosing = DosingManager(hass, self)
         self.probes = ProbeManager(hass, self)
+        self.smart = SmartManager(hass, self)
 
         self.pump_running: bool | None = None
         self.pump_running_since: datetime | None = None
@@ -196,6 +199,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.boost.load(data.get("boost"))
         self.dosing.load(data.get("dosing"))
         self.probes.load(data.get("probes"))
+        self.smart.load(data.get("smart"))
 
     def _data_to_save(self) -> StoredData:
         return {
@@ -207,6 +211,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "boost": self.boost.as_dict(),
             "dosing": self.dosing.as_dict(),
             "probes": self.probes.as_dict(),
+            "smart": self.smart.as_dict(),
         }
 
     def _schedule_save(self) -> None:
@@ -263,6 +268,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self._update_bottles(now, local.date())
         self.dosing.evaluate(now, local.date())
         self.probes.evaluate(now, local.date())
+        self.smart.evaluate(now, day)
         self._update_target(now, day, local)
         self._update_urgency(now)
         self._schedule_save()
@@ -295,7 +301,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def _forecast_urgency(self, now: datetime) -> list[str]:
         """Urgency because the model expects the chemistry to leave its range."""
-        return []
+        return self.smart.forecast_urgency(now)
 
     def _update_pump(self, now: datetime) -> None:
         running = read_running(
@@ -336,6 +342,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             delta = bottle.update(counter, today)
             if delta > 0:
                 self.dosing.on_volume(product, now, today, delta)
+                self.smart.on_dose(product, delta)
             self._notify_bottle(product, bottle, today)
 
     def _notify_bottle(self, product: str, bottle: Bottle, today: date) -> None:
@@ -386,7 +393,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def _smart_hours(self, temperature: float | None) -> float | None:
         """Hours of the smart mode when it acts (None: the basic rule)."""
-        return None
+        return self.smart.hours_for_target(temperature)
 
     def _update_target(self, now: datetime, day: date, local: datetime) -> None:
         occupied = read_bool(self.hass, self.options.get(CONF_OCCUPANCY_ENTITY))
@@ -440,6 +447,17 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """Manual readings from a test kit or a photometer."""
         for kind, value in readings.items():
             self.probes.reference(kind, value)
+        await self.async_save_now()
+        self.async_evaluate()
+
+    async def async_reset_learning(self, import_history: bool = False) -> None:
+        """Forget everything learned: the pool model and the dose responses."""
+        self.smart.reset()
+        self.dosing.controller.reset_learning()
+        for health in self.probes.health.values():
+            health.settling = []
+        if import_history:
+            await self.smart.async_import_history()
         await self.async_save_now()
         self.async_evaluate()
 
@@ -499,12 +517,28 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     def _explain_extra(self) -> list[str]:
         """More sentences of the explanation (chemistry, probes, model)."""
         sentences = [self._explain_product(product) for product in PRODUCTS]
+        if (sentence := self._explain_smart()) is not None:
+            sentences.insert(0, sentence)
         sentences.extend(
             sentence
             for probe in PROBES
             if (sentence := self.probes.describe(probe)) is not None
         )
         return sentences
+
+    def _explain_smart(self) -> str | None:
+        """What the smart mode would do, while it only watches."""
+        if self.smart.mode != MODE_SMART_SHADOW or self.away:
+            return None
+        proposal = self.smart.proposal(self.target.temperature)
+        if proposal is None or not proposal[1] or proposal[0] == self.target.base:
+            return None
+        return text(
+            self.hass,
+            "explain_smart_shadow",
+            smart=number(self.hass, proposal[0]),
+            basic=number(self.hass, self.target.base),
+        )
 
     def _explain_product(self, product: str) -> str:
         hass = self.hass

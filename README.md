@@ -17,13 +17,15 @@ bottles**, and learns the pool to do all of it better.
 
 ## Project status
 
-> **0.3.0: phase 3 of 6.** PoolWise works out the filtration hours of the day
+> **0.4.0: phase 4 of 6.** PoolWise works out the filtration hours of the day
 > from the water temperature, publishes them for
 > [SolarSplit](https://github.com/horizonteroot/ha-solarsplit), counts the
 > hours filtered, follows the product bottles, has a boost, **keeps pH and
 > ORP on their setpoints** with a closed loop and a pump interlock, and
 > **watches the probes**: their age, their calibrations and how far their
-> readings can be trusted. Each product starts in shadow mode: read
+> readings can be trusted. A **smart mode** learns the pool (how it warms,
+> how its pH drifts, how much chlorine it asks for and how few hours keep it
+> stable) and starts in shadow. Each product starts in shadow mode too: read
 > [Safety](docs/safety.md) before switching one to automatic.
 
 | Phase | Content | Status |
@@ -31,7 +33,7 @@ bottles**, and learns the pool to do all of it better.
 | 1 | Core: config flow, valid water temperature, basic filtration hours, sensors for SolarSplit, filtered hours, boost, bottles | ✅ Done |
 | 2 | Closed-loop chemistry (shadow and automatic), pump interlock, warnings, manual dose | ✅ Done |
 | 3 | Probes: life, calibrations, reference readings, confidence, guided check | ✅ Done |
-| 4 | Smart mode: pool model, learning, history import, smart hours, forecast urgency | ⏳ Planned |
+| 4 | Smart mode: pool model, learning, history import, smart hours, forecast urgency | ✅ Done |
 | 5 | Status card and chart card, registered automatically | ⏳ Planned |
 | 6 | Full documentation, screenshots, boost blueprint, migration guide | ⏳ Planned |
 
@@ -235,6 +237,64 @@ trusted.
 | Flat reading after | 24 h | Of pump running with no change at all |
 | Advance warning | 14 days | Before a recalibration or the end of life |
 | With a probe that is not trusted | Stop dosing | Or minimum doses only |
+
+## Smart mode
+
+`select.poolwise_filtration_mode` chooses who works out the hours:
+
+- **Basic**: the temperature rule, nothing else.
+- **Smart (shadow)**, the default: the basic hours are applied, and the model
+  learns and shows what it would do (`sensor.poolwise_smart_hours` and a
+  sentence in the explanation).
+- **Smart**: the model acts. You decide when.
+
+The model learns from one sample a day and has four parts:
+
+| Part | What it learns | Inputs |
+| --- | --- | --- |
+| Thermal | How much the water warms or cools in a day | Air temperature, UV index, hours of pump |
+| pH | How much the pH rises by itself in a day | Water temperature, hours of pump, acid dosed |
+| Chlorine | How much ORP the pool loses in a day (the chlorine demand) | Water temperature, UV index, bathers, rain, chlorine dosed |
+| Filtration | The fewest hours that kept pH and ORP in their ideal bands, by water temperature | Hours filtered, share of readings in band, alarms |
+
+The first three are regressions with exponential forgetting that clip the
+outliers; the hours are a table by temperature that steps down half an hour
+after three stable days in a row at the proposed hours, and steps up a whole
+hour the day the chemistry is not stable (and remembers that level for two
+months). Days with a probe that is not trusted teach nothing.
+
+**What the smart mode changes when it acts:**
+
+- the guaranteed hours come from the learned table (reason `smart`);
+- the dosing loop takes the natural drift out of the response of each dose
+  and waits the mixing time measured on your pool;
+- with hours still pending and the pump stopped, the urgency sensor turns on
+  when the model expects the pH or the ORP to reach its alarm in the next six
+  hours, so that SolarSplit brings the filtration forward.
+
+**What it can never do** (safety is not learned): the hours stay between the
+configured minimum and maximum and never fall below half of what the basic
+rule says; the winter, away and fallback hours are not learned; doses keep
+their minimum, maximum and daily limit; the interlock does not depend on the
+model. The predictions are clamped too (3 °C a day, pH −0.3 to +0.8 a day,
+ORP −50 to +400 mV a day).
+
+| Entity | What it is |
+| --- | --- |
+| `select.poolwise_filtration_mode` | Basic, smart (shadow) or smart |
+| `sensor.poolwise_smart_hours` | Hours the model proposes for today's water; the learned table is in its attributes |
+| `sensor.poolwise_model_confidence` | `learning`, `low`, `medium` or `high` (the weakest part); the confidence of each part and every learned parameter are in its attributes |
+| `sensor.poolwise_water_temperature_forecast` | Water temperature expected tomorrow, from the weather forecast (or from today's air without a weather entity) |
+| `sensor.poolwise_tomorrow_hours` | Guaranteed hours expected tomorrow |
+| `sensor.poolwise_ph_drift` | Learned rise of the pH, per day |
+| `sensor.poolwise_chlorine_demand` | Learned fall of the ORP, in mV per hour |
+| `button.poolwise_reset_learning` | Forgets the model, the dose responses and the settling times |
+
+**History import.** With *Import the history* on (the default, in
+*Configure → Environment*), the first start reads up to one year of long-term
+statistics of your sensors from the recorder and starts the thermal, pH and
+chlorine parts from them. It is done once; `poolwise.reset_learning` with
+*Import the history again* repeats it.
 
 ## Using it with SolarSplit
 

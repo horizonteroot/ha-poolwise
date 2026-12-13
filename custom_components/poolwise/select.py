@@ -9,10 +9,11 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SETTING_ACID_MODE, SETTING_CHLORINE_MODE
+from .const import SETTING_ACID_MODE, SETTING_CHLORINE_MODE, SETTING_FILTRATION_MODE
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, PoolWiseEntity
 from .model.chemistry import MODES
+from .model.pool import FILTRATION_MODES
 
 PARALLEL_UPDATES = 0
 
@@ -26,6 +27,12 @@ class PoolWiseSelectDescription(SelectEntityDescription):
 
 
 SELECTS: tuple[PoolWiseSelectDescription, ...] = (
+    PoolWiseSelectDescription(
+        key="filtration_mode",
+        setting=SETTING_FILTRATION_MODE,
+        options=FILTRATION_MODES,
+        entity_category=EntityCategory.CONFIG,
+    ),
     PoolWiseSelectDescription(
         key="acid_mode",
         setting=SETTING_ACID_MODE,

@@ -23,6 +23,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     DateSelector,
     EntitySelector,
     EntitySelectorConfig,
@@ -81,6 +82,7 @@ from .const import (
     CONF_DOSE_VOLUME_FIELD,
     CONF_FALLBACK_HOURS,
     CONF_FLAT_HOURS,
+    CONF_IMPORT_HISTORY,
     CONF_LOW_CONFIDENCE_POLICY,
     CONF_MANAGE_SWITCH,
     CONF_MAX_HOURS,
@@ -225,6 +227,7 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_OCCUPANCY_ENTITY: lambda: _entity(ON_OFF_DOMAINS),
     CONF_WEATHER_ENTITY: lambda: _entity("weather"),
     CONF_NOTIFY_SERVICE: TextSelector,
+    CONF_IMPORT_HISTORY: BooleanSelector,
     # Filtration
     CONF_TEMPERATURE_MIN_RUN: lambda: _number(0, 120, 1, MINUTES),
     CONF_TEMPERATURE_MAX_AGE: lambda: _number(1, 240, 1, HOURS),
@@ -343,6 +346,7 @@ STEP_ENVIRONMENT = (
     CONF_OCCUPANCY_ENTITY,
     CONF_WEATHER_ENTITY,
     CONF_NOTIFY_SERVICE,
+    CONF_IMPORT_HISTORY,
 )
 STEP_FILTRATION = (
     CONF_TEMPERATURE_MIN_RUN,

@@ -13,6 +13,7 @@ from .const import (
     ATTR_CONSUMED,
     ATTR_DURATION,
     ATTR_FREE_CHLORINE,
+    ATTR_IMPORT_HISTORY,
     ATTR_KIND,
     ATTR_ORP,
     ATTR_PH,
@@ -29,6 +30,7 @@ from .const import (
     SERVICE_NEW_BOTTLE,
     SERVICE_NEW_PROBE,
     SERVICE_REFERENCE_READING,
+    SERVICE_RESET_LEARNING,
     SETTING_BOOST_DURATION,
 )
 from .coordinator import PoolWiseCoordinator
@@ -76,6 +78,9 @@ REFERENCE_SCHEMA = vol.Schema(
             vol.Coerce(float), vol.Range(min=0, max=50)
         ),
     }
+)
+RESET_LEARNING_SCHEMA = vol.Schema(
+    {**ENTRY_SCHEMA, vol.Optional(ATTR_IMPORT_HISTORY, default=False): cv.boolean}
 )
 PROBE_SCHEMA = vol.Schema({**ENTRY_SCHEMA, vol.Required(ATTR_PROBE): vol.In(PROBES)})
 LOG_CALIBRATION_SCHEMA = PROBE_SCHEMA.extend(
@@ -152,6 +157,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
             call.data[ATTR_PROBE], call.data[ATTR_KIND]
         )
 
+    async def _reset_learning(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).async_reset_learning(
+            bool(call.data[ATTR_IMPORT_HISTORY])
+        )
+
     async def _new_probe(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).async_new_probe(call.data[ATTR_PROBE])
 
@@ -162,6 +172,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_LOG_CALIBRATION, _log_calibration, LOG_CALIBRATION_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_NEW_PROBE, _new_probe, PROBE_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_RESET_LEARNING, _reset_learning, RESET_LEARNING_SCHEMA
+    )
     hass.services.async_register(DOMAIN, SERVICE_DOSE, _dose, DOSE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_BOOST, _boost, BOOST_SCHEMA)
     hass.services.async_register(

@@ -69,7 +69,8 @@
           "bathers_entity": "People in the pool",
           "occupancy_entity": "House occupied",
           "weather_entity": "Weather forecast",
-          "notify_service": "Notify action"
+          "notify_service": "Notify action",
+          "import_history": "Import the history"
         },
         "data_description": {
           "secondary_ph_sensor": "A second pH reading (for example a floating BLE probe), used to notice when the main probe drifts. It may be unknown most of the time.",
@@ -82,7 +83,8 @@
           "bathers_entity": "Binary sensor that is on while someone is detected in the pool (for example by a camera). Bathers use up chlorine.",
           "occupancy_entity": "On while the house is occupied. While it is off PoolWise filters the away hours; the chemistry goes on.",
           "weather_entity": "Weather entity with a daily forecast, to estimate tomorrow's water temperature.",
-          "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant."
+          "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant.",
+          "import_history": "Start the pool model from the long-term statistics the recorder already has of these sensors (up to one year). It is done once, in the background."
         }
       },
       "bottles": {
@@ -194,7 +196,8 @@
           "bathers_entity": "People in the pool",
           "occupancy_entity": "House occupied",
           "weather_entity": "Weather forecast",
-          "notify_service": "Notify action"
+          "notify_service": "Notify action",
+          "import_history": "Import the history"
         },
         "data_description": {
           "secondary_ph_sensor": "A second pH reading (for example a floating BLE probe), used to notice when the main probe drifts. It may be unknown most of the time.",
@@ -207,7 +210,8 @@
           "bathers_entity": "Binary sensor that is on while someone is detected in the pool (for example by a camera). Bathers use up chlorine.",
           "occupancy_entity": "On while the house is occupied. While it is off PoolWise filters the away hours; the chemistry goes on.",
           "weather_entity": "Weather entity with a daily forecast, to estimate tomorrow's water temperature.",
-          "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant."
+          "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant.",
+          "import_history": "Start the pool model from the long-term statistics the recorder already has of these sensors (up to one year). It is done once, in the background."
         }
       },
       "filtration": {
@@ -554,6 +558,168 @@
       },
       "boost_end": {
         "name": "Boost end"
+      },
+      "smart_hours": {
+        "name": "Smart mode hours",
+        "state_attributes": {
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "basic": "Basic",
+              "smart_shadow": "Smart (shadow)",
+              "smart": "Smart"
+            }
+          },
+          "learned": {
+            "name": "Learned"
+          },
+          "applied": {
+            "name": "Applied today"
+          },
+          "shadow": {
+            "name": "Shadow"
+          },
+          "table": {
+            "name": "Hours by water temperature"
+          }
+        }
+      },
+      "model_confidence": {
+        "name": "Model confidence",
+        "state": {
+          "learning": "Learning",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        },
+        "state_attributes": {
+          "thermal": {
+            "name": "Thermal model",
+            "state": {
+              "learning": "Learning",
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
+          "ph": {
+            "name": "pH model",
+            "state": {
+              "learning": "Learning",
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
+          "chlorine": {
+            "name": "Chlorine model",
+            "state": {
+              "learning": "Learning",
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
+          "filtration": {
+            "name": "Filtration model",
+            "state": {
+              "learning": "Learning",
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
+          "thermal_base": {
+            "name": "Thermal: base change (°C/day)"
+          },
+          "thermal_air": {
+            "name": "Thermal: per °C of air over water"
+          },
+          "thermal_uv": {
+            "name": "Thermal: per UV index point"
+          },
+          "thermal_pump": {
+            "name": "Thermal: per hour of pump"
+          },
+          "thermal_samples": {
+            "name": "Thermal: days learned"
+          },
+          "thermal_error": {
+            "name": "Thermal: usual error (°C)"
+          },
+          "ph_drift_base": {
+            "name": "pH drift at 25 °C (per day)"
+          },
+          "ph_drift_temperature": {
+            "name": "pH drift: per 10 °C of water"
+          },
+          "ph_drift_pump": {
+            "name": "pH drift: per 10 hours of pump"
+          },
+          "ph_samples": {
+            "name": "pH: days learned"
+          },
+          "ph_error": {
+            "name": "pH: usual error"
+          },
+          "chlorine_demand_base": {
+            "name": "Chlorine demand at 25 °C (mV/day)"
+          },
+          "chlorine_demand_temperature": {
+            "name": "Chlorine demand: per 10 °C of water"
+          },
+          "chlorine_demand_uv": {
+            "name": "Chlorine demand: per 10 points of UV index"
+          },
+          "chlorine_demand_bathers": {
+            "name": "Chlorine demand: per hour of bathers"
+          },
+          "chlorine_demand_rain": {
+            "name": "Chlorine demand: per hour of rain"
+          },
+          "chlorine_samples": {
+            "name": "Chlorine: days learned"
+          },
+          "chlorine_error": {
+            "name": "Chlorine: usual error (mV)"
+          },
+          "days": {
+            "name": "Days learned"
+          },
+          "imported_days": {
+            "name": "Days imported from the history"
+          },
+          "last_learned": {
+            "name": "Last day learned"
+          }
+        }
+      },
+      "water_temperature_forecast": {
+        "name": "Water temperature tomorrow",
+        "state_attributes": {
+          "air_temperature": {
+            "name": "Air temperature expected"
+          },
+          "uv_index": {
+            "name": "UV index expected"
+          },
+          "source": {
+            "name": "Source",
+            "state": {
+              "weather": "Weather forecast",
+              "today": "Same as today"
+            }
+          }
+        }
+      },
+      "tomorrow_hours": {
+        "name": "Guaranteed hours tomorrow"
+      },
+      "ph_drift": {
+        "name": "pH drift"
+      },
+      "chlorine_demand": {
+        "name": "Chlorine demand"
       },
       "ph": {
         "name": "pH",
@@ -1157,6 +1323,9 @@
       "cancel_boost": {
         "name": "Cancel boost"
       },
+      "reset_learning": {
+        "name": "Reset learning"
+      },
       "acid_resume": {
         "name": "Resume acid"
       },
@@ -1206,6 +1375,14 @@
       }
     },
     "select": {
+      "filtration_mode": {
+        "name": "Filtration mode",
+        "state": {
+          "basic": "Basic",
+          "smart_shadow": "Smart (shadow)",
+          "smart": "Smart"
+        }
+      },
       "acid_mode": {
         "name": "Acid mode",
         "state": {
@@ -1365,6 +1542,20 @@
         "kind": {
           "name": "Kind",
           "description": "What was done."
+        }
+      }
+    },
+    "reset_learning": {
+      "name": "Reset learning",
+      "description": "Forgets everything learned: the pool model, the response to the doses and the settling times. The settings, the bottles and the probes stay.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "import_history": {
+          "name": "Import the history again",
+          "description": "Start again from the statistics of the recorder."
         }
       }
     },

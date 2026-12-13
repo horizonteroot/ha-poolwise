@@ -344,6 +344,13 @@ FIELDS: dict[str, tuple[Pair, Pair]] = {
             "Entidad weather con previsión diaria, para estimar la temperatura del agua de mañana.",
         ),
     ),
+    "import_history": (
+        ("Import the history", "Importar el historial"),
+        (
+            "Start the pool model from the long-term statistics the recorder already has of these sensors (up to one year). It is done once, in the background.",
+            "Arrancar el modelo de la piscina con las estadísticas a largo plazo que el recorder ya tiene de estos sensores (hasta un año). Se hace una vez, en segundo plano.",
+        ),
+    ),
     "notify_service": (
         ("Notify action", "Acción de notificación"),
         (
@@ -1038,6 +1045,75 @@ def _bottle_sensors(product: str, en: str, es: str) -> dict[str, Any]:
     }
 
 
+LEVEL_STATES: dict[str, Pair] = {
+    "learning": ("Learning", "Aprendiendo"),
+    "low": ("Low", "Baja"),
+    "medium": ("Medium", "Media"),
+    "high": ("High", "Alta"),
+}
+FILTRATION_MODE_STATES: dict[str, Pair] = {
+    "basic": ("Basic", "Básico"),
+    "smart_shadow": ("Smart (shadow)", "Inteligente (sombra)"),
+    "smart": ("Smart", "Inteligente"),
+}
+MODEL_ATTRIBUTES: dict[str, Any] = {
+    "thermal": {"name": ("Thermal model", "Modelo térmico"), "state": LEVEL_STATES},
+    "ph": {"name": ("pH model", "Modelo de pH"), "state": LEVEL_STATES},
+    "chlorine": {"name": ("Chlorine model", "Modelo de cloro"), "state": LEVEL_STATES},
+    "filtration": {
+        "name": ("Filtration model", "Modelo de filtrado"),
+        "state": LEVEL_STATES,
+    },
+    "thermal_base": ("Thermal: base change (°C/day)", "Térmico: cambio base (°C/día)"),
+    "thermal_air": (
+        "Thermal: per °C of air over water",
+        "Térmico: por °C de aire sobre el agua",
+    ),
+    "thermal_uv": ("Thermal: per UV index point", "Térmico: por punto de índice UV"),
+    "thermal_pump": ("Thermal: per hour of pump", "Térmico: por hora de bomba"),
+    "thermal_samples": ("Thermal: days learned", "Térmico: días aprendidos"),
+    "thermal_error": ("Thermal: usual error (°C)", "Térmico: error habitual (°C)"),
+    "ph_drift_base": ("pH drift at 25 °C (per day)", "Deriva de pH a 25 °C (por día)"),
+    "ph_drift_temperature": (
+        "pH drift: per 10 °C of water",
+        "Deriva de pH: por 10 °C de agua",
+    ),
+    "ph_drift_pump": (
+        "pH drift: per 10 hours of pump",
+        "Deriva de pH: por 10 horas de bomba",
+    ),
+    "ph_samples": ("pH: days learned", "pH: días aprendidos"),
+    "ph_error": ("pH: usual error", "pH: error habitual"),
+    "chlorine_demand_base": (
+        "Chlorine demand at 25 °C (mV/day)",
+        "Demanda de cloro a 25 °C (mV/día)",
+    ),
+    "chlorine_demand_temperature": (
+        "Chlorine demand: per 10 °C of water",
+        "Demanda de cloro: por 10 °C de agua",
+    ),
+    "chlorine_demand_uv": (
+        "Chlorine demand: per 10 points of UV index",
+        "Demanda de cloro: por 10 puntos de índice UV",
+    ),
+    "chlorine_demand_bathers": (
+        "Chlorine demand: per hour of bathers",
+        "Demanda de cloro: por hora de baño",
+    ),
+    "chlorine_demand_rain": (
+        "Chlorine demand: per hour of rain",
+        "Demanda de cloro: por hora de lluvia",
+    ),
+    "chlorine_samples": ("Chlorine: days learned", "Cloro: días aprendidos"),
+    "chlorine_error": ("Chlorine: usual error (mV)", "Cloro: error habitual (mV)"),
+    "days": ("Days learned", "Días aprendidos"),
+    "imported_days": (
+        "Days imported from the history",
+        "Días importados del historial",
+    ),
+    "last_learned": ("Last day learned", "Último día aprendido"),
+}
+
 ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
     "sensor": {
         "water_temperature": {
@@ -1102,6 +1178,49 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
             "attributes": {"text": ("Full text", "Texto completo")},
         },
         "boost_end": {"name": ("Boost end", "Fin del Boost")},
+        "smart_hours": {
+            "name": ("Smart mode hours", "Horas del modo inteligente"),
+            "attributes": {
+                "mode": {"name": ("Mode", "Modo"), "state": FILTRATION_MODE_STATES},
+                "learned": ("Learned", "Aprendidas"),
+                "applied": ("Applied today", "Aplicadas hoy"),
+                "shadow": ("Shadow", "En sombra"),
+                "table": (
+                    "Hours by water temperature",
+                    "Horas por temperatura del agua",
+                ),
+            },
+        },
+        "model_confidence": {
+            "name": ("Model confidence", "Confianza del modelo"),
+            "state": LEVEL_STATES,
+            "attributes": MODEL_ATTRIBUTES,
+        },
+        "water_temperature_forecast": {
+            "name": (
+                "Water temperature tomorrow",
+                "Temperatura del agua mañana",
+            ),
+            "attributes": {
+                "air_temperature": (
+                    "Air temperature expected",
+                    "Temperatura del aire prevista",
+                ),
+                "uv_index": ("UV index expected", "Índice UV previsto"),
+                "source": {
+                    "name": ("Source", "Origen"),
+                    "state": {
+                        "weather": ("Weather forecast", "Previsión del tiempo"),
+                        "today": ("Same as today", "Igual que hoy"),
+                    },
+                },
+            },
+        },
+        "tomorrow_hours": {
+            "name": ("Guaranteed hours tomorrow", "Horas garantizadas mañana")
+        },
+        "ph_drift": {"name": ("pH drift", "Deriva del pH")},
+        "chlorine_demand": {"name": ("Chlorine demand", "Demanda de cloro")},
         "ph": _reading_sensor("pH", "pH"),
         "orp": _reading_sensor("ORP", "ORP"),
         **_chemistry_sensors("acid", "Acid", "Ácido"),
@@ -1156,6 +1275,7 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
     "button": {
         "boost": {"name": ("Boost", "Boost")},
         "cancel_boost": {"name": ("Cancel boost", "Cancelar Boost")},
+        "reset_learning": {"name": ("Reset learning", "Reiniciar aprendizaje")},
         "acid_resume": {"name": ("Resume acid", "Reanudar ácido")},
         "chlorine_resume": {"name": ("Resume chlorine", "Reanudar cloro")},
         "ph_new_probe": {"name": ("New probe", "Sonda nueva")},
@@ -1179,6 +1299,10 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
         },
     },
     "select": {
+        "filtration_mode": {
+            "name": ("Filtration mode", "Modo de filtrado"),
+            "state": FILTRATION_MODE_STATES,
+        },
         "acid_mode": {"name": ("Acid mode", "Modo del ácido"), "state": MODE_STATES},
         "chlorine_mode": {
             "name": ("Chlorine mode", "Modo del cloro"),
@@ -1315,6 +1439,23 @@ SERVICES["log_calibration"] = {
         "kind": (
             ("Kind", "Tipo"),
             ("What was done.", "Qué se ha hecho."),
+        ),
+    },
+}
+SERVICES["reset_learning"] = {
+    "name": ("Reset learning", "Reiniciar aprendizaje"),
+    "description": (
+        "Forgets everything learned: the pool model, the response to the doses and the settling times. The settings, the bottles and the probes stay.",
+        "Olvida todo lo aprendido: el modelo de la piscina, la respuesta a las dosis y los tiempos de estabilización. La configuración, las garrafas y las sondas se quedan.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "import_history": (
+            ("Import the history again", "Importar el historial otra vez"),
+            (
+                "Start again from the statistics of the recorder.",
+                "Empezar de nuevo desde las estadísticas del recorder.",
+            ),
         ),
     },
 }

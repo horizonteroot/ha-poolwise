@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
+Smart mode and the pool model (phase 4 of 6).
+
+### Added
+
+- **`select.poolwise_filtration_mode`**: basic, smart (shadow) or smart.
+  Smart (shadow) is the default: the basic hours are applied while the model
+  learns and shows what it would do.
+- **A pool model learned from one sample a day**: thermal (water against
+  air, UV and hours of pump), pH drift, chlorine demand (with UV, bathers and
+  rain) and the fewest filtration hours that keep the chemistry stable at each
+  water temperature. Robust estimators with forgetting, no dependencies.
+  Days with a probe that is not trusted are dropped.
+- When the smart mode acts: learned guaranteed hours, the natural drift taken
+  out of the response of each dose, the mixing time measured on the pool, and
+  an urgency when an alarm is expected before the pending hours are filtered.
+- **Hard limits the model cannot cross**: hours between the configured
+  minimum and maximum and never below half the basic rule; winter, away and
+  fallback hours are not learned; every prediction is clamped.
+- Sensors `smart_hours`, `model_confidence` (with every learned parameter),
+  `water_temperature_forecast`, `tomorrow_hours`, `ph_drift` and
+  `chlorine_demand`.
+- **Forecast of tomorrow** from the weather entity, if there is one.
+- **Optional import of the recorder history** (up to a year of long-term
+  statistics) to start the model with data.
+- *Reset learning* button and `poolwise.reset_learning`.
+- The diagnostics include the whole model.
+
+### When updating
+
+- The filtration mode starts in **smart (shadow)**: the hours do not change.
+  Compare `sensor.poolwise_smart_hours` with
+  `sensor.poolwise_guaranteed_hours` for some weeks before choosing *Smart*.
+- The history is imported once at the first start after updating. Turn
+  *Import the history* off in *Configure → Environment* before updating if
+  you do not want it.
+- Set the air temperature, UV index, rain, bathers and weather entities in
+  *Configure → Environment*: the model learns more with them.
+
 ## [0.3.0] - 2026-12-13
 
 Probes: life, calibrations and confidence (phase 3 of 6).
