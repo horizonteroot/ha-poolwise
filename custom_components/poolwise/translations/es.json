@@ -108,6 +108,7 @@
     },
     "error": {
       "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+      "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
       "min_above_max": "El máximo no puede ser menor que el mínimo."
     }
   },
@@ -120,6 +121,9 @@
           "controller": "Controlador de dosificación",
           "environment": "Entorno y notificaciones",
           "filtration": "Horas de filtrado",
+          "chemistry": "Química: reglas comunes",
+          "ph": "pH y ácido",
+          "orp": "ORP y cloro",
           "bottles": "Garrafas de producto"
         }
       },
@@ -238,6 +242,104 @@
           "deadline": "Hora local a la que deben estar hechas las horas garantizadas. Se publica como sensor de fecha y hora para SolarSplit."
         }
       },
+      "chemistry": {
+        "title": "Química: reglas comunes",
+        "description": "Reglas comunes a los dos productos. El enclavamiento con la depuradora no es una opción: está siempre activo.",
+        "data": {
+          "min_flow_minutes": "Caudal antes de fiarse de las sondas",
+          "reading_max_age": "Validez de una lectura",
+          "product_gap": "Pausa entre productos",
+          "chlorine_max_ph": "pH máximo para dosificar cloro",
+          "alarm_delay": "Retardo de las alarmas",
+          "dose_volume_field": "Campo de volumen de la acción de dosis",
+          "dose_duration_field": "Campo de duración de la acción de dosis"
+        },
+        "data_description": {
+          "min_flow_minutes": "Minutos que la bomba debe llevar en marcha antes de usar las lecturas de pH y ORP.",
+          "reading_max_age": "Una lectura que lleva estos minutos sin actualizarse no se usa.",
+          "product_gap": "Minutos entre el final de una dosis de un producto y una dosis del otro. Nunca se dosifican los dos a la vez.",
+          "chlorine_max_ph": "El cloro solo se dosifica con el pH por debajo de esto: el ORP depende del pH y con el pH alto el cloro apenas actúa.",
+          "alarm_delay": "Minutos que el pH o el ORP deben seguir fuera de su rango de alarma antes de avisar.",
+          "dose_volume_field": "Nombre del campo de la acción de dosis que recibe el volumen en mL.",
+          "dose_duration_field": "Nombre del campo que recibe la duración en minutos. Vacío si la acción no lo tiene (no recomendado: la duración acota la dosis)."
+        }
+      },
+      "ph": {
+        "title": "pH y ácido",
+        "description": "Consigna y rangos del pH, y límites de las dosis de ácido.",
+        "data": {
+          "ph_setpoint": "Consigna de pH",
+          "ph_hysteresis": "Histéresis",
+          "ph_band_low": "Banda ideal, mínimo",
+          "ph_band_high": "Banda ideal, máximo",
+          "ph_alarm_low": "Alarma por debajo de",
+          "ph_alarm_high": "Alarma por encima de",
+          "ph_valid_min": "Rango creíble, mínimo",
+          "ph_valid_max": "Rango creíble, máximo",
+          "acid_fixed_dose": "Dosis sin respuesta aprendida",
+          "acid_min_dose": "Dosis mínima",
+          "acid_max_dose": "Dosis máxima",
+          "acid_daily_limit": "Tope diario",
+          "acid_mixing_minutes": "Tiempo de mezcla",
+          "acid_min_effect": "Cambio mínimo que cuenta como efecto",
+          "acid_flow_rate": "Caudal de la peristáltica"
+        },
+        "data_description": {
+          "ph_setpoint": "El valor al que apunta PoolWise.",
+          "ph_hysteresis": "Solo se dosifica cuando el pH se aleja esto de la consigna.",
+          "ph_band_low": "Extremo inferior de la banda ideal.",
+          "ph_band_high": "Extremo superior de la banda ideal.",
+          "ph_alarm_low": "Se avisa cuando el pH se mantiene por debajo de esto.",
+          "ph_alarm_high": "Se avisa cuando el pH se mantiene por encima de esto.",
+          "ph_valid_min": "Una lectura por debajo de esto es un fallo de sonda, no el agua: no se dosifica con ella.",
+          "ph_valid_max": "Una lectura por encima de esto es un fallo de sonda, no el agua: no se dosifica con ella.",
+          "acid_fixed_dose": "Volumen de cada dosis de ácido hasta que PoolWise haya medido cómo responde la piscina.",
+          "acid_min_dose": "Dosis de ácido más pequeña.",
+          "acid_max_dose": "Dosis de ácido más grande, también para una dosis manual. Límite duro: nada de lo aprendido lo supera.",
+          "acid_daily_limit": "Máximo de ácido dosificado en un día, lo haya dosificado quien sea. Límite duro: nada de lo aprendido lo supera.",
+          "acid_mixing_minutes": "Minutos de espera tras una dosis antes de medir su efecto y volver a dosificar. El modo inteligente lo aprende.",
+          "acid_min_effect": "Una dosis que mueve el pH menos que esto no ha hecho efecto. Dos seguidas bloquean el producto.",
+          "acid_flow_rate": "Se usa para dar a cada dosis una duración acotada, de modo que la peristáltica pare sola aunque Home Assistant caiga."
+        }
+      },
+      "orp": {
+        "title": "ORP y cloro",
+        "description": "Consigna y rangos del ORP, y límites de las dosis de cloro.",
+        "data": {
+          "orp_setpoint": "Consigna de ORP",
+          "orp_hysteresis": "Histéresis",
+          "orp_band_low": "Banda ideal, mínimo",
+          "orp_band_high": "Banda ideal, máximo",
+          "orp_alarm_low": "Alarma por debajo de",
+          "orp_alarm_high": "Alarma por encima de",
+          "orp_valid_min": "Rango creíble, mínimo",
+          "orp_valid_max": "Rango creíble, máximo",
+          "chlorine_fixed_dose": "Dosis sin respuesta aprendida",
+          "chlorine_min_dose": "Dosis mínima",
+          "chlorine_max_dose": "Dosis máxima",
+          "chlorine_daily_limit": "Tope diario",
+          "chlorine_mixing_minutes": "Tiempo de mezcla",
+          "chlorine_min_effect": "Cambio mínimo que cuenta como efecto",
+          "chlorine_flow_rate": "Caudal de la peristáltica"
+        },
+        "data_description": {
+          "orp_setpoint": "El valor al que apunta PoolWise.",
+          "orp_hysteresis": "Solo se dosifica cuando el ORP se aleja esto de la consigna.",
+          "orp_band_low": "Extremo inferior de la banda ideal.",
+          "orp_band_high": "Extremo superior de la banda ideal.",
+          "orp_alarm_low": "Se avisa cuando el ORP se mantiene por debajo de esto.",
+          "orp_alarm_high": "Se avisa cuando el ORP se mantiene por encima de esto.",
+          "orp_valid_min": "Una lectura por debajo de esto es un fallo de sonda, no el agua: no se dosifica con ella.",
+          "orp_valid_max": "Una lectura por encima de esto es un fallo de sonda, no el agua: no se dosifica con ella.",
+          "chlorine_fixed_dose": "Volumen de cada dosis de cloro hasta que PoolWise haya medido cómo responde la piscina.",
+          "chlorine_min_dose": "Dosis de cloro más pequeña.",
+          "chlorine_max_dose": "Dosis de cloro más grande, también para una dosis manual. Límite duro: nada de lo aprendido lo supera.",
+          "chlorine_daily_limit": "Máximo de cloro dosificado en un día, lo haya dosificado quien sea. Límite duro: nada de lo aprendido lo supera.",
+          "chlorine_mixing_minutes": "Minutos de espera tras una dosis antes de medir su efecto y volver a dosificar. El modo inteligente lo aprende.",
+          "chlorine_min_effect": "Una dosis que mueve el ORP menos que esto no ha hecho efecto. Dos seguidas bloquean el producto.",
+          "chlorine_flow_rate": "Se usa para dar a cada dosis una duración acotada, de modo que la peristáltica pare sola aunque Home Assistant caiga."
+        }
+      },
       "bottles": {
         "title": "Garrafas de producto",
         "description": "Capacidad de cada garrafa. En «ya consumido» indica lo dosificado de las garrafas puestas ahora, para seguir con tu cuenta actual.",
@@ -261,6 +363,7 @@
     },
     "error": {
       "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+      "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
       "min_above_max": "El máximo no puede ser menor que el mínimo."
     }
   },
@@ -381,6 +484,190 @@
       "boost_end": {
         "name": "Fin del Boost"
       },
+      "ph": {
+        "name": "pH",
+        "state_attributes": {
+          "valid_now": {
+            "name": "Válida ahora"
+          },
+          "measured_at": {
+            "name": "Medida a las"
+          },
+          "setpoint": {
+            "name": "Consigna"
+          },
+          "band_low": {
+            "name": "Banda ideal, mínimo"
+          },
+          "band_high": {
+            "name": "Banda ideal, máximo"
+          }
+        }
+      },
+      "orp": {
+        "name": "ORP",
+        "state_attributes": {
+          "valid_now": {
+            "name": "Válida ahora"
+          },
+          "measured_at": {
+            "name": "Medida a las"
+          },
+          "setpoint": {
+            "name": "Consigna"
+          },
+          "band_low": {
+            "name": "Banda ideal, mínimo"
+          },
+          "band_high": {
+            "name": "Banda ideal, máximo"
+          }
+        }
+      },
+      "acid_status": {
+        "name": "Estado del ácido",
+        "state": {
+          "off": "Apagado",
+          "management_off": "Gestión automática apagada",
+          "not_configured": "Acciones de dosis sin configurar",
+          "pump_off": "Esperando a la bomba",
+          "waiting_flow": "Esperando caudal",
+          "no_reading": "Sin lectura",
+          "stale_reading": "Lectura antigua",
+          "out_of_range": "Lectura no creíble",
+          "verifying": "Verificando la sonda",
+          "dosing": "Dosificando",
+          "mixing": "Mezclando",
+          "blocked": "Bloqueado",
+          "in_range": "Correcto",
+          "cannot_correct": "No puede corregir",
+          "ph_first": "Primero el pH",
+          "ph_too_high": "pH demasiado alto",
+          "low_confidence": "Sonda no fiable",
+          "bottle_empty": "Garrafa vacía",
+          "waiting_other": "Pausa entre productos",
+          "daily_limit": "Tope diario alcanzado",
+          "would_dose": "Dosificaría (sombra)",
+          "dose_requested": "Dosis pedida",
+          "retry_wait": "Esperando para reintentar"
+        },
+        "state_attributes": {
+          "mode": {
+            "name": "Modo",
+            "state": {
+              "off": "Apagado",
+              "shadow": "Sombra",
+              "auto": "Automático"
+            }
+          },
+          "proposed_dose": {
+            "name": "Dosis propuesta"
+          },
+          "blocked_reason": {
+            "name": "Bloqueado por",
+            "state": {
+              "no_effect": "Dosis sin efecto",
+              "reversed": "Dosis con efecto contrario",
+              "not_started": "Dosis que no arrancaron"
+            }
+          },
+          "doses_without_effect": {
+            "name": "Dosis sin efecto"
+          },
+          "last_assessment": {
+            "name": "Última comprobación de dosis"
+          },
+          "remaining_today": {
+            "name": "Restante hoy"
+          }
+        }
+      },
+      "acid_proposed_dose": {
+        "name": "Dosis propuesta de ácido"
+      },
+      "acid_dosed_today": {
+        "name": "Ácido dosificado hoy"
+      },
+      "chlorine_status": {
+        "name": "Estado del cloro",
+        "state": {
+          "off": "Apagado",
+          "management_off": "Gestión automática apagada",
+          "not_configured": "Acciones de dosis sin configurar",
+          "pump_off": "Esperando a la bomba",
+          "waiting_flow": "Esperando caudal",
+          "no_reading": "Sin lectura",
+          "stale_reading": "Lectura antigua",
+          "out_of_range": "Lectura no creíble",
+          "verifying": "Verificando la sonda",
+          "dosing": "Dosificando",
+          "mixing": "Mezclando",
+          "blocked": "Bloqueado",
+          "in_range": "Correcto",
+          "cannot_correct": "No puede corregir",
+          "ph_first": "Primero el pH",
+          "ph_too_high": "pH demasiado alto",
+          "low_confidence": "Sonda no fiable",
+          "bottle_empty": "Garrafa vacía",
+          "waiting_other": "Pausa entre productos",
+          "daily_limit": "Tope diario alcanzado",
+          "would_dose": "Dosificaría (sombra)",
+          "dose_requested": "Dosis pedida",
+          "retry_wait": "Esperando para reintentar"
+        },
+        "state_attributes": {
+          "mode": {
+            "name": "Modo",
+            "state": {
+              "off": "Apagado",
+              "shadow": "Sombra",
+              "auto": "Automático"
+            }
+          },
+          "proposed_dose": {
+            "name": "Dosis propuesta"
+          },
+          "blocked_reason": {
+            "name": "Bloqueado por",
+            "state": {
+              "no_effect": "Dosis sin efecto",
+              "reversed": "Dosis con efecto contrario",
+              "not_started": "Dosis que no arrancaron"
+            }
+          },
+          "doses_without_effect": {
+            "name": "Dosis sin efecto"
+          },
+          "last_assessment": {
+            "name": "Última comprobación de dosis"
+          },
+          "remaining_today": {
+            "name": "Restante hoy"
+          }
+        }
+      },
+      "chlorine_proposed_dose": {
+        "name": "Dosis propuesta de cloro"
+      },
+      "chlorine_dosed_today": {
+        "name": "Cloro dosificado hoy"
+      },
+      "acid_response": {
+        "name": "Respuesta al ácido",
+        "state_attributes": {
+          "samples": {
+            "name": "Muestras"
+          }
+        }
+      },
+      "chlorine_response": {
+        "name": "Respuesta al cloro",
+        "state_attributes": {
+          "samples": {
+            "name": "Muestras"
+          }
+        }
+      },
       "acid_remaining": {
         "name": "Restante"
       },
@@ -432,6 +719,49 @@
       "boost_active": {
         "name": "Boost activo"
       },
+      "interlock_alarm": {
+        "name": "Dosificación sin caudal",
+        "state_attributes": {
+          "trips": {
+            "name": "Actuaciones del enclavamiento"
+          },
+          "last_trip": {
+            "name": "Última actuación"
+          }
+        }
+      },
+      "ph_alarm": {
+        "name": "Alarma de pH"
+      },
+      "orp_alarm": {
+        "name": "Alarma de ORP"
+      },
+      "acid_blocked": {
+        "name": "Ácido bloqueado",
+        "state_attributes": {
+          "reason": {
+            "name": "Motivo",
+            "state": {
+              "no_effect": "Dosis sin efecto",
+              "reversed": "Dosis con efecto contrario",
+              "not_started": "Dosis que no arrancaron"
+            }
+          }
+        }
+      },
+      "chlorine_blocked": {
+        "name": "Cloro bloqueado",
+        "state_attributes": {
+          "reason": {
+            "name": "Motivo",
+            "state": {
+              "no_effect": "Dosis sin efecto",
+              "reversed": "Dosis con efecto contrario",
+              "not_started": "Dosis que no arrancaron"
+            }
+          }
+        }
+      },
       "acid_bottle_low": {
         "name": "Garrafa baja"
       },
@@ -446,6 +776,12 @@
       "cancel_boost": {
         "name": "Cancelar Boost"
       },
+      "acid_resume": {
+        "name": "Reanudar ácido"
+      },
+      "chlorine_resume": {
+        "name": "Reanudar cloro"
+      },
       "acid_new_bottle": {
         "name": "Garrafa nueva"
       },
@@ -456,6 +792,29 @@
     "number": {
       "boost_duration": {
         "name": "Duración del Boost"
+      }
+    },
+    "select": {
+      "acid_mode": {
+        "name": "Modo del ácido",
+        "state": {
+          "off": "Apagado",
+          "shadow": "Sombra",
+          "auto": "Automático"
+        }
+      },
+      "chlorine_mode": {
+        "name": "Modo del cloro",
+        "state": {
+          "off": "Apagado",
+          "shadow": "Sombra",
+          "auto": "Automático"
+        }
+      }
+    },
+    "switch": {
+      "automatic_management": {
+        "name": "Gestión automática"
       }
     }
   },
@@ -509,9 +868,45 @@
           "description": "Volumen ya consumido de la garrafa, en mL (0 si está llena)."
         }
       }
+    },
+    "dose": {
+      "name": "Dosis manual",
+      "description": "Dosifica ahora un volumen de un producto. Respeta el enclavamiento y los topes: se rechaza si la depuradora no está en marcha, si se está dosificando el otro producto o se acaba de dosificar, por encima de la dosis máxima o de lo que queda del tope diario.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "product": {
+          "name": "Producto",
+          "description": "Ácido (pH) o cloro (ORP)."
+        },
+        "volume": {
+          "name": "Volumen",
+          "description": "Volumen que se dosifica, en mL."
+        }
+      }
     }
   },
   "exceptions": {
+    "dose_not_configured": {
+      "message": "La acción de dosis de este producto no está configurada."
+    },
+    "dose_pump_stopped": {
+      "message": "La depuradora no está en marcha: no se dosifica sin caudal."
+    },
+    "dose_above_maximum": {
+      "message": "El volumen supera la dosis máxima de {maximum} mL."
+    },
+    "dose_daily_limit": {
+      "message": "Solo quedan {remaining} mL del tope de hoy."
+    },
+    "dose_bottle_empty": {
+      "message": "La garrafa de este producto está vacía."
+    },
+    "dose_busy": {
+      "message": "Se está dosificando un producto, o el otro se acaba de dosificar. Inténtalo más tarde."
+    },
     "entry_not_found": {
       "message": "No hay ninguna entrada de PoolWise cargada con el ID {entry_id}."
     },

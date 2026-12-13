@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import (
     CONF_NAME,
     PERCENTAGE,
+    UnitOfElectricPotential,
     UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
@@ -36,11 +37,19 @@ from .const import (
     CONF_ACID_CAPACITY,
     CONF_ACID_CONCENTRATION,
     CONF_ACID_COUNTER,
+    CONF_ACID_DAILY_LIMIT,
     CONF_ACID_DOSE_ACTION,
+    CONF_ACID_FIXED_DOSE,
+    CONF_ACID_FLOW_RATE,
     CONF_ACID_INITIAL_CONSUMED,
+    CONF_ACID_MAX_DOSE,
+    CONF_ACID_MIN_DOSE,
+    CONF_ACID_MIN_EFFECT,
+    CONF_ACID_MIXING_MINUTES,
     CONF_ACID_PUMP_STATE,
     CONF_ACID_STOP_ACTION,
     CONF_AIR_TEMPERATURE_SENSOR,
+    CONF_ALARM_DELAY,
     CONF_AWAY_HOURS,
     CONF_BATHERS_ENTITY,
     CONF_BOTTLE_LOW_DAYS,
@@ -48,28 +57,57 @@ from .const import (
     CONF_CHLORINE_CAPACITY,
     CONF_CHLORINE_CONCENTRATION,
     CONF_CHLORINE_COUNTER,
+    CONF_CHLORINE_DAILY_LIMIT,
     CONF_CHLORINE_DOSE_ACTION,
+    CONF_CHLORINE_FIXED_DOSE,
+    CONF_CHLORINE_FLOW_RATE,
     CONF_CHLORINE_INITIAL_CONSUMED,
+    CONF_CHLORINE_MAX_DOSE,
+    CONF_CHLORINE_MAX_PH,
+    CONF_CHLORINE_MIN_DOSE,
+    CONF_CHLORINE_MIN_EFFECT,
+    CONF_CHLORINE_MIXING_MINUTES,
     CONF_CHLORINE_PUMP_STATE,
     CONF_CHLORINE_STOP_ACTION,
     CONF_DAY_START,
     CONF_DEADLINE,
     CONF_DIVISOR,
+    CONF_DOSE_DURATION_FIELD,
+    CONF_DOSE_VOLUME_FIELD,
     CONF_FALLBACK_HOURS,
     CONF_MANAGE_SWITCH,
     CONF_MAX_HOURS,
+    CONF_MIN_FLOW_MINUTES,
     CONF_MIN_HOURS,
     CONF_NOTIFY_SERVICE,
     CONF_OCCUPANCY_ENTITY,
+    CONF_ORP_ALARM_HIGH,
+    CONF_ORP_ALARM_LOW,
+    CONF_ORP_BAND_HIGH,
+    CONF_ORP_BAND_LOW,
     CONF_ORP_CALIBRATION_BUTTONS,
+    CONF_ORP_HYSTERESIS,
     CONF_ORP_SENSOR,
+    CONF_ORP_SETPOINT,
+    CONF_ORP_VALID_MAX,
+    CONF_ORP_VALID_MIN,
+    CONF_PH_ALARM_HIGH,
+    CONF_PH_ALARM_LOW,
+    CONF_PH_BAND_HIGH,
+    CONF_PH_BAND_LOW,
     CONF_PH_CALIBRATION_BUTTONS,
+    CONF_PH_HYSTERESIS,
     CONF_PH_SENSOR,
+    CONF_PH_SETPOINT,
+    CONF_PH_VALID_MAX,
+    CONF_PH_VALID_MIN,
     CONF_PLAN_SENSOR,
+    CONF_PRODUCT_GAP,
     CONF_PUMP_POWER_THRESHOLD,
     CONF_PUMP_RUNNING_ENTITY,
     CONF_PUMP_SWITCH,
     CONF_RAIN_SENSOR,
+    CONF_READING_MAX_AGE,
     CONF_RECALC_DELTA,
     CONF_SECONDARY_CHLORINE_SENSOR,
     CONF_SECONDARY_ORP_SENSOR,
@@ -114,6 +152,7 @@ HOURS = UnitOfTime.HOURS
 MINUTES = UnitOfTime.MINUTES
 CELSIUS = UnitOfTemperature.CELSIUS
 MILLILITERS = UnitOfVolume.MILLILITERS
+MILLIVOLT = UnitOfElectricPotential.MILLIVOLT
 
 # Selector of every field of the flows. A field is required when it is in
 # REQUIRED_FIELDS; any other can be left empty (stored as None).
@@ -174,6 +213,44 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_CHLORINE_INITIAL_CONSUMED: lambda: _number(0, 1000000, 1, MILLILITERS),
     CONF_BOTTLE_LOW_PERCENT: lambda: _number(0, 90, 1, PERCENTAGE),
     CONF_BOTTLE_LOW_DAYS: lambda: _number(0, 90, 1, UnitOfTime.DAYS),
+    # Chemistry
+    CONF_MIN_FLOW_MINUTES: lambda: _number(1, 120, 1, MINUTES),
+    CONF_READING_MAX_AGE: lambda: _number(1, 120, 1, MINUTES),
+    CONF_PRODUCT_GAP: lambda: _number(0, 240, 1, MINUTES),
+    CONF_CHLORINE_MAX_PH: lambda: _number(6.5, 9, 0.05, "pH"),
+    CONF_ALARM_DELAY: lambda: _number(0, 720, 1, MINUTES),
+    CONF_DOSE_VOLUME_FIELD: TextSelector,
+    CONF_DOSE_DURATION_FIELD: TextSelector,
+    CONF_PH_SETPOINT: lambda: _number(6.5, 8.5, 0.05, "pH"),
+    CONF_PH_HYSTERESIS: lambda: _number(0.02, 1, 0.01, "pH"),
+    CONF_PH_BAND_LOW: lambda: _number(6, 9, 0.05, "pH"),
+    CONF_PH_BAND_HIGH: lambda: _number(6, 9, 0.05, "pH"),
+    CONF_PH_ALARM_LOW: lambda: _number(5, 9, 0.05, "pH"),
+    CONF_PH_ALARM_HIGH: lambda: _number(6, 10, 0.05, "pH"),
+    CONF_PH_VALID_MIN: lambda: _number(0, 14, 0.1, "pH"),
+    CONF_PH_VALID_MAX: lambda: _number(0, 14, 0.1, "pH"),
+    CONF_ORP_SETPOINT: lambda: _number(300, 900, 5, MILLIVOLT),
+    CONF_ORP_HYSTERESIS: lambda: _number(1, 200, 1, MILLIVOLT),
+    CONF_ORP_BAND_LOW: lambda: _number(100, 1000, 5, MILLIVOLT),
+    CONF_ORP_BAND_HIGH: lambda: _number(100, 1000, 5, MILLIVOLT),
+    CONF_ORP_ALARM_LOW: lambda: _number(0, 1000, 5, MILLIVOLT),
+    CONF_ORP_ALARM_HIGH: lambda: _number(100, 1200, 5, MILLIVOLT),
+    CONF_ORP_VALID_MIN: lambda: _number(-500, 1500, 5, MILLIVOLT),
+    CONF_ORP_VALID_MAX: lambda: _number(-500, 1500, 5, MILLIVOLT),
+    CONF_ACID_MIN_DOSE: lambda: _number(1, 2000, 1, MILLILITERS),
+    CONF_ACID_MAX_DOSE: lambda: _number(1, 2000, 1, MILLILITERS),
+    CONF_ACID_FIXED_DOSE: lambda: _number(1, 2000, 1, MILLILITERS),
+    CONF_ACID_DAILY_LIMIT: lambda: _number(0, 20000, 10, MILLILITERS),
+    CONF_ACID_MIXING_MINUTES: lambda: _number(5, 480, 1, MINUTES),
+    CONF_ACID_FLOW_RATE: lambda: _number(1, 1000, 1, "mL/min"),
+    CONF_ACID_MIN_EFFECT: lambda: _number(0.01, 1, 0.01, "pH"),
+    CONF_CHLORINE_MIN_DOSE: lambda: _number(1, 2000, 1, MILLILITERS),
+    CONF_CHLORINE_MAX_DOSE: lambda: _number(1, 2000, 1, MILLILITERS),
+    CONF_CHLORINE_FIXED_DOSE: lambda: _number(1, 2000, 1, MILLILITERS),
+    CONF_CHLORINE_DAILY_LIMIT: lambda: _number(0, 20000, 10, MILLILITERS),
+    CONF_CHLORINE_MIXING_MINUTES: lambda: _number(5, 480, 1, MINUTES),
+    CONF_CHLORINE_FLOW_RATE: lambda: _number(1, 1000, 1, "mL/min"),
+    CONF_CHLORINE_MIN_EFFECT: lambda: _number(1, 100, 1, MILLIVOLT),
 }
 
 REQUIRED_FIELDS = {CONF_NAME, CONF_PUMP_SWITCH, CONF_WATER_TEMPERATURE_SENSOR}
@@ -245,12 +322,59 @@ STEP_BOTTLES_INITIAL = (
     CONF_CHLORINE_CONCENTRATION,
 )
 
+STEP_CHEMISTRY = (
+    CONF_MIN_FLOW_MINUTES,
+    CONF_READING_MAX_AGE,
+    CONF_PRODUCT_GAP,
+    CONF_CHLORINE_MAX_PH,
+    CONF_ALARM_DELAY,
+    CONF_DOSE_VOLUME_FIELD,
+    CONF_DOSE_DURATION_FIELD,
+)
+STEP_PH = (
+    CONF_PH_SETPOINT,
+    CONF_PH_HYSTERESIS,
+    CONF_PH_BAND_LOW,
+    CONF_PH_BAND_HIGH,
+    CONF_PH_ALARM_LOW,
+    CONF_PH_ALARM_HIGH,
+    CONF_PH_VALID_MIN,
+    CONF_PH_VALID_MAX,
+    CONF_ACID_FIXED_DOSE,
+    CONF_ACID_MIN_DOSE,
+    CONF_ACID_MAX_DOSE,
+    CONF_ACID_DAILY_LIMIT,
+    CONF_ACID_MIXING_MINUTES,
+    CONF_ACID_MIN_EFFECT,
+    CONF_ACID_FLOW_RATE,
+)
+STEP_ORP = (
+    CONF_ORP_SETPOINT,
+    CONF_ORP_HYSTERESIS,
+    CONF_ORP_BAND_LOW,
+    CONF_ORP_BAND_HIGH,
+    CONF_ORP_ALARM_LOW,
+    CONF_ORP_ALARM_HIGH,
+    CONF_ORP_VALID_MIN,
+    CONF_ORP_VALID_MAX,
+    CONF_CHLORINE_FIXED_DOSE,
+    CONF_CHLORINE_MIN_DOSE,
+    CONF_CHLORINE_MAX_DOSE,
+    CONF_CHLORINE_DAILY_LIMIT,
+    CONF_CHLORINE_MIXING_MINUTES,
+    CONF_CHLORINE_MIN_EFFECT,
+    CONF_CHLORINE_FLOW_RATE,
+)
+
 # Steps of the options flow, in the order of the menu.
 OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "pump": STEP_PUMP,
     "controller": STEP_CONTROLLER,
     "environment": STEP_ENVIRONMENT,
     "filtration": STEP_FILTRATION,
+    "chemistry": STEP_CHEMISTRY,
+    "ph": STEP_PH,
+    "orp": STEP_ORP,
     "bottles": STEP_BOTTLES,
 }
 
@@ -292,6 +416,24 @@ def suggested_sources(hass: HomeAssistant) -> dict[str, Any]:
     return suggestions
 
 
+# Pairs of fields in which the first must not be above the second.
+ORDERED_PAIRS = (
+    (CONF_MIN_HOURS, CONF_MAX_HOURS),
+    (CONF_PH_BAND_LOW, CONF_PH_BAND_HIGH),
+    (CONF_PH_ALARM_LOW, CONF_PH_ALARM_HIGH),
+    (CONF_PH_VALID_MIN, CONF_PH_VALID_MAX),
+    (CONF_ORP_BAND_LOW, CONF_ORP_BAND_HIGH),
+    (CONF_ORP_ALARM_LOW, CONF_ORP_ALARM_HIGH),
+    (CONF_ORP_VALID_MIN, CONF_ORP_VALID_MAX),
+    (CONF_ACID_MIN_DOSE, CONF_ACID_MAX_DOSE),
+    (CONF_CHLORINE_MIN_DOSE, CONF_CHLORINE_MAX_DOSE),
+)
+SETPOINT_BANDS = (
+    (CONF_PH_BAND_LOW, CONF_PH_SETPOINT, CONF_PH_BAND_HIGH),
+    (CONF_ORP_BAND_LOW, CONF_ORP_SETPOINT, CONF_ORP_BAND_HIGH),
+)
+
+
 def validate(keys: tuple[str, ...], values: dict[str, Any]) -> dict[str, str]:
     """Check the values of a step."""
     errors: dict[str, str] = {}
@@ -301,13 +443,17 @@ def validate(keys: tuple[str, ...], values: dict[str, Any]) -> dict[str, str]:
             errors[key] = "invalid_action"
         if key == CONF_NOTIFY_SERVICE and value and "." not in value:
             errors[key] = "invalid_action"
-    if (
-        CONF_MIN_HOURS in keys
-        and values[CONF_MIN_HOURS] is not None
-        and values[CONF_MAX_HOURS] is not None
-        and values[CONF_MIN_HOURS] > values[CONF_MAX_HOURS]
-    ):
-        errors[CONF_MAX_HOURS] = "min_above_max"
+    for low, high in ORDERED_PAIRS:
+        if (
+            low in keys
+            and values[low] is not None
+            and values[high] is not None
+            and values[low] > values[high]
+        ):
+            errors[high] = "min_above_max"
+    for low, setpoint, high in SETPOINT_BANDS:
+        if setpoint in keys and not values[low] <= values[setpoint] <= values[high]:
+            errors[setpoint] = "setpoint_outside_band"
     return errors
 
 
@@ -444,32 +590,15 @@ class PoolWiseOptionsFlow(OptionsFlowWithReload):
             step_id=step_id, data_schema=build_schema(keys, current), errors=errors
         )
 
-    async def async_step_pump(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Filtration pump."""
-        return await self._async_section("pump", user_input)
 
-    async def async_step_controller(
-        self, user_input: dict[str, Any] | None = None
+def _section_step(step_id: str) -> Any:
+    async def _step(
+        self: PoolWiseOptionsFlow, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Dosing controller."""
-        return await self._async_section("controller", user_input)
+        return await self._async_section(step_id, user_input)
 
-    async def async_step_environment(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Environment."""
-        return await self._async_section("environment", user_input)
+    return _step
 
-    async def async_step_filtration(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Filtration hours."""
-        return await self._async_section("filtration", user_input)
 
-    async def async_step_bottles(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Bottles."""
-        return await self._async_section("bottles", user_input)
+for _step_id in OPTIONS_STEPS:
+    setattr(PoolWiseOptionsFlow, f"async_step_{_step_id}", _section_step(_step_id))

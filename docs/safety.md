@@ -1,0 +1,177 @@
+# Safety
+
+PoolWise doses acid and chlorine into a pool people swim in. This document
+describes what protects against a wrong dose, what is fixed and cannot be
+learned or switched off, and what you should add in the firmware of the
+dosing controller.
+
+## The interlock with the filtration pump
+
+Acid and chlorine are injected into the return pipe. Without flow the product
+stays in the injection chamber: when the pump starts again a concentrated slug
+goes into the pool, and acid and hypochlorite that meet undiluted release
+chlorine gas. So:
+
+> **A peristaltic pump never runs while the filtration pump is stopped.**
+
+The interlock has the highest priority and is independent of everything else
+in PoolWise. It does not depend on the mode of a product (off, shadow or
+automatic), on the *Automatic management* switch, on the confidence in the
+probes or on anything the model learned. It cannot be configured off.
+
+1. **No dose without flow.** A dose action is only called when the *pump
+   running* source is on. It is checked again right before the call.
+2. **Immediate stop.** PoolWise listens to the state of the *pump running*
+   source (it does not poll it). The moment it goes off, becomes `unknown` or
+   `unavailable`, or disappears, the stop action of every peristaltic pump
+   that is running, or that may be running, is called.
+3. **Retry until confirmed.** The stop is called again every 5 seconds until
+   the controller reports the peristaltic pump stopped. After three requests
+   without confirmation you get a warning and
+   `binary_sensor.poolwise_interlock_alarm` turns on; PoolWise keeps asking.
+4. **Bounded doses.** Every dose is asked for with a duration worked out from
+   the flow rate of its peristaltic pump (`dose_volume_over_time`), so the
+   controller ends it by itself even if Home Assistant goes down right after
+   the call. A dose that runs longer than its duration is stopped.
+5. **Startup.** When Home Assistant starts, a peristaltic pump that runs while
+   the filtration pump does not is stopped at once.
+6. **Doses of others.** The interlock also stops doses that PoolWise did not
+   ask for (the controller's own automations, a dose started by hand), in any
+   mode.
+
+When the controller does not publish the state of its peristaltic pumps,
+PoolWise cannot confirm a stop: it calls the stop actions whenever the
+filtration pump stops, and once more five seconds later.
+
+### What "pump running" should be
+
+By default it is the switch of the pump, but a switch that is on does not
+prove water is moving: the breaker may have tripped, the pump may have lost
+its prime or a valve may be closed. Prefer, in this order:
+
+1. a **flow switch** in the pipe, next to the injection points;
+2. a **power sensor** of the pump, with a threshold above its idle power
+   (*Pump running power threshold*, 100 W by default);
+3. the switch of the pump.
+
+## Add a local interlock in the controller
+
+Home Assistant can be restarting, the Wi-Fi can drop and the controller can
+lose its API connection in the middle of a dose. PoolWise bounds that worst
+case with the duration of each dose, but the right place for an interlock is
+next to the pumps. **Add one in the firmware of the dosing controller**, so
+that it holds even when Home Assistant is not there.
+
+The best input is a flow switch wired to the controller. A generic ESPHome
+example (adapt the pins and the IDs to your device):
+
+```yaml
+binary_sensor:
+  - platform: gpio
+    id: flow
+    name: "Flow"
+    pin:
+      number: GPIO27
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on: 10s      # flow must be steady before dosing is allowed
+      - delayed_off: 2s
+    on_release:              # flow lost: stop both pumps at once
+      - ezo_pmp.stop_dosing: ph_pump
+      - ezo_pmp.stop_dosing: cl_pump
+
+interval:
+  - interval: 5s             # and keep them stopped while there is no flow
+    then:
+      - if:
+          condition:
+            binary_sensor.is_off: flow
+          then:
+            - ezo_pmp.stop_dosing: ph_pump
+            - ezo_pmp.stop_dosing: cl_pump
+
+api:
+  actions:
+    - action: ph_dose_volume_over_time
+      variables:
+        my_volume: float
+        my_duration: int
+      then:
+        - if:
+            condition:
+              binary_sensor.is_on: flow   # refuse a dose without flow
+            then:
+              - ezo_pmp.dose_volume_over_time:
+                  id: ph_pump
+                  volume: !lambda "return my_volume;"
+                  duration: !lambda "return my_duration;"
+```
+
+Without a flow switch, the controller can read the state of the pump from
+Home Assistant. It is weaker, because it depends on the connection, so treat
+a lost connection as "no flow":
+
+```yaml
+binary_sensor:
+  - platform: homeassistant
+    id: flow
+    entity_id: switch.pool_pump
+    on_release:
+      - ezo_pmp.stop_dosing: ph_pump
+      - ezo_pmp.stop_dosing: cl_pump
+
+api:
+  on_client_disconnected:
+    - ezo_pmp.stop_dosing: ph_pump
+    - ezo_pmp.stop_dosing: cl_pump
+```
+
+Then use that same flow sensor as the *Pump running source* of PoolWise.
+
+## Hard limits
+
+These are fixed by your options and nothing learned can go past them:
+
+| Limit | Default | Where |
+|-------|---------|-------|
+| Maximum dose | 300 mL | *pH and acid*, *ORP and chlorine* |
+| Daily limit per product | 1000 mL | same; it counts everything the controller dosed, whoever asked |
+| Credible range of a reading | pH 6.0–9.0, ORP 150–950 mV | same; a reading outside is a probe fault and nothing is dosed on it |
+| Flow before trusting the probes | 15 min | *Chemistry: common rules* |
+| Reading valid for | 10 min | same |
+| Never two products at once; pause between products | 15 min | same |
+| Highest pH to dose chlorine | 7.8 | same |
+
+The learned response only sizes a dose **between the minimum and the maximum
+dose**. A learned mixing time only changes how long PoolWise waits between
+doses.
+
+## When a dose does not work
+
+After each dose PoolWise waits for the water to mix and measures again. If a
+dose it asked for moves the reading less than the *smallest change that counts
+as effect*, or moves it the wrong way, **twice in a row**, the product is
+blocked and you get a warning: the probe may be wrong, the bottle may be empty
+or the peristaltic pump may have lost its prime. More product would not fix
+any of those. Three doses in a row that never start (the controller does not
+answer) block the product too.
+
+A blocked product stays blocked until you press its *Resume* button, press
+*New bottle* or log a calibration of its probe.
+
+## Shadow mode first
+
+Each product starts in **shadow** mode: PoolWise computes, logs and explains
+the dose it would give, and calls no dose action. Compare it for some days
+with what your current automations or the controller do, and only then switch
+the product to automatic. The interlock works in every mode.
+
+## What PoolWise does not protect against
+
+- A probe that reads a credible but wrong value. Keep the probes calibrated
+  and check them against a test kit; the probe health checks of PoolWise help
+  but do not replace it.
+- Bottles connected to the wrong pump.
+- A leak or a siphon in the injection line. Fit injection check valves.
+- The chemistry itself: store acid and chlorine apart, never mix them.

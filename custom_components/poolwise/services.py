@@ -13,10 +13,12 @@ from .const import (
     ATTR_CONSUMED,
     ATTR_DURATION,
     ATTR_PRODUCT,
+    ATTR_VOLUME,
     DOMAIN,
     PRODUCTS,
     SERVICE_BOOST,
     SERVICE_CANCEL_BOOST,
+    SERVICE_DOSE,
     SERVICE_NEW_BOTTLE,
     SETTING_BOOST_DURATION,
 )
@@ -40,6 +42,15 @@ NEW_BOTTLE_SCHEMA = vol.Schema(
         vol.Optional(ATTR_CONSUMED, default=0): vol.All(
             vol.Coerce(float), vol.Range(min=0)
         ),
+    }
+)
+
+
+DOSE_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
+        vol.Required(ATTR_VOLUME): vol.All(vol.Coerce(float), vol.Range(min=1)),
     }
 )
 
@@ -91,6 +102,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
             call.data[ATTR_PRODUCT], float(call.data[ATTR_CONSUMED])
         )
 
+    async def _dose(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).dosing.async_manual_dose(
+            call.data[ATTR_PRODUCT], float(call.data[ATTR_VOLUME])
+        )
+
+    hass.services.async_register(DOMAIN, SERVICE_DOSE, _dose, DOSE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_BOOST, _boost, BOOST_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_CANCEL_BOOST, _cancel_boost, CANCEL_BOOST_SCHEMA

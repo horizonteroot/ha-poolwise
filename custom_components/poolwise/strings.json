@@ -108,6 +108,7 @@
     },
     "error": {
       "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
+      "setpoint_outside_band": "The setpoint must be inside the ideal band.",
       "min_above_max": "The maximum must not be below the minimum."
     }
   },
@@ -120,6 +121,9 @@
           "controller": "Dosing controller",
           "environment": "Environment and notifications",
           "filtration": "Filtration hours",
+          "chemistry": "Chemistry: common rules",
+          "ph": "pH and acid",
+          "orp": "ORP and chlorine",
           "bottles": "Product bottles"
         }
       },
@@ -238,6 +242,104 @@
           "deadline": "Local time by which the guaranteed hours should be done. It is published as a timestamp sensor for SolarSplit."
         }
       },
+      "chemistry": {
+        "title": "Chemistry: common rules",
+        "description": "Rules shared by both products. The interlock with the filtration pump is not an option: it is always on.",
+        "data": {
+          "min_flow_minutes": "Flow before trusting the probes",
+          "reading_max_age": "Reading valid for",
+          "product_gap": "Pause between products",
+          "chlorine_max_ph": "Highest pH to dose chlorine",
+          "alarm_delay": "Alarm delay",
+          "dose_volume_field": "Volume field of the dose action",
+          "dose_duration_field": "Duration field of the dose action"
+        },
+        "data_description": {
+          "min_flow_minutes": "Minutes the pump must have been running before the pH and ORP readings are used.",
+          "reading_max_age": "A reading not reported for this many minutes is not used.",
+          "product_gap": "Minutes between the end of a dose of one product and a dose of the other. The two are never dosed at once.",
+          "chlorine_max_ph": "Chlorine is only dosed with the pH below this: the ORP depends on the pH, and at a high pH chlorine hardly acts.",
+          "alarm_delay": "Minutes the pH or the ORP must stay out of its alarm range before a warning is sent.",
+          "dose_volume_field": "Name of the field of the dose action that takes the volume in mL.",
+          "dose_duration_field": "Name of the field that takes the duration in minutes. Empty if the action has none (not recommended: the duration bounds the dose)."
+        }
+      },
+      "ph": {
+        "title": "pH and acid",
+        "description": "Setpoint and ranges of the pH, and limits of the acid doses.",
+        "data": {
+          "ph_setpoint": "pH setpoint",
+          "ph_hysteresis": "Hysteresis",
+          "ph_band_low": "Ideal band, low",
+          "ph_band_high": "Ideal band, high",
+          "ph_alarm_low": "Alarm below",
+          "ph_alarm_high": "Alarm above",
+          "ph_valid_min": "Credible range, low",
+          "ph_valid_max": "Credible range, high",
+          "acid_fixed_dose": "Dose without a learned response",
+          "acid_min_dose": "Minimum dose",
+          "acid_max_dose": "Maximum dose",
+          "acid_daily_limit": "Daily limit",
+          "acid_mixing_minutes": "Mixing time",
+          "acid_min_effect": "Smallest change that counts as effect",
+          "acid_flow_rate": "Peristaltic pump flow rate"
+        },
+        "data_description": {
+          "ph_setpoint": "The value PoolWise aims for.",
+          "ph_hysteresis": "A dose is only given when the pH is this far from the setpoint.",
+          "ph_band_low": "Lower end of the ideal band.",
+          "ph_band_high": "Upper end of the ideal band.",
+          "ph_alarm_low": "A warning is sent when the pH stays below this.",
+          "ph_alarm_high": "A warning is sent when the pH stays above this.",
+          "ph_valid_min": "A reading below this is a probe fault, not the water: nothing is dosed on it.",
+          "ph_valid_max": "A reading above this is a probe fault, not the water: nothing is dosed on it.",
+          "acid_fixed_dose": "Volume of each acid dose until PoolWise has measured how the pool responds.",
+          "acid_min_dose": "Smallest acid dose.",
+          "acid_max_dose": "Largest acid dose, also for a manual dose. A hard limit: nothing learned goes past it.",
+          "acid_daily_limit": "Most acid dosed in a day, whoever dosed it. A hard limit: nothing learned goes past it.",
+          "acid_mixing_minutes": "Minutes to wait after a dose before measuring its effect and dosing again. The smart mode learns it.",
+          "acid_min_effect": "A dose that moves the pH less than this had no effect. Two in a row block the product.",
+          "acid_flow_rate": "Used to give each dose a bounded duration, so the pump stops by itself even if Home Assistant goes down."
+        }
+      },
+      "orp": {
+        "title": "ORP and chlorine",
+        "description": "Setpoint and ranges of the ORP, and limits of the chlorine doses.",
+        "data": {
+          "orp_setpoint": "ORP setpoint",
+          "orp_hysteresis": "Hysteresis",
+          "orp_band_low": "Ideal band, low",
+          "orp_band_high": "Ideal band, high",
+          "orp_alarm_low": "Alarm below",
+          "orp_alarm_high": "Alarm above",
+          "orp_valid_min": "Credible range, low",
+          "orp_valid_max": "Credible range, high",
+          "chlorine_fixed_dose": "Dose without a learned response",
+          "chlorine_min_dose": "Minimum dose",
+          "chlorine_max_dose": "Maximum dose",
+          "chlorine_daily_limit": "Daily limit",
+          "chlorine_mixing_minutes": "Mixing time",
+          "chlorine_min_effect": "Smallest change that counts as effect",
+          "chlorine_flow_rate": "Peristaltic pump flow rate"
+        },
+        "data_description": {
+          "orp_setpoint": "The value PoolWise aims for.",
+          "orp_hysteresis": "A dose is only given when the ORP is this far from the setpoint.",
+          "orp_band_low": "Lower end of the ideal band.",
+          "orp_band_high": "Upper end of the ideal band.",
+          "orp_alarm_low": "A warning is sent when the ORP stays below this.",
+          "orp_alarm_high": "A warning is sent when the ORP stays above this.",
+          "orp_valid_min": "A reading below this is a probe fault, not the water: nothing is dosed on it.",
+          "orp_valid_max": "A reading above this is a probe fault, not the water: nothing is dosed on it.",
+          "chlorine_fixed_dose": "Volume of each chlorine dose until PoolWise has measured how the pool responds.",
+          "chlorine_min_dose": "Smallest chlorine dose.",
+          "chlorine_max_dose": "Largest chlorine dose, also for a manual dose. A hard limit: nothing learned goes past it.",
+          "chlorine_daily_limit": "Most chlorine dosed in a day, whoever dosed it. A hard limit: nothing learned goes past it.",
+          "chlorine_mixing_minutes": "Minutes to wait after a dose before measuring its effect and dosing again. The smart mode learns it.",
+          "chlorine_min_effect": "A dose that moves the ORP less than this had no effect. Two in a row block the product.",
+          "chlorine_flow_rate": "Used to give each dose a bounded duration, so the pump stops by itself even if Home Assistant goes down."
+        }
+      },
       "bottles": {
         "title": "Product bottles",
         "description": "Capacity of each bottle. In \"already used\" enter what has been dosed from the bottles fitted now, to carry on from your current count.",
@@ -261,6 +363,7 @@
     },
     "error": {
       "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
+      "setpoint_outside_band": "The setpoint must be inside the ideal band.",
       "min_above_max": "The maximum must not be below the minimum."
     }
   },
@@ -381,6 +484,190 @@
       "boost_end": {
         "name": "Boost end"
       },
+      "ph": {
+        "name": "pH",
+        "state_attributes": {
+          "valid_now": {
+            "name": "Valid now"
+          },
+          "measured_at": {
+            "name": "Measured at"
+          },
+          "setpoint": {
+            "name": "Setpoint"
+          },
+          "band_low": {
+            "name": "Ideal band, low"
+          },
+          "band_high": {
+            "name": "Ideal band, high"
+          }
+        }
+      },
+      "orp": {
+        "name": "ORP",
+        "state_attributes": {
+          "valid_now": {
+            "name": "Valid now"
+          },
+          "measured_at": {
+            "name": "Measured at"
+          },
+          "setpoint": {
+            "name": "Setpoint"
+          },
+          "band_low": {
+            "name": "Ideal band, low"
+          },
+          "band_high": {
+            "name": "Ideal band, high"
+          }
+        }
+      },
+      "acid_status": {
+        "name": "Acid status",
+        "state": {
+          "off": "Off",
+          "management_off": "Automatic management off",
+          "not_configured": "Dose actions not set",
+          "pump_off": "Waiting for the pump",
+          "waiting_flow": "Waiting for flow",
+          "no_reading": "No reading",
+          "stale_reading": "Reading too old",
+          "out_of_range": "Reading not credible",
+          "verifying": "Probe being checked",
+          "dosing": "Dosing",
+          "mixing": "Mixing",
+          "blocked": "Blocked",
+          "in_range": "Fine",
+          "cannot_correct": "Cannot correct",
+          "ph_first": "pH goes first",
+          "ph_too_high": "pH too high",
+          "low_confidence": "Probe not trusted",
+          "bottle_empty": "Bottle empty",
+          "waiting_other": "Pause between products",
+          "daily_limit": "Daily limit reached",
+          "would_dose": "Would dose (shadow)",
+          "dose_requested": "Dose requested",
+          "retry_wait": "Waiting to retry"
+        },
+        "state_attributes": {
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "off": "Off",
+              "shadow": "Shadow",
+              "auto": "Automatic"
+            }
+          },
+          "proposed_dose": {
+            "name": "Proposed dose"
+          },
+          "blocked_reason": {
+            "name": "Blocked because",
+            "state": {
+              "no_effect": "Doses without effect",
+              "reversed": "Doses with the opposite effect",
+              "not_started": "Doses that did not start"
+            }
+          },
+          "doses_without_effect": {
+            "name": "Doses without effect"
+          },
+          "last_assessment": {
+            "name": "Last dose check"
+          },
+          "remaining_today": {
+            "name": "Remaining today"
+          }
+        }
+      },
+      "acid_proposed_dose": {
+        "name": "Acid proposed dose"
+      },
+      "acid_dosed_today": {
+        "name": "Acid dosed today"
+      },
+      "chlorine_status": {
+        "name": "Chlorine status",
+        "state": {
+          "off": "Off",
+          "management_off": "Automatic management off",
+          "not_configured": "Dose actions not set",
+          "pump_off": "Waiting for the pump",
+          "waiting_flow": "Waiting for flow",
+          "no_reading": "No reading",
+          "stale_reading": "Reading too old",
+          "out_of_range": "Reading not credible",
+          "verifying": "Probe being checked",
+          "dosing": "Dosing",
+          "mixing": "Mixing",
+          "blocked": "Blocked",
+          "in_range": "Fine",
+          "cannot_correct": "Cannot correct",
+          "ph_first": "pH goes first",
+          "ph_too_high": "pH too high",
+          "low_confidence": "Probe not trusted",
+          "bottle_empty": "Bottle empty",
+          "waiting_other": "Pause between products",
+          "daily_limit": "Daily limit reached",
+          "would_dose": "Would dose (shadow)",
+          "dose_requested": "Dose requested",
+          "retry_wait": "Waiting to retry"
+        },
+        "state_attributes": {
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "off": "Off",
+              "shadow": "Shadow",
+              "auto": "Automatic"
+            }
+          },
+          "proposed_dose": {
+            "name": "Proposed dose"
+          },
+          "blocked_reason": {
+            "name": "Blocked because",
+            "state": {
+              "no_effect": "Doses without effect",
+              "reversed": "Doses with the opposite effect",
+              "not_started": "Doses that did not start"
+            }
+          },
+          "doses_without_effect": {
+            "name": "Doses without effect"
+          },
+          "last_assessment": {
+            "name": "Last dose check"
+          },
+          "remaining_today": {
+            "name": "Remaining today"
+          }
+        }
+      },
+      "chlorine_proposed_dose": {
+        "name": "Chlorine proposed dose"
+      },
+      "chlorine_dosed_today": {
+        "name": "Chlorine dosed today"
+      },
+      "acid_response": {
+        "name": "Acid response",
+        "state_attributes": {
+          "samples": {
+            "name": "Samples"
+          }
+        }
+      },
+      "chlorine_response": {
+        "name": "Chlorine response",
+        "state_attributes": {
+          "samples": {
+            "name": "Samples"
+          }
+        }
+      },
       "acid_remaining": {
         "name": "Remaining"
       },
@@ -432,6 +719,49 @@
       "boost_active": {
         "name": "Boost active"
       },
+      "interlock_alarm": {
+        "name": "Dosing without flow",
+        "state_attributes": {
+          "trips": {
+            "name": "Interlock trips"
+          },
+          "last_trip": {
+            "name": "Last trip"
+          }
+        }
+      },
+      "ph_alarm": {
+        "name": "pH alarm"
+      },
+      "orp_alarm": {
+        "name": "ORP alarm"
+      },
+      "acid_blocked": {
+        "name": "Acid blocked",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "no_effect": "Doses without effect",
+              "reversed": "Doses with the opposite effect",
+              "not_started": "Doses that did not start"
+            }
+          }
+        }
+      },
+      "chlorine_blocked": {
+        "name": "Chlorine blocked",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "no_effect": "Doses without effect",
+              "reversed": "Doses with the opposite effect",
+              "not_started": "Doses that did not start"
+            }
+          }
+        }
+      },
       "acid_bottle_low": {
         "name": "Bottle low"
       },
@@ -446,6 +776,12 @@
       "cancel_boost": {
         "name": "Cancel boost"
       },
+      "acid_resume": {
+        "name": "Resume acid"
+      },
+      "chlorine_resume": {
+        "name": "Resume chlorine"
+      },
       "acid_new_bottle": {
         "name": "New bottle"
       },
@@ -456,6 +792,29 @@
     "number": {
       "boost_duration": {
         "name": "Boost duration"
+      }
+    },
+    "select": {
+      "acid_mode": {
+        "name": "Acid mode",
+        "state": {
+          "off": "Off",
+          "shadow": "Shadow",
+          "auto": "Automatic"
+        }
+      },
+      "chlorine_mode": {
+        "name": "Chlorine mode",
+        "state": {
+          "off": "Off",
+          "shadow": "Shadow",
+          "auto": "Automatic"
+        }
+      }
+    },
+    "switch": {
+      "automatic_management": {
+        "name": "Automatic management"
       }
     }
   },
@@ -509,9 +868,45 @@
           "description": "Volume already used of the bottle, in mL (0 for a full one)."
         }
       }
+    },
+    "dose": {
+      "name": "Manual dose",
+      "description": "Doses a volume of a product now. It respects the interlock and the limits: it is refused if the filtration pump is not running, if the other product is being dosed or was dosed a moment ago, above the maximum dose or above what is left of the daily limit.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Acid (pH) or chlorine (ORP)."
+        },
+        "volume": {
+          "name": "Volume",
+          "description": "Volume to dose, in mL."
+        }
+      }
     }
   },
   "exceptions": {
+    "dose_not_configured": {
+      "message": "The dose action of this product is not set."
+    },
+    "dose_pump_stopped": {
+      "message": "The filtration pump is not running: nothing is dosed without flow."
+    },
+    "dose_above_maximum": {
+      "message": "The volume is above the maximum dose of {maximum} mL."
+    },
+    "dose_daily_limit": {
+      "message": "Only {remaining} mL are left of today's limit."
+    },
+    "dose_bottle_empty": {
+      "message": "The bottle of this product is empty."
+    },
+    "dose_busy": {
+      "message": "A product is being dosed, or the other one was dosed a moment ago. Try again later."
+    },
     "entry_not_found": {
       "message": "There is no loaded PoolWise entry with the ID {entry_id}."
     },

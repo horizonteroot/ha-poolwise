@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from datetime import timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import PropertyMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -184,3 +184,96 @@ async def advance(
         async_fire_time_changed(hass)
         await hass.async_block_till_done()
         remaining -= tick
+
+
+class FakeDoser:
+    """A dosing controller: its actions move the pump states and the counters."""
+
+    PUMPS: ClassVar = {"acid": ACID_PUMP, "chlorine": CHLORINE_PUMP}
+    COUNTERS: ClassVar = {"acid": ACID_COUNTER, "chlorine": CHLORINE_COUNTER}
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.stop_works = True
+        self.dose_starts = True
+        for product, dose, stop in (
+            ("acid", ACID_DOSE, ACID_STOP),
+            ("chlorine", CHLORINE_DOSE, CHLORINE_STOP),
+        ):
+            hass.services.async_register(
+                *dose.split(".", 1), self._handler(f"{product}_dose", product, "on")
+            )
+            hass.services.async_register(
+                *stop.split(".", 1), self._handler(f"{product}_stop", product, "off")
+            )
+
+    def _handler(self, name: str, product: str, state: str):
+        async def _handle(call: ServiceCall) -> None:
+            self.calls.append((name, dict(call.data)))
+            works = self.dose_starts if state == "on" else self.stop_works
+            if works:
+                self.hass.states.async_set(self.PUMPS[product], state)
+
+        return _handle
+
+    def names(self) -> list[str]:
+        """Names of the actions called so far."""
+        return [name for name, _ in self.calls]
+
+    def doses(self) -> list[tuple[str, dict[str, Any]]]:
+        """Dose actions called so far."""
+        return [call for call in self.calls if call[0].endswith("_dose")]
+
+    async def finish(self, product: str, volume: float) -> None:
+        """The peristaltic pump ends its dose: counter up, pump state off."""
+        counter = self.COUNTERS[product]
+        total = float(self.hass.states.get(counter).state) + volume
+        self.hass.states.async_set(counter, str(total), {"unit_of_measurement": "mL"})
+        self.hass.states.async_set(self.PUMPS[product], "off")
+        await self.hass.async_block_till_done()
+
+
+@pytest.fixture
+def doser(hass: HomeAssistant) -> FakeDoser:
+    """Return a fake dosing controller."""
+    return FakeDoser(hass)
+
+
+async def set_mode(hass: HomeAssistant, product: str, mode: str) -> None:
+    """Set the mode of a product."""
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": f"select.poolwise_{product}_mode", "option": mode},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+
+def report(
+    hass: HomeAssistant, *, ph: float | None = None, orp: float | None = None
+) -> None:
+    """The probes report (a fresh reading, even with the same value)."""
+    if ph is not None:
+        hass.states.async_set(PH, str(ph), force_update=True)
+    if orp is not None:
+        hass.states.async_set(
+            ORP, str(orp), {"unit_of_measurement": "mV"}, force_update=True
+        )
+
+
+async def run(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    minutes: int,
+    *,
+    ph: float | None = None,
+    orp: float | None = None,
+) -> None:
+    """Let minutes pass with the probes reporting every minute."""
+    for _ in range(minutes):
+        freezer.tick(timedelta(minutes=1))
+        report(hass, ph=ph, orp=orp)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()

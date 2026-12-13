@@ -1,0 +1,74 @@
+"""Selects of PoolWise: modes changed from the dashboard."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from homeassistant.components.select import SelectEntity, SelectEntityDescription
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import SETTING_ACID_MODE, SETTING_CHLORINE_MODE
+from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
+from .entity import DEVICE_MAIN, PoolWiseEntity
+from .model.chemistry import MODES
+
+PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoolWiseSelectDescription(SelectEntityDescription):
+    """Describe a select bound to a live setting."""
+
+    setting: str
+    device: str = DEVICE_MAIN
+
+
+SELECTS: tuple[PoolWiseSelectDescription, ...] = (
+    PoolWiseSelectDescription(
+        key="acid_mode",
+        setting=SETTING_ACID_MODE,
+        options=MODES,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseSelectDescription(
+        key="chlorine_mode",
+        setting=SETTING_CHLORINE_MODE,
+        options=MODES,
+        entity_category=EntityCategory.CONFIG,
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PoolWiseConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the selects."""
+    coordinator = entry.runtime_data
+    async_add_entities(PoolWiseSettingSelect(coordinator, d) for d in SELECTS)
+
+
+class PoolWiseSettingSelect(PoolWiseEntity, SelectEntity):
+    """Select that edits a live setting."""
+
+    _platform = "select"
+    entity_description: PoolWiseSelectDescription
+
+    def __init__(
+        self, coordinator: PoolWiseCoordinator, description: PoolWiseSelectDescription
+    ) -> None:
+        """Initialise."""
+        super().__init__(coordinator, description.key, description.device)
+        self.entity_description = description
+
+    @property
+    def current_option(self) -> str | None:
+        """Return the setting."""
+        return self.coordinator.live.get(self.entity_description.setting)
+
+    async def async_select_option(self, option: str) -> None:
+        """Change the setting."""
+        self.coordinator.set_live(self.entity_description.setting, option)

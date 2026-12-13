@@ -16,6 +16,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfElectricPotential,
     UnitOfTemperature,
     UnitOfTime,
     UnitOfVolume,
@@ -27,6 +28,7 @@ from homeassistant.util import dt as dt_util
 from .const import FILTRATION_STATUSES, PRODUCT_ACID, PRODUCT_CHLORINE, PRODUCTS
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, TANK_DEVICES, PoolWiseEntity
+from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
 from .model.filtration import FILTRATION_REASONS
 
 PARALLEL_UPDATES = 0
@@ -213,8 +215,128 @@ def _bottle_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
     )
 
 
+def _reading_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
+    def _attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+        settings = c.dosing.controller.settings[product]
+        last = c.dosing.last_valid.get(product)
+        return {
+            "valid_now": c.dosing.values[product] is not None,
+            "measured_at": dt_util.as_local(last[1]).isoformat() if last else None,
+            "setpoint": settings.setpoint,
+            "band_low": settings.band_low,
+            "band_high": settings.band_high,
+        }
+
+    return _attributes
+
+
+def _last_valid(product: str) -> Callable[[PoolWiseCoordinator], float | None]:
+    def _value(c: PoolWiseCoordinator) -> float | None:
+        last = c.dosing.last_valid.get(product)
+        return None if last is None else last[0]
+
+    return _value
+
+
+def _status_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
+    def _attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+        state = c.dosing.controller.states[product]
+        return {
+            "mode": c.dosing.mode(product),
+            "proposed_dose": c.dosing.proposals[product],
+            "blocked_reason": state.blocked,
+            "doses_without_effect": state.no_effect_count,
+            "last_assessment": state.last_assessment,
+            "remaining_today": round(c.dosing.controller.remaining_today(product), 1),
+        }
+
+    return _attributes
+
+
+def _response(product: str, per: float) -> Callable[[PoolWiseCoordinator], Value]:
+    def _value(c: PoolWiseCoordinator) -> Value:
+        response = c.dosing.controller.states[product].response
+        return None if response is None else round(response * per, 4)
+
+    return _value
+
+
+def _chemistry_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
+    return (
+        PoolWiseSensorDescription(
+            key=f"{product}_status",
+            device_class=SensorDeviceClass.ENUM,
+            options=CHEMISTRY_STATUSES,
+            value_fn=lambda c: c.dosing.statuses[product],
+            attributes_fn=_status_attributes(product),
+        ),
+        PoolWiseSensorDescription(
+            key=f"{product}_proposed_dose",
+            device_class=SensorDeviceClass.VOLUME,
+            native_unit_of_measurement=UnitOfVolume.MILLILITERS,
+            suggested_display_precision=0,
+            value_fn=lambda c: c.dosing.proposals[product] or 0.0,
+        ),
+        PoolWiseSensorDescription(
+            key=f"{product}_dosed_today",
+            device_class=SensorDeviceClass.VOLUME,
+            native_unit_of_measurement=UnitOfVolume.MILLILITERS,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            suggested_display_precision=0,
+            value_fn=lambda c: round(
+                c.dosing.controller.states[product].dosed_today, 1
+            ),
+        ),
+    )
+
+
+CHEMISTRY_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
+    PoolWiseSensorDescription(
+        key="ph",
+        device_class=SensorDeviceClass.PH,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=_last_valid(PRODUCT_ACID),
+        attributes_fn=_reading_attributes(PRODUCT_ACID),
+    ),
+    PoolWiseSensorDescription(
+        key="orp",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.MILLIVOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=_last_valid(PRODUCT_CHLORINE),
+        attributes_fn=_reading_attributes(PRODUCT_CHLORINE),
+    ),
+    *_chemistry_sensors(PRODUCT_ACID),
+    *_chemistry_sensors(PRODUCT_CHLORINE),
+    PoolWiseSensorDescription(
+        key="acid_response",
+        native_unit_of_measurement="pH/100 mL",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=3,
+        value_fn=_response(PRODUCT_ACID, 100.0),
+        attributes_fn=lambda c: {
+            "samples": len(c.dosing.controller.states[PRODUCT_ACID].responses)
+        },
+    ),
+    PoolWiseSensorDescription(
+        key="chlorine_response",
+        native_unit_of_measurement="mV/100 mL",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=1,
+        value_fn=_response(PRODUCT_CHLORINE, 100.0),
+        attributes_fn=lambda c: {
+            "samples": len(c.dosing.controller.states[PRODUCT_CHLORINE].responses)
+        },
+    ),
+)
+
 SENSORS: tuple[PoolWiseSensorDescription, ...] = (
     *MAIN_SENSORS,
+    *CHEMISTRY_SENSORS,
     *_bottle_sensors(PRODUCT_ACID),
     *_bottle_sensors(PRODUCT_CHLORINE),
 )

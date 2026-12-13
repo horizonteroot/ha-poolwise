@@ -50,6 +50,43 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
         value_fn=lambda c: c.boost.active,
     ),
     PoolWiseBinarySensorDescription(
+        key="interlock_alarm",
+        device_class=BinarySensorDeviceClass.SAFETY,
+        value_fn=lambda c: any(c.dosing.unconfirmed.values()),
+        attributes_fn=lambda c: {
+            "trips": c.dosing.interlock_trips,
+            "last_trip": c.dosing.last_interlock,
+        },
+    ),
+    PoolWiseBinarySensorDescription(
+        key="ph_alarm",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: c.dosing.alarm(PRODUCT_ACID),
+    ),
+    PoolWiseBinarySensorDescription(
+        key="orp_alarm",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: c.dosing.alarm(PRODUCT_CHLORINE),
+    ),
+    PoolWiseBinarySensorDescription(
+        key="acid_blocked",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: c.dosing.controller.states[PRODUCT_ACID].blocked is not None,
+        attributes_fn=lambda c: {
+            "reason": c.dosing.controller.states[PRODUCT_ACID].blocked
+        },
+    ),
+    PoolWiseBinarySensorDescription(
+        key="chlorine_blocked",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: (
+            c.dosing.controller.states[PRODUCT_CHLORINE].blocked is not None
+        ),
+        attributes_fn=lambda c: {
+            "reason": c.dosing.controller.states[PRODUCT_CHLORINE].blocked
+        },
+    ),
+    PoolWiseBinarySensorDescription(
         key="acid_bottle_low",
         device=DEVICE_ACID_TANK,
         device_class=BinarySensorDeviceClass.PROBLEM,

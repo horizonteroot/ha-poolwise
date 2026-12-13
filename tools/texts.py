@@ -49,6 +49,27 @@ STEPS: dict[str, tuple[Pair, Pair | None]] = {
             "Cómo se calculan las horas de cada día a partir de la temperatura del agua.",
         ),
     ),
+    "chemistry": (
+        ("Chemistry: common rules", "Química: reglas comunes"),
+        (
+            "Rules shared by both products. The interlock with the filtration pump is not an option: it is always on.",
+            "Reglas comunes a los dos productos. El enclavamiento con la depuradora no es una opción: está siempre activo.",
+        ),
+    ),
+    "ph": (
+        ("pH and acid", "pH y ácido"),
+        (
+            "Setpoint and ranges of the pH, and limits of the acid doses.",
+            "Consigna y rangos del pH, y límites de las dosis de ácido.",
+        ),
+    ),
+    "orp": (
+        ("ORP and chlorine", "ORP y cloro"),
+        (
+            "Setpoint and ranges of the ORP, and limits of the chlorine doses.",
+            "Consigna y rangos del ORP, y límites de las dosis de cloro.",
+        ),
+    ),
 }
 
 # Sections of the options menu, in order.
@@ -57,6 +78,9 @@ MENU_STEPS: tuple[str, ...] = (
     "controller",
     "environment",
     "filtration",
+    "chemistry",
+    "ph",
+    "orp",
     "bottles",
 )
 
@@ -400,12 +424,260 @@ FIELDS: dict[str, tuple[Pair, Pair]] = {
             "Una garrafa también está baja cuando, al ritmo medio, durará estos días o menos.",
         ),
     ),
+    "min_flow_minutes": (
+        ("Flow before trusting the probes", "Caudal antes de fiarse de las sondas"),
+        (
+            "Minutes the pump must have been running before the pH and ORP readings are used.",
+            "Minutos que la bomba debe llevar en marcha antes de usar las lecturas de pH y ORP.",
+        ),
+    ),
+    "reading_max_age": (
+        ("Reading valid for", "Validez de una lectura"),
+        (
+            "A reading not reported for this many minutes is not used.",
+            "Una lectura que lleva estos minutos sin actualizarse no se usa.",
+        ),
+    ),
+    "product_gap": (
+        ("Pause between products", "Pausa entre productos"),
+        (
+            "Minutes between the end of a dose of one product and a dose of the other. The two are never dosed at once.",
+            "Minutos entre el final de una dosis de un producto y una dosis del otro. Nunca se dosifican los dos a la vez.",
+        ),
+    ),
+    "chlorine_max_ph": (
+        ("Highest pH to dose chlorine", "pH máximo para dosificar cloro"),
+        (
+            "Chlorine is only dosed with the pH below this: the ORP depends on the pH, and at a high pH chlorine hardly acts.",
+            "El cloro solo se dosifica con el pH por debajo de esto: el ORP depende del pH y con el pH alto el cloro apenas actúa.",
+        ),
+    ),
+    "alarm_delay": (
+        ("Alarm delay", "Retardo de las alarmas"),
+        (
+            "Minutes the pH or the ORP must stay out of its alarm range before a warning is sent.",
+            "Minutos que el pH o el ORP deben seguir fuera de su rango de alarma antes de avisar.",
+        ),
+    ),
+    "dose_volume_field": (
+        ("Volume field of the dose action", "Campo de volumen de la acción de dosis"),
+        (
+            "Name of the field of the dose action that takes the volume in mL.",
+            "Nombre del campo de la acción de dosis que recibe el volumen en mL.",
+        ),
+    ),
+    "dose_duration_field": (
+        (
+            "Duration field of the dose action",
+            "Campo de duración de la acción de dosis",
+        ),
+        (
+            "Name of the field that takes the duration in minutes. Empty if the action has none (not recommended: the duration bounds the dose).",
+            "Nombre del campo que recibe la duración en minutos. Vacío si la acción no lo tiene (no recomendado: la duración acota la dosis).",
+        ),
+    ),
+    "ph_setpoint": (
+        ("pH setpoint", "Consigna de pH"),
+        ("The value PoolWise aims for.", "El valor al que apunta PoolWise."),
+    ),
+    "ph_hysteresis": (
+        ("Hysteresis", "Histéresis"),
+        (
+            "A dose is only given when the pH is this far from the setpoint.",
+            "Solo se dosifica cuando el pH se aleja esto de la consigna.",
+        ),
+    ),
+    "ph_band_low": (
+        ("Ideal band, low", "Banda ideal, mínimo"),
+        ("Lower end of the ideal band.", "Extremo inferior de la banda ideal."),
+    ),
+    "ph_band_high": (
+        ("Ideal band, high", "Banda ideal, máximo"),
+        ("Upper end of the ideal band.", "Extremo superior de la banda ideal."),
+    ),
+    "ph_alarm_low": (
+        ("Alarm below", "Alarma por debajo de"),
+        (
+            "A warning is sent when the pH stays below this.",
+            "Se avisa cuando el pH se mantiene por debajo de esto.",
+        ),
+    ),
+    "ph_alarm_high": (
+        ("Alarm above", "Alarma por encima de"),
+        (
+            "A warning is sent when the pH stays above this.",
+            "Se avisa cuando el pH se mantiene por encima de esto.",
+        ),
+    ),
+    "ph_valid_min": (
+        ("Credible range, low", "Rango creíble, mínimo"),
+        (
+            "A reading below this is a probe fault, not the water: nothing is dosed on it.",
+            "Una lectura por debajo de esto es un fallo de sonda, no el agua: no se dosifica con ella.",
+        ),
+    ),
+    "ph_valid_max": (
+        ("Credible range, high", "Rango creíble, máximo"),
+        (
+            "A reading above this is a probe fault, not the water: nothing is dosed on it.",
+            "Una lectura por encima de esto es un fallo de sonda, no el agua: no se dosifica con ella.",
+        ),
+    ),
+    "orp_setpoint": (
+        ("ORP setpoint", "Consigna de ORP"),
+        ("The value PoolWise aims for.", "El valor al que apunta PoolWise."),
+    ),
+    "orp_hysteresis": (
+        ("Hysteresis", "Histéresis"),
+        (
+            "A dose is only given when the ORP is this far from the setpoint.",
+            "Solo se dosifica cuando el ORP se aleja esto de la consigna.",
+        ),
+    ),
+    "orp_band_low": (
+        ("Ideal band, low", "Banda ideal, mínimo"),
+        ("Lower end of the ideal band.", "Extremo inferior de la banda ideal."),
+    ),
+    "orp_band_high": (
+        ("Ideal band, high", "Banda ideal, máximo"),
+        ("Upper end of the ideal band.", "Extremo superior de la banda ideal."),
+    ),
+    "orp_alarm_low": (
+        ("Alarm below", "Alarma por debajo de"),
+        (
+            "A warning is sent when the ORP stays below this.",
+            "Se avisa cuando el ORP se mantiene por debajo de esto.",
+        ),
+    ),
+    "orp_alarm_high": (
+        ("Alarm above", "Alarma por encima de"),
+        (
+            "A warning is sent when the ORP stays above this.",
+            "Se avisa cuando el ORP se mantiene por encima de esto.",
+        ),
+    ),
+    "orp_valid_min": (
+        ("Credible range, low", "Rango creíble, mínimo"),
+        (
+            "A reading below this is a probe fault, not the water: nothing is dosed on it.",
+            "Una lectura por debajo de esto es un fallo de sonda, no el agua: no se dosifica con ella.",
+        ),
+    ),
+    "orp_valid_max": (
+        ("Credible range, high", "Rango creíble, máximo"),
+        (
+            "A reading above this is a probe fault, not the water: nothing is dosed on it.",
+            "Una lectura por encima de esto es un fallo de sonda, no el agua: no se dosifica con ella.",
+        ),
+    ),
+    "acid_fixed_dose": (
+        ("Dose without a learned response", "Dosis sin respuesta aprendida"),
+        (
+            "Volume of each acid dose until PoolWise has measured how the pool responds.",
+            "Volumen de cada dosis de ácido hasta que PoolWise haya medido cómo responde la piscina.",
+        ),
+    ),
+    "acid_min_dose": (
+        ("Minimum dose", "Dosis mínima"),
+        ("Smallest acid dose.", "Dosis de ácido más pequeña."),
+    ),
+    "acid_max_dose": (
+        ("Maximum dose", "Dosis máxima"),
+        (
+            "Largest acid dose, also for a manual dose. A hard limit: nothing learned goes past it.",
+            "Dosis de ácido más grande, también para una dosis manual. Límite duro: nada de lo aprendido lo supera.",
+        ),
+    ),
+    "acid_daily_limit": (
+        ("Daily limit", "Tope diario"),
+        (
+            "Most acid dosed in a day, whoever dosed it. A hard limit: nothing learned goes past it.",
+            "Máximo de ácido dosificado en un día, lo haya dosificado quien sea. Límite duro: nada de lo aprendido lo supera.",
+        ),
+    ),
+    "acid_mixing_minutes": (
+        ("Mixing time", "Tiempo de mezcla"),
+        (
+            "Minutes to wait after a dose before measuring its effect and dosing again. The smart mode learns it.",
+            "Minutos de espera tras una dosis antes de medir su efecto y volver a dosificar. El modo inteligente lo aprende.",
+        ),
+    ),
+    "acid_min_effect": (
+        (
+            "Smallest change that counts as effect",
+            "Cambio mínimo que cuenta como efecto",
+        ),
+        (
+            "A dose that moves the pH less than this had no effect. Two in a row block the product.",
+            "Una dosis que mueve el pH menos que esto no ha hecho efecto. Dos seguidas bloquean el producto.",
+        ),
+    ),
+    "acid_flow_rate": (
+        ("Peristaltic pump flow rate", "Caudal de la peristáltica"),
+        (
+            "Used to give each dose a bounded duration, so the pump stops by itself even if Home Assistant goes down.",
+            "Se usa para dar a cada dosis una duración acotada, de modo que la peristáltica pare sola aunque Home Assistant caiga.",
+        ),
+    ),
+    "chlorine_fixed_dose": (
+        ("Dose without a learned response", "Dosis sin respuesta aprendida"),
+        (
+            "Volume of each chlorine dose until PoolWise has measured how the pool responds.",
+            "Volumen de cada dosis de cloro hasta que PoolWise haya medido cómo responde la piscina.",
+        ),
+    ),
+    "chlorine_min_dose": (
+        ("Minimum dose", "Dosis mínima"),
+        ("Smallest chlorine dose.", "Dosis de cloro más pequeña."),
+    ),
+    "chlorine_max_dose": (
+        ("Maximum dose", "Dosis máxima"),
+        (
+            "Largest chlorine dose, also for a manual dose. A hard limit: nothing learned goes past it.",
+            "Dosis de cloro más grande, también para una dosis manual. Límite duro: nada de lo aprendido lo supera.",
+        ),
+    ),
+    "chlorine_daily_limit": (
+        ("Daily limit", "Tope diario"),
+        (
+            "Most chlorine dosed in a day, whoever dosed it. A hard limit: nothing learned goes past it.",
+            "Máximo de cloro dosificado en un día, lo haya dosificado quien sea. Límite duro: nada de lo aprendido lo supera.",
+        ),
+    ),
+    "chlorine_mixing_minutes": (
+        ("Mixing time", "Tiempo de mezcla"),
+        (
+            "Minutes to wait after a dose before measuring its effect and dosing again. The smart mode learns it.",
+            "Minutos de espera tras una dosis antes de medir su efecto y volver a dosificar. El modo inteligente lo aprende.",
+        ),
+    ),
+    "chlorine_min_effect": (
+        (
+            "Smallest change that counts as effect",
+            "Cambio mínimo que cuenta como efecto",
+        ),
+        (
+            "A dose that moves the ORP less than this had no effect. Two in a row block the product.",
+            "Una dosis que mueve el ORP menos que esto no ha hecho efecto. Dos seguidas bloquean el producto.",
+        ),
+    ),
+    "chlorine_flow_rate": (
+        ("Peristaltic pump flow rate", "Caudal de la peristáltica"),
+        (
+            "Used to give each dose a bounded duration, so the pump stops by itself even if Home Assistant goes down.",
+            "Se usa para dar a cada dosis una duración acotada, de modo que la peristáltica pare sola aunque Home Assistant caiga.",
+        ),
+    ),
 }
 
 ERRORS: dict[str, Pair] = {
     "invalid_action": (
         "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
         "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+    ),
+    "setpoint_outside_band": (
+        "The setpoint must be inside the ideal band.",
+        "La consigna debe estar dentro de la banda ideal.",
     ),
     "min_above_max": (
         "The maximum must not be below the minimum.",
@@ -428,6 +700,85 @@ FILTRATION_REASON_STATES: dict[str, Pair] = {
     "smart": ("Learned model", "Modelo aprendido"),
     "chemistry": ("Chemistry needs circulation", "La química pide circulación"),
 }
+
+
+CHEMISTRY_STATUS_STATES: dict[str, Pair] = {
+    "off": ("Off", "Apagado"),
+    "management_off": ("Automatic management off", "Gestión automática apagada"),
+    "not_configured": ("Dose actions not set", "Acciones de dosis sin configurar"),
+    "pump_off": ("Waiting for the pump", "Esperando a la bomba"),
+    "waiting_flow": ("Waiting for flow", "Esperando caudal"),
+    "no_reading": ("No reading", "Sin lectura"),
+    "stale_reading": ("Reading too old", "Lectura antigua"),
+    "out_of_range": ("Reading not credible", "Lectura no creíble"),
+    "verifying": ("Probe being checked", "Verificando la sonda"),
+    "dosing": ("Dosing", "Dosificando"),
+    "mixing": ("Mixing", "Mezclando"),
+    "blocked": ("Blocked", "Bloqueado"),
+    "in_range": ("Fine", "Correcto"),
+    "cannot_correct": ("Cannot correct", "No puede corregir"),
+    "ph_first": ("pH goes first", "Primero el pH"),
+    "ph_too_high": ("pH too high", "pH demasiado alto"),
+    "low_confidence": ("Probe not trusted", "Sonda no fiable"),
+    "bottle_empty": ("Bottle empty", "Garrafa vacía"),
+    "waiting_other": ("Pause between products", "Pausa entre productos"),
+    "daily_limit": ("Daily limit reached", "Tope diario alcanzado"),
+    "would_dose": ("Would dose (shadow)", "Dosificaría (sombra)"),
+    "dose_requested": ("Dose requested", "Dosis pedida"),
+    "retry_wait": ("Waiting to retry", "Esperando para reintentar"),
+}
+MODE_STATES: dict[str, Pair] = {
+    "off": ("Off", "Apagado"),
+    "shadow": ("Shadow", "Sombra"),
+    "auto": ("Automatic", "Automático"),
+}
+BLOCK_STATES: dict[str, Pair] = {
+    "no_effect": ("Doses without effect", "Dosis sin efecto"),
+    "reversed": ("Doses with the opposite effect", "Dosis con efecto contrario"),
+    "not_started": ("Doses that did not start", "Dosis que no arrancaron"),
+}
+
+
+def _chemistry_sensors(product: str, en: str, es: str) -> dict[str, Any]:
+    return {
+        f"{product}_status": {
+            "name": (f"{en} status", f"Estado del {es.lower()}"),
+            "state": CHEMISTRY_STATUS_STATES,
+            "attributes": {
+                "mode": {"name": ("Mode", "Modo"), "state": MODE_STATES},
+                "proposed_dose": ("Proposed dose", "Dosis propuesta"),
+                "blocked_reason": {
+                    "name": ("Blocked because", "Bloqueado por"),
+                    "state": BLOCK_STATES,
+                },
+                "doses_without_effect": (
+                    "Doses without effect",
+                    "Dosis sin efecto",
+                ),
+                "last_assessment": ("Last dose check", "Última comprobación de dosis"),
+                "remaining_today": ("Remaining today", "Restante hoy"),
+            },
+        },
+        f"{product}_proposed_dose": {
+            "name": (f"{en} proposed dose", f"Dosis propuesta de {es.lower()}")
+        },
+        f"{product}_dosed_today": {
+            "name": (f"{en} dosed today", f"{es} dosificado hoy")
+        },
+    }
+
+
+def _reading_sensor(en: str, es: str) -> dict[str, Any]:
+    return {
+        "name": (en, es),
+        "attributes": {
+            "valid_now": ("Valid now", "Válida ahora"),
+            "measured_at": ("Measured at", "Medida a las"),
+            "setpoint": ("Setpoint", "Consigna"),
+            "band_low": ("Ideal band, low", "Banda ideal, mínimo"),
+            "band_high": ("Ideal band, high", "Banda ideal, máximo"),
+        },
+    }
 
 
 def _bottle_sensors(product: str, en: str, es: str) -> dict[str, Any]:
@@ -506,6 +857,18 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
             "attributes": {"text": ("Full text", "Texto completo")},
         },
         "boost_end": {"name": ("Boost end", "Fin del Boost")},
+        "ph": _reading_sensor("pH", "pH"),
+        "orp": _reading_sensor("ORP", "ORP"),
+        **_chemistry_sensors("acid", "Acid", "Ácido"),
+        **_chemistry_sensors("chlorine", "Chlorine", "Cloro"),
+        "acid_response": {
+            "name": ("Acid response", "Respuesta al ácido"),
+            "attributes": {"samples": ("Samples", "Muestras")},
+        },
+        "chlorine_response": {
+            "name": ("Chlorine response", "Respuesta al cloro"),
+            "attributes": {"samples": ("Samples", "Muestras")},
+        },
         **_bottle_sensors("acid", "Acid", "Ácido"),
         **_bottle_sensors("chlorine", "Chlorine", "Cloro"),
     },
@@ -519,17 +882,52 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
             "attributes": {"reasons": ("Reasons", "Motivos")},
         },
         "boost_active": {"name": ("Boost active", "Boost activo")},
+        "interlock_alarm": {
+            "name": ("Dosing without flow", "Dosificación sin caudal"),
+            "attributes": {
+                "trips": ("Interlock trips", "Actuaciones del enclavamiento"),
+                "last_trip": ("Last trip", "Última actuación"),
+            },
+        },
+        "ph_alarm": {"name": ("pH alarm", "Alarma de pH")},
+        "orp_alarm": {"name": ("ORP alarm", "Alarma de ORP")},
+        "acid_blocked": {
+            "name": ("Acid blocked", "Ácido bloqueado"),
+            "attributes": {
+                "reason": {"name": ("Reason", "Motivo"), "state": BLOCK_STATES}
+            },
+        },
+        "chlorine_blocked": {
+            "name": ("Chlorine blocked", "Cloro bloqueado"),
+            "attributes": {
+                "reason": {"name": ("Reason", "Motivo"), "state": BLOCK_STATES}
+            },
+        },
         "acid_bottle_low": {"name": ("Bottle low", "Garrafa baja")},
         "chlorine_bottle_low": {"name": ("Bottle low", "Garrafa baja")},
     },
     "button": {
         "boost": {"name": ("Boost", "Boost")},
         "cancel_boost": {"name": ("Cancel boost", "Cancelar Boost")},
+        "acid_resume": {"name": ("Resume acid", "Reanudar ácido")},
+        "chlorine_resume": {"name": ("Resume chlorine", "Reanudar cloro")},
         "acid_new_bottle": {"name": ("New bottle", "Garrafa nueva")},
         "chlorine_new_bottle": {"name": ("New bottle", "Garrafa nueva")},
     },
     "number": {
         "boost_duration": {"name": ("Boost duration", "Duración del Boost")},
+    },
+    "select": {
+        "acid_mode": {"name": ("Acid mode", "Modo del ácido"), "state": MODE_STATES},
+        "chlorine_mode": {
+            "name": ("Chlorine mode", "Modo del cloro"),
+            "state": MODE_STATES,
+        },
+    },
+    "switch": {
+        "automatic_management": {
+            "name": ("Automatic management", "Gestión automática")
+        },
     },
 }
 
@@ -598,7 +996,47 @@ SERVICES: dict[str, dict[str, Any]] = {
     },
 }
 
+SERVICES["dose"] = {
+    "name": ("Manual dose", "Dosis manual"),
+    "description": (
+        "Doses a volume of a product now. It respects the interlock and the limits: it is refused if the filtration pump is not running, if the other product is being dosed or was dosed a moment ago, above the maximum dose or above what is left of the daily limit.",
+        "Dosifica ahora un volumen de un producto. Respeta el enclavamiento y los topes: se rechaza si la depuradora no está en marcha, si se está dosificando el otro producto o se acaba de dosificar, por encima de la dosis máxima o de lo que queda del tope diario.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "product": PRODUCT_FIELD,
+        "volume": (
+            ("Volume", "Volumen"),
+            ("Volume to dose, in mL.", "Volumen que se dosifica, en mL."),
+        ),
+    },
+}
+
 EXCEPTIONS: dict[str, Pair] = {
+    "dose_not_configured": (
+        "The dose action of this product is not set.",
+        "La acción de dosis de este producto no está configurada.",
+    ),
+    "dose_pump_stopped": (
+        "The filtration pump is not running: nothing is dosed without flow.",
+        "La depuradora no está en marcha: no se dosifica sin caudal.",
+    ),
+    "dose_above_maximum": (
+        "The volume is above the maximum dose of {maximum} mL.",
+        "El volumen supera la dosis máxima de {maximum} mL.",
+    ),
+    "dose_daily_limit": (
+        "Only {remaining} mL are left of today's limit.",
+        "Solo quedan {remaining} mL del tope de hoy.",
+    ),
+    "dose_bottle_empty": (
+        "The bottle of this product is empty.",
+        "La garrafa de este producto está vacía.",
+    ),
+    "dose_busy": (
+        "A product is being dosed, or the other one was dosed a moment ago. Try again later.",
+        "Se está dosificando un producto, o el otro se acaba de dosificar. Inténtalo más tarde.",
+    ),
     "entry_not_found": (
         "There is no loaded PoolWise entry with the ID {entry_id}.",
         "No hay ninguna entrada de PoolWise cargada con el ID {entry_id}.",

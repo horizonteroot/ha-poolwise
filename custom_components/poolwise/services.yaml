@@ -39,3 +39,17 @@ new_bottle:
           step: 1
           unit_of_measurement: mL
           mode: box
+
+dose:
+  fields:
+    config_entry_id: *entry
+    product: *product
+    volume:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 2000
+          step: 1
+          unit_of_measurement: mL
+          mode: box

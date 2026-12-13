@@ -127,6 +127,47 @@ INITIAL_CONSUMED_KEYS = {
     PRODUCT_CHLORINE: CONF_CHLORINE_INITIAL_CONSUMED,
 }
 
+# --- Chemistry ---------------------------------------------------------------
+CONF_MIN_FLOW_MINUTES = "min_flow_minutes"
+CONF_READING_MAX_AGE = "reading_max_age"
+CONF_PRODUCT_GAP = "product_gap"
+CONF_CHLORINE_MAX_PH = "chlorine_max_ph"
+CONF_ALARM_DELAY = "alarm_delay"
+CONF_DOSE_VOLUME_FIELD = "dose_volume_field"
+CONF_DOSE_DURATION_FIELD = "dose_duration_field"
+
+CONF_PH_SETPOINT = "ph_setpoint"
+CONF_PH_HYSTERESIS = "ph_hysteresis"
+CONF_PH_BAND_LOW = "ph_band_low"
+CONF_PH_BAND_HIGH = "ph_band_high"
+CONF_PH_ALARM_LOW = "ph_alarm_low"
+CONF_PH_ALARM_HIGH = "ph_alarm_high"
+CONF_PH_VALID_MIN = "ph_valid_min"
+CONF_PH_VALID_MAX = "ph_valid_max"
+CONF_ORP_SETPOINT = "orp_setpoint"
+CONF_ORP_HYSTERESIS = "orp_hysteresis"
+CONF_ORP_BAND_LOW = "orp_band_low"
+CONF_ORP_BAND_HIGH = "orp_band_high"
+CONF_ORP_ALARM_LOW = "orp_alarm_low"
+CONF_ORP_ALARM_HIGH = "orp_alarm_high"
+CONF_ORP_VALID_MIN = "orp_valid_min"
+CONF_ORP_VALID_MAX = "orp_valid_max"
+
+CONF_ACID_MIN_DOSE = "acid_min_dose"
+CONF_ACID_MAX_DOSE = "acid_max_dose"
+CONF_ACID_FIXED_DOSE = "acid_fixed_dose"
+CONF_ACID_DAILY_LIMIT = "acid_daily_limit"
+CONF_ACID_MIXING_MINUTES = "acid_mixing_minutes"
+CONF_ACID_FLOW_RATE = "acid_flow_rate"
+CONF_ACID_MIN_EFFECT = "acid_min_effect"
+CONF_CHLORINE_MIN_DOSE = "chlorine_min_dose"
+CONF_CHLORINE_MAX_DOSE = "chlorine_max_dose"
+CONF_CHLORINE_FIXED_DOSE = "chlorine_fixed_dose"
+CONF_CHLORINE_DAILY_LIMIT = "chlorine_daily_limit"
+CONF_CHLORINE_MIXING_MINUTES = "chlorine_mixing_minutes"
+CONF_CHLORINE_FLOW_RATE = "chlorine_flow_rate"
+CONF_CHLORINE_MIN_EFFECT = "chlorine_min_effect"
+
 # Entity inputs: stored as None when not set.
 ENTITY_KEYS: tuple[str, ...] = (
     CONF_PUMP_SWITCH,
@@ -208,18 +249,67 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_CHLORINE_INITIAL_CONSUMED: 0.0,
     CONF_BOTTLE_LOW_PERCENT: 10.0,
     CONF_BOTTLE_LOW_DAYS: 7.0,
+    CONF_MIN_FLOW_MINUTES: 15.0,
+    CONF_READING_MAX_AGE: 10.0,
+    CONF_PRODUCT_GAP: 15.0,
+    CONF_CHLORINE_MAX_PH: 7.8,
+    CONF_ALARM_DELAY: 30.0,
+    CONF_DOSE_VOLUME_FIELD: "my_volume",
+    CONF_DOSE_DURATION_FIELD: "my_duration",
+    CONF_PH_SETPOINT: 7.4,
+    CONF_PH_HYSTERESIS: 0.1,
+    CONF_PH_BAND_LOW: 7.2,
+    CONF_PH_BAND_HIGH: 7.6,
+    CONF_PH_ALARM_LOW: 6.8,
+    CONF_PH_ALARM_HIGH: 8.0,
+    CONF_PH_VALID_MIN: 6.0,
+    CONF_PH_VALID_MAX: 9.0,
+    CONF_ORP_SETPOINT: 700.0,
+    CONF_ORP_HYSTERESIS: 20.0,
+    CONF_ORP_BAND_LOW: 650.0,
+    CONF_ORP_BAND_HIGH: 750.0,
+    CONF_ORP_ALARM_LOW: 550.0,
+    CONF_ORP_ALARM_HIGH: 800.0,
+    CONF_ORP_VALID_MIN: 150.0,
+    CONF_ORP_VALID_MAX: 950.0,
+    CONF_ACID_MIN_DOSE: 50.0,
+    CONF_ACID_MAX_DOSE: 300.0,
+    CONF_ACID_FIXED_DOSE: 150.0,
+    CONF_ACID_DAILY_LIMIT: 1000.0,
+    CONF_ACID_MIXING_MINUTES: 60.0,
+    CONF_ACID_FLOW_RATE: 50.0,
+    CONF_ACID_MIN_EFFECT: 0.02,
+    CONF_CHLORINE_MIN_DOSE: 50.0,
+    CONF_CHLORINE_MAX_DOSE: 300.0,
+    CONF_CHLORINE_FIXED_DOSE: 150.0,
+    CONF_CHLORINE_DAILY_LIMIT: 1000.0,
+    CONF_CHLORINE_MIXING_MINUTES: 60.0,
+    CONF_CHLORINE_FLOW_RATE: 50.0,
+    CONF_CHLORINE_MIN_EFFECT: 3.0,
 }
 
 # --- Settings changed from entities (kept in the store, not in options) ----
 SETTING_BOOST_DURATION = "boost_duration"  # h
+SETTING_MANAGEMENT = "management"  # master switch of the automatic management
+SETTING_ACID_MODE = "acid_mode"
+SETTING_CHLORINE_MODE = "chlorine_mode"
+MODE_SETTINGS = {
+    PRODUCT_ACID: SETTING_ACID_MODE,
+    PRODUCT_CHLORINE: SETTING_CHLORINE_MODE,
+}
 DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_BOOST_DURATION: 2.0,
+    SETTING_MANAGEMENT: True,
+    SETTING_ACID_MODE: "shadow",
+    SETTING_CHLORINE_MODE: "shadow",
 }
 
 # --- Services --------------------------------------------------------------
 SERVICE_BOOST = "boost"
 SERVICE_CANCEL_BOOST = "cancel_boost"
 SERVICE_NEW_BOTTLE = "new_bottle"
+SERVICE_DOSE = "dose"
+ATTR_VOLUME = "volume"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_DURATION = "duration"
 ATTR_PRODUCT = "product"

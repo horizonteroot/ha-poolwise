@@ -82,6 +82,107 @@ MESSAGES: dict[str, dict[str, str]] = {
 }
 
 
+# Chemistry: one sentence per status of a product, and the warnings.
+_CHEMISTRY: dict[str, dict[str, str]] = {
+    "en": {
+        "probe_ph": "pH",
+        "probe_orp": "ORP",
+        "chem_off": "{probe} {value}: {product} dosing is off.",
+        "chem_management_off": "{probe} {value}: automatic management is off.",
+        "chem_not_configured": "{probe} {value}: {volume} mL of {product} needed, but its dose and stop actions are not set.",
+        "chem_pump_off": "{probe} {value} (last reading with flow): {product} waits for the pump.",
+        "chem_waiting_flow": "{probe}: waiting for the water to flow long enough to trust the reading.",
+        "chem_no_reading": "{probe}: there is no reading.",
+        "chem_stale_reading": "{probe}: the reading is too old.",
+        "chem_out_of_range": "{probe}: the reading is not credible, {product} is not dosed.",
+        "chem_verifying": "{probe}: the probe is being checked, {product} is not dosed.",
+        "chem_dosing": "{probe} {value}: dosing {product}.",
+        "chem_mixing": "{probe} {value}: waiting for the {product} to mix before measuring again.",
+        "chem_blocked": "{probe} {value}: {product} is blocked, its doses had no effect.",
+        "chem_in_range": "{probe} {value}: fine.",
+        "chem_cannot_correct": "{probe} {value}: out of its band on the side {product} cannot correct.",
+        "chem_ph_first": "{probe} {value}: {product} waits, the pH goes first.",
+        "chem_ph_too_high": "{probe} {value}: {product} waits, the pH is too high for it to work.",
+        "chem_low_confidence": "{probe} {value}: the probe is not trusted, {product} is not dosed.",
+        "chem_bottle_empty": "{probe} {value}: the {product} bottle is empty.",
+        "chem_waiting_other": "{probe} {value}: {volume} mL of {product} after the pause between products.",
+        "chem_daily_limit": "{probe} {value}: the daily limit of {product} is reached.",
+        "chem_would_dose": "{probe} {value}: would dose {volume} mL of {product} (shadow mode).",
+        "chem_dose_requested": "{probe} {value}: dosing {volume} mL of {product}.",
+        "chem_retry_wait": "{probe} {value}: the last {product} dose did not start, trying again shortly.",
+        "interlock_title": "PoolWise: {product} dosing stopped",
+        "interlock": "The filtration pump is not running: the {product} dose in progress was stopped so product does not build up in the injection chamber.",
+        "interlock_unconfirmed_title": "PoolWise: the {product} pump does not stop",
+        "interlock_unconfirmed": "The filtration pump is not running and the {product} pump still reports it is dosing after several stop requests. Check the controller now. PoolWise keeps asking it to stop.",
+        "blocked_no_effect_title": "PoolWise: {product} blocked",
+        "blocked_no_effect": "Two {product} doses in a row had no effect. Check the probe, that the bottle is not empty and that the peristaltic pump is primed, then press Resume.",
+        "blocked_reversed_title": "PoolWise: {product} blocked",
+        "blocked_reversed": "After two {product} doses in a row the reading moved the wrong way. Check the probe and that each bottle is on its pump, then press Resume.",
+        "blocked_not_started_title": "PoolWise: {product} blocked",
+        "blocked_not_started": "Three {product} doses in a row did not start. Check the controller and its dose action, then press Resume.",
+        "daily_limit_title": "PoolWise: daily limit of {product}",
+        "daily_limit": "The daily limit of {limit} mL of {product} is reached and the water still needs correcting. No more is dosed today.",
+        "ph_low_title": "PoolWise: pH low",
+        "ph_low": "The pH is {value}, below {limit}.",
+        "ph_high_title": "PoolWise: pH high",
+        "ph_high": "The pH is {value}, above {limit}.",
+        "orp_low_title": "PoolWise: ORP low",
+        "orp_low": "The ORP is {value} mV, below {limit} mV.",
+        "orp_high_title": "PoolWise: ORP high",
+        "orp_high": "The ORP is {value} mV, above {limit} mV.",
+    },
+    "es": {
+        "probe_ph": "pH",
+        "probe_orp": "ORP",
+        "chem_off": "{probe} {value}: la dosificación de {product} está apagada.",
+        "chem_management_off": "{probe} {value}: la gestión automática está apagada.",
+        "chem_not_configured": "{probe} {value}: hacen falta {volume} mL de {product}, pero no están configuradas sus acciones de dosis y parada.",
+        "chem_pump_off": "{probe} {value} (última lectura con caudal): el {product} espera a la bomba.",
+        "chem_waiting_flow": "{probe}: esperando a que el agua circule lo suficiente para fiarse de la lectura.",
+        "chem_no_reading": "{probe}: no hay lectura.",
+        "chem_stale_reading": "{probe}: la lectura es demasiado antigua.",
+        "chem_out_of_range": "{probe}: la lectura no es creíble, no se dosifica {product}.",
+        "chem_verifying": "{probe}: se está verificando la sonda, no se dosifica {product}.",
+        "chem_dosing": "{probe} {value}: dosificando {product}.",
+        "chem_mixing": "{probe} {value}: esperando a que el {product} se mezcle para volver a medir.",
+        "chem_blocked": "{probe} {value}: el {product} está bloqueado, sus dosis no hicieron efecto.",
+        "chem_in_range": "{probe} {value}: correcto.",
+        "chem_cannot_correct": "{probe} {value}: fuera de su banda por el lado que el {product} no puede corregir.",
+        "chem_ph_first": "{probe} {value}: el {product} espera, primero va el pH.",
+        "chem_ph_too_high": "{probe} {value}: el {product} espera, el pH está demasiado alto para que actúe.",
+        "chem_low_confidence": "{probe} {value}: la sonda no es fiable, no se dosifica {product}.",
+        "chem_bottle_empty": "{probe} {value}: la garrafa de {product} está vacía.",
+        "chem_waiting_other": "{probe} {value}: {volume} mL de {product} tras la pausa entre productos.",
+        "chem_daily_limit": "{probe} {value}: se ha alcanzado el tope diario de {product}.",
+        "chem_would_dose": "{probe} {value}: dosificaría {volume} mL de {product} (modo sombra).",
+        "chem_dose_requested": "{probe} {value}: dosificando {volume} mL de {product}.",
+        "chem_retry_wait": "{probe} {value}: la última dosis de {product} no arrancó, se reintenta en breve.",
+        "interlock_title": "PoolWise: dosis de {product} parada",
+        "interlock": "La depuradora no está en marcha: se ha parado la dosis de {product} en curso para que no se acumule producto en la cámara de inyección.",
+        "interlock_unconfirmed_title": "PoolWise: la peristáltica de {product} no se para",
+        "interlock_unconfirmed": "La depuradora no está en marcha y la peristáltica de {product} sigue indicando que dosifica tras varias órdenes de parada. Revisa el controlador ahora. PoolWise sigue pidiéndole que pare.",
+        "blocked_no_effect_title": "PoolWise: {product} bloqueado",
+        "blocked_no_effect": "Dos dosis seguidas de {product} no han hecho efecto. Revisa la sonda, que la garrafa no esté vacía y que la peristáltica esté cebada, y pulsa Reanudar.",
+        "blocked_reversed_title": "PoolWise: {product} bloqueado",
+        "blocked_reversed": "Tras dos dosis seguidas de {product} la lectura se ha movido al revés. Revisa la sonda y que cada garrafa esté en su peristáltica, y pulsa Reanudar.",
+        "blocked_not_started_title": "PoolWise: {product} bloqueado",
+        "blocked_not_started": "Tres dosis seguidas de {product} no han arrancado. Revisa el controlador y su acción de dosis, y pulsa Reanudar.",
+        "daily_limit_title": "PoolWise: tope diario de {product}",
+        "daily_limit": "Se ha alcanzado el tope diario de {limit} mL de {product} y el agua sigue necesitando corrección. Hoy no se dosifica más.",
+        "ph_low_title": "PoolWise: pH bajo",
+        "ph_low": "El pH está en {value}, por debajo de {limit}.",
+        "ph_high_title": "PoolWise: pH alto",
+        "ph_high": "El pH está en {value}, por encima de {limit}.",
+        "orp_low_title": "PoolWise: ORP bajo",
+        "orp_low": "El ORP está en {value} mV, por debajo de {limit} mV.",
+        "orp_high_title": "PoolWise: ORP alto",
+        "orp_high": "El ORP está en {value} mV, por encima de {limit} mV.",
+    },
+}
+for _language, _texts in _CHEMISTRY.items():
+    MESSAGES[_language].update(_texts)
+
+
 def language(hass: HomeAssistant) -> str:
     """Return the language of the messages for this Home Assistant."""
     code = (hass.config.language or "en").split("-")[0].lower()
@@ -98,6 +199,6 @@ def text(hass: HomeAssistant, key: str, **placeholders: Any) -> str:
 def number(hass: HomeAssistant, value: float, decimals: int = 1) -> str:
     """Format a number with the decimal separator of the language."""
     formatted = f"{value:.{decimals}f}"
-    if decimals and formatted.endswith("0" * decimals):
-        formatted = formatted[: -decimals - 1]
+    if decimals:
+        formatted = formatted.rstrip("0").rstrip(".")
     return formatted.replace(".", ",") if language(hass) == "es" else formatted

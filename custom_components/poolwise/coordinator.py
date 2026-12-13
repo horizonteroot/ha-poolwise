@@ -42,6 +42,8 @@ from .const import (
     DEFAULT_SETTINGS,
     DOMAIN,
     INITIAL_CONSUMED_KEYS,
+    PROBE_PH,
+    PRODUCT_PROBE,
     PRODUCTS,
     STATUS_BOOST,
     STATUS_DONE,
@@ -50,9 +52,11 @@ from .const import (
     STATUS_RUNNING,
     UPDATE_INTERVAL_SECONDS,
 )
+from .dosing import DosingManager
 from .inputs import read_bool, read_running, read_temperature, read_volume_ml
 from .messages import number, text
 from .model.bottles import Bottle
+from .model.chemistry import STATUS_DOSE_REQUESTED, STATUS_WOULD_DOSE
 from .model.filtration import (
     DailyTarget,
     FiltrationSettings,
@@ -133,6 +137,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             self.options.get(CONF_MANAGE_SWITCH),
         )
 
+        self.dosing = DosingManager(hass, self)
+
         self.pump_running: bool | None = None
         self.pump_running_since: datetime | None = None
         self.away = False
@@ -184,6 +190,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 bottles.get(product), self._capacity_ml(product)
             )
         self.boost.load(data.get("boost"))
+        self.dosing.load(data.get("dosing"))
 
     def _data_to_save(self) -> StoredData:
         return {
@@ -193,6 +200,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "runtime": self.runtime.as_dict(),
             "bottles": {p: self.bottles[p].as_dict() for p in PRODUCTS},
             "boost": self.boost.as_dict(),
+            "dosing": self.dosing.as_dict(),
         }
 
     def _schedule_save(self) -> None:
@@ -206,6 +214,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     @callback
     def async_start_listeners(self) -> None:
         """Re-evaluate as soon as a source changes."""
+        # The interlock listens first: it must act before anything else.
+        self.dosing.async_start()
         entities = {
             self.pump_running_entity,
             self.options.get(CONF_WATER_TEMPERATURE_SENSOR),
@@ -243,9 +253,38 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self._update_pump(now)
         self.runtime.update(now, day, self.pump_running is True)
         self._update_water(now)
-        self._update_bottles(local.date())
+        self._update_bottles(now, local.date())
+        self.dosing.evaluate(now, local.date())
         self._update_target(now, day, local)
+        self._update_urgency(now)
         self._schedule_save()
+
+    @callback
+    def async_read_counters(self, now: datetime) -> None:
+        """Read the counters of the controller now (a dose just ended)."""
+        self._update_bottles(now, dt_util.as_local(now).date())
+
+    def probe_confidence(self) -> dict[str, str]:
+        """Confidence in the probe of each product."""
+        return {}
+
+    def probes_verifying(self) -> dict[str, bool]:
+        """Products whose probe is out of the water for a guided check."""
+        return {}
+
+    def _update_urgency(self, now: datetime) -> None:
+        reasons = self.dosing.circulation_reasons(now)
+        reasons.extend(self._forecast_urgency(now))
+        self.urgency_reasons = reasons
+        self.urgency = bool(reasons)
+        if any(not r.startswith("forecast") for r in reasons):
+            self.target.request_circulation(
+                self.filtered_hours, self.filtration_settings
+            )
+
+    def _forecast_urgency(self, now: datetime) -> list[str]:
+        """Urgency because the model expects the chemistry to leave its range."""
+        return []
 
     def _update_pump(self, now: datetime) -> None:
         running = read_running(
@@ -279,11 +318,13 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             timedelta(hours=float(self.options[CONF_TEMPERATURE_MAX_AGE])),
         )
 
-    def _update_bottles(self, today: date) -> None:
+    def _update_bottles(self, now: datetime, today: date) -> None:
         for product in PRODUCTS:
             bottle = self.bottles[product]
             counter = read_volume_ml(self.hass, self.options.get(COUNTER_KEYS[product]))
-            bottle.update(counter, today)
+            delta = bottle.update(counter, today)
+            if delta > 0:
+                self.dosing.on_volume(product, now, today, delta)
             self._notify_bottle(product, bottle, today)
 
     def _notify_bottle(self, product: str, bottle: Bottle, today: date) -> None:
@@ -362,6 +403,13 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     async def async_new_bottle(self, product: str, consumed_ml: float = 0.0) -> None:
         """A new bottle was fitted."""
         self.bottles[product].replace(dt_util.now().date(), consumed_ml)
+        self.dosing.resume(product)
+        await self.async_save_now()
+        self.async_evaluate()
+
+    async def async_resume(self, product: str) -> None:
+        """Clear the block of a product."""
+        self.dosing.resume(product)
         await self.async_save_now()
         self.async_evaluate()
 
@@ -420,4 +468,25 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def _explain_extra(self) -> list[str]:
         """More sentences of the explanation (chemistry, probes, model)."""
-        return []
+        return [self._explain_product(product) for product in PRODUCTS]
+
+    def _explain_product(self, product: str) -> str:
+        hass = self.hass
+        dosing = self.dosing
+        status = dosing.statuses[product]
+        probe = PRODUCT_PROBE[product]
+        value = dosing.values[product]
+        if value is None and (last := dosing.last_valid.get(product)) is not None:
+            value = last[0]
+        decimals = 2 if probe == PROBE_PH else 0
+        volume = dosing.proposals[product]
+        if status in (STATUS_WOULD_DOSE, STATUS_DOSE_REQUESTED) and volume is None:
+            volume = 0.0
+        return text(
+            hass,
+            f"chem_{status}",
+            probe=text(hass, f"probe_{probe}"),
+            value="?" if value is None else number(hass, value, decimals),
+            product=text(hass, f"product_{product}"),
+            volume="?" if volume is None else number(hass, volume, 0),
+        )

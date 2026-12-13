@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -32,6 +33,16 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
     PoolWiseButtonDescription(
         key="cancel_boost",
         press_fn=lambda c: c.boost.async_finish(),
+    ),
+    PoolWiseButtonDescription(
+        key="acid_resume",
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.async_resume(PRODUCT_ACID),
+    ),
+    PoolWiseButtonDescription(
+        key="chlorine_resume",
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.async_resume(PRODUCT_CHLORINE),
     ),
     PoolWiseButtonDescription(
         key="acid_new_bottle",

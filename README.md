@@ -17,16 +17,18 @@ bottles**, and learns the pool to do all of it better.
 
 ## Project status
 
-> **0.1.0: phase 1 of 6.** PoolWise works out the filtration hours of the day
+> **0.2.0: phase 2 of 6.** PoolWise works out the filtration hours of the day
 > from the water temperature, publishes them for
 > [SolarSplit](https://github.com/horizonteroot/ha-solarsplit), counts the
-> hours filtered, follows the product bottles and has a boost. It does not
-> dose yet.
+> hours filtered, follows the product bottles, has a boost and **keeps pH and
+> ORP on their setpoints** with a closed loop and a pump interlock. Each
+> product starts in shadow mode: read [Safety](docs/safety.md) before
+> switching one to automatic.
 
 | Phase | Content | Status |
 |-------|---------|--------|
 | 1 | Core: config flow, valid water temperature, basic filtration hours, sensors for SolarSplit, filtered hours, boost, bottles | ✅ Done |
-| 2 | Closed-loop chemistry (shadow and automatic), pump interlock, warnings, manual dose | ⏳ Planned |
+| 2 | Closed-loop chemistry (shadow and automatic), pump interlock, warnings, manual dose | ✅ Done |
 | 3 | Probes: life, calibrations, reference readings, confidence, guided check | ⏳ Planned |
 | 4 | Smart mode: pool model, learning, history import, smart hours, forecast urgency | ⏳ Planned |
 | 5 | Status card and chart card, registered automatically | ⏳ Planned |
@@ -106,6 +108,72 @@ The hours are frozen when the filtration day starts and only recalculated if
 the valid temperature moves 2 °C, the house becomes occupied or empty, or the
 chemistry needs more circulation.
 
+## Chemistry
+
+Each product has its own mode, `select.poolwise_acid_mode` and
+`select.poolwise_chlorine_mode`:
+
+- **Off**: PoolWise ignores the product.
+- **Shadow** (default): it computes, logs and explains the dose it would give,
+  and calls no dose action.
+- **Automatic**: it doses.
+
+`switch.poolwise_automatic_management` is the master switch of both.
+
+**Valid readings.** pH and ORP are only used with flow: the pump running for
+15 minutes, a reading reported in the last 10 minutes and inside its credible
+range (pH 6.0–9.0, ORP 150–950 mV). Otherwise the product waits and its status
+says why. `sensor.poolwise_ph` and `sensor.poolwise_orp` hold the last valid
+readings.
+
+**The loop.** pH goes first: acid is dosed when the pH is above the setpoint
+plus the hysteresis (7.4 + 0.1). Chlorine is dosed when the ORP is below the
+setpoint minus the hysteresis (700 − 20 mV), and only with the pH below 7.8,
+because the ORP depends on the pH. The two are never dosed at once and there
+are 15 minutes between them. After a dose PoolWise waits for the water to mix
+(60 minutes), measures again and works out the **real response** of the pool:
+pH per mL of acid, mV per mL of chlorine (normalised by pH and temperature,
+as chlorine acts less at a high pH). The next dose is sized from that response
+and the distance to the setpoint, between the minimum and the maximum dose
+(50–300 mL) and within the daily limit (1000 mL per product, counting
+everything the controller dosed). Until a response is learned the dose is
+fixed (150 mL). The response is also learned in shadow mode, from the doses
+of your current automations.
+
+**When a dose does not work.** Two doses in a row without effect, or with the
+opposite effect, block the product and send a warning (probe, empty bottle or
+peristaltic pump that lost its prime). Press *Resume* when it is fixed.
+
+**The interlock.** A peristaltic pump never runs with the filtration pump
+stopped. It works in every mode, cannot be switched off and is described in
+[Safety](docs/safety.md), together with the local interlock you should add to
+the firmware of the controller.
+
+**Warnings**, sent once each: pH or ORP out of its alarm range for 30 minutes,
+daily limit reached, product blocked, a dose stopped by the interlock, and a
+peristaltic pump that does not stop.
+
+`poolwise.dose` gives a manual dose within the interlock and the limits.
+
+| Option (section) | Default | Meaning |
+|------------------|---------|---------|
+| Flow before trusting the probes (common) | 15 min | Pump run needed before a reading is valid |
+| Reading valid for (common) | 10 min | Older readings are not used |
+| Pause between products (common) | 15 min | Never two at once |
+| Highest pH to dose chlorine (common) | 7.8 | Chlorine waits above it |
+| Alarm delay (common) | 30 min | Before a pH or ORP warning |
+| Volume / duration field (common) | `my_volume` / `my_duration` | Fields of the dose action |
+| pH setpoint, hysteresis | 7.4, 0.1 | |
+| pH ideal band, alarms, credible range | 7.2–7.6, 6.8–8.0, 6.0–9.0 | |
+| ORP setpoint, hysteresis | 700 mV, 20 mV | |
+| ORP ideal band, alarms, credible range | 650–750, 550–800, 150–950 mV | |
+| Dose without a learned response (per product) | 150 mL | |
+| Minimum / maximum dose (per product) | 50 / 300 mL | Hard limits |
+| Daily limit (per product) | 1000 mL | Hard limit |
+| Mixing time (per product) | 60 min | Wait before measuring the effect |
+| Smallest change that counts as effect | 0.02 pH, 3 mV | Less than this is "no effect" |
+| Peristaltic pump flow rate (per product) | 50 mL/min | Bounds the duration of each dose |
+
 ## Using it with SolarSplit
 
 Set the daily objective of the pump's relay load in SolarSplit to these
@@ -161,6 +229,17 @@ translated.
 | `binary_sensor.poolwise_boost_active` | A boost is in progress |
 | `button.poolwise_boost`, `button.poolwise_cancel_boost` | Start and cancel a boost |
 | `number.poolwise_boost_duration` | Duration of a boost |
+| `sensor.poolwise_ph`, `sensor.poolwise_orp` | Last readings taken with flow (attributes: setpoint and ideal band) |
+| `sensor.poolwise_<product>_status` | What the loop of the product is doing and why (attributes: mode, proposed dose, last dose check) |
+| `sensor.poolwise_<product>_proposed_dose` | Dose PoolWise would give or is giving |
+| `sensor.poolwise_<product>_dosed_today` | Volume dosed today |
+| `sensor.poolwise_acid_response`, `sensor.poolwise_chlorine_response` | Learned response per 100 mL (diagnostic) |
+| `select.poolwise_<product>_mode` | Off, shadow or automatic |
+| `switch.poolwise_automatic_management` | Master switch of the chemistry |
+| `binary_sensor.poolwise_interlock_alarm` | A peristaltic pump runs without flow and does not stop |
+| `binary_sensor.poolwise_ph_alarm`, `binary_sensor.poolwise_orp_alarm` | Out of the alarm range |
+| `binary_sensor.poolwise_<product>_blocked` | Blocked after doses without effect |
+| `button.poolwise_<product>_resume` | Clear the block |
 | `sensor.poolwise_<product>_remaining`, `_remaining_percent` | What is left in the bottle (`acid` or `chlorine`) |
 | `sensor.poolwise_<product>_consumed` | Volume dosed since PoolWise was installed |
 | `sensor.poolwise_<product>_daily_consumption`, `_days_remaining` | Average use and days left |
@@ -174,6 +253,12 @@ translated.
 | `poolwise.boost` | Start a boost (`duration` in hours, optional) |
 | `poolwise.cancel_boost` | End the boost in progress |
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` in mL) |
+| `poolwise.dose` | Manual dose (`product`, `volume` in mL), within the interlock and the limits |
+
+## Documentation
+
+- [Safety](docs/safety.md): the interlock, the hard limits and the local
+  interlock to add in the firmware of the controller.
 
 ## Development
 

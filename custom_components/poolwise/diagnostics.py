@@ -40,5 +40,12 @@ async def async_get_config_entry_diagnostics(
         "runtime": coordinator.runtime.as_dict(),
         "bottles": {p: coordinator.bottles[p].as_dict() for p in PRODUCTS},
         "boost": coordinator.boost.as_dict(),
+        "dosing": {
+            **coordinator.dosing.as_dict(),
+            "statuses": dict(coordinator.dosing.statuses),
+            "proposals": dict(coordinator.dosing.proposals),
+            "unconfirmed_stops": dict(coordinator.dosing.unconfirmed),
+        },
+        "urgency": list(coordinator.urgency_reasons),
         "explanation": coordinator.explanation,
     }

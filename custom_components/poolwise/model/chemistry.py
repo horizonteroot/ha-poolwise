@@ -1,0 +1,771 @@
+"""Closed-loop dosing of acid (pH) and chlorine (ORP).
+
+The controller is a pure state machine: it is told what the probes read, what
+the peristaltic pumps do and how much they dosed, and it answers with a status
+per product and, in automatic mode, with the doses to give. It never talks to
+Home Assistant; the pump interlock lives in ``dosing.py`` and has priority
+over anything decided here.
+
+The loop: dose, wait for the water to mix, measure again, work out the real
+response (pH per mL of acid, mV per mL of chlorine) and size the next dose
+from it and from the distance to the setpoint.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from statistics import median
+from typing import Any
+
+PRODUCT_ACID = "acid"
+PRODUCT_CHLORINE = "chlorine"
+PRODUCTS = (PRODUCT_ACID, PRODUCT_CHLORINE)  # pH first
+
+MODE_OFF = "off"
+MODE_SHADOW = "shadow"
+MODE_AUTO = "auto"
+MODES = [MODE_OFF, MODE_SHADOW, MODE_AUTO]
+
+STATUS_OFF = "off"
+STATUS_MANAGEMENT_OFF = "management_off"
+STATUS_NOT_CONFIGURED = "not_configured"
+STATUS_PUMP_OFF = "pump_off"
+STATUS_WAITING_FLOW = "waiting_flow"
+STATUS_NO_READING = "no_reading"
+STATUS_STALE_READING = "stale_reading"
+STATUS_OUT_OF_RANGE = "out_of_range"
+STATUS_VERIFYING = "verifying"
+STATUS_DOSING = "dosing"
+STATUS_MIXING = "mixing"
+STATUS_BLOCKED = "blocked"
+STATUS_IN_RANGE = "in_range"
+STATUS_CANNOT_CORRECT = "cannot_correct"
+STATUS_PH_FIRST = "ph_first"
+STATUS_PH_TOO_HIGH = "ph_too_high"
+STATUS_LOW_CONFIDENCE = "low_confidence"
+STATUS_BOTTLE_EMPTY = "bottle_empty"
+STATUS_WAITING_OTHER = "waiting_other"
+STATUS_DAILY_LIMIT = "daily_limit"
+STATUS_WOULD_DOSE = "would_dose"
+STATUS_DOSE_REQUESTED = "dose_requested"
+STATUS_RETRY_WAIT = "retry_wait"
+
+STATUSES = [
+    STATUS_OFF,
+    STATUS_MANAGEMENT_OFF,
+    STATUS_NOT_CONFIGURED,
+    STATUS_PUMP_OFF,
+    STATUS_WAITING_FLOW,
+    STATUS_NO_READING,
+    STATUS_STALE_READING,
+    STATUS_OUT_OF_RANGE,
+    STATUS_VERIFYING,
+    STATUS_DOSING,
+    STATUS_MIXING,
+    STATUS_BLOCKED,
+    STATUS_IN_RANGE,
+    STATUS_CANNOT_CORRECT,
+    STATUS_PH_FIRST,
+    STATUS_PH_TOO_HIGH,
+    STATUS_LOW_CONFIDENCE,
+    STATUS_BOTTLE_EMPTY,
+    STATUS_WAITING_OTHER,
+    STATUS_DAILY_LIMIT,
+    STATUS_WOULD_DOSE,
+    STATUS_DOSE_REQUESTED,
+    STATUS_RETRY_WAIT,
+]
+
+# Statuses in which the product is waiting for water to flow to go on.
+NEEDS_FLOW_STATUSES = {STATUS_PUMP_OFF, STATUS_WAITING_FLOW}
+
+BLOCK_NO_EFFECT = "no_effect"
+BLOCK_REVERSED = "reversed"
+BLOCK_NOT_STARTED = "not_started"
+BLOCK_REASONS = [BLOCK_NO_EFFECT, BLOCK_REVERSED, BLOCK_NOT_STARTED]
+
+ASSESSMENT_EFFECTIVE = "effective"
+ASSESSMENT_NO_EFFECT = "no_effect"
+ASSESSMENT_REVERSED = "reversed"
+ASSESSMENT_INCONCLUSIVE = "inconclusive"
+
+CONFIDENCE_HIGH = "high"
+CONFIDENCE_MEDIUM = "medium"
+CONFIDENCE_LOW = "low"
+
+LOW_CONFIDENCE_STOP = "stop"
+LOW_CONFIDENCE_MINIMUM = "minimum"
+
+DECISIONS_KEPT = 60
+RESPONSES_KEPT = 12
+MIN_RESPONSES = 2  # samples before the learned response sizes the doses
+NO_EFFECT_LIMIT = 2  # doses in a row without effect that block the product
+FAILED_START_LIMIT = 3  # doses in a row that never started
+RETRY_MINUTES = 10.0  # wait after a dose that did not start
+
+# Reference conditions the chlorine response is normalised to.
+REFERENCE_PH = 7.4
+REFERENCE_TEMPERATURE = 25.0
+
+
+def hocl_fraction(ph: float, temperature: float = REFERENCE_TEMPERATURE) -> float:
+    """Share of the free chlorine that is hypochlorous acid (the active form).
+
+    The ORP follows the active form, so the same dose of chlorine moves the
+    ORP less at a high pH. The pKa depends on the temperature (Morris, 1966).
+    """
+    kelvin = temperature + 273.15
+    pka = 3000.0 / kelvin - 10.0686 + 0.0253 * kelvin
+    return 1.0 / (1.0 + 10.0 ** (ph - pka))
+
+
+def chlorine_factor(ph: float | None, temperature: float | None) -> float:
+    """How much chlorine acts on the ORP at ``ph``, relative to the reference."""
+    if ph is None:
+        return 1.0
+    reference = hocl_fraction(REFERENCE_PH, REFERENCE_TEMPERATURE)
+    actual = hocl_fraction(
+        ph, REFERENCE_TEMPERATURE if temperature is None else temperature
+    )
+    return actual / reference
+
+
+@dataclass(frozen=True)
+class ProductSettings:
+    """Parameters of the loop of one product."""
+
+    setpoint: float
+    hysteresis: float
+    direction: int  # +1: dosing lowers the reading (acid); -1: it raises it
+    band_low: float
+    band_high: float
+    valid_min: float
+    valid_max: float
+    min_dose: float = 50.0
+    max_dose: float = 300.0
+    fixed_dose: float = 150.0
+    daily_limit: float = 1000.0
+    mixing_minutes: float = 60.0
+    min_effect: float = 0.02
+
+    def error(self, value: float) -> float:
+        """Distance to the setpoint on the side this product can correct."""
+        return self.direction * (value - self.setpoint)
+
+
+ACID_DEFAULTS = ProductSettings(
+    setpoint=7.4,
+    hysteresis=0.1,
+    direction=1,
+    band_low=7.2,
+    band_high=7.6,
+    valid_min=6.0,
+    valid_max=9.0,
+    min_effect=0.02,
+)
+CHLORINE_DEFAULTS = ProductSettings(
+    setpoint=700.0,
+    hysteresis=20.0,
+    direction=-1,
+    band_low=650.0,
+    band_high=750.0,
+    valid_min=150.0,
+    valid_max=950.0,
+    min_effect=3.0,
+)
+
+
+@dataclass(frozen=True)
+class LoopSettings:
+    """Parameters shared by both products."""
+
+    min_flow_minutes: float = 15.0
+    reading_max_age_minutes: float = 10.0
+    product_gap_minutes: float = 15.0
+    chlorine_max_ph: float = 7.8
+    low_confidence_policy: str = LOW_CONFIDENCE_STOP
+
+
+@dataclass(frozen=True)
+class Reading:
+    """A probe reading and when it was last reported."""
+
+    value: float | None = None
+    at: datetime | None = None
+
+
+@dataclass
+class Dose:
+    """One dose, from the moment the peristaltic pump starts."""
+
+    started_at: datetime
+    before: float | None  # reading when it started
+    own: bool  # asked for by PoolWise (else by the controller or by hand)
+    commanded_ml: float | None = None
+    duration_minutes: float | None = None  # bounded duration it was asked with
+    seen_running: bool = False  # the controller confirmed the pump started
+    ended_at: datetime | None = None
+    volume_ml: float = 0.0  # from the counter of the controller
+    factor: float = 1.0  # chlorine_factor when it started
+    contaminated: bool = False  # the other product was dosed before the check
+
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise."""
+        return {
+            "started_at": self.started_at.isoformat(),
+            "before": self.before,
+            "own": self.own,
+            "commanded_ml": self.commanded_ml,
+            "duration_minutes": self.duration_minutes,
+            "seen_running": self.seen_running,
+            "ended_at": self.ended_at.isoformat() if self.ended_at else None,
+            "volume_ml": self.volume_ml,
+            "factor": self.factor,
+            "contaminated": self.contaminated,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> Dose | None:
+        """Restore."""
+        if not data:
+            return None
+        ended = data.get("ended_at")
+        return cls(
+            started_at=datetime.fromisoformat(data["started_at"]),
+            before=data.get("before"),
+            own=bool(data.get("own", False)),
+            commanded_ml=data.get("commanded_ml"),
+            duration_minutes=data.get("duration_minutes"),
+            seen_running=bool(data.get("seen_running", False)),
+            ended_at=datetime.fromisoformat(ended) if ended else None,
+            volume_ml=float(data.get("volume_ml") or 0.0),
+            factor=float(data.get("factor", 1.0)),
+            contaminated=bool(data.get("contaminated", False)),
+        )
+
+
+@dataclass
+class ProductState:
+    """What the loop remembers of one product."""
+
+    day: date | None = None
+    dosed_today: float = 0.0
+    active: Dose | None = None  # the peristaltic pump is running
+    pending: Dose | None = None  # ended, waiting for the water to mix
+    last_end: datetime | None = None
+    no_effect_count: int = 0
+    blocked: str | None = None
+    responses: list[float] = field(default_factory=list)  # per mL, normalised
+    last_assessment: dict[str, Any] | None = None
+    shadow_at: datetime | None = None
+    limit_day: date | None = None  # day the daily limit was last reported
+    failed_starts: int = 0
+    retry_after: datetime | None = None
+
+    @property
+    def response(self) -> float | None:
+        """Learned response per mL at the reference conditions."""
+        if len(self.responses) < MIN_RESPONSES:
+            return None
+        return median(self.responses)
+
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise."""
+        return {
+            "day": self.day.isoformat() if self.day else None,
+            "dosed_today": self.dosed_today,
+            "active": self.active.as_dict() if self.active else None,
+            "pending": self.pending.as_dict() if self.pending else None,
+            "last_end": self.last_end.isoformat() if self.last_end else None,
+            "no_effect_count": self.no_effect_count,
+            "blocked": self.blocked,
+            "responses": list(self.responses),
+            "last_assessment": self.last_assessment,
+            "shadow_at": self.shadow_at.isoformat() if self.shadow_at else None,
+            "limit_day": self.limit_day.isoformat() if self.limit_day else None,
+            "failed_starts": self.failed_starts,
+            "retry_after": self.retry_after.isoformat() if self.retry_after else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> ProductState:
+        """Restore."""
+        if not data:
+            return cls()
+        day, last_end, shadow_at = (
+            data.get("day"),
+            data.get("last_end"),
+            data.get("shadow_at"),
+        )
+        limit_day, retry_after = data.get("limit_day"), data.get("retry_after")
+        return cls(
+            day=date.fromisoformat(day) if day else None,
+            dosed_today=float(data.get("dosed_today", 0.0)),
+            active=Dose.from_dict(data.get("active")),
+            pending=Dose.from_dict(data.get("pending")),
+            last_end=datetime.fromisoformat(last_end) if last_end else None,
+            no_effect_count=int(data.get("no_effect_count", 0)),
+            blocked=data.get("blocked"),
+            responses=[float(r) for r in data.get("responses", [])],
+            last_assessment=data.get("last_assessment"),
+            shadow_at=datetime.fromisoformat(shadow_at) if shadow_at else None,
+            limit_day=date.fromisoformat(limit_day) if limit_day else None,
+            failed_starts=int(data.get("failed_starts", 0)),
+            retry_after=datetime.fromisoformat(retry_after) if retry_after else None,
+        )
+
+
+@dataclass
+class Context:
+    """What the controller is told at each evaluation."""
+
+    pump_running: bool
+    flow_since: datetime | None
+    readings: dict[str, Reading]  # by product
+    modes: dict[str, str]
+    master: bool = True
+    configured: dict[str, bool] = field(default_factory=dict)
+    bottle_empty: dict[str, bool] = field(default_factory=dict)
+    confidence: dict[str, str] = field(default_factory=dict)
+    verifying: dict[str, bool] = field(default_factory=dict)
+    temperature: float | None = None
+    day: date | None = None
+
+
+@dataclass(frozen=True)
+class DoseCommand:
+    """A dose to give now."""
+
+    product: str
+    volume_ml: float
+
+
+@dataclass
+class Evaluation:
+    """Result of an evaluation."""
+
+    statuses: dict[str, str] = field(default_factory=dict)
+    proposals: dict[str, float | None] = field(default_factory=dict)
+    values: dict[str, float | None] = field(default_factory=dict)  # valid readings
+    commands: list[DoseCommand] = field(default_factory=list)
+    events: list[dict[str, Any]] = field(default_factory=list)
+
+
+class ChemistryController:
+    """The loop of both products."""
+
+    def __init__(
+        self,
+        settings: dict[str, ProductSettings] | None = None,
+        loop: LoopSettings | None = None,
+    ) -> None:
+        """Initialise."""
+        self.settings: dict[str, ProductSettings] = settings or {
+            PRODUCT_ACID: ACID_DEFAULTS,
+            PRODUCT_CHLORINE: CHLORINE_DEFAULTS,
+        }
+        self.loop = loop or LoopSettings()
+        self.states: dict[str, ProductState] = {p: ProductState() for p in PRODUCTS}
+        self.decisions: deque[dict[str, Any]] = deque(maxlen=DECISIONS_KEPT)
+        # Mixing time learned by the smart mode; None: the configured one.
+        self.learned_mixing: dict[str, float | None] = dict.fromkeys(PRODUCTS)
+        # Natural drift per hour of each reading, learned by the smart mode,
+        # taken out of the response of a dose. None: not known.
+        self.drift_per_hour: dict[str, float | None] = dict.fromkeys(PRODUCTS)
+
+    # --- persistence -------------------------------------------------------
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise."""
+        return {
+            "products": {p: self.states[p].as_dict() for p in PRODUCTS},
+            "decisions": list(self.decisions),
+        }
+
+    def load(self, data: dict[str, Any] | None) -> None:
+        """Restore."""
+        if not data:
+            return
+        products = data.get("products", {})
+        for product in PRODUCTS:
+            self.states[product] = ProductState.from_dict(products.get(product))
+        self.decisions = deque(data.get("decisions", []), maxlen=DECISIONS_KEPT)
+
+    # --- helpers -----------------------------------------------------------
+    def mixing(self, product: str) -> timedelta:
+        """Time to wait after a dose before measuring its effect."""
+        learned = self.learned_mixing.get(product)
+        minutes = learned if learned else self.settings[product].mixing_minutes
+        return timedelta(minutes=minutes)
+
+    def _log(self, now: datetime, product: str, kind: str, **detail: Any) -> dict:
+        decision = {"at": now.isoformat(), "product": product, "kind": kind, **detail}
+        self.decisions.append(decision)
+        return decision
+
+    def _roll_day(self, day: date | None) -> None:
+        if day is None:
+            return
+        for state in self.states.values():
+            if state.day != day:
+                state.day = day
+                state.dosed_today = 0.0
+
+    def remaining_today(self, product: str) -> float:
+        """Volume that can still be dosed today."""
+        return max(
+            self.settings[product].daily_limit - self.states[product].dosed_today, 0.0
+        )
+
+    def response_now(
+        self, product: str, ph: float | None, temperature: float | None
+    ) -> float | None:
+        """Learned response per mL at the current conditions."""
+        response = self.states[product].response
+        if response is None:
+            return None
+        if product == PRODUCT_CHLORINE:
+            return response * chlorine_factor(ph, temperature)
+        return response
+
+    def dose_for(
+        self,
+        product: str,
+        value: float,
+        ph: float | None = None,
+        temperature: float | None = None,
+    ) -> float:
+        """Dose that should take ``value`` to the setpoint, within the limits."""
+        settings = self.settings[product]
+        response = self.response_now(product, ph, temperature)
+        if response is None or response <= 0:
+            wanted = settings.fixed_dose
+        else:
+            wanted = settings.error(value) / response
+        return float(round(min(max(wanted, settings.min_dose), settings.max_dose)))
+
+    # --- what the peristaltic pumps do --------------------------------------
+    def add_volume(
+        self,
+        product: str,
+        now: datetime,
+        day: date,
+        volume_ml: float,
+        before: float | None = None,
+    ) -> None:
+        """Volume dosed according to the counter of the controller.
+
+        It counts towards today's total and belongs to the dose in progress
+        or, as the counter is published late, to the one that just ended. A
+        volume that appears with no dose known was dosed by something else:
+        it is checked like any other dose, with ``before`` as its starting
+        reading.
+        """
+        self._roll_day(day)
+        if volume_ml <= 0:
+            return
+        state = self.states[product]
+        state.dosed_today += volume_ml
+        dose = state.active or state.pending
+        if dose is None:
+            dose = state.pending = Dose(
+                started_at=now, before=before, own=False, ended_at=now
+            )
+            state.last_end = now
+            self._contaminate(product)
+        dose.volume_ml += volume_ml
+
+    def _contaminate(self, product: str) -> None:
+        # A dose of acid spoils the check of a chlorine dose: acid lowers the
+        # pH and that alone raises the ORP.
+        if product != PRODUCT_ACID:
+            return
+        other = self.states[PRODUCT_CHLORINE]
+        for dose in (other.active, other.pending):
+            if dose is not None:
+                dose.contaminated = True
+
+    def start_dose(
+        self,
+        product: str,
+        now: datetime,
+        before: float | None,
+        own: bool,
+        commanded_ml: float | None = None,
+        duration_minutes: float | None = None,
+        ph: float | None = None,
+        temperature: float | None = None,
+        seen_running: bool = False,
+    ) -> None:
+        """A dose was asked for, or the peristaltic pump was seen running."""
+        state = self.states[product]
+        if state.active is not None:
+            # Asked for by PoolWise, and now seen running.
+            state.active.seen_running = state.active.seen_running or seen_running
+            return
+        factor = chlorine_factor(ph, temperature) if product == PRODUCT_CHLORINE else 1
+        dose = Dose(
+            started_at=now,
+            before=before,
+            own=own,
+            commanded_ml=commanded_ml,
+            duration_minutes=duration_minutes,
+            seen_running=seen_running,
+            factor=factor,
+        )
+        # A dose given before the last one was checked is checked with it.
+        previous = state.pending
+        if previous is not None:
+            dose.before = previous.before
+            dose.own = dose.own or previous.own
+            dose.volume_ml = previous.volume_ml
+            dose.factor = previous.factor
+            dose.contaminated = previous.contaminated
+            state.pending = None
+        state.active = dose
+        self._contaminate(product)
+
+    def end_dose(self, product: str, now: datetime, has_counter: bool = True) -> None:
+        """The peristaltic pump stopped.
+
+        Without a counter in the controller the volume asked for is taken as
+        dosed.
+        """
+        state = self.states[product]
+        dose = state.active
+        if dose is None:
+            return
+        state.active = None
+        if not has_counter and dose.commanded_ml:
+            dose.volume_ml += dose.commanded_ml
+            state.dosed_today += dose.commanded_ml
+        dose.ended_at = now
+        state.last_end = now
+        state.pending = dose
+        state.failed_starts = 0
+        self._log(
+            now,
+            product,
+            "dose",
+            commanded_ml=dose.commanded_ml,
+            before=dose.before,
+            own=dose.own,
+        )
+
+    def dose_failed(self, product: str, now: datetime) -> dict[str, Any] | None:
+        """A dose PoolWise asked for never started; returns a block event."""
+        state = self.states[product]
+        dose = state.active
+        if dose is None:
+            return None
+        state.active = None
+        if dose.volume_ml > 0:
+            # It did dose something: check it as usual.
+            dose.ended_at = now
+            state.last_end = now
+            state.pending = dose
+            return None
+        state.failed_starts += 1
+        state.retry_after = now + timedelta(minutes=RETRY_MINUTES)
+        self._log(now, product, "not_started", commanded_ml=dose.commanded_ml)
+        if state.failed_starts >= FAILED_START_LIMIT and state.blocked is None:
+            state.blocked = BLOCK_NOT_STARTED
+            return self._log(now, product, "blocked", reason=state.blocked)
+        return None
+
+    def resume(self, product: str, now: datetime) -> None:
+        """Clear a block (new bottle, primed pump, calibrated probe)."""
+        state = self.states[product]
+        if state.blocked is not None:
+            self._log(now, product, "resume")
+        state.blocked = None
+        state.no_effect_count = 0
+        state.failed_starts = 0
+        state.retry_after = None
+
+    def reset_learning(self) -> None:
+        """Forget the learned responses."""
+        for state in self.states.values():
+            state.responses.clear()
+            state.last_assessment = None
+
+    # --- evaluation --------------------------------------------------------
+    def _valid_value(
+        self, now: datetime, product: str, ctx: Context
+    ) -> tuple[float | None, str | None]:
+        """Reading of the probe of a product if it can be trusted, else why not."""
+        settings = self.settings[product]
+        if not ctx.pump_running or ctx.flow_since is None:
+            return None, STATUS_PUMP_OFF
+        if now - ctx.flow_since < timedelta(minutes=self.loop.min_flow_minutes):
+            return None, STATUS_WAITING_FLOW
+        reading = ctx.readings.get(product) or Reading()
+        if reading.value is None or reading.at is None:
+            return None, STATUS_NO_READING
+        if now - reading.at > timedelta(minutes=self.loop.reading_max_age_minutes):
+            return None, STATUS_STALE_READING
+        if not settings.valid_min <= reading.value <= settings.valid_max:
+            return None, STATUS_OUT_OF_RANGE
+        return reading.value, None
+
+    def _assess(
+        self,
+        now: datetime,
+        product: str,
+        value: float,
+        events: list[dict[str, Any]],
+    ) -> None:
+        """Compare the reading after the mixing time with the one before."""
+        state = self.states[product]
+        settings = self.settings[product]
+        dose = state.pending
+        if dose is None:
+            return
+        state.pending = None
+        volume = dose.volume_ml
+        if dose.before is None or volume <= 0 or dose.contaminated:
+            state.last_assessment = {
+                "at": now.isoformat(),
+                "result": ASSESSMENT_INCONCLUSIVE,
+                "volume_ml": volume,
+            }
+            return
+        hours = (now - dose.started_at).total_seconds() / 3600.0
+        drift = (self.drift_per_hour.get(product) or 0.0) * hours
+        # Positive: the reading moved the way the product pushes it.
+        change = settings.direction * (dose.before + drift - value)
+        if change >= settings.min_effect:
+            result = ASSESSMENT_EFFECTIVE
+            state.no_effect_count = 0
+            state.responses.append(change / volume / (dose.factor or 1.0))
+            del state.responses[:-RESPONSES_KEPT]
+        elif change <= -settings.min_effect:
+            result = ASSESSMENT_REVERSED
+        else:
+            result = ASSESSMENT_NO_EFFECT
+        state.last_assessment = {
+            "at": now.isoformat(),
+            "result": result,
+            "volume_ml": round(volume, 1),
+            "before": dose.before,
+            "after": value,
+            "change": round(change, 4),
+            "own": dose.own,
+        }
+        self._log(now, product, "assessment", **state.last_assessment)
+        # Only the doses PoolWise asked for can block the product.
+        if result != ASSESSMENT_EFFECTIVE and dose.own:
+            state.no_effect_count += 1
+            if state.no_effect_count >= NO_EFFECT_LIMIT and state.blocked is None:
+                state.blocked = (
+                    BLOCK_REVERSED if result == ASSESSMENT_REVERSED else BLOCK_NO_EFFECT
+                )
+                events.append(self._log(now, product, "blocked", reason=state.blocked))
+
+    def evaluate(self, now: datetime, ctx: Context) -> Evaluation:
+        """Work out the status of each product and the doses to give."""
+        self._roll_day(ctx.day)
+        result = Evaluation()
+        acid_value: float | None = None
+        acid_goes_first = False
+        for product in PRODUCTS:
+            value, invalid = self._valid_value(now, product, ctx)
+            result.values[product] = value
+            if product == PRODUCT_ACID:
+                acid_value = value
+            status, proposal = self._evaluate_product(
+                now, product, ctx, value, invalid, acid_value, acid_goes_first, result
+            )
+            result.statuses[product] = status
+            result.proposals[product] = proposal
+            if product == PRODUCT_ACID and ctx.modes.get(product) == MODE_AUTO:
+                acid_goes_first = status in (STATUS_DOSE_REQUESTED, STATUS_DOSING)
+        return result
+
+    def _evaluate_product(
+        self,
+        now: datetime,
+        product: str,
+        ctx: Context,
+        value: float | None,
+        invalid: str | None,
+        acid_value: float | None,
+        acid_goes_first: bool,
+        result: Evaluation,
+    ) -> tuple[str, float | None]:
+        state = self.states[product]
+        settings = self.settings[product]
+        mode = ctx.modes.get(product, MODE_OFF)
+        other = self.states[
+            PRODUCT_CHLORINE if product == PRODUCT_ACID else PRODUCT_ACID
+        ]
+
+        if mode == MODE_OFF:
+            return STATUS_OFF, None
+        if not ctx.master:
+            return STATUS_MANAGEMENT_OFF, None
+        if state.active is not None:
+            return STATUS_DOSING, None
+        if invalid is not None:
+            return invalid, None
+        assert value is not None
+        if ctx.verifying.get(product):
+            return STATUS_VERIFYING, None
+        if state.pending is not None:
+            waited = now - (state.pending.ended_at or now)
+            if waited < self.mixing(product):
+                return STATUS_MIXING, None
+            self._assess(now, product, value, result.events)
+        if state.blocked is not None:
+            return STATUS_BLOCKED, None
+
+        error = settings.error(value)
+        if error <= settings.hysteresis:
+            in_band = settings.band_low <= value <= settings.band_high
+            return (
+                STATUS_IN_RANGE if in_band or error > 0 else STATUS_CANNOT_CORRECT
+            ), None
+
+        # A correction is needed.
+        ph = acid_value if product == PRODUCT_CHLORINE else None
+        if product == PRODUCT_CHLORINE:
+            if acid_value is not None and acid_value >= self.loop.chlorine_max_ph:
+                return STATUS_PH_TOO_HIGH, None
+            if acid_goes_first:
+                return STATUS_PH_FIRST, None
+        volume = self.dose_for(product, value, ph, ctx.temperature)
+        if ctx.confidence.get(product) == CONFIDENCE_LOW:
+            if self.loop.low_confidence_policy != LOW_CONFIDENCE_MINIMUM:
+                return STATUS_LOW_CONFIDENCE, None
+            volume = settings.min_dose
+        if ctx.bottle_empty.get(product):
+            return STATUS_BOTTLE_EMPTY, None
+        remaining = self.remaining_today(product)
+        if remaining < settings.min_dose:
+            if state.dosed_today > 0 and state.limit_day != ctx.day:
+                state.limit_day = ctx.day
+                result.events.append(self._log(now, product, "daily_limit"))
+            return STATUS_DAILY_LIMIT, None
+        volume = min(volume, float(int(remaining)))
+        gap = timedelta(minutes=self.loop.product_gap_minutes)
+        if other.active is not None or (
+            other.last_end is not None and now - other.last_end < gap
+        ):
+            return STATUS_WAITING_OTHER, volume
+
+        if state.retry_after is not None and now < state.retry_after:
+            return STATUS_RETRY_WAIT, volume
+
+        if mode == MODE_SHADOW:
+            if state.shadow_at is None or now - state.shadow_at >= self.mixing(product):
+                state.shadow_at = now
+                self._log(
+                    now, product, "shadow", volume_ml=volume, value=value, error=error
+                )
+            return STATUS_WOULD_DOSE, volume
+        if not ctx.configured.get(product, True):
+            return STATUS_NOT_CONFIGURED, volume
+        result.commands.append(DoseCommand(product, volume))
+        self._log(now, product, "request", volume_ml=volume, value=value, error=error)
+        return STATUS_DOSE_REQUESTED, volume
