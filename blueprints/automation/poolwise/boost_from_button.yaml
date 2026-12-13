@@ -1,0 +1,79 @@
+blueprint:
+  name: PoolWise boost from a push button
+  description: >-
+    Start or cancel a PoolWise boost (the filtration pump now, whatever the
+    plan of the day) from any trigger: a Zigbee (ZHA or Zigbee2MQTT), Z-Wave or
+    Shelly button, a remote, an event or a state change. The hours of the boost
+    count as filtered hours. Create one automation per button or action.
+  domain: automation
+  source_url: https://github.com/horizonteroot/ha-poolwise/blob/main/blueprints/automation/poolwise/boost_from_button.yaml
+  input:
+    button:
+      name: Button
+      description: >-
+        What presses the button: a device trigger, an event, a state change...
+      selector:
+        trigger: {}
+    action:
+      name: Action
+      description: >-
+        Toggle starts a boost, or cancels the one in progress, so a single
+        button does both.
+      default: toggle
+      selector:
+        select:
+          options:
+            - label: Toggle (start, or cancel if running)
+              value: toggle
+            - label: Start only
+              value: start
+            - label: Cancel only
+              value: cancel
+    boost_active:
+      name: PoolWise boost active sensor
+      description: Tells whether a boost is in progress (for the toggle).
+      default: binary_sensor.poolwise_boost_active
+      selector:
+        entity:
+          filter:
+            - integration: poolwise
+              domain: binary_sensor
+    duration:
+      name: Duration
+      description: 0 uses the boost duration set in PoolWise.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 24
+          step: 0.5
+          unit_of_measurement: h
+
+mode: single
+max_exceeded: silent
+
+triggers: !input button
+
+variables:
+  requested: !input action
+  active_sensor: !input boost_active
+  duration: !input duration
+
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ requested == 'cancel'
+                 or (requested == 'toggle' and is_state(active_sensor, 'on')) }}
+        sequence:
+          - action: poolwise.cancel_boost
+      - conditions:
+          - condition: template
+            value_template: "{{ duration | float(0) > 0 }}"
+        sequence:
+          - action: poolwise.boost
+            data:
+              duration: "{{ duration | float }}"
+    default:
+      - action: poolwise.boost

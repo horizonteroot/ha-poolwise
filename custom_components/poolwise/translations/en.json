@@ -229,6 +229,7 @@
           "fallback_hours": "Fallback hours",
           "away_hours": "Away hours",
           "recalc_delta": "Temperature change that recalculates",
+          "smart_min_share": "Smart mode lower limit",
           "day_start": "Day start",
           "deadline": "Deadline"
         },
@@ -244,6 +245,7 @@
           "fallback_hours": "Guaranteed hours when there is no valid water temperature.",
           "away_hours": "Guaranteed hours while the house is not occupied.",
           "recalc_delta": "The hours are frozen when the day starts and only recalculated if the water temperature moves this much.",
+          "smart_min_share": "The smart mode never proposes fewer hours than this share of the basic rule (temperature / divisor), whatever it learns.",
           "day_start": "Local time at which the filtration day starts. Use the same as the day start of the SolarSplit load.",
           "deadline": "Local time by which the guaranteed hours should be done. It is published as a timestamp sensor for SolarSplit."
         }

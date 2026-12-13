@@ -229,6 +229,7 @@
           "fallback_hours": "Horas de reserva",
           "away_hours": "Horas de ausencia",
           "recalc_delta": "Cambio de temperatura que recalcula",
+          "smart_min_share": "Límite inferior del modo inteligente",
           "day_start": "Inicio del día",
           "deadline": "Hora límite"
         },
@@ -244,6 +245,7 @@
           "fallback_hours": "Horas garantizadas cuando no hay una temperatura válida del agua.",
           "away_hours": "Horas garantizadas mientras la casa no está habitada.",
           "recalc_delta": "Las horas se congelan al empezar el día y solo se recalculan si la temperatura del agua cambia esto.",
+          "smart_min_share": "El modo inteligente nunca propone menos horas que esta parte de la regla básica (temperatura / divisor), aprenda lo que aprenda.",
           "day_start": "Hora local a la que empieza el día de filtrado. Usa la misma que el inicio del día de la carga de SolarSplit.",
           "deadline": "Hora local a la que deben estar hechas las horas garantizadas. Se publica como sensor de fecha y hora para SolarSplit."
         }

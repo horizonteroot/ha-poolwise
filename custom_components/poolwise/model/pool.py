@@ -58,8 +58,9 @@ SAMPLES_HIGH = 21
 MAX_DAILY_TEMPERATURE_CHANGE = 3.0  # °C
 PH_DRIFT_LIMITS = (-0.3, 0.8)  # pH per day
 CHLORINE_DEMAND_LIMITS = (-50.0, 400.0)  # mV per day
-# The learned hours never fall below this share of the basic rule.
-MIN_SHARE_OF_BASIC = 0.5
+# The learned hours never fall below a share of the basic rule, which the
+# user sets between these two.
+MIN_SHARE_LIMITS = (0.25, 1.0)
 
 REFERENCE_TEMPERATURE = 25.0
 TYPICAL_PUMP_HOURS = 8.0
@@ -631,7 +632,8 @@ class PoolModel:
     def _lowest(temperature: float, settings: FiltrationSettings) -> float:
         """Hard lower limit of the learned hours at a temperature."""
         basic, _ = basic_hours(temperature, settings)
-        share = math.ceil(basic * MIN_SHARE_OF_BASIC / HOURS_STEP) * HOURS_STEP
+        portion = _clamp(settings.smart_min_share, MIN_SHARE_LIMITS)
+        share = math.ceil(basic * portion / HOURS_STEP) * HOURS_STEP
         return max(settings.min_hours, share)
 
     # --- predictions -------------------------------------------------------

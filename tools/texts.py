@@ -435,6 +435,13 @@ FIELDS: dict[str, tuple[Pair, Pair]] = {
             "Las horas se congelan al empezar el día y solo se recalculan si la temperatura del agua cambia esto.",
         ),
     ),
+    "smart_min_share": (
+        ("Smart mode lower limit", "Límite inferior del modo inteligente"),
+        (
+            "The smart mode never proposes fewer hours than this share of the basic rule (temperature / divisor), whatever it learns.",
+            "El modo inteligente nunca propone menos horas que esta parte de la regla básica (temperatura / divisor), aprenda lo que aprenda.",
+        ),
+    ),
     "day_start": (
         ("Day start", "Inicio del día"),
         (

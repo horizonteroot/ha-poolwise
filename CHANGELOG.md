@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
+Documentation, the boost blueprint and the migration guide (phase 6 of 6).
+
+### Added
+
+- **Documentation**: [design](docs/design.md) (architecture and pool model),
+  [SolarSplit](docs/solarsplit.md) (the fields of the load, living with
+  TankWise, using PoolWise without SolarSplit),
+  [probes](docs/probes.md) (life, calibration and confidence) and the
+  [migration guide](docs/migration.md) from automations and helpers.
+- **Blueprint** *PoolWise boost from a push button*: start, cancel or toggle
+  a boost from any trigger.
+- Option **Smart mode lower limit** (*Configure → Filtration*, 50 % by
+  default): the share of the basic rule the learned hours never go below.
+- README: screenshots of the cards, a dashboard view, every entity, action
+  and option.
+
+### Fixed
+
+- The hours of the day are worked out again at once when the filtration
+  options change, instead of on the next day.
+
+### When updating
+
+- Nothing to do. The lower limit of the smart mode keeps its previous value
+  (half the basic rule).
+
 ## [0.5.0] - 2026-12-13
 
 The Lovelace cards (phase 5 of 6).

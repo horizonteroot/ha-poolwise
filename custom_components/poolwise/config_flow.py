@@ -136,6 +136,7 @@ from .const import (
     CONF_SECONDARY_ORP_SENSOR,
     CONF_SECONDARY_PH_SENSOR,
     CONF_SECONDARY_TEMPERATURE_SENSOR,
+    CONF_SMART_MIN_SHARE,
     CONF_SOLAR_EXTRA_HOURS,
     CONF_TEMPERATURE_MAX_AGE,
     CONF_TEMPERATURE_MIN_RUN,
@@ -240,6 +241,7 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_FALLBACK_HOURS: lambda: _number(0, 24, 0.5, HOURS),
     CONF_AWAY_HOURS: lambda: _number(0, 24, 0.5, HOURS),
     CONF_RECALC_DELTA: lambda: _number(0.5, 10, 0.5, CELSIUS),
+    CONF_SMART_MIN_SHARE: lambda: _number(25, 100, 5, PERCENTAGE),
     CONF_DAY_START: TimeSelector,
     CONF_DEADLINE: TimeSelector,
     # Bottles
@@ -360,6 +362,7 @@ STEP_FILTRATION = (
     CONF_FALLBACK_HOURS,
     CONF_AWAY_HOURS,
     CONF_RECALC_DELTA,
+    CONF_SMART_MIN_SHARE,
     CONF_DAY_START,
     CONF_DEADLINE,
 )

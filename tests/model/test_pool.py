@@ -294,6 +294,20 @@ def test_filtration_hours_never_cross_the_hard_limits() -> None:
     assert model.smart_hours(24.0, SETTINGS) == (SETTINGS.max_hours, True)
 
 
+def test_the_lower_limit_is_a_configurable_share_of_the_basic_rule() -> None:
+    for share, expected in ((0.5, 5.0), (0.8, 8.0), (1.0, 10.0), (0.0, 2.5)):
+        settings = FiltrationSettings(smart_min_share=share)
+        model = PoolModel()
+        for index in range(200):
+            hours, _ = model.smart_hours(20.0, settings)
+            day = _filtration_day(index, 20.0, hours, True)
+            model.learn(
+                day, acid_response=None, chlorine_response=None, settings=settings
+            )
+        # 20 °C: 10 hours with the basic rule.
+        assert model.smart_hours(20.0, settings) == (expected, True)
+
+
 def test_filtration_shadow_days_prove_nothing_below_what_was_filtered() -> None:
     """Stable days with the basic hours only allow one step of exploration."""
     model = PoolModel()

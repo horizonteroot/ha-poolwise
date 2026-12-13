@@ -102,6 +102,7 @@ CONF_SOLAR_EXTRA_HOURS = "solar_extra_hours"
 CONF_FALLBACK_HOURS = "fallback_hours"
 CONF_AWAY_HOURS = "away_hours"
 CONF_RECALC_DELTA = "recalc_delta"
+CONF_SMART_MIN_SHARE = "smart_min_share"  # % of the basic rule
 CONF_DAY_START = "day_start"
 CONF_DEADLINE = "deadline"
 
@@ -279,6 +280,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_FALLBACK_HOURS: 6.0,
     CONF_AWAY_HOURS: 2.0,
     CONF_RECALC_DELTA: 2.0,
+    CONF_SMART_MIN_SHARE: 50.0,
     CONF_DAY_START: "00:00:00",
     CONF_DEADLINE: "17:00:00",
     CONF_ACID_CAPACITY: 20.0,

@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.poolwise.const import (
     CONF_AIR_TEMPERATURE_SENSOR,
+    CONF_SMART_MIN_SHARE,
     CONF_UV_SENSOR,
     CONF_WEATHER_ENTITY,
     DOMAIN,
@@ -131,16 +132,26 @@ async def test_learned_hours_cannot_cross_the_hard_limits(
     await run(hass, freezer, 15)
     assert float(_sensor(hass, "guaranteed_hours").state) == 6
 
+    # The lower limit is an option: 75 % of the basic rule.
+    hass.config_entries.async_update_entry(
+        mock_entry, options={**mock_entry.options, CONF_SMART_MIN_SHARE: 75}
+    )
+    assert await hass.config_entries.async_reload(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = mock_entry.runtime_data
+    # The hours are worked out again with the new rule, the same day.
+    assert float(_sensor(hass, "guaranteed_hours").state) == 9
+
     # Or for a whole day: never above the configured maximum.
     coordinator.smart.model.bins[bin_of(18.0)] = FiltrationBin(hours=24.0, days=30)
     hass.states.async_set("sensor.pool_temp", "18.0", {"unit_of_measurement": "°C"})
-    await run(hass, freezer, 5)
+    await run(hass, freezer, 15)
     assert float(_sensor(hass, "guaranteed_hours").state) == 12
 
     # Winter and away rules are not learned.
     coordinator.smart.model.bins[bin_of(12.0)] = FiltrationBin(hours=10.0, days=30)
     hass.states.async_set("sensor.pool_temp", "12.0", {"unit_of_measurement": "°C"})
-    await run(hass, freezer, 5)
+    await run(hass, freezer, 15)
     assert float(_sensor(hass, "guaranteed_hours").state) == 2
     assert _sensor(hass, "guaranteed_hours").attributes["reason"] == "winter"
 

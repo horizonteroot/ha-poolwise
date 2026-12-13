@@ -1,0 +1,151 @@
+# Using PoolWise with SolarSplit
+
+PoolWise decides **how many hours** the pool needs today and **by when**.
+[SolarSplit](https://github.com/horizonteroot/ha-solarsplit) decides **which
+hours**: the sunny ones first, the cheapest ones from the grid for what is
+missing before the deadline, and surplus only above the guaranteed hours.
+PoolWise reads neither prices nor surplus, and in normal operation it never
+switches the pump.
+
+## The load of the pump in SolarSplit
+
+The filtration pump is a relay load in SolarSplit. Open its options and set
+these fields:
+
+**Daily objective**
+
+| SolarSplit field | Value |
+| --- | --- |
+| Minimum hours entity | `sensor.poolwise_guaranteed_hours` |
+| Maximum hours entity | `sensor.poolwise_maximum_hours` |
+| Deadline entity | `sensor.poolwise_filtration_deadline` |
+| Hours done sensor | `sensor.poolwise_filtered_hours_today` |
+| Day start | The same as the day start of PoolWise (00:00 by default) |
+| Priority until the minimum | Your choice; 1 makes the pump the first to take the surplus until its guaranteed hours are done |
+
+**Control**
+
+| SolarSplit field | Value |
+| --- | --- |
+| Urgency entity | `binary_sensor.poolwise_urgency` |
+| Urgency priority | Your choice; 1 lets a chemical correction go first |
+
+What each one does:
+
+- **Minimum hours**: the hours SolarSplit guarantees before the deadline,
+  from the grid if the sun does not give them. PoolWise works them out from
+  the water temperature (or the learned model) and raises them, up to the
+  configured maximum, while a correction in automatic mode needs circulation.
+- **Maximum hours**: the guaranteed hours plus the *extra hours with solar
+  surplus* (2 by default). Above the minimum, SolarSplit only runs the pump
+  on surplus.
+- **Deadline**: a timestamp, the first *deadline* time (17:00 by default)
+  after the day starts.
+- **Hours done**: PoolWise's own count, boost included, so both integrations
+  agree on what is done whoever switched the pump.
+- **Urgency**: on while acid or chlorine in automatic mode needs flow to be
+  dosed, mixed or measured, or, with the smart mode acting, when the model
+  expects an alarm before the pending hours are filtered. Its `reasons`
+  attribute says which.
+
+The fixed hours and deadline of the load in SolarSplit are no longer used
+once the entities are set.
+
+## What PoolWise needs from SolarSplit
+
+Two optional fields in *Configure → Filtration pump* of PoolWise:
+
+| PoolWise field | SolarSplit entity | What for |
+| --- | --- | --- |
+| SolarSplit Manage switch | The *Manage* switch of the pump's load | A boost turns it off so that SolarSplit does not switch the pump off, and restores it when the boost ends or is cancelled |
+| SolarSplit plan sensor | The *Estimated cost* sensor of the pump's load (its `plan` attribute holds the planned hours) | The status card draws the plan of the day: hours with solar surplus and hours from the grid |
+
+## Living with a water heater (TankWise)
+
+[TankWise](https://github.com/horizonteroot/ha-tankwise) does for a water
+heater what PoolWise does for the pool, and it also hands the execution to
+SolarSplit. The two do not know about each other and do not need to: each
+publishes the needs of its own load and SolarSplit shares the surplus between
+them by priority.
+
+A setting that works well, after the example of the SolarSplit
+documentation:
+
+| Load | Priority | Priority until the minimum | Urgency priority |
+| --- | --- | --- | --- |
+| Pool pump (PoolWise) | 3 | 1 | 1 |
+| Water heater (TankWise) | 2 | | 1 |
+
+- Until its guaranteed hours are done, the pump (about 530 W) takes the
+  surplus first and the heater the rest.
+- After that the heater goes first until it is hot, and the pump filters its
+  extra hours on what is left.
+- An urgency of either one wins over the other's normal priority. With the
+  same urgency priority, SolarSplit breaks the tie by its own rules.
+
+Each boost only touches its own load: the boost of PoolWise turns off the
+*Manage* switch of the pump, never the heater's, and the other way round.
+
+## Without SolarSplit
+
+Everything in PoolWise works the same except the choice of the hours: the
+chemistry, the interlock, the probes, the bottles, the model and the cards do
+not depend on SolarSplit. You only need something that runs the pump for the
+guaranteed hours. Two ways:
+
+**A schedule or timer you already have.** Keep it, and let the pump run at
+least as long as `sensor.poolwise_guaranteed_hours` says on the hottest days.
+PoolWise counts the hours and doses while there is flow.
+
+**An automation that follows PoolWise.** It starts the pump at a fixed time
+and stops it when the hours are done; the urgency starts it too.
+
+```yaml
+automation:
+  - alias: Pool filtration from PoolWise
+    mode: restart
+    triggers:
+      - trigger: time
+        at: "10:00:00"
+        id: start
+      - trigger: state
+        entity_id: binary_sensor.poolwise_urgency
+        to: "on"
+        id: start
+      - trigger: template
+        value_template: >-
+          {{ states('sensor.poolwise_filtered_hours_today') | float(0)
+             >= states('sensor.poolwise_guaranteed_hours') | float(24) }}
+        id: done
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.poolwise_boost_active
+        state: "off"
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: start
+              - condition: template
+                value_template: >-
+                  {{ states('sensor.poolwise_filtered_hours_today') | float(0)
+                     < states('sensor.poolwise_guaranteed_hours') | float(0)
+                     or is_state('binary_sensor.poolwise_urgency', 'on') }}
+            sequence:
+              - action: switch.turn_on
+                target:
+                  entity_id: switch.pool_pump
+          - conditions:
+              - condition: trigger
+                id: done
+              - condition: state
+                entity_id: binary_sensor.poolwise_urgency
+                state: "off"
+            sequence:
+              - action: switch.turn_off
+                target:
+                  entity_id: switch.pool_pump
+```
+
+Leave the *SolarSplit Manage switch* and the *plan sensor* empty in PoolWise.
+The boost then simply switches the pump on and off.

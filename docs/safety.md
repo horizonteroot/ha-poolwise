@@ -143,9 +143,16 @@ These are fixed by your options and nothing learned can go past them:
 | Never two products at once; pause between products | 15 min | same |
 | Highest pH to dose chlorine | 7.8 | same |
 
+| Filtration hours | 2 h to 12 h | *Filtration*; the smart mode stays between them |
+| Smart mode lower limit | 50 % of the basic rule | *Filtration*; the learned hours never go below it |
+
 The learned response only sizes a dose **between the minimum and the maximum
 dose**. A learned mixing time only changes how long PoolWise waits between
-doses.
+doses, between 20 and 180 minutes. The smart mode works out the filtration
+hours inside the limits above, and its winter, away and fallback hours are
+never learned; its predictions are clamped as well (see
+[Design](design.md#hard-limits-of-the-model)). The interlock reads nothing
+that was learned.
 
 ## When a dose does not work
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date, datetime, time, timedelta
 import logging
 from typing import Any
@@ -31,6 +32,7 @@ from .const import (
     CONF_PUMP_RUNNING_ENTITY,
     CONF_PUMP_SWITCH,
     CONF_RECALC_DELTA,
+    CONF_SMART_MIN_SHARE,
     CONF_SOLAR_EXTRA_HOURS,
     CONF_TEMPERATURE_MAX_AGE,
     CONF_TEMPERATURE_MIN_RUN,
@@ -119,6 +121,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             fallback_hours=float(self.options[CONF_FALLBACK_HOURS]),
             away_hours=float(self.options[CONF_AWAY_HOURS]),
             recalc_delta=float(self.options[CONF_RECALC_DELTA]),
+            smart_min_share=float(self.options[CONF_SMART_MIN_SHARE]) / 100.0,
         )
         self.day_start: time = _parse_time(
             self.options.get(CONF_DAY_START), DEFAULT_PARAMETERS[CONF_DAY_START]
@@ -190,6 +193,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.live.update(data.get("settings", {}))
         self.water = WaterTemperature.from_dict(data.get("water"))
         self.target = DailyTarget.from_dict(data.get("target"))
+        if data.get("target_settings") != self._target_settings():
+            # The rules changed in the options: work the hours out again.
+            self.target.day = None
         self.runtime = RuntimeCounter.from_dict(data.get("runtime"))
         bottles = data.get("bottles", {})
         for product in PRODUCTS:
@@ -206,6 +212,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "settings": dict(self.live),
             "water": self.water.as_dict(),
             "target": self.target.as_dict(),
+            "target_settings": self._target_settings(),
             "runtime": self.runtime.as_dict(),
             "bottles": {p: self.bottles[p].as_dict() for p in PRODUCTS},
             "boost": self.boost.as_dict(),
@@ -213,6 +220,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "probes": self.probes.as_dict(),
             "smart": self.smart.as_dict(),
         }
+
+    def _target_settings(self) -> dict[str, Any]:
+        """The rules the frozen hours were worked out with."""
+        return {**asdict(self.filtration_settings), "day_start": str(self.day_start)}
 
     def _schedule_save(self) -> None:
         self.store.async_schedule_save(self._data_to_save)

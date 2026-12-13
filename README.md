@@ -23,17 +23,11 @@ bottles**, and learns the pool to do all of it better.
 
 ## Project status
 
-> **0.5.0: phase 5 of 6.** PoolWise works out the filtration hours of the day
-> from the water temperature, publishes them for
-> [SolarSplit](https://github.com/horizonteroot/ha-solarsplit), counts the
-> hours filtered, follows the product bottles, has a boost, **keeps pH and
-> ORP on their setpoints** with a closed loop and a pump interlock, and
-> **watches the probes**: their age, their calibrations and how far their
-> readings can be trusted. A **smart mode** learns the pool (how it warms,
-> how its pH drifts, how much chlorine it asks for and how few hours keep it
-> stable) and starts in shadow. Two **Lovelace cards** come with the
-> integration. Each product starts in shadow mode too: read
-> [Safety](docs/safety.md) before switching one to automatic.
+> **0.6.0: the six phases are done.** Filtration hours, closed-loop chemistry
+> with a pump interlock, probe health, a smart mode that learns the pool, two
+> Lovelace cards and the documentation. Everything starts in shadow mode: read
+> [Safety](docs/safety.md) and the [migration guide](docs/migration.md) before
+> switching anything to automatic.
 
 | Phase | Content | Status |
 |-------|---------|--------|
@@ -42,7 +36,7 @@ bottles**, and learns the pool to do all of it better.
 | 3 | Probes: life, calibrations, reference readings, confidence, guided check | ✅ Done |
 | 4 | Smart mode: pool model, learning, history import, smart hours, forecast urgency | ✅ Done |
 | 5 | Status card and chart card, registered automatically | ✅ Done |
-| 6 | Full documentation, screenshots, boost blueprint, migration guide | ⏳ Planned |
+| 6 | Full documentation, screenshots, boost blueprint, migration guide | ✅ Done |
 
 ## Design principles
 
@@ -50,7 +44,7 @@ bottles**, and learns the pool to do all of it better.
   never switches the pump: it publishes sensors that the pump's load in
   SolarSplit uses as external entities. It reads neither prices nor surplus.
   The only exception is the boost. Without SolarSplit everything else works
-  the same.
+  the same: see [Without SolarSplit](docs/solarsplit.md#without-solarsplit).
 - **Safety is not learned.** The hard limits are fixed and the smart mode can
   never go past them.
 - **Everything starts in shadow mode**: PoolWise computes, logs and explains
@@ -112,6 +106,7 @@ without one, the fallback hours apply.
 | Fallback hours | 6 h | Without a valid temperature |
 | Away hours | 2 h | While the house is not occupied |
 | Temperature change that recalculates | 2 °C | The hours are frozen when the day starts |
+| Smart mode lower limit | 50 % | The smart mode never proposes less than this share of the basic rule |
 | Day start / deadline | 00:00 / 17:00 | Filtration day and when the guaranteed hours should be done |
 
 The hours are frozen when the filtration day starts and only recalculated if
@@ -280,8 +275,8 @@ months). Days with a probe that is not trusted teach nothing.
   hours, so that SolarSplit brings the filtration forward.
 
 **What it can never do** (safety is not learned): the hours stay between the
-configured minimum and maximum and never fall below half of what the basic
-rule says; the winter, away and fallback hours are not learned; doses keep
+configured minimum and maximum and never fall below a share of the basic
+rule (half by default, an option); the winter, away and fallback hours are not learned; doses keep
 their minimum, maximum and daily limit; the interlock does not depend on the
 model. The predictions are clamped too (3 °C a day, pH −0.3 to +0.8 a day,
 ORP −50 to +400 mV a day).
@@ -397,20 +392,22 @@ Lit); the compiled bundle is committed, so there is no build step to install.
 
 ## Using it with SolarSplit
 
-Set the daily objective of the pump's relay load in SolarSplit to these
-entities:
+Set these fields of the pump's relay load in SolarSplit:
 
 | SolarSplit field | PoolWise entity |
 |------------------|-----------------|
 | Minimum hours entity | `sensor.poolwise_guaranteed_hours` |
 | Maximum hours entity | `sensor.poolwise_maximum_hours` |
 | Deadline entity | `sensor.poolwise_filtration_deadline` |
-| Hours on sensor | `sensor.poolwise_filtered_hours_today` |
+| Hours done sensor | `sensor.poolwise_filtered_hours_today` |
 | Urgency entity | `binary_sensor.poolwise_urgency` |
 | Day start | The same as the PoolWise day start (00:00) |
 
 SolarSplit then guarantees the minimum from the grid before the deadline, in
 the cheapest hours, and uses surplus up to the maximum.
+[Using PoolWise with SolarSplit](docs/solarsplit.md) explains each field, the
+priorities, how it lives with a water heater managed by TankWise and how to
+use PoolWise **without SolarSplit**, with a schedule or one automation.
 
 ## Boost
 
@@ -419,6 +416,11 @@ the cheapest hours, and uses surplus up to the maximum.
 *Manage* switch is configured it is turned off for the boost; when the boost
 ends or is cancelled the pump is switched off and *Manage* is restored. The
 boost survives a restart of Home Assistant and counts as filtered hours.
+
+To start or cancel a boost from a push button (Zigbee, Z-Wave, Shelly, a
+remote...), import the blueprint:
+
+[![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhorizonteroot%2Fha-poolwise%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpoolwise%2Fboost_from_button.yaml)
 
 ## Bottles
 
@@ -466,6 +468,21 @@ translated.
 | `sensor.poolwise_<product>_daily_consumption`, `_days_remaining` | Average use and days left |
 | `binary_sensor.poolwise_<product>_bottle_low` | The bottle is low |
 | `button.poolwise_<product>_new_bottle` | A new bottle was fitted |
+| `sensor.poolwise_<probe>_confidence` | How far the probe (`ph` or `orp`) is trusted; every test in its attributes |
+| `sensor.poolwise_<probe>_deviation` | Estimated deviation of the probe |
+| `sensor.poolwise_<probe>_probe_age`, `_probe_life`, `_calibration_due` | Days installed, life remaining and days until recalibration |
+| `button.poolwise_<probe>_new_probe` | A new probe was fitted |
+| `number.poolwise_reference_ph`, `_reference_orp`, `_reference_free_chlorine` | Readings of a test kit or photometer |
+| `select.poolwise_filtration_mode` | Basic, smart (shadow) or smart |
+| `sensor.poolwise_smart_hours` | Hours the model proposes for today's water |
+| `sensor.poolwise_model_confidence` | Confidence in the model; the learned parameters in its attributes (diagnostic) |
+| `sensor.poolwise_water_temperature_forecast`, `sensor.poolwise_tomorrow_hours` | Water temperature and guaranteed hours expected tomorrow |
+| `sensor.poolwise_ph_drift`, `sensor.poolwise_chlorine_demand` | Learned drift of the pH and demand of chlorine (diagnostic) |
+| `button.poolwise_reset_learning` | Forget everything learned |
+
+The pool is one device; each probe and each bottle is a device of its own
+under it. *Download diagnostics* on the integration gives the configuration
+(without the notify action), the whole model and the last decisions.
 
 ## Actions
 
@@ -482,8 +499,18 @@ translated.
 
 ## Documentation
 
+- [Design](docs/design.md): the architecture, one evaluation step by step
+  and the pool model.
 - [Safety](docs/safety.md): the interlock, the hard limits and the local
   interlock to add in the firmware of the controller.
+- [Using PoolWise with SolarSplit](docs/solarsplit.md): what goes in each
+  field of the load, living with TankWise, and using PoolWise without
+  SolarSplit.
+- [Probes](docs/probes.md): life, calibration, the five tests and the
+  confidence.
+- [Migrating from automations and helpers](docs/migration.md): shadow,
+  comparison and activation, step by step.
+- [Changelog](CHANGELOG.md).
 
 ## Development
 

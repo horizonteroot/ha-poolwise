@@ -51,6 +51,8 @@ class FiltrationSettings:
     away_hours: float = 2.0
     recalc_delta: float = 2.0
     chemistry_extra_hours: float = 1.0
+    # The smart mode never proposes less than this share of the basic rule.
+    smart_min_share: float = 0.5
 
 
 def round_hours(hours: float) -> float:
