@@ -615,6 +615,7 @@ class ChemistryController:
         product: str,
         value: float,
         events: list[dict[str, Any]],
+        trusted: bool = True,
     ) -> None:
         """Compare the reading after the mixing time with the one before."""
         state = self.states[product]
@@ -624,7 +625,8 @@ class ChemistryController:
             return
         state.pending = None
         volume = dose.volume_ml
-        if dose.before is None or volume <= 0 or dose.contaminated:
+        # Nothing is learned from a probe that is not trusted.
+        if dose.before is None or volume <= 0 or dose.contaminated or not trusted:
             state.last_assessment = {
                 "at": now.isoformat(),
                 "result": ASSESSMENT_INCONCLUSIVE,
@@ -716,7 +718,8 @@ class ChemistryController:
             waited = now - (state.pending.ended_at or now)
             if waited < self.mixing(product):
                 return STATUS_MIXING, None
-            self._assess(now, product, value, result.events)
+            trusted = ctx.confidence.get(product) != CONFIDENCE_LOW
+            self._assess(now, product, value, result.events, trusted)
         if state.blocked is not None:
             return STATUS_BLOCKED, None
 

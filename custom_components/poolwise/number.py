@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.number import (
     NumberDeviceClass,
@@ -10,13 +11,18 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.const import EntityCategory, UnitOfTime
+from homeassistant.const import (
+    CONCENTRATION_PARTS_PER_MILLION,
+    EntityCategory,
+    UnitOfElectricPotential,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import SETTING_BOOST_DURATION
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
-from .entity import DEVICE_MAIN, PoolWiseEntity
+from .entity import DEVICE_MAIN, DEVICE_ORP_PROBE, DEVICE_PH_PROBE, PoolWiseEntity
 
 PARALLEL_UPDATES = 0
 
@@ -51,7 +57,94 @@ async def async_setup_entry(
 ) -> None:
     """Set up the numbers."""
     coordinator = entry.runtime_data
-    async_add_entities(PoolWiseSettingNumber(coordinator, d) for d in NUMBERS)
+    async_add_entities(
+        [
+            *(PoolWiseSettingNumber(coordinator, d) for d in NUMBERS),
+            *(PoolWiseReferenceNumber(coordinator, d) for d in REFERENCES),
+        ]
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class PoolWiseReferenceDescription(NumberEntityDescription):
+    """Describe a number that takes a manual reference reading."""
+
+    reference: str
+    device: str = DEVICE_MAIN
+
+
+REFERENCES: tuple[PoolWiseReferenceDescription, ...] = (
+    PoolWiseReferenceDescription(
+        key="reference_ph",
+        reference="ph",
+        device=DEVICE_PH_PROBE,
+        native_min_value=6.0,
+        native_max_value=9.0,
+        native_step=0.01,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseReferenceDescription(
+        key="reference_orp",
+        reference="orp",
+        device=DEVICE_ORP_PROBE,
+        native_unit_of_measurement=UnitOfElectricPotential.MILLIVOLT,
+        native_min_value=150,
+        native_max_value=950,
+        native_step=1,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseReferenceDescription(
+        key="reference_free_chlorine",
+        reference="free_chlorine",
+        device=DEVICE_ORP_PROBE,
+        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_min_value=0,
+        native_max_value=20,
+        native_step=0.05,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+)
+
+
+class PoolWiseReferenceNumber(PoolWiseEntity, NumberEntity):
+    """Number in which a reading of a test kit or photometer is entered."""
+
+    _platform = "number"
+    entity_description: PoolWiseReferenceDescription
+
+    def __init__(
+        self,
+        coordinator: PoolWiseCoordinator,
+        description: PoolWiseReferenceDescription,
+    ) -> None:
+        """Initialise."""
+        super().__init__(coordinator, description.key, description.device)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the last reading entered."""
+        reference = self.coordinator.probes.references.get(
+            self.entity_description.reference
+        )
+        return None if reference is None else reference["value"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return when it was entered."""
+        reference = self.coordinator.probes.references.get(
+            self.entity_description.reference
+        )
+        return {"measured_at": reference["at"] if reference else None}
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Take a new reference reading."""
+        await self.coordinator.async_reference(
+            {self.entity_description.reference: value}
+        )
 
 
 class PoolWiseSettingNumber(PoolWiseEntity, NumberEntity):

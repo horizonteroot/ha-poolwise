@@ -25,11 +25,19 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import FILTRATION_STATUSES, PRODUCT_ACID, PRODUCT_CHLORINE, PRODUCTS
+from .const import (
+    FILTRATION_STATUSES,
+    PROBE_ORP,
+    PROBE_PH,
+    PRODUCT_ACID,
+    PRODUCT_CHLORINE,
+    PRODUCTS,
+)
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
-from .entity import DEVICE_MAIN, TANK_DEVICES, PoolWiseEntity
+from .entity import DEVICE_MAIN, PROBE_DEVICES, TANK_DEVICES, PoolWiseEntity
 from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
 from .model.filtration import FILTRATION_REASONS
+from .model.probes import CONFIDENCES
 
 PARALLEL_UPDATES = 0
 
@@ -334,9 +342,81 @@ CHEMISTRY_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
     ),
 )
 
+
+def _probe_sensors(probe: str) -> tuple[PoolWiseSensorDescription, ...]:
+    device = PROBE_DEVICES[probe]
+    is_ph = probe == PROBE_PH
+
+    def _today() -> Any:
+        return dt_util.now().date()
+
+    return (
+        PoolWiseSensorDescription(
+            key=f"{probe}_confidence",
+            device=device,
+            device_class=SensorDeviceClass.ENUM,
+            options=CONFIDENCES,
+            value_fn=lambda c: c.probes.confidence(probe),
+            attributes_fn=lambda c: c.probes.test_attributes(probe),
+        ),
+        PoolWiseSensorDescription(
+            key=f"{probe}_probe_age",
+            device=device,
+            device_class=SensorDeviceClass.DURATION,
+            native_unit_of_measurement=UnitOfTime.DAYS,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value_fn=lambda c: c.probes.health[probe].age_days(_today()),
+            attributes_fn=lambda c: {
+                "installed_on": (
+                    c.probes.health[probe].installed_on.isoformat()
+                    if c.probes.health[probe].installed_on
+                    else None
+                ),
+                "probe_type": c.probes.health[probe].settings.probe_type,
+            },
+        ),
+        PoolWiseSensorDescription(
+            key=f"{probe}_calibration_due",
+            device=device,
+            device_class=SensorDeviceClass.DURATION,
+            native_unit_of_measurement=UnitOfTime.DAYS,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value_fn=lambda c: _rounded(
+                c.probes.health[probe].calibration_due_days(_today()), 0
+            ),
+        ),
+        PoolWiseSensorDescription(
+            key=f"{probe}_probe_life",
+            device=device,
+            native_unit_of_measurement=PERCENTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value_fn=lambda c: _rounded(
+                c.probes.health[probe].life_remaining(_today()), 1
+            ),
+        ),
+        PoolWiseSensorDescription(
+            key=f"{probe}_deviation",
+            device=device,
+            native_unit_of_measurement=(
+                "pH" if is_ph else UnitOfElectricPotential.MILLIVOLT
+            ),
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=2 if is_ph else 0,
+            value_fn=lambda c: _rounded(
+                c.probes.health[probe].deviation(dt_util.utcnow()), 3
+            ),
+        ),
+    )
+
+
 SENSORS: tuple[PoolWiseSensorDescription, ...] = (
     *MAIN_SENSORS,
     *CHEMISTRY_SENSORS,
+    *_probe_sensors(PROBE_PH),
+    *_probe_sensors(PROBE_ORP),
     *_bottle_sensors(PRODUCT_ACID),
     *_bottle_sensors(PRODUCT_CHLORINE),
 )

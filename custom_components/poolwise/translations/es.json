@@ -124,7 +124,9 @@
           "chemistry": "Química: reglas comunes",
           "ph": "pH y ácido",
           "orp": "ORP y cloro",
-          "bottles": "Garrafas de producto"
+          "probes": "Sondas",
+          "bottles": "Garrafas de producto",
+          "verify_probe": "Verificar una sonda con solución patrón"
         }
       },
       "pump": {
@@ -340,6 +342,46 @@
           "chlorine_flow_rate": "Se usa para dar a cada dosis una duración acotada, de modo que la peristáltica pare sola aunque Home Assistant caiga."
         }
       },
+      "probes": {
+        "title": "Sondas",
+        "description": "Tipo y fechas de cada sonda, y cuándo deja de ser fiable una lectura. La vida y la recalibración se rellenan según el tipo si se dejan vacías (Atlas Scientific: pH consumer 15 y 12 meses, lab 30 y 12, industrial 48 y 12; ORP consumer 15 y 3, lab 24 y 12, industrial 48 y 12).",
+        "data": {
+          "ph_probe_type": "Tipo de sonda de pH",
+          "ph_probe_installed": "Sonda de pH instalada el",
+          "ph_probe_life": "Vida de la sonda de pH",
+          "ph_probe_recalibration": "Recalibración de pH cada",
+          "orp_probe_type": "Tipo de sonda de ORP",
+          "orp_probe_installed": "Sonda de ORP instalada el",
+          "orp_probe_life": "Vida de la sonda de ORP",
+          "orp_probe_recalibration": "Recalibración de ORP cada",
+          "ph_reference_tolerance": "Desvío de pH que indica descalibración",
+          "orp_reference_tolerance": "Desvío de ORP que indica descalibración",
+          "ph_secondary_threshold": "Diferencia de pH con la sonda secundaria",
+          "orp_secondary_threshold": "Diferencia de ORP con la sonda secundaria",
+          "secondary_hours": "Tiempo que debe durar la diferencia",
+          "flat_hours": "Lectura plana tras",
+          "probe_warning_days": "Antelación de los avisos",
+          "low_confidence_policy": "Con una sonda no fiable"
+        },
+        "data_description": {
+          "ph_probe_type": "Fija la vida y el intervalo de recalibración típicos.",
+          "ph_probe_installed": "Fecha en la que se puso la sonda. El botón Sonda nueva la pone a hoy.",
+          "ph_probe_life": "Meses. Vacío: típica del tipo.",
+          "ph_probe_recalibration": "Meses. Vacío: típica del tipo.",
+          "orp_probe_type": "Fija la vida y el intervalo de recalibración típicos.",
+          "orp_probe_installed": "Fecha en la que se puso la sonda. El botón Sonda nueva la pone a hoy.",
+          "orp_probe_life": "Meses. Vacío: típica del tipo.",
+          "orp_probe_recalibration": "Meses. Vacío: típica del tipo.",
+          "ph_reference_tolerance": "Frente a una medida de referencia o una solución patrón. Más que esto suspende la sonda; más de la mitad es un aviso.",
+          "orp_reference_tolerance": "Frente a una medida de referencia o una solución patrón. Más que esto suspende la sonda; más de la mitad es un aviso.",
+          "ph_secondary_threshold": "Una diferencia mayor que se mantiene es un aviso; el doble suspende la sonda.",
+          "orp_secondary_threshold": "Una diferencia mayor que se mantiene es un aviso; el doble suspende la sonda.",
+          "secondary_hours": "Horas que debe mantenerse la diferencia con la sonda secundaria para que cuente.",
+          "flat_hours": "Horas de bomba en marcha sin ningún cambio en la lectura tras las que la sonda se da por muerta.",
+          "probe_warning_days": "Días antes de que toque recalibrar o acabe la vida a los que se envía el aviso.",
+          "low_confidence_policy": "Dejar de dosificar su producto, o seguir solo con dosis mínimas."
+        }
+      },
       "bottles": {
         "title": "Garrafas de producto",
         "description": "Capacidad de cada garrafa. En «ya consumido» indica lo dosificado de las garrafas puestas ahora, para seguir con tu cuenta actual.",
@@ -359,12 +401,35 @@
           "bottle_low_percent": "Una garrafa está baja cuando queda este porcentaje o menos.",
           "bottle_low_days": "Una garrafa también está baja cuando, al ritmo medio, durará estos días o menos."
         }
+      },
+      "verify_probe": {
+        "title": "Verificar una sonda con solución patrón",
+        "description": "Saca la sonda de la tubería, enjuágala y sumérgela en la solución patrón. La dosificación de su producto se pausa durante la verificación y diez minutos después. Luego pulsa Enviar: PoolWise espera a que la lectura sea estable (hasta cinco minutos).",
+        "data": {
+          "probe": "Sonda",
+          "standard": "Valor de la solución"
+        },
+        "data_description": {
+          "probe": "La sonda que está en la solución.",
+          "standard": "Vacío: 7,00 para pH, 225 mV para ORP."
+        }
+      },
+      "verify_result": {
+        "title": "Resultado de la verificación",
+        "description": "Solución: {standard}. Lectura estable: {reading}. Error: {error}. Resultado: {status}.\n\nok: la sonda mide bien. warn: más de la mitad de la tolerancia, calíbrala pronto. fail: descalibrada, calíbrala ahora.\n\nEnjuaga la sonda y vuelve a ponerla en la tubería."
+      },
+      "verify_unstable": {
+        "title": "La lectura no se estabilizó",
+        "description": "La lectura no fue estable en cinco minutos. Una sonda que no se estabiliza en una solución patrón está gastada o sucia: límpiala y repite, o cámbiala. Enjuaga la sonda y vuelve a ponerla en la tubería."
       }
     },
     "error": {
       "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
       "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
       "min_above_max": "El máximo no puede ser menor que el mínimo."
+    },
+    "progress": {
+      "verify_wait": "Esperando una lectura estable en la solución de {standard}…"
     }
   },
   "device": {
@@ -373,6 +438,12 @@
     },
     "chlorine_tank": {
       "name": "Garrafa de cloro"
+    },
+    "ph_probe": {
+      "name": "Sonda de pH"
+    },
+    "orp_probe": {
+      "name": "Sonda de ORP"
     }
   },
   "entity": {
@@ -652,6 +723,316 @@
       "chlorine_dosed_today": {
         "name": "Cloro dosificado hoy"
       },
+      "ph_confidence": {
+        "name": "Confianza",
+        "state": {
+          "high": "Alta",
+          "medium": "Media",
+          "low": "Baja"
+        },
+        "state_attributes": {
+          "reference": {
+            "name": "Medida de referencia",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "reference_detail": {
+            "name": "Medida de referencia: detalle"
+          },
+          "reference_value": {
+            "name": "Medida de referencia: valor"
+          },
+          "secondary": {
+            "name": "Sonda secundaria",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "secondary_detail": {
+            "name": "Sonda secundaria: detalle"
+          },
+          "secondary_value": {
+            "name": "Sonda secundaria: valor"
+          },
+          "model": {
+            "name": "Coherencia con el modelo",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "model_detail": {
+            "name": "Coherencia con el modelo: detalle"
+          },
+          "model_value": {
+            "name": "Coherencia con el modelo: valor"
+          },
+          "signal": {
+            "name": "Salud de la señal",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "signal_detail": {
+            "name": "Salud de la señal: detalle"
+          },
+          "signal_value": {
+            "name": "Salud de la señal: valor"
+          },
+          "verification": {
+            "name": "Verificación con patrón",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "verification_detail": {
+            "name": "Verificación con patrón: detalle"
+          },
+          "verification_value": {
+            "name": "Verificación con patrón: valor"
+          },
+          "calibration": {
+            "name": "Calibración",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "calibration_detail": {
+            "name": "Calibración: detalle"
+          },
+          "calibration_value": {
+            "name": "Calibración: valor"
+          },
+          "life": {
+            "name": "Vida",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "life_detail": {
+            "name": "Vida: detalle"
+          },
+          "life_value": {
+            "name": "Vida: valor"
+          },
+          "last_calibration": {
+            "name": "Última calibración"
+          },
+          "last_calibration_kind": {
+            "name": "Tipo de la última calibración",
+            "state": {
+              "manual": "Calibración",
+              "low": "Punto bajo (pH 4)",
+              "mid": "Punto medio (pH 7)",
+              "high": "Punto alto (pH 10)",
+              "single": "Punto único",
+              "clear": "Calibración borrada"
+            }
+          }
+        }
+      },
+      "ph_probe_age": {
+        "name": "Edad",
+        "state_attributes": {
+          "installed_on": {
+            "name": "Instalada el"
+          },
+          "probe_type": {
+            "name": "Tipo",
+            "state": {
+              "atlas_consumer": "Atlas Scientific consumer",
+              "atlas_lab": "Atlas Scientific lab",
+              "atlas_industrial": "Atlas Scientific industrial",
+              "other": "Otra"
+            }
+          }
+        }
+      },
+      "ph_calibration_due": {
+        "name": "Días hasta recalibrar"
+      },
+      "ph_probe_life": {
+        "name": "Vida restante"
+      },
+      "ph_deviation": {
+        "name": "Desviación estimada"
+      },
+      "orp_confidence": {
+        "name": "Confianza",
+        "state": {
+          "high": "Alta",
+          "medium": "Media",
+          "low": "Baja"
+        },
+        "state_attributes": {
+          "reference": {
+            "name": "Medida de referencia",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "reference_detail": {
+            "name": "Medida de referencia: detalle"
+          },
+          "reference_value": {
+            "name": "Medida de referencia: valor"
+          },
+          "secondary": {
+            "name": "Sonda secundaria",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "secondary_detail": {
+            "name": "Sonda secundaria: detalle"
+          },
+          "secondary_value": {
+            "name": "Sonda secundaria: valor"
+          },
+          "model": {
+            "name": "Coherencia con el modelo",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "model_detail": {
+            "name": "Coherencia con el modelo: detalle"
+          },
+          "model_value": {
+            "name": "Coherencia con el modelo: valor"
+          },
+          "signal": {
+            "name": "Salud de la señal",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "signal_detail": {
+            "name": "Salud de la señal: detalle"
+          },
+          "signal_value": {
+            "name": "Salud de la señal: valor"
+          },
+          "verification": {
+            "name": "Verificación con patrón",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "verification_detail": {
+            "name": "Verificación con patrón: detalle"
+          },
+          "verification_value": {
+            "name": "Verificación con patrón: valor"
+          },
+          "calibration": {
+            "name": "Calibración",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "calibration_detail": {
+            "name": "Calibración: detalle"
+          },
+          "calibration_value": {
+            "name": "Calibración: valor"
+          },
+          "life": {
+            "name": "Vida",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "life_detail": {
+            "name": "Vida: detalle"
+          },
+          "life_value": {
+            "name": "Vida: valor"
+          },
+          "last_calibration": {
+            "name": "Última calibración"
+          },
+          "last_calibration_kind": {
+            "name": "Tipo de la última calibración",
+            "state": {
+              "manual": "Calibración",
+              "low": "Punto bajo (pH 4)",
+              "mid": "Punto medio (pH 7)",
+              "high": "Punto alto (pH 10)",
+              "single": "Punto único",
+              "clear": "Calibración borrada"
+            }
+          }
+        }
+      },
+      "orp_probe_age": {
+        "name": "Edad",
+        "state_attributes": {
+          "installed_on": {
+            "name": "Instalada el"
+          },
+          "probe_type": {
+            "name": "Tipo",
+            "state": {
+              "atlas_consumer": "Atlas Scientific consumer",
+              "atlas_lab": "Atlas Scientific lab",
+              "atlas_industrial": "Atlas Scientific industrial",
+              "other": "Otra"
+            }
+          }
+        }
+      },
+      "orp_calibration_due": {
+        "name": "Días hasta recalibrar"
+      },
+      "orp_probe_life": {
+        "name": "Vida restante"
+      },
+      "orp_deviation": {
+        "name": "Desviación estimada"
+      },
       "acid_response": {
         "name": "Respuesta al ácido",
         "state_attributes": {
@@ -782,6 +1163,12 @@
       "chlorine_resume": {
         "name": "Reanudar cloro"
       },
+      "ph_new_probe": {
+        "name": "Sonda nueva"
+      },
+      "orp_new_probe": {
+        "name": "Sonda nueva"
+      },
       "acid_new_bottle": {
         "name": "Garrafa nueva"
       },
@@ -792,6 +1179,30 @@
     "number": {
       "boost_duration": {
         "name": "Duración del Boost"
+      },
+      "reference_ph": {
+        "name": "pH de referencia",
+        "state_attributes": {
+          "measured_at": {
+            "name": "Medida a las"
+          }
+        }
+      },
+      "reference_orp": {
+        "name": "ORP de referencia",
+        "state_attributes": {
+          "measured_at": {
+            "name": "Medida a las"
+          }
+        }
+      },
+      "reference_free_chlorine": {
+        "name": "Cloro libre de referencia",
+        "state_attributes": {
+          "measured_at": {
+            "name": "Medida a las"
+          }
+        }
       }
     },
     "select": {
@@ -819,6 +1230,36 @@
     }
   },
   "selector": {
+    "probe": {
+      "options": {
+        "ph": "pH",
+        "orp": "ORP"
+      }
+    },
+    "probe_type": {
+      "options": {
+        "atlas_consumer": "Atlas Scientific consumer",
+        "atlas_lab": "Atlas Scientific lab",
+        "atlas_industrial": "Atlas Scientific industrial",
+        "other": "Otra"
+      }
+    },
+    "calibration_kind": {
+      "options": {
+        "manual": "Calibración",
+        "low": "Punto bajo (pH 4)",
+        "mid": "Punto medio (pH 7)",
+        "high": "Punto alto (pH 10)",
+        "single": "Punto único",
+        "clear": "Calibración borrada"
+      }
+    },
+    "low_confidence_policy": {
+      "options": {
+        "stop": "Dejar de dosificar",
+        "minimum": "Solo dosis mínimas"
+      }
+    },
     "product": {
       "options": {
         "acid": "Ácido (pH)",
@@ -886,9 +1327,69 @@
           "description": "Volumen que se dosifica, en mL."
         }
       }
+    },
+    "reference_reading": {
+      "name": "Medida de referencia",
+      "description": "Introduce medidas hechas con un kit o un fotómetro. El pH y el ORP se comparan con lo que leen las sondas con caudal en los últimos 30 minutos: un desvío mayor que la tolerancia marca la sonda como descalibrada.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "ph": {
+          "name": "pH",
+          "description": "pH de la referencia."
+        },
+        "orp": {
+          "name": "ORP",
+          "description": "ORP de la referencia, en mV."
+        },
+        "free_chlorine": {
+          "name": "Cloro libre",
+          "description": "Cloro libre, en ppm."
+        }
+      }
+    },
+    "log_calibration": {
+      "name": "Apuntar una calibración",
+      "description": "Apunta que se ha calibrado una sonda. Las calibraciones hechas con los botones del controlador se apuntan solas.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "probe": {
+          "name": "Sonda",
+          "description": "pH u ORP."
+        },
+        "kind": {
+          "name": "Tipo",
+          "description": "Qué se ha hecho."
+        }
+      }
+    },
+    "new_probe": {
+      "name": "Sonda nueva",
+      "description": "Indica a PoolWise que se ha puesto una sonda nueva: su edad, calibraciones y pruebas empiezan de cero.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "probe": {
+          "name": "Sonda",
+          "description": "pH u ORP."
+        }
+      }
     }
   },
   "exceptions": {
+    "reference_no_reading": {
+      "message": "No hay una lectura de la sonda tomada con caudal en los últimos 30 minutos con la que comparar. Introduce la referencia con la bomba en marcha."
+    },
+    "reference_empty": {
+      "message": "Indica al menos una medida: pH, ORP o cloro libre."
+    },
     "dose_not_configured": {
       "message": "La acción de dosis de este producto no está configurada."
     },

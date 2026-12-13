@@ -10,9 +10,22 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import PRODUCT_ACID, PRODUCT_CHLORINE, SETTING_BOOST_DURATION
+from .const import (
+    PROBE_ORP,
+    PROBE_PH,
+    PRODUCT_ACID,
+    PRODUCT_CHLORINE,
+    SETTING_BOOST_DURATION,
+)
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
-from .entity import DEVICE_ACID_TANK, DEVICE_CHLORINE_TANK, DEVICE_MAIN, PoolWiseEntity
+from .entity import (
+    DEVICE_ACID_TANK,
+    DEVICE_CHLORINE_TANK,
+    DEVICE_MAIN,
+    DEVICE_ORP_PROBE,
+    DEVICE_PH_PROBE,
+    PoolWiseEntity,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -43,6 +56,18 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
         key="chlorine_resume",
         entity_category=EntityCategory.CONFIG,
         press_fn=lambda c: c.async_resume(PRODUCT_CHLORINE),
+    ),
+    PoolWiseButtonDescription(
+        key="ph_new_probe",
+        device=DEVICE_PH_PROBE,
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.async_new_probe(PROBE_PH),
+    ),
+    PoolWiseButtonDescription(
+        key="orp_new_probe",
+        device=DEVICE_ORP_PROBE,
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.async_new_probe(PROBE_ORP),
     ),
     PoolWiseButtonDescription(
         key="acid_new_bottle",

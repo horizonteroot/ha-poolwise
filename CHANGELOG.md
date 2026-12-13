@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+Probes: life, calibrations and confidence (phase 3 of 6).
+
+### Added
+
+- **A device for each probe** (pH and ORP) with its confidence (`high`,
+  `medium`, `low`), estimated deviation, age, life remaining and days until
+  the next recalibration, and a *New probe* button.
+- **Life and recalibration by probe type** (Atlas Scientific consumer, lab
+  and industrial, or other), both configurable. Warnings before a
+  recalibration is due and before the life ends.
+- **Calibrations are logged by themselves** when the calibration buttons of
+  the controller are pressed (low, mid, high, single point and clear), or
+  with `poolwise.log_calibration`.
+- **Five tests of each probe**: a manual reference reading
+  (`number.poolwise_reference_ph`, `number.poolwise_reference_orp`,
+  `number.poolwise_reference_free_chlorine` or `poolwise.reference_reading`),
+  a sustained difference with a secondary probe, coherence with the doses
+  and the trends, signal health (flat, noisy or slow to settle) and a
+  **guided check in a standard solution** from the options.
+- With a **low confidence** a warning is sent and the product of that probe
+  is not dosed on its readings, or only with minimum doses (option). Nothing
+  is learned from a probe that is not trusted.
+- `poolwise.new_probe`.
+- Options section *Probes*. The explanation sensor says when a probe is under
+  watch or not trusted.
+
+### When updating
+
+- Set the installation date of each probe in *Configure → Probes* (or press
+  *New probe* if they are new): without it the age, the life and the
+  recalibration are unknown.
+- The ORP probe of the consumer range is recalibrated every 3 months: expect
+  that warning first.
+
 ## [0.2.0] - 2026-12-13
 
 Closed-loop chemistry and the pump interlock (phase 2 of 6).

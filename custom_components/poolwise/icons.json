@@ -87,6 +87,44 @@
       },
       "chlorine_response": {
         "default": "mdi:chart-bell-curve-cumulative"
+      },
+      "ph_confidence": {
+        "default": "mdi:shield-check-outline",
+        "state": {
+          "medium": "mdi:shield-half-full",
+          "low": "mdi:shield-alert-outline"
+        }
+      },
+      "ph_probe_age": {
+        "default": "mdi:calendar-start"
+      },
+      "ph_calibration_due": {
+        "default": "mdi:calendar-check-outline"
+      },
+      "ph_probe_life": {
+        "default": "mdi:heart-pulse"
+      },
+      "ph_deviation": {
+        "default": "mdi:plus-minus-variant"
+      },
+      "orp_confidence": {
+        "default": "mdi:shield-check-outline",
+        "state": {
+          "medium": "mdi:shield-half-full",
+          "low": "mdi:shield-alert-outline"
+        }
+      },
+      "orp_probe_age": {
+        "default": "mdi:calendar-start"
+      },
+      "orp_calibration_due": {
+        "default": "mdi:calendar-check-outline"
+      },
+      "orp_probe_life": {
+        "default": "mdi:heart-pulse"
+      },
+      "orp_deviation": {
+        "default": "mdi:plus-minus-variant"
       }
     },
     "binary_sensor": {
@@ -151,11 +189,26 @@
       },
       "chlorine_resume": {
         "default": "mdi:play-circle-outline"
+      },
+      "ph_new_probe": {
+        "default": "mdi:new-box"
+      },
+      "orp_new_probe": {
+        "default": "mdi:new-box"
       }
     },
     "number": {
       "boost_duration": {
         "default": "mdi:timer-cog-outline"
+      },
+      "reference_ph": {
+        "default": "mdi:test-tube"
+      },
+      "reference_orp": {
+        "default": "mdi:test-tube"
+      },
+      "reference_free_chlorine": {
+        "default": "mdi:test-tube"
       }
     },
     "select": {
@@ -187,6 +240,15 @@
     },
     "dose": {
       "service": "mdi:eyedropper"
+    },
+    "reference_reading": {
+      "service": "mdi:test-tube"
+    },
+    "log_calibration": {
+      "service": "mdi:calendar-check-outline"
+    },
+    "new_probe": {
+      "service": "mdi:new-box"
     }
   }
 }

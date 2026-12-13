@@ -51,6 +51,7 @@ from .const import (
     CONF_CHLORINE_MIXING_MINUTES,
     CONF_DOSE_DURATION_FIELD,
     CONF_DOSE_VOLUME_FIELD,
+    CONF_LOW_CONFIDENCE_POLICY,
     CONF_MIN_FLOW_MINUTES,
     CONF_ORP_ALARM_HIGH,
     CONF_ORP_ALARM_LOW,
@@ -175,6 +176,7 @@ class DosingManager:
                 reading_max_age_minutes=float(options[CONF_READING_MAX_AGE]),
                 product_gap_minutes=float(options[CONF_PRODUCT_GAP]),
                 chlorine_max_ph=float(options[CONF_CHLORINE_MAX_PH]),
+                low_confidence_policy=str(options[CONF_LOW_CONFIDENCE_POLICY]),
             ),
         )
         self.alerts = Alerts()
@@ -445,10 +447,15 @@ class DosingManager:
         has_counter = self._entity(COUNTER_KEYS, product) is not None
         self._coordinator.async_read_counters(now)
         self.controller.end_dose(product, now, has_counter=has_counter)
+        self._coordinator.probes.on_dose_ended(product, now)
 
     @callback
     def on_volume(self, product: str, now: datetime, day: date, volume: float) -> None:
         """The counter of the controller moved."""
+        state = self.controller.states[product]
+        if state.active is None and state.pending is None:
+            # Dosed by something else, with no pump state to tell when.
+            self._coordinator.probes.on_dose_ended(product, now)
         self.controller.add_volume(
             product, now, day, volume, self._before(product, now)
         )

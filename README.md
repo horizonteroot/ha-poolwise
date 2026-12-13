@@ -17,19 +17,20 @@ bottles**, and learns the pool to do all of it better.
 
 ## Project status
 
-> **0.2.0: phase 2 of 6.** PoolWise works out the filtration hours of the day
+> **0.3.0: phase 3 of 6.** PoolWise works out the filtration hours of the day
 > from the water temperature, publishes them for
 > [SolarSplit](https://github.com/horizonteroot/ha-solarsplit), counts the
-> hours filtered, follows the product bottles, has a boost and **keeps pH and
-> ORP on their setpoints** with a closed loop and a pump interlock. Each
-> product starts in shadow mode: read [Safety](docs/safety.md) before
-> switching one to automatic.
+> hours filtered, follows the product bottles, has a boost, **keeps pH and
+> ORP on their setpoints** with a closed loop and a pump interlock, and
+> **watches the probes**: their age, their calibrations and how far their
+> readings can be trusted. Each product starts in shadow mode: read
+> [Safety](docs/safety.md) before switching one to automatic.
 
 | Phase | Content | Status |
 |-------|---------|--------|
 | 1 | Core: config flow, valid water temperature, basic filtration hours, sensors for SolarSplit, filtered hours, boost, bottles | ✅ Done |
 | 2 | Closed-loop chemistry (shadow and automatic), pump interlock, warnings, manual dose | ✅ Done |
-| 3 | Probes: life, calibrations, reference readings, confidence, guided check | ⏳ Planned |
+| 3 | Probes: life, calibrations, reference readings, confidence, guided check | ✅ Done |
 | 4 | Smart mode: pool model, learning, history import, smart hours, forecast urgency | ⏳ Planned |
 | 5 | Status card and chart card, registered automatically | ⏳ Planned |
 | 6 | Full documentation, screenshots, boost blueprint, migration guide | ⏳ Planned |
@@ -173,6 +174,67 @@ peristaltic pump that does not stop.
 | Mixing time (per product) | 60 min | Wait before measuring the effect |
 | Smallest change that counts as effect | 0.02 pH, 3 mV | Less than this is "no effect" |
 | Peristaltic pump flow rate (per product) | 50 mL/min | Bounds the duration of each dose |
+
+## Probes
+
+A pH or ORP probe wears out and drifts, and a loop that doses on a wrong
+reading is worse than no loop. Each probe is a device with these entities
+(`ph` or `orp`):
+
+| Entity | What it is |
+| --- | --- |
+| `sensor.poolwise_ph_confidence` | `high`, `medium` or `low`; the result of every test is in its attributes |
+| `sensor.poolwise_ph_deviation` | Estimated deviation of the probe, from the newest reference, check or secondary probe |
+| `sensor.poolwise_ph_probe_age` | Days since it was installed |
+| `sensor.poolwise_ph_probe_life` | Life remaining, in percent |
+| `sensor.poolwise_ph_calibration_due` | Days until the next recalibration (negative: overdue) |
+| `button.poolwise_ph_new_probe` | Press it when you fit a new probe |
+
+**Life and calibrations.** The typical life and recalibration interval come
+from the probe type (Atlas Scientific: pH consumer 15 and 12 months, lab 30
+and 12, industrial 48 and 12; ORP consumer 15 and 3, lab 24 and 12,
+industrial 48 and 12) and can be overridden. A calibration done with the
+calibration buttons of the controller is logged by itself; any other is
+logged with `poolwise.log_calibration`. A warning is sent 14 days before a
+recalibration is due and before the life ends.
+
+**Five tests** decide the confidence:
+
+1. **Reference reading.** Enter what a test kit or a photometer reads in
+   `number.poolwise_reference_ph` or `number.poolwise_reference_orp` (or with
+   `poolwise.reference_reading`), with the pump running. More than the
+   tolerance away from the probe (0.2 pH, 50 mV) fails it; more than half is
+   a warning. `number.poolwise_reference_free_chlorine` keeps the free
+   chlorine measured.
+2. **Secondary probe**, if there is one: a difference above the threshold
+   (0.3 pH, 60 mV) sustained for 2 hours is a warning; twice as much fails.
+3. **Coherence with the model**: doses that do not answer as expected, or
+   trends that cannot be (a pH that falls with no acid dosed).
+4. **Signal**: a reading with no change at all for 24 hours of pump running
+   (a dead probe), a noisy one, or one that takes more and more time to
+   settle after a dose (a worn probe).
+5. **Check in a standard solution**: *Configure → Check a probe in a standard
+   solution* guides you: dip the probe, PoolWise waits for a stable reading
+   and tells you the error.
+
+One warning makes the confidence **medium**; a failed test, two warnings or a
+cleared calibration make it **low**. With a low confidence a warning is sent
+and the product of that probe is not dosed on its readings (or only the
+minimum dose, if you choose so in the options) until the probe is
+calibrated, checked or replaced. Nothing is learned from a probe that is not
+trusted.
+
+| Option (Probes section) | Default | Meaning |
+| --- | --- | --- |
+| Probe type (per probe) | Atlas Scientific consumer | Sets the typical life and recalibration |
+| Installed on (per probe) | empty | Installation date; *New probe* sets it to today |
+| Life / recalibration (per probe) | from the type | Months |
+| Deviation that means decalibrated | 0.2 pH, 50 mV | Against a reference or a standard solution |
+| Difference with the secondary probe | 0.3 pH, 60 mV | Sustained for the time below |
+| Time the difference must last | 2 h | |
+| Flat reading after | 24 h | Of pump running with no change at all |
+| Advance warning | 14 days | Before a recalibration or the end of life |
+| With a probe that is not trusted | Stop dosing | Or minimum doses only |
 
 ## Using it with SolarSplit
 

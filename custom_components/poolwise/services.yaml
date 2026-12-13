@@ -53,3 +53,62 @@ dose:
           step: 1
           unit_of_measurement: mL
           mode: box
+
+reference_reading:
+  fields:
+    config_entry_id: *entry
+    ph:
+      required: false
+      selector:
+        number:
+          min: 6
+          max: 9
+          step: 0.01
+          mode: box
+    orp:
+      required: false
+      selector:
+        number:
+          min: 150
+          max: 950
+          step: 1
+          unit_of_measurement: mV
+          mode: box
+    free_chlorine:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 20
+          step: 0.05
+          unit_of_measurement: ppm
+          mode: box
+
+log_calibration:
+  fields:
+    config_entry_id: *entry
+    probe: &probe
+      required: true
+      selector:
+        select:
+          translation_key: probe
+          options:
+            - ph
+            - orp
+    kind:
+      required: false
+      selector:
+        select:
+          translation_key: calibration_kind
+          options:
+            - manual
+            - low
+            - mid
+            - high
+            - single
+            - clear
+
+new_probe:
+  fields:
+    config_entry_id: *entry
+    probe: *probe

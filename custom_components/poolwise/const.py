@@ -168,6 +168,45 @@ CONF_CHLORINE_MIXING_MINUTES = "chlorine_mixing_minutes"
 CONF_CHLORINE_FLOW_RATE = "chlorine_flow_rate"
 CONF_CHLORINE_MIN_EFFECT = "chlorine_min_effect"
 
+# --- Probes ------------------------------------------------------------------
+CONF_PH_PROBE_TYPE = "ph_probe_type"
+CONF_PH_PROBE_LIFE = "ph_probe_life"  # months; None: typical for the type
+CONF_PH_PROBE_RECALIBRATION = "ph_probe_recalibration"  # months
+CONF_PH_PROBE_INSTALLED = "ph_probe_installed"  # ISO date
+CONF_ORP_PROBE_TYPE = "orp_probe_type"
+CONF_ORP_PROBE_LIFE = "orp_probe_life"
+CONF_ORP_PROBE_RECALIBRATION = "orp_probe_recalibration"
+CONF_ORP_PROBE_INSTALLED = "orp_probe_installed"
+CONF_PH_REFERENCE_TOLERANCE = "ph_reference_tolerance"
+CONF_ORP_REFERENCE_TOLERANCE = "orp_reference_tolerance"
+CONF_PH_SECONDARY_THRESHOLD = "ph_secondary_threshold"
+CONF_ORP_SECONDARY_THRESHOLD = "orp_secondary_threshold"
+CONF_SECONDARY_HOURS = "secondary_hours"
+CONF_FLAT_HOURS = "flat_hours"
+CONF_PROBE_WARNING_DAYS = "probe_warning_days"
+CONF_LOW_CONFIDENCE_POLICY = "low_confidence_policy"
+
+PROBE_TYPE_KEYS = {PROBE_PH: CONF_PH_PROBE_TYPE, PROBE_ORP: CONF_ORP_PROBE_TYPE}
+PROBE_LIFE_KEYS = {PROBE_PH: CONF_PH_PROBE_LIFE, PROBE_ORP: CONF_ORP_PROBE_LIFE}
+PROBE_RECALIBRATION_KEYS = {
+    PROBE_PH: CONF_PH_PROBE_RECALIBRATION,
+    PROBE_ORP: CONF_ORP_PROBE_RECALIBRATION,
+}
+PROBE_INSTALLED_KEYS = {
+    PROBE_PH: CONF_PH_PROBE_INSTALLED,
+    PROBE_ORP: CONF_ORP_PROBE_INSTALLED,
+}
+REFERENCE_TOLERANCE_KEYS = {
+    PROBE_PH: CONF_PH_REFERENCE_TOLERANCE,
+    PROBE_ORP: CONF_ORP_REFERENCE_TOLERANCE,
+}
+SECONDARY_THRESHOLD_KEYS = {
+    PROBE_PH: CONF_PH_SECONDARY_THRESHOLD,
+    PROBE_ORP: CONF_ORP_SECONDARY_THRESHOLD,
+}
+# The product dosed against each probe.
+PROBE_PRODUCT = {PROBE_PH: PRODUCT_ACID, PROBE_ORP: PRODUCT_CHLORINE}
+
 # Entity inputs: stored as None when not set.
 ENTITY_KEYS: tuple[str, ...] = (
     CONF_PUMP_SWITCH,
@@ -286,6 +325,22 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_CHLORINE_MIXING_MINUTES: 60.0,
     CONF_CHLORINE_FLOW_RATE: 50.0,
     CONF_CHLORINE_MIN_EFFECT: 3.0,
+    CONF_PH_PROBE_TYPE: "atlas_consumer",
+    CONF_PH_PROBE_LIFE: None,
+    CONF_PH_PROBE_RECALIBRATION: None,
+    CONF_PH_PROBE_INSTALLED: None,
+    CONF_ORP_PROBE_TYPE: "atlas_consumer",
+    CONF_ORP_PROBE_LIFE: None,
+    CONF_ORP_PROBE_RECALIBRATION: None,
+    CONF_ORP_PROBE_INSTALLED: None,
+    CONF_PH_REFERENCE_TOLERANCE: 0.2,
+    CONF_ORP_REFERENCE_TOLERANCE: 50.0,
+    CONF_PH_SECONDARY_THRESHOLD: 0.3,
+    CONF_ORP_SECONDARY_THRESHOLD: 60.0,
+    CONF_SECONDARY_HOURS: 2.0,
+    CONF_FLAT_HOURS: 24.0,
+    CONF_PROBE_WARNING_DAYS: 14.0,
+    CONF_LOW_CONFIDENCE_POLICY: "stop",
 }
 
 # --- Settings changed from entities (kept in the store, not in options) ----
@@ -309,7 +364,15 @@ SERVICE_BOOST = "boost"
 SERVICE_CANCEL_BOOST = "cancel_boost"
 SERVICE_NEW_BOTTLE = "new_bottle"
 SERVICE_DOSE = "dose"
+SERVICE_REFERENCE_READING = "reference_reading"
+SERVICE_LOG_CALIBRATION = "log_calibration"
+SERVICE_NEW_PROBE = "new_probe"
 ATTR_VOLUME = "volume"
+ATTR_PROBE = "probe"
+ATTR_KIND = "kind"
+ATTR_PH = "ph"
+ATTR_ORP = "orp"
+ATTR_FREE_CHLORINE = "free_chlorine"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_DURATION = "duration"
 ATTR_PRODUCT = "product"

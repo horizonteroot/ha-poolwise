@@ -43,6 +43,7 @@ from .const import (
     DOMAIN,
     INITIAL_CONSUMED_KEYS,
     PROBE_PH,
+    PROBES,
     PRODUCT_PROBE,
     PRODUCTS,
     STATUS_BOOST,
@@ -66,6 +67,7 @@ from .model.filtration import (
     filtration_day,
 )
 from .notifier import Notifier
+from .probe_health import ProbeManager
 from .storage import PoolWiseStore, StoredData
 
 _LOGGER = logging.getLogger(__name__)
@@ -138,6 +140,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         )
 
         self.dosing = DosingManager(hass, self)
+        self.probes = ProbeManager(hass, self)
 
         self.pump_running: bool | None = None
         self.pump_running_since: datetime | None = None
@@ -176,6 +179,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 initial = float(self.options.get(INITIAL_CONSUMED_KEYS[product]) or 0)
                 self.bottles[product].replace(today, initial)
                 self.bottles[product].replaced_on = None
+            self.probes.load(None)
         self._loaded = True
         await self.boost.async_resume()
 
@@ -191,6 +195,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             )
         self.boost.load(data.get("boost"))
         self.dosing.load(data.get("dosing"))
+        self.probes.load(data.get("probes"))
 
     def _data_to_save(self) -> StoredData:
         return {
@@ -201,6 +206,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "bottles": {p: self.bottles[p].as_dict() for p in PRODUCTS},
             "boost": self.boost.as_dict(),
             "dosing": self.dosing.as_dict(),
+            "probes": self.probes.as_dict(),
         }
 
     def _schedule_save(self) -> None:
@@ -216,6 +222,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """Re-evaluate as soon as a source changes."""
         # The interlock listens first: it must act before anything else.
         self.dosing.async_start()
+        self.probes.async_start()
         entities = {
             self.pump_running_entity,
             self.options.get(CONF_WATER_TEMPERATURE_SENSOR),
@@ -255,6 +262,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self._update_water(now)
         self._update_bottles(now, local.date())
         self.dosing.evaluate(now, local.date())
+        self.probes.evaluate(now, local.date())
         self._update_target(now, day, local)
         self._update_urgency(now)
         self._schedule_save()
@@ -266,11 +274,14 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def probe_confidence(self) -> dict[str, str]:
         """Confidence in the probe of each product."""
-        return {}
+        return self.probes.confidences()
 
     def probes_verifying(self) -> dict[str, bool]:
         """Products whose probe is out of the water for a guided check."""
-        return {}
+        return {
+            product: self.probes.verifying(probe)
+            for product, probe in PRODUCT_PROBE.items()
+        }
 
     def _update_urgency(self, now: datetime) -> None:
         reasons = self.dosing.circulation_reasons(now)
@@ -413,6 +424,25 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         await self.async_save_now()
         self.async_evaluate()
 
+    async def async_new_probe(self, probe: str) -> None:
+        """A new probe was fitted."""
+        self.probes.new_probe(probe)
+        await self.async_save_now()
+        self.async_evaluate()
+
+    async def async_log_calibration(self, probe: str, kind: str) -> None:
+        """A calibration was done by hand."""
+        self.probes.log_calibration(probe, kind, "manual")
+        await self.async_save_now()
+        self.async_evaluate()
+
+    async def async_reference(self, readings: dict[str, float]) -> None:
+        """Manual readings from a test kit or a photometer."""
+        for kind, value in readings.items():
+            self.probes.reference(kind, value)
+        await self.async_save_now()
+        self.async_evaluate()
+
     # --- derived state -----------------------------------------------------
     @property
     def filtered_hours(self) -> float:
@@ -468,7 +498,13 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def _explain_extra(self) -> list[str]:
         """More sentences of the explanation (chemistry, probes, model)."""
-        return [self._explain_product(product) for product in PRODUCTS]
+        sentences = [self._explain_product(product) for product in PRODUCTS]
+        sentences.extend(
+            sentence
+            for probe in PROBES
+            if (sentence := self.probes.describe(probe)) is not None
+        )
+        return sentences
 
     def _explain_product(self, product: str) -> str:
         hass = self.hass

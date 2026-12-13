@@ -70,6 +70,20 @@ STEPS: dict[str, tuple[Pair, Pair | None]] = {
             "Consigna y rangos del ORP, y límites de las dosis de cloro.",
         ),
     ),
+    "probes": (
+        ("Probes", "Sondas"),
+        (
+            "Type and dates of each probe, and when a reading stops being trusted. Life and recalibration are filled in from the type when left empty (Atlas Scientific: pH consumer 15 and 12 months, lab 30 and 12, industrial 48 and 12; ORP consumer 15 and 3, lab 24 and 12, industrial 48 and 12).",
+            "Tipo y fechas de cada sonda, y cuándo deja de ser fiable una lectura. La vida y la recalibración se rellenan según el tipo si se dejan vacías (Atlas Scientific: pH consumer 15 y 12 meses, lab 30 y 12, industrial 48 y 12; ORP consumer 15 y 3, lab 24 y 12, industrial 48 y 12).",
+        ),
+    ),
+    "verify_probe": (
+        (
+            "Check a probe in a standard solution",
+            "Verificar una sonda con solución patrón",
+        ),
+        None,
+    ),
 }
 
 # Sections of the options menu, in order.
@@ -81,13 +95,61 @@ MENU_STEPS: tuple[str, ...] = (
     "chemistry",
     "ph",
     "orp",
+    "probes",
     "bottles",
+    "verify_probe",
 )
 
 # Options steps that are not a plain list of fields.
-EXTRA_OPTIONS_STEPS: dict[str, dict[str, Any]] = {}
+EXTRA_OPTIONS_STEPS: dict[str, dict[str, Any]] = {
+    "verify_probe": {
+        "title": (
+            "Check a probe in a standard solution",
+            "Verificar una sonda con solución patrón",
+        ),
+        "description": (
+            "Take the probe out of the pipe, rinse it and dip it in the standard solution. Dosing of its product is paused while it is checked and for ten minutes afterwards. Then press Submit: PoolWise waits until the reading is stable (up to five minutes).",
+            "Saca la sonda de la tubería, enjuágala y sumérgela en la solución patrón. La dosificación de su producto se pausa durante la verificación y diez minutos después. Luego pulsa Enviar: PoolWise espera a que la lectura sea estable (hasta cinco minutos).",
+        ),
+        "data": {
+            "probe": (
+                ("Probe", "Sonda"),
+                (
+                    "The probe that is in the solution.",
+                    "La sonda que está en la solución.",
+                ),
+            ),
+            "standard": (
+                ("Value of the solution", "Valor de la solución"),
+                (
+                    "Empty: 7.00 for pH, 225 mV for ORP.",
+                    "Vacío: 7,00 para pH, 225 mV para ORP.",
+                ),
+            ),
+        },
+    },
+    "verify_result": {
+        "title": ("Result of the check", "Resultado de la verificación"),
+        "description": (
+            "Solution: {standard}. Stable reading: {reading}. Error: {error}. Result: {status}.\n\nok: the probe reads well. warn: more than half the tolerance, calibrate it soon. fail: decalibrated, calibrate it now.\n\nRinse the probe and put it back in the pipe.",
+            "Solución: {standard}. Lectura estable: {reading}. Error: {error}. Resultado: {status}.\n\nok: la sonda mide bien. warn: más de la mitad de la tolerancia, calíbrala pronto. fail: descalibrada, calíbrala ahora.\n\nEnjuaga la sonda y vuelve a ponerla en la tubería.",
+        ),
+    },
+    "verify_unstable": {
+        "title": ("The reading did not settle", "La lectura no se estabilizó"),
+        "description": (
+            "The reading was not stable within five minutes. A probe that cannot settle in a standard solution is worn or dirty: clean it and try again, or replace it. Rinse the probe and put it back in the pipe.",
+            "La lectura no fue estable en cinco minutos. Una sonda que no se estabiliza en una solución patrón está gastada o sucia: límpiala y repite, o cámbiala. Enjuaga la sonda y vuelve a ponerla en la tubería.",
+        ),
+    },
+}
 OPTIONS_ABORT: dict[str, Pair] = {}
-OPTIONS_PROGRESS: dict[str, Pair] = {}
+OPTIONS_PROGRESS: dict[str, Pair] = {
+    "verify_wait": (
+        "Waiting for a stable reading in the {standard} solution…",
+        "Esperando una lectura estable en la solución de {standard}…",
+    ),
+}
 
 # --- Fields: (label, help) --------------------------------------------------
 FIELDS: dict[str, tuple[Pair, Pair]] = {
@@ -668,6 +730,118 @@ FIELDS: dict[str, tuple[Pair, Pair]] = {
             "Se usa para dar a cada dosis una duración acotada, de modo que la peristáltica pare sola aunque Home Assistant caiga.",
         ),
     ),
+    "ph_probe_type": (
+        ("pH probe type", "Tipo de sonda de pH"),
+        (
+            "Sets the typical life and recalibration interval.",
+            "Fija la vida y el intervalo de recalibración típicos.",
+        ),
+    ),
+    "ph_probe_installed": (
+        ("pH probe installed on", "Sonda de pH instalada el"),
+        (
+            "Date the probe was fitted. The New probe button sets it to today.",
+            "Fecha en la que se puso la sonda. El botón Sonda nueva la pone a hoy.",
+        ),
+    ),
+    "ph_probe_life": (
+        ("pH probe life", "Vida de la sonda de pH"),
+        ("Months. Empty: typical for the type.", "Meses. Vacío: típica del tipo."),
+    ),
+    "ph_probe_recalibration": (
+        ("pH recalibration every", "Recalibración de pH cada"),
+        ("Months. Empty: typical for the type.", "Meses. Vacío: típica del tipo."),
+    ),
+    "orp_probe_type": (
+        ("ORP probe type", "Tipo de sonda de ORP"),
+        (
+            "Sets the typical life and recalibration interval.",
+            "Fija la vida y el intervalo de recalibración típicos.",
+        ),
+    ),
+    "orp_probe_installed": (
+        ("ORP probe installed on", "Sonda de ORP instalada el"),
+        (
+            "Date the probe was fitted. The New probe button sets it to today.",
+            "Fecha en la que se puso la sonda. El botón Sonda nueva la pone a hoy.",
+        ),
+    ),
+    "orp_probe_life": (
+        ("ORP probe life", "Vida de la sonda de ORP"),
+        ("Months. Empty: typical for the type.", "Meses. Vacío: típica del tipo."),
+    ),
+    "orp_probe_recalibration": (
+        ("ORP recalibration every", "Recalibración de ORP cada"),
+        ("Months. Empty: typical for the type.", "Meses. Vacío: típica del tipo."),
+    ),
+    "ph_reference_tolerance": (
+        (
+            "pH deviation that means decalibrated",
+            "Desvío de pH que indica descalibración",
+        ),
+        (
+            "Against a reference reading or a standard solution. More than this fails the probe; more than half is a warning.",
+            "Frente a una medida de referencia o una solución patrón. Más que esto suspende la sonda; más de la mitad es un aviso.",
+        ),
+    ),
+    "orp_reference_tolerance": (
+        (
+            "ORP deviation that means decalibrated",
+            "Desvío de ORP que indica descalibración",
+        ),
+        (
+            "Against a reference reading or a standard solution. More than this fails the probe; more than half is a warning.",
+            "Frente a una medida de referencia o una solución patrón. Más que esto suspende la sonda; más de la mitad es un aviso.",
+        ),
+    ),
+    "ph_secondary_threshold": (
+        (
+            "pH difference with the secondary probe",
+            "Diferencia de pH con la sonda secundaria",
+        ),
+        (
+            "A larger difference that lasts is a warning; twice as much fails the probe.",
+            "Una diferencia mayor que se mantiene es un aviso; el doble suspende la sonda.",
+        ),
+    ),
+    "orp_secondary_threshold": (
+        (
+            "ORP difference with the secondary probe",
+            "Diferencia de ORP con la sonda secundaria",
+        ),
+        (
+            "A larger difference that lasts is a warning; twice as much fails the probe.",
+            "Una diferencia mayor que se mantiene es un aviso; el doble suspende la sonda.",
+        ),
+    ),
+    "secondary_hours": (
+        ("Time the difference must last", "Tiempo que debe durar la diferencia"),
+        (
+            "Hours the difference with the secondary probe must be sustained before it counts.",
+            "Horas que debe mantenerse la diferencia con la sonda secundaria para que cuente.",
+        ),
+    ),
+    "flat_hours": (
+        ("Flat reading after", "Lectura plana tras"),
+        (
+            "Hours of pump running with no change at all in the reading after which the probe is taken as dead.",
+            "Horas de bomba en marcha sin ningún cambio en la lectura tras las que la sonda se da por muerta.",
+        ),
+    ),
+    "probe_warning_days": (
+        ("Advance warning", "Antelación de los avisos"),
+        (
+            "Days before a recalibration is due or the life ends at which the warning is sent.",
+            "Días antes de que toque recalibrar o acabe la vida a los que se envía el aviso.",
+        ),
+    ),
+    "low_confidence_policy": (
+        ("With a probe that is not trusted", "Con una sonda no fiable"),
+        (
+            "Stop dosing its product, or go on with minimum doses only.",
+            "Dejar de dosificar su producto, o seguir solo con dosis mínimas.",
+        ),
+    ),
 }
 
 ERRORS: dict[str, Pair] = {
@@ -688,6 +862,8 @@ ERRORS: dict[str, Pair] = {
 DEVICES: dict[str, Pair] = {
     "acid_tank": ("Acid tank", "Garrafa de ácido"),
     "chlorine_tank": ("Chlorine tank", "Garrafa de cloro"),
+    "ph_probe": ("Probe pH", "Sonda de pH"),
+    "orp_probe": ("Probe ORP", "Sonda de ORP"),
 }
 
 FILTRATION_REASON_STATES: dict[str, Pair] = {
@@ -781,6 +957,75 @@ def _reading_sensor(en: str, es: str) -> dict[str, Any]:
     }
 
 
+RESULT_STATES: dict[str, Pair] = {
+    "ok": ("OK", "Correcta"),
+    "warn": ("Warning", "Aviso"),
+    "fail": ("Failed", "Fallo"),
+    "unknown": ("Not known", "Sin datos"),
+}
+PROBE_TYPE_STATES: dict[str, Pair] = {
+    "atlas_consumer": ("Atlas Scientific consumer", "Atlas Scientific consumer"),
+    "atlas_lab": ("Atlas Scientific lab", "Atlas Scientific lab"),
+    "atlas_industrial": ("Atlas Scientific industrial", "Atlas Scientific industrial"),
+    "other": ("Other", "Otra"),
+}
+CALIBRATION_KIND_STATES: dict[str, Pair] = {
+    "manual": ("Calibration", "Calibración"),
+    "low": ("Low point (pH 4)", "Punto bajo (pH 4)"),
+    "mid": ("Mid point (pH 7)", "Punto medio (pH 7)"),
+    "high": ("High point (pH 10)", "Punto alto (pH 10)"),
+    "single": ("Single point", "Punto único"),
+    "clear": ("Calibration cleared", "Calibración borrada"),
+}
+TEST_NAMES: dict[str, Pair] = {
+    "reference": ("Reference reading", "Medida de referencia"),
+    "secondary": ("Secondary probe", "Sonda secundaria"),
+    "model": ("Coherence with the model", "Coherencia con el modelo"),
+    "signal": ("Signal health", "Salud de la señal"),
+    "verification": ("Standard solution check", "Verificación con patrón"),
+    "calibration": ("Calibration", "Calibración"),
+    "life": ("Life", "Vida"),
+}
+
+
+def _probe_sensors(probe: str) -> dict[str, Any]:
+    tests: dict[str, Any] = {}
+    for test, (en, es) in TEST_NAMES.items():
+        tests[test] = {"name": (en, es), "state": RESULT_STATES}
+        tests[f"{test}_detail"] = (f"{en}: detail", f"{es}: detalle")
+        tests[f"{test}_value"] = (f"{en}: value", f"{es}: valor")
+    return {
+        f"{probe}_confidence": {
+            "name": ("Confidence", "Confianza"),
+            "state": {
+                "high": ("High", "Alta"),
+                "medium": ("Medium", "Media"),
+                "low": ("Low", "Baja"),
+            },
+            "attributes": {
+                **tests,
+                "last_calibration": ("Last calibration", "Última calibración"),
+                "last_calibration_kind": {
+                    "name": ("Last calibration kind", "Tipo de la última calibración"),
+                    "state": CALIBRATION_KIND_STATES,
+                },
+            },
+        },
+        f"{probe}_probe_age": {
+            "name": ("Age", "Edad"),
+            "attributes": {
+                "installed_on": ("Installed on", "Instalada el"),
+                "probe_type": {"name": ("Type", "Tipo"), "state": PROBE_TYPE_STATES},
+            },
+        },
+        f"{probe}_calibration_due": {
+            "name": ("Days until recalibration", "Días hasta recalibrar")
+        },
+        f"{probe}_probe_life": {"name": ("Life remaining", "Vida restante")},
+        f"{probe}_deviation": {"name": ("Estimated deviation", "Desviación estimada")},
+    }
+
+
 def _bottle_sensors(product: str, en: str, es: str) -> dict[str, Any]:
     return {
         f"{product}_remaining": {"name": ("Remaining", "Restante")},
@@ -861,6 +1106,8 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
         "orp": _reading_sensor("ORP", "ORP"),
         **_chemistry_sensors("acid", "Acid", "Ácido"),
         **_chemistry_sensors("chlorine", "Chlorine", "Cloro"),
+        **_probe_sensors("ph"),
+        **_probe_sensors("orp"),
         "acid_response": {
             "name": ("Acid response", "Respuesta al ácido"),
             "attributes": {"samples": ("Samples", "Muestras")},
@@ -911,11 +1158,25 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
         "cancel_boost": {"name": ("Cancel boost", "Cancelar Boost")},
         "acid_resume": {"name": ("Resume acid", "Reanudar ácido")},
         "chlorine_resume": {"name": ("Resume chlorine", "Reanudar cloro")},
+        "ph_new_probe": {"name": ("New probe", "Sonda nueva")},
+        "orp_new_probe": {"name": ("New probe", "Sonda nueva")},
         "acid_new_bottle": {"name": ("New bottle", "Garrafa nueva")},
         "chlorine_new_bottle": {"name": ("New bottle", "Garrafa nueva")},
     },
     "number": {
         "boost_duration": {"name": ("Boost duration", "Duración del Boost")},
+        "reference_ph": {
+            "name": ("Reference pH", "pH de referencia"),
+            "attributes": {"measured_at": ("Measured at", "Medida a las")},
+        },
+        "reference_orp": {
+            "name": ("Reference ORP", "ORP de referencia"),
+            "attributes": {"measured_at": ("Measured at", "Medida a las")},
+        },
+        "reference_free_chlorine": {
+            "name": ("Reference free chlorine", "Cloro libre de referencia"),
+            "attributes": {"measured_at": ("Measured at", "Medida a las")},
+        },
     },
     "select": {
         "acid_mode": {"name": ("Acid mode", "Modo del ácido"), "state": MODE_STATES},
@@ -932,6 +1193,13 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
 }
 
 SELECTORS: dict[str, dict[str, Pair]] = {
+    "probe": {"ph": ("pH", "pH"), "orp": ("ORP", "ORP")},
+    "probe_type": PROBE_TYPE_STATES,
+    "calibration_kind": CALIBRATION_KIND_STATES,
+    "low_confidence_policy": {
+        "stop": ("Stop dosing", "Dejar de dosificar"),
+        "minimum": ("Minimum doses only", "Solo dosis mínimas"),
+    },
     "product": {
         "acid": ("Acid (pH)", "Ácido (pH)"),
         "chlorine": ("Chlorine (ORP)", "Cloro (ORP)"),
@@ -1012,7 +1280,62 @@ SERVICES["dose"] = {
     },
 }
 
+PROBE_FIELD: tuple[Pair, Pair] = (
+    ("Probe", "Sonda"),
+    ("pH or ORP.", "pH u ORP."),
+)
+SERVICES["reference_reading"] = {
+    "name": ("Reference reading", "Medida de referencia"),
+    "description": (
+        "Enters readings taken with a test kit or a photometer. pH and ORP are compared with what the probes read with flow in the last 30 minutes: a deviation above the tolerance marks the probe as decalibrated.",
+        "Introduce medidas hechas con un kit o un fotómetro. El pH y el ORP se comparan con lo que leen las sondas con caudal en los últimos 30 minutos: un desvío mayor que la tolerancia marca la sonda como descalibrada.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "ph": (("pH", "pH"), ("pH of the reference.", "pH de la referencia.")),
+        "orp": (
+            ("ORP", "ORP"),
+            ("ORP of the reference, in mV.", "ORP de la referencia, en mV."),
+        ),
+        "free_chlorine": (
+            ("Free chlorine", "Cloro libre"),
+            ("Free chlorine, in ppm.", "Cloro libre, en ppm."),
+        ),
+    },
+}
+SERVICES["log_calibration"] = {
+    "name": ("Log a calibration", "Apuntar una calibración"),
+    "description": (
+        "Logs that a probe was calibrated. Calibrations done with the buttons of the controller are logged by themselves.",
+        "Apunta que se ha calibrado una sonda. Las calibraciones hechas con los botones del controlador se apuntan solas.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "probe": PROBE_FIELD,
+        "kind": (
+            ("Kind", "Tipo"),
+            ("What was done.", "Qué se ha hecho."),
+        ),
+    },
+}
+SERVICES["new_probe"] = {
+    "name": ("New probe", "Sonda nueva"),
+    "description": (
+        "Tells PoolWise that a new probe was fitted: its age, calibrations and checks start again.",
+        "Indica a PoolWise que se ha puesto una sonda nueva: su edad, calibraciones y pruebas empiezan de cero.",
+    ),
+    "fields": {"config_entry_id": ENTRY_FIELD, "probe": PROBE_FIELD},
+}
+
 EXCEPTIONS: dict[str, Pair] = {
+    "reference_no_reading": (
+        "There is no probe reading taken with flow in the last 30 minutes to compare with. Enter the reference with the pump running.",
+        "No hay una lectura de la sonda tomada con caudal en los últimos 30 minutos con la que comparar. Introduce la referencia con la bomba en marcha.",
+    ),
+    "reference_empty": (
+        "Give at least one reading: pH, ORP or free chlorine.",
+        "Indica al menos una medida: pH, ORP o cloro libre.",
+    ),
     "dose_not_configured": (
         "The dose action of this product is not set.",
         "La acción de dosis de este producto no está configurada.",

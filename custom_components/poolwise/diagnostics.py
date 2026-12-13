@@ -47,5 +47,9 @@ async def async_get_config_entry_diagnostics(
             "unconfirmed_stops": dict(coordinator.dosing.unconfirmed),
         },
         "urgency": list(coordinator.urgency_reasons),
+        "probes": {
+            **coordinator.probes.as_dict(),
+            "confidence": coordinator.probes.confidences(),
+        },
         "explanation": coordinator.explanation,
     }

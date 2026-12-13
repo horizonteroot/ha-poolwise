@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
 
@@ -22,12 +23,16 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    DateSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
     Selector,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TimeSelector,
 )
@@ -75,6 +80,8 @@ from .const import (
     CONF_DOSE_DURATION_FIELD,
     CONF_DOSE_VOLUME_FIELD,
     CONF_FALLBACK_HOURS,
+    CONF_FLAT_HOURS,
+    CONF_LOW_CONFIDENCE_POLICY,
     CONF_MANAGE_SWITCH,
     CONF_MAX_HOURS,
     CONF_MIN_FLOW_MINUTES,
@@ -87,6 +94,12 @@ from .const import (
     CONF_ORP_BAND_LOW,
     CONF_ORP_CALIBRATION_BUTTONS,
     CONF_ORP_HYSTERESIS,
+    CONF_ORP_PROBE_INSTALLED,
+    CONF_ORP_PROBE_LIFE,
+    CONF_ORP_PROBE_RECALIBRATION,
+    CONF_ORP_PROBE_TYPE,
+    CONF_ORP_REFERENCE_TOLERANCE,
+    CONF_ORP_SECONDARY_THRESHOLD,
     CONF_ORP_SENSOR,
     CONF_ORP_SETPOINT,
     CONF_ORP_VALID_MAX,
@@ -97,11 +110,18 @@ from .const import (
     CONF_PH_BAND_LOW,
     CONF_PH_CALIBRATION_BUTTONS,
     CONF_PH_HYSTERESIS,
+    CONF_PH_PROBE_INSTALLED,
+    CONF_PH_PROBE_LIFE,
+    CONF_PH_PROBE_RECALIBRATION,
+    CONF_PH_PROBE_TYPE,
+    CONF_PH_REFERENCE_TOLERANCE,
+    CONF_PH_SECONDARY_THRESHOLD,
     CONF_PH_SENSOR,
     CONF_PH_SETPOINT,
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
     CONF_PLAN_SENSOR,
+    CONF_PROBE_WARNING_DAYS,
     CONF_PRODUCT_GAP,
     CONF_PUMP_POWER_THRESHOLD,
     CONF_PUMP_RUNNING_ENTITY,
@@ -110,6 +130,7 @@ from .const import (
     CONF_READING_MAX_AGE,
     CONF_RECALC_DELTA,
     CONF_SECONDARY_CHLORINE_SENSOR,
+    CONF_SECONDARY_HOURS,
     CONF_SECONDARY_ORP_SENSOR,
     CONF_SECONDARY_PH_SENSOR,
     CONF_SECONDARY_TEMPERATURE_SENSOR,
@@ -126,9 +147,13 @@ from .const import (
     DEFAULT_NAME,
     DEFAULT_PARAMETERS,
     DOMAIN,
+    PROBE_PH,
+    PROBES,
     SUGGESTED_ACTIONS,
     SUGGESTED_ENTITIES,
 )
+from .model.chemistry import LOW_CONFIDENCE_MINIMUM, LOW_CONFIDENCE_STOP
+from .model.probes import PROBE_TYPES
 
 ON_OFF_DOMAINS = ["binary_sensor", "input_boolean", "switch"]
 
@@ -146,6 +171,16 @@ def _number(
     if unit is not None:
         config["unit_of_measurement"] = unit
     return NumberSelector(config)
+
+
+def _select(options: list[str], translation_key: str) -> Selector:
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=options,
+            translation_key=translation_key,
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
 
 
 HOURS = UnitOfTime.HOURS
@@ -251,6 +286,25 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_CHLORINE_MIXING_MINUTES: lambda: _number(5, 480, 1, MINUTES),
     CONF_CHLORINE_FLOW_RATE: lambda: _number(1, 1000, 1, "mL/min"),
     CONF_CHLORINE_MIN_EFFECT: lambda: _number(1, 100, 1, MILLIVOLT),
+    # Probes
+    CONF_PH_PROBE_TYPE: lambda: _select(PROBE_TYPES, "probe_type"),
+    CONF_PH_PROBE_LIFE: lambda: _number(1, 120, 1, UnitOfTime.MONTHS),
+    CONF_PH_PROBE_RECALIBRATION: lambda: _number(1, 60, 1, UnitOfTime.MONTHS),
+    CONF_PH_PROBE_INSTALLED: DateSelector,
+    CONF_ORP_PROBE_TYPE: lambda: _select(PROBE_TYPES, "probe_type"),
+    CONF_ORP_PROBE_LIFE: lambda: _number(1, 120, 1, UnitOfTime.MONTHS),
+    CONF_ORP_PROBE_RECALIBRATION: lambda: _number(1, 60, 1, UnitOfTime.MONTHS),
+    CONF_ORP_PROBE_INSTALLED: DateSelector,
+    CONF_PH_REFERENCE_TOLERANCE: lambda: _number(0.05, 1, 0.01, "pH"),
+    CONF_ORP_REFERENCE_TOLERANCE: lambda: _number(5, 300, 1, MILLIVOLT),
+    CONF_PH_SECONDARY_THRESHOLD: lambda: _number(0.05, 2, 0.01, "pH"),
+    CONF_ORP_SECONDARY_THRESHOLD: lambda: _number(5, 400, 1, MILLIVOLT),
+    CONF_SECONDARY_HOURS: lambda: _number(0.5, 48, 0.5, HOURS),
+    CONF_FLAT_HOURS: lambda: _number(1, 240, 1, HOURS),
+    CONF_PROBE_WARNING_DAYS: lambda: _number(0, 90, 1, UnitOfTime.DAYS),
+    CONF_LOW_CONFIDENCE_POLICY: lambda: _select(
+        [LOW_CONFIDENCE_STOP, LOW_CONFIDENCE_MINIMUM], "low_confidence_policy"
+    ),
 }
 
 REQUIRED_FIELDS = {CONF_NAME, CONF_PUMP_SWITCH, CONF_WATER_TEMPERATURE_SENSOR}
@@ -366,6 +420,25 @@ STEP_ORP = (
     CONF_CHLORINE_FLOW_RATE,
 )
 
+STEP_PROBES = (
+    CONF_PH_PROBE_TYPE,
+    CONF_PH_PROBE_INSTALLED,
+    CONF_PH_PROBE_LIFE,
+    CONF_PH_PROBE_RECALIBRATION,
+    CONF_ORP_PROBE_TYPE,
+    CONF_ORP_PROBE_INSTALLED,
+    CONF_ORP_PROBE_LIFE,
+    CONF_ORP_PROBE_RECALIBRATION,
+    CONF_PH_REFERENCE_TOLERANCE,
+    CONF_ORP_REFERENCE_TOLERANCE,
+    CONF_PH_SECONDARY_THRESHOLD,
+    CONF_ORP_SECONDARY_THRESHOLD,
+    CONF_SECONDARY_HOURS,
+    CONF_FLAT_HOURS,
+    CONF_PROBE_WARNING_DAYS,
+    CONF_LOW_CONFIDENCE_POLICY,
+)
+
 # Steps of the options flow, in the order of the menu.
 OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "pump": STEP_PUMP,
@@ -375,8 +448,13 @@ OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "chemistry": STEP_CHEMISTRY,
     "ph": STEP_PH,
     "orp": STEP_ORP,
+    "probes": STEP_PROBES,
     "bottles": STEP_BOTTLES,
 }
+
+CONF_VERIFY_PROBE = "probe"
+CONF_VERIFY_STANDARD = "standard"
+VERIFY_STANDARDS = {PROBE_PH: 7.0, "orp": 225.0}
 
 
 def build_schema(keys: tuple[str, ...], current: dict[str, Any]) -> vol.Schema:
@@ -570,7 +648,88 @@ class PoolWiseOptionsFlow(OptionsFlowWithReload):
         )
 
     def _menu_options(self) -> tuple[str, ...]:
-        return tuple(OPTIONS_STEPS)
+        return (*OPTIONS_STEPS, "verify_probe")
+
+    # --- guided check of a probe in a standard solution ---------------------
+    _verify_probe: str = PROBE_PH
+    _verify_standard: float = 7.0
+    _verify_task: asyncio.Task[dict[str, Any]] | None = None
+    _verify_result: dict[str, Any] | None = None
+
+    async def async_step_verify_probe(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the probe and the standard solution it is dipped in."""
+        if user_input is not None:
+            self._verify_probe = user_input[CONF_VERIFY_PROBE]
+            self._verify_standard = float(
+                user_input.get(CONF_VERIFY_STANDARD)
+                or VERIFY_STANDARDS[self._verify_probe]
+            )
+            return await self.async_step_verify_wait()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_VERIFY_PROBE, default=PROBE_PH): _select(
+                    list(PROBES), "probe"
+                ),
+                vol.Optional(CONF_VERIFY_STANDARD): _number(-500, 1500, 0.01),
+            }
+        )
+        return self.async_show_form(step_id="verify_probe", data_schema=schema)
+
+    async def async_step_verify_wait(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Wait until the reading is stable."""
+        if self._verify_task is None:
+            coordinator = self.config_entry.runtime_data
+            self._verify_task = self.hass.async_create_task(
+                coordinator.probes.async_verify(
+                    self._verify_probe, self._verify_standard
+                )
+            )
+        if not self._verify_task.done():
+            return self.async_show_progress(
+                step_id="verify_wait",
+                progress_action="verify_wait",
+                progress_task=self._verify_task,
+                description_placeholders={"standard": f"{self._verify_standard:g}"},
+            )
+        self._verify_result = self._verify_task.result()
+        self._verify_task = None
+        stable = self._verify_result["stable"]
+        return self.async_show_progress_done(
+            next_step_id="verify_result" if stable else "verify_unstable"
+        )
+
+    async def async_step_verify_result(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the error of the probe in the standard solution."""
+        if user_input is not None:
+            return self.async_create_entry(data=dict(self.config_entry.options))
+        result = self._verify_result or {}
+        decimals = 2 if self._verify_probe == PROBE_PH else 0
+        return self.async_show_form(
+            step_id="verify_result",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "standard": f"{result.get('standard', 0):g}",
+                "reading": f"{result.get('reading', 0):.{decimals}f}",
+                "error": f"{result.get('error', 0):+.{decimals}f}",
+                "status": str(result.get("status", "unknown")),
+            },
+        )
+
+    async def async_step_verify_unstable(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The reading never became stable."""
+        if user_input is not None:
+            return self.async_create_entry(data=dict(self.config_entry.options))
+        return self.async_show_form(
+            step_id="verify_unstable", data_schema=vol.Schema({})
+        )
 
     async def _async_section(
         self, step_id: str, user_input: dict[str, Any] | None

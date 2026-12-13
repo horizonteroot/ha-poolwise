@@ -183,6 +183,55 @@ for _language, _texts in _CHEMISTRY.items():
     MESSAGES[_language].update(_texts)
 
 
+# Probes: warnings and the sentence of the explanation.
+_PROBES: dict[str, dict[str, str]] = {
+    "en": {
+        "probe_test_reference": "reference reading",
+        "probe_test_secondary": "secondary probe",
+        "probe_test_model": "response to the doses",
+        "probe_test_signal": "signal",
+        "probe_test_verification": "check in a standard solution",
+        "probe_test_calibration": "calibration",
+        "probe_test_life": "end of life",
+        "probe_confidence_medium": "The {probe} probe is under watch (estimated deviation {deviation}).",
+        "probe_confidence_low": "The {probe} probe is not trusted (estimated deviation {deviation}).",
+        "calibration_due_title": "PoolWise: calibrate the {probe} probe",
+        "calibration_due": "The {probe} probe is due for calibration in {days} days.",
+        "calibration_overdue_title": "PoolWise: calibrate the {probe} probe",
+        "calibration_overdue": "The calibration of the {probe} probe is {days} days overdue.",
+        "life_ending_title": "PoolWise: the {probe} probe is near its end of life",
+        "life_ending": "The {probe} probe reaches the end of its typical life in {days} days. Have a new one ready.",
+        "life_ended_title": "PoolWise: the {probe} probe is past its life",
+        "life_ended": "The {probe} probe is {days} days past its typical life. Replace it and press New probe.",
+        "confidence_low_title": "PoolWise: the {probe} probe is not trusted",
+        "confidence_low": "The {probe} probe failed these checks: {reasons}. The {product} is not dosed on its readings (or only the minimum dose, if you chose so) until it is calibrated, checked or replaced.",
+    },
+    "es": {
+        "probe_test_reference": "medida de referencia",
+        "probe_test_secondary": "sonda secundaria",
+        "probe_test_model": "respuesta a las dosis",
+        "probe_test_signal": "señal",
+        "probe_test_verification": "verificación con solución patrón",
+        "probe_test_calibration": "calibración",
+        "probe_test_life": "fin de vida",
+        "probe_confidence_medium": "La sonda de {probe} está en observación (desviación estimada {deviation}).",
+        "probe_confidence_low": "La sonda de {probe} no es fiable (desviación estimada {deviation}).",
+        "calibration_due_title": "PoolWise: calibra la sonda de {probe}",
+        "calibration_due": "A la sonda de {probe} le toca calibración en {days} días.",
+        "calibration_overdue_title": "PoolWise: calibra la sonda de {probe}",
+        "calibration_overdue": "La calibración de la sonda de {probe} lleva {days} días de retraso.",
+        "life_ending_title": "PoolWise: la sonda de {probe} se acerca al fin de su vida",
+        "life_ending": "La sonda de {probe} llega al final de su vida típica en {days} días. Ten una nueva preparada.",
+        "life_ended_title": "PoolWise: la sonda de {probe} ha superado su vida",
+        "life_ended": "La sonda de {probe} lleva {days} días por encima de su vida típica. Cámbiala y pulsa Sonda nueva.",
+        "confidence_low_title": "PoolWise: la sonda de {probe} no es fiable",
+        "confidence_low": "La sonda de {probe} ha fallado estas pruebas: {reasons}. El {product} no se dosifica con sus lecturas (o solo la dosis mínima, si así lo elegiste) hasta que se calibre, se verifique o se cambie.",
+    },
+}
+for _language, _texts in _PROBES.items():
+    MESSAGES[_language].update(_texts)
+
+
 def language(hass: HomeAssistant) -> str:
     """Return the language of the messages for this Home Assistant."""
     code = (hass.config.language or "en").split("-")[0].lower()
