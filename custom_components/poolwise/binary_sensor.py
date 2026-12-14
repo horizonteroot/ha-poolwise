@@ -48,6 +48,7 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
         key="boost_active",
         device_class=BinarySensorDeviceClass.RUNNING,
         value_fn=lambda c: c.boost.active,
+        attributes_fn=lambda c: c.boost.attributes(),
     ),
     PoolWiseBinarySensorDescription(
         key="interlock_alarm",

@@ -163,7 +163,10 @@ MAIN_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=FILTRATION_STATUSES,
         value_fn=lambda c: c.filtration_status,
-        attributes_fn=lambda c: {"reason": c.target.reason},
+        attributes_fn=lambda c: {
+            "reason": c.target.reason,
+            "handback_pending": c.boost.handback_pending,
+        },
     ),
     PoolWiseSensorDescription(
         key="filtration_reason",

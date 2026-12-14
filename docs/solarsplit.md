@@ -57,7 +57,7 @@ Two optional fields in *Configure → Filtration pump* of PoolWise:
 
 | PoolWise field | SolarSplit entity | What for |
 | --- | --- | --- |
-| SolarSplit Manage switch | The *Manage* switch of the pump's load | A boost turns it off so that SolarSplit does not switch the pump off, and restores it when the boost ends or is cancelled |
+| SolarSplit Manage switch | The *Manage* switch of the pump's load | A boost turns it off so that SolarSplit does not switch the pump off, and restores it when the boost ends or is cancelled, once the pump is seen off and after a short settling margin ([how](../README.md#how-a-boost-hands-the-control-back)) |
 | SolarSplit plan sensor | The *Estimated cost* sensor of the pump's load (its `plan` attribute holds the planned hours) | The status card draws the plan of the day: hours with solar surplus and hours from the grid |
 
 ## Living with a water heater (TankWise)

@@ -23,7 +23,7 @@ bottles**, and learns the pool to do all of it better.
 
 ## Project status
 
-> **0.6.1: the six phases are done.** Filtration hours, closed-loop chemistry
+> **0.6.2: the six phases are done.** Filtration hours, closed-loop chemistry
 > with a pump interlock, probe health, a smart mode that learns the pool, two
 > Lovelace cards and the documentation. Everything starts in shadow mode: read
 > [Safety](docs/safety.md) and the [migration guide](docs/migration.md) before
@@ -436,9 +436,40 @@ use PoolWise **without SolarSplit**, with a schedule or one automation.
 
 `button.poolwise_boost` (or the `poolwise.boost` action) runs the pump now for
 `number.poolwise_boost_duration` hours (2 by default). If the SolarSplit
-*Manage* switch is configured it is turned off for the boost; when the boost
-ends or is cancelled the pump is switched off and *Manage* is restored. The
-boost survives a restart of Home Assistant and counts as filtered hours.
+*Manage* switch is configured it is turned off for the boost, and restored
+when the boost ends or is cancelled. The boost survives a restart of Home
+Assistant and counts as filtered hours.
+
+### How a boost hands the control back
+
+When a boost ends or is cancelled, PoolWise does not switch the pump off and
+turn *Manage* back on in the same instant: a surplus manager that is put back
+in charge while its load is just stopping can take that stop for somebody
+switching the pump off by hand, and leave it alone for the rest of the day.
+The hand-back is done in steps instead:
+
+1. The pump is switched off.
+2. PoolWise waits until the pump switch reports off and, if a *pump running*
+   entity is configured, until it reports the pump stopped too. It waits at
+   most 30 seconds: if the pump has not confirmed by then, a warning is
+   logged and the hand-back goes on.
+3. After a settling margin of 15 seconds, *Manage* is turned back on.
+
+So the manager always gets the pump back already stopped and settled,
+whichever manager it is. While the hand-back is pending:
+
+- `binary_sensor.poolwise_boost_active` is already off and carries the
+  attributes `handback_pending`, `handback_phase` (`waiting_pump_off` or
+  `settling`) and `handback_since`; `sensor.poolwise_filtration_status` has
+  `handback_pending` too.
+- A new boost cancels the hand-back: *Manage* stays off and is restored when
+  that boost ends.
+- A restart of Home Assistant does not lose it: the pending hand-back is
+  saved and resumed at start-up, so *Manage* is never left off.
+
+*Manage* is only restored if it was on when the boost started; a boost that
+did not turn it off does not touch it. Each step is written to the log at
+`info` level.
 
 To start or cancel a boost from a push button (Zigbee, Z-Wave, Shelly, a
 remote...), import the blueprint:

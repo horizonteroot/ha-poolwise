@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-14
+
+A clean hand-back of the pump to its manager at the end of a boost.
+
+### Fixed
+
+- **The end of a boost could make the surplus manager give up the pump for
+  the day.** The boost switched the pump off and turned the *Manage* switch
+  back on in the same instant, so the manager saw its load stop while already
+  in charge again and could take it for a manual switch-off: in a real case,
+  after a 30 minute boost the pool got 0 of its 2 guaranteed hours the next
+  day. The hand-back is now staged: the pump is switched off, PoolWise waits
+  until the pump switch (and the *pump running* entity, if one is configured)
+  reports it off, then a 15 second settling margin, and only then restores
+  *Manage*. If the pump does not confirm within 30 seconds, *Manage* is
+  restored anyway and a warning is logged. Cancelling a boost by hand follows
+  the same path.
+- A hand-back in progress is saved: after a restart of Home Assistant it is
+  resumed, so *Manage* is never left off.
+- A new boost started during the hand-back cancels it; *Manage* stays off and
+  is restored when that boost ends.
+
+### Added
+
+- Attributes `handback_pending`, `handback_phase` and `handback_since` on
+  `binary_sensor.poolwise_boost_active`, and `handback_pending` on
+  `sensor.poolwise_filtration_status`. The hand-back is logged at `info`
+  level.
+
 ## [0.6.1] - 2026-12-13
 
 The cards on old browsers, their language and what they show without flow.
