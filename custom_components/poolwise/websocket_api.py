@@ -5,7 +5,9 @@
 - ``poolwise/config``: what a card needs to draw one pool: its entities by
   key, the source entities worth showing (the raw probes among them, which
   the card shows greyed out while there is no validated reading), the bands of
-  pH and ORP and how long the pump must run before a reading is valid.
+  pH and ORP and how long the pump must run before a reading is valid;
+- ``poolwise/doses``: the doses of a period (volume, origin, response), for
+  the marks of the chart card.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .const import (
@@ -43,7 +46,9 @@ from .const import (
     CONF_PUMP_SWITCH,
     CONF_TEMPERATURE_MIN_RUN,
     CONF_WATER_TEMPERATURE_SENSOR,
+    CONF_WEATHER_ENTITY,
     DOMAIN,
+    PRODUCTS,
 )
 from .coordinator import PoolWiseConfigEntry
 
@@ -82,6 +87,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands."""
     websocket_api.async_register_command(hass, ws_entries)
     websocket_api.async_register_command(hass, ws_config)
+    websocket_api.async_register_command(hass, ws_doses)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "poolwise/entries"})
@@ -128,6 +134,7 @@ def entry_config(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> dict[str, A
             "ph": options.get(CONF_PH_SENSOR),
             "orp": options.get(CONF_ORP_SENSOR),
             "water_temperature": options.get(CONF_WATER_TEMPERATURE_SENSOR),
+            "weather": options.get(CONF_WEATHER_ENTITY),
         },
         "settings": {
             **{
@@ -139,6 +146,14 @@ def entry_config(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> dict[str, A
             # Minutes of pump before a reading counts as valid.
             "min_flow_minutes": float(options[CONF_MIN_FLOW_MINUTES]),
             "temperature_min_run": float(options[CONF_TEMPERATURE_MIN_RUN]),
+            # What each product has: a dosing pump, a bottle that is followed.
+            "dosing": {
+                product: {
+                    "pump": coordinator.dosing.has_pump(product),
+                    "bottle": coordinator.dosing.has_bottle(product),
+                }
+                for product in PRODUCTS
+            },
         },
     }
 
@@ -165,3 +180,39 @@ def ws_config(
         )
         return
     connection.send_result(msg["id"], entry_config(hass, entry))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "poolwise/doses",
+        vol.Optional("entry_id"): str,
+        vol.Optional("start"): str,
+        vol.Optional("end"): str,
+    }
+)
+@callback
+def ws_doses(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Doses that started in a period, the oldest first."""
+    entries = _loaded_entries(hass)
+    entry_id = msg.get("entry_id")
+    entry = next((e for e in entries if entry_id in (None, e.entry_id)), None)
+    if entry is None:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "PoolWise entry not found"
+        )
+        return
+    start = dt_util.parse_datetime(msg.get("start") or "")
+    end = dt_util.parse_datetime(msg.get("end") or "")
+    doses = []
+    for dose in entry.runtime_data.dosing.controller.doses:
+        started = dt_util.parse_datetime(dose["started_at"])
+        if started is None:
+            continue
+        if (start and started < start) or (end and started > end):
+            continue
+        doses.append(dose)
+    connection.send_result(msg["id"], sorted(doses, key=lambda d: d["started_at"]))

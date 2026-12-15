@@ -11,7 +11,7 @@ CONFIGURATION_URL = "https://github.com/horizonteroot/ha-poolwise"
 DEFAULT_NAME = "PoolWise"
 
 CONFIG_ENTRY_VERSION = 1
-CONFIG_ENTRY_MINOR_VERSION = 1
+CONFIG_ENTRY_MINOR_VERSION = 2
 
 STORAGE_VERSION = 1
 STORAGE_MINOR_VERSION = 1
@@ -56,8 +56,13 @@ CONF_SECONDARY_CHLORINE_SENSOR = "secondary_chlorine_sensor"
 CONF_SECONDARY_TEMPERATURE_SENSOR = "secondary_temperature_sensor"
 
 CONF_AIR_TEMPERATURE_SENSOR = "air_temperature_sensor"
-CONF_UV_SENSOR = "uv_sensor"
+CONF_IRRADIANCE_SENSOR = "irradiance_sensor"  # W/m2 (lux is converted)
+CONF_UV_SENSOR = "uv_sensor"  # UV index
+CONF_CLOUD_SENSOR = "cloud_sensor"  # cloud coverage, %
 CONF_RAIN_SENSOR = "rain_sensor"
+CONF_ENVIRONMENT_MAX_AGE = "environment_max_age"  # min
+CONF_ACID_SCALE = "acid_scale"
+CONF_CHLORINE_SCALE = "chlorine_scale"
 CONF_BATHERS_ENTITY = "bathers_entity"
 CONF_OCCUPANCY_ENTITY = "occupancy_entity"
 CONF_WEATHER_ENTITY = "weather_entity"
@@ -80,6 +85,7 @@ STOP_ACTION_KEYS = {
     PRODUCT_ACID: CONF_ACID_STOP_ACTION,
     PRODUCT_CHLORINE: CONF_CHLORINE_STOP_ACTION,
 }
+SCALE_KEYS = {PRODUCT_ACID: CONF_ACID_SCALE, PRODUCT_CHLORINE: CONF_CHLORINE_SCALE}
 PROBE_SENSOR_KEYS = {PROBE_PH: CONF_PH_SENSOR, PROBE_ORP: CONF_ORP_SENSOR}
 SECONDARY_SENSOR_KEYS = {
     PROBE_PH: CONF_SECONDARY_PH_SENSOR,
@@ -89,6 +95,24 @@ CALIBRATION_BUTTON_KEYS = {
     PROBE_PH: CONF_PH_CALIBRATION_BUTTONS,
     PROBE_ORP: CONF_ORP_CALIBRATION_BUTTONS,
 }
+
+# --- Pool geometry -----------------------------------------------------------
+CONF_POOL_SHAPE = "pool_shape"
+CONF_POOL_LENGTH = "pool_length"  # m
+CONF_POOL_WIDTH = "pool_width"
+CONF_POOL_DIAMETER = "pool_diameter"
+CONF_POOL_SURFACE = "pool_surface"  # m2, by hand
+CONF_POOL_DEPTH_MIN = "pool_depth_min"
+CONF_POOL_DEPTH_MAX = "pool_depth_max"
+CONF_POOL_PROFILE = "pool_profile"
+CONF_POOL_SHALLOW_PERCENT = "pool_shallow_percent"
+CONF_POOL_DEEP_PERCENT = "pool_deep_percent"
+CONF_POOL_STEPS_RADIUS = "pool_steps_radius"
+CONF_POOL_STEPS_SURFACE = "pool_steps_surface"
+CONF_POOL_STEPS_DEPTH = "pool_steps_depth"
+CONF_POOL_EXTRA_SURFACE = "pool_extra_surface"
+CONF_POOL_VOLUME = "pool_volume"  # m3, by hand: wins over the calculation
+CONF_PUMP_FLOW = "pump_flow"  # m3/h
 
 # --- Filtration ------------------------------------------------------------
 CONF_TEMPERATURE_MIN_RUN = "temperature_min_run"  # min
@@ -115,6 +139,11 @@ CONF_ACID_INITIAL_CONSUMED = "acid_initial_consumed"  # mL
 CONF_CHLORINE_INITIAL_CONSUMED = "chlorine_initial_consumed"
 CONF_BOTTLE_LOW_PERCENT = "bottle_low_percent"
 CONF_BOTTLE_LOW_DAYS = "bottle_low_days"
+CONF_BOTTLE_LOW_MIN_HISTORY = "bottle_low_min_history"  # days
+CONF_ACID_TYPE = "acid_type"
+CONF_ACID_DENSITY = "acid_density"  # g/mL
+CONF_ACID_MAX_FLOW_RATE = "acid_max_flow_rate"  # mL/min
+CONF_CHLORINE_MAX_FLOW_RATE = "chlorine_max_flow_rate"
 
 CAPACITY_KEYS = {
     PRODUCT_ACID: CONF_ACID_CAPACITY,
@@ -123,6 +152,10 @@ CAPACITY_KEYS = {
 CONCENTRATION_KEYS = {
     PRODUCT_ACID: CONF_ACID_CONCENTRATION,
     PRODUCT_CHLORINE: CONF_CHLORINE_CONCENTRATION,
+}
+MAX_FLOW_RATE_KEYS = {
+    PRODUCT_ACID: CONF_ACID_MAX_FLOW_RATE,
+    PRODUCT_CHLORINE: CONF_CHLORINE_MAX_FLOW_RATE,
 }
 INITIAL_CONSUMED_KEYS = {
     PRODUCT_ACID: CONF_ACID_INITIAL_CONSUMED,
@@ -137,6 +170,8 @@ CONF_CHLORINE_MAX_PH = "chlorine_max_ph"
 CONF_ALARM_DELAY = "alarm_delay"
 CONF_DOSE_VOLUME_FIELD = "dose_volume_field"
 CONF_DOSE_DURATION_FIELD = "dose_duration_field"
+CONF_INTERLOCK_ALL_DOSES = "interlock_all_doses"
+CONF_MANUAL_DOSE_FLOW_WAIT = "manual_dose_flow_wait"  # min
 
 CONF_PH_SETPOINT = "ph_setpoint"
 CONF_PH_HYSTERESIS = "ph_hysteresis"
@@ -227,8 +262,12 @@ ENTITY_KEYS: tuple[str, ...] = (
     CONF_SECONDARY_CHLORINE_SENSOR,
     CONF_SECONDARY_TEMPERATURE_SENSOR,
     CONF_AIR_TEMPERATURE_SENSOR,
+    CONF_IRRADIANCE_SENSOR,
     CONF_UV_SENSOR,
+    CONF_CLOUD_SENSOR,
     CONF_RAIN_SENSOR,
+    CONF_ACID_SCALE,
+    CONF_CHLORINE_SCALE,
     CONF_BATHERS_ENTITY,
     CONF_OCCUPANCY_ENTITY,
     CONF_WEATHER_ENTITY,
@@ -291,6 +330,30 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_CHLORINE_INITIAL_CONSUMED: 0.0,
     CONF_BOTTLE_LOW_PERCENT: 10.0,
     CONF_BOTTLE_LOW_DAYS: 7.0,
+    CONF_BOTTLE_LOW_MIN_HISTORY: 7.0,
+    CONF_ACID_TYPE: "hydrochloric",
+    CONF_ACID_DENSITY: None,
+    CONF_ACID_MAX_FLOW_RATE: 105.0,
+    CONF_CHLORINE_MAX_FLOW_RATE: 105.0,
+    CONF_POOL_SHAPE: None,
+    CONF_POOL_LENGTH: None,
+    CONF_POOL_WIDTH: None,
+    CONF_POOL_DIAMETER: None,
+    CONF_POOL_SURFACE: None,
+    CONF_POOL_DEPTH_MIN: None,
+    CONF_POOL_DEPTH_MAX: None,
+    CONF_POOL_PROFILE: "slope",
+    CONF_POOL_SHALLOW_PERCENT: None,
+    CONF_POOL_DEEP_PERCENT: None,
+    CONF_POOL_STEPS_RADIUS: None,
+    CONF_POOL_STEPS_SURFACE: None,
+    CONF_POOL_STEPS_DEPTH: None,
+    CONF_POOL_EXTRA_SURFACE: None,
+    CONF_POOL_VOLUME: None,
+    CONF_PUMP_FLOW: None,
+    CONF_ENVIRONMENT_MAX_AGE: 30.0,
+    CONF_INTERLOCK_ALL_DOSES: True,
+    CONF_MANUAL_DOSE_FLOW_WAIT: 2.0,
     CONF_MIN_FLOW_MINUTES: 15.0,
     CONF_READING_MAX_AGE: 10.0,
     CONF_PRODUCT_GAP: 15.0,
@@ -318,14 +381,14 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_ACID_MAX_DOSE: 300.0,
     CONF_ACID_FIXED_DOSE: 150.0,
     CONF_ACID_DAILY_LIMIT: 1000.0,
-    CONF_ACID_MIXING_MINUTES: 60.0,
+    CONF_ACID_MIXING_MINUTES: 45.0,
     CONF_ACID_FLOW_RATE: 50.0,
     CONF_ACID_MIN_EFFECT: 0.02,
     CONF_CHLORINE_MIN_DOSE: 50.0,
     CONF_CHLORINE_MAX_DOSE: 300.0,
     CONF_CHLORINE_FIXED_DOSE: 150.0,
     CONF_CHLORINE_DAILY_LIMIT: 1000.0,
-    CONF_CHLORINE_MIXING_MINUTES: 60.0,
+    CONF_CHLORINE_MIXING_MINUTES: 45.0,
     CONF_CHLORINE_FLOW_RATE: 50.0,
     CONF_CHLORINE_MIN_EFFECT: 3.0,
     CONF_PH_PROBE_TYPE: "atlas_consumer",
@@ -353,6 +416,7 @@ SETTING_MANAGEMENT = "management"  # master switch of the automatic management
 SETTING_ACID_MODE = "acid_mode"
 SETTING_CHLORINE_MODE = "chlorine_mode"
 SETTING_FILTRATION_MODE = "filtration_mode"  # basic, smart_shadow or smart
+SETTING_ENVIRONMENT_MODE = "environment_mode"  # off, shadow or active
 MODE_SETTINGS = {
     PRODUCT_ACID: SETTING_ACID_MODE,
     PRODUCT_CHLORINE: SETTING_CHLORINE_MODE,
@@ -363,6 +427,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_ACID_MODE: "shadow",
     SETTING_CHLORINE_MODE: "shadow",
     SETTING_FILTRATION_MODE: "smart_shadow",
+    SETTING_ENVIRONMENT_MODE: "shadow",
 }
 
 # --- Services --------------------------------------------------------------
@@ -374,6 +439,17 @@ SERVICE_REFERENCE_READING = "reference_reading"
 SERVICE_LOG_CALIBRATION = "log_calibration"
 SERVICE_NEW_PROBE = "new_probe"
 SERVICE_RESET_LEARNING = "reset_learning"
+SERVICE_LOG_MANUAL_DOSE = "log_manual_dose"
+SERVICE_ADJUST_BOTTLE = "adjust_bottle"
+ATTR_USE_SUGGESTED = "use_suggested"
+ATTR_HALF = "half"
+ATTR_DURATION_MIN = "duration_min"
+ATTR_TIME = "time"
+ATTR_REMAINING = "remaining"
+ATTR_TOTAL_ALKALINITY = "total_alkalinity"
+ATTR_CYANURIC_ACID = "cyanuric_acid"
+ISSUE_GEOMETRY = "pool_geometry_missing"
+ISSUE_LEARNED_VOLUME = "learned_volume_differs"
 ATTR_IMPORT_HISTORY = "import_history"
 ATTR_VOLUME = "volume"
 ATTR_PROBE = "probe"

@@ -1,0 +1,93 @@
+// Screenshots of the demo for the documentation, into docs/images/.
+//
+// Usage: npm run build && node scripts/shots.mjs [name ...]
+//        CHROME_BIN=/path/to/chrome node scripts/shots.mjs
+import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { sleep, start } from "./cdp.mjs";
+
+const PORT = Number(process.env.PORT || 8141);
+const OUT = fileURLToPath(new URL("../../docs/images/", import.meta.url));
+
+// clip: "card" (the whole card), "top" (header and pool) or "both" (the stage).
+// tap: a pill to tap first, to show the detail of its dose.
+const SHOTS = [
+  { name: "card-status", query: "view=status" },
+  { name: "card-status-light", query: "view=status&theme=auto&mode=light" },
+  { name: "card-status-es", query: "view=status&lang=es" },
+  { name: "card-charts", query: "view=charts", tag: "poolwise-chart-card", hover: 0.925 },
+  { name: "card-dose-progress", query: "view=status&dose=progress", clip: "top", tap: ".pill.acid" },
+  { name: "card-dose-external", query: "view=status&dose=external", clip: "top", tap: ".pill.acid" },
+  { name: "card-dose-last", query: "view=status&dose=response", clip: "top" },
+  { name: "card-dose-last-es", query: "view=status&dose=last&lang=es", clip: "top" },
+  { name: "card-dose-no-flow", query: "view=status&dose=no_flow", clip: "top" },
+  { name: "card-dose-full", query: "view=status&dose=both&anim=full&force=1", clip: "top" },
+  { name: "card-no-pumps", query: "view=status&pumps=none&dose=none" },
+  { name: "card-single-pump", query: "view=status&pumps=chlorine&dose=both&anim=full&force=1" },
+  { name: "card-colours-dark", query: "view=status&theme=auto&mode=dark" },
+  { name: "card-colours-light", query: "view=status&theme=auto&mode=light&dose=both" },
+  {
+    name: "card-css-variables",
+    query: "view=status&dose=both&ph_color=%23fb923c&chlorine_color=%2384cc16",
+  },
+];
+
+const RECT = (tag, part) => `(function () {
+  var card = document.querySelector("${tag}");
+  var root = card.shadowRoot;
+  var box = card.getBoundingClientRect();
+  var top = box.top, bottom = box.bottom;
+  if ("${part}" === "top") bottom = root.querySelector(".pool").getBoundingClientRect().bottom + 16;
+  return { x: box.left - 24, y: top - 24, width: box.width + 48, height: bottom - top + (("${part}" === "top") ? 24 : 48) };
+})()`;
+
+async function shoot(tab, shot) {
+  const tag = shot.tag || "poolwise-card";
+  await tab.send("Emulation.setDeviceMetricsOverride", {
+    width: 1400,
+    height: 2400,
+    deviceScaleFactor: 2,
+    mobile: false,
+  });
+  await tab.open(shot.query);
+  if (shot.tap) {
+    await tab.evaluate(
+      `document.querySelector("${tag}").shadowRoot.querySelector("${shot.tap}").click()`,
+    );
+  }
+  if (shot.hover !== undefined) {
+    // Hover the first chart, to show its tooltip with the dose marks.
+    const point = await tab.evaluate(`(function () {
+      var svg = document.querySelector("${tag}").shadowRoot.querySelector(".chart svg");
+      var box = svg.getBoundingClientRect();
+      return { x: box.left + box.width * ${shot.hover}, y: box.top + box.height / 2 };
+    })()`);
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
+  }
+  // Let the bubbles and drops get going.
+  await sleep(1400);
+  const clip = await tab.evaluate(RECT(tag, shot.clip || "card"));
+  const { data } = await tab.send("Page.captureScreenshot", {
+    format: "png",
+    clip: { ...clip, scale: 1 },
+  });
+  writeFileSync(`${OUT}${shot.name}.png`, Buffer.from(data, "base64"));
+  console.log(`  ${shot.name}.png  ${Math.round(clip.width * 2)} × ${Math.round(clip.height * 2)}`);
+}
+
+const wanted = process.argv.slice(2);
+const chrome = await start(PORT);
+console.log(`Browser: ${chrome.browser}`);
+try {
+  for (const shot of SHOTS.filter((item) => !wanted.length || wanted.includes(item.name))) {
+    const tab = await chrome.openTab();
+    try {
+      await shoot(tab, shot);
+    } finally {
+      await tab.close();
+    }
+  }
+} finally {
+  await chrome.stop();
+}

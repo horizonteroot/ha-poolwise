@@ -2,14 +2,28 @@
 
 from __future__ import annotations
 
-from homeassistant.const import Platform
+import logging
+
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN
+from .const import (
+    CONF_IRRADIANCE_SENSOR,
+    CONF_UV_SENSOR,
+    CONFIG_ENTRY_MINOR_VERSION,
+    CONFIG_ENTRY_VERSION,
+    DOMAIN,
+)
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
+from .entity import unwanted_keys
+from .environment import is_irradiance_unit
 from .frontend import (
     async_register_frontend,
     async_serve_bundle,
@@ -29,6 +43,8 @@ PLATFORMS: list[Platform] = [
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -53,6 +69,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> 
     entry.async_on_unload(coordinator.async_add_listener(lambda: None))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _async_remove_unwanted(hass, entry)
     _async_link_devices(hass, entry)
     await async_register_frontend(hass)
     if coordinator.smart.wants_history:
@@ -61,6 +78,58 @@ async def async_setup_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> 
             hass, coordinator.smart.async_import_history(), "poolwise history import"
         )
     return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> bool:
+    """Bring the options of an older version up to date."""
+    if entry.version > CONFIG_ENTRY_VERSION:
+        return False
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        # 0.7.0: the irradiance has its own input. A sensor in W/m2 (or
+        # lux) that was set as the "UV index" is a pyranometer: move it.
+        uv_entity = options.get(CONF_UV_SENSOR)
+        if uv_entity and not options.get(CONF_IRRADIANCE_SENSOR):
+            unit = _unit_of(hass, uv_entity)
+            if is_irradiance_unit(unit):
+                options[CONF_IRRADIANCE_SENSOR] = uv_entity
+                options[CONF_UV_SENSOR] = None
+                _LOGGER.warning(
+                    "%s was set as the UV index but measures %s: it is now the "
+                    "irradiance sensor, and the UV index is left empty (it comes "
+                    "from the weather entity if there is one)",
+                    uv_entity,
+                    unit,
+                )
+        hass.config_entries.async_update_entry(
+            entry, options=options, minor_version=CONFIG_ENTRY_MINOR_VERSION
+        )
+    return True
+
+
+def _unit_of(hass: HomeAssistant, entity_id: str) -> str | None:
+    """Unit of an entity, from the registry or from its state."""
+    registered = er.async_get(hass).async_get(entity_id)
+    if registered is not None and registered.unit_of_measurement:
+        return registered.unit_of_measurement
+    state = hass.states.get(entity_id)
+    return state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+
+
+def _async_remove_unwanted(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> None:
+    """Remove the entities a change of configuration left without meaning."""
+    prefix = f"{entry.entry_id}_"
+    unwanted = unwanted_keys(entry.runtime_data)
+    entities = er.async_get(hass)
+    for item in er.async_entries_for_config_entry(entities, entry.entry_id):
+        if item.unique_id.removeprefix(prefix) in unwanted:
+            entities.async_remove(item.entity_id)
+    devices = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+        if (DOMAIN, entry.entry_id) in device.identifiers:
+            continue
+        if not er.async_entries_for_device(entities, device.id, True):
+            devices.async_remove_device(device.id)
 
 
 def _async_link_devices(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> None:

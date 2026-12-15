@@ -23,7 +23,6 @@ from .const import (
     CONF_PH_BAND_HIGH,
     CONF_PH_BAND_LOW,
     CONF_PH_SENSOR,
-    CONF_RAIN_SENSOR,
     CONF_UV_SENSOR,
     CONF_WATER_TEMPERATURE_SENSOR,
     CONF_WEATHER_ENTITY,
@@ -34,9 +33,11 @@ from .const import (
     PRODUCT_CHLORINE,
     PRODUCT_PROBE,
     PRODUCTS,
+    SETTING_ENVIRONMENT_MODE,
     SETTING_FILTRATION_MODE,
 )
-from .inputs import get_state, parse_float, read_bool, read_float, read_temperature
+from .environment import AIR, UV
+from .inputs import get_state, read_bool
 from .model.chemistry import MODE_AUTO, STATUS_DAILY_LIMIT, chlorine_factor
 from .model.filtration import basic_hours
 from .model.pool import (
@@ -50,6 +51,7 @@ from .model.pool import (
     DaySample,
     PoolModel,
 )
+from .model.solar import solar_heating, surface_exchange
 
 if TYPE_CHECKING:
     from .coordinator import PoolWiseCoordinator
@@ -62,6 +64,17 @@ FORECAST_URGENCY_HOURS = 6.0  # how far ahead an alarm is looked for
 LAST_VALID_MAX_AGE = timedelta(hours=36)
 HISTORY_DAYS = 365
 FORECAST_PH = "forecast_ph"
+
+# How the weather data is used by the forecast of the water temperature.
+ENVIRONMENT_OFF = "off"
+ENVIRONMENT_SHADOW = "shadow"  # worked out and scored, not used
+ENVIRONMENT_ACTIVE = "active"  # used once it has proved better
+ENVIRONMENT_MODES = [ENVIRONMENT_OFF, ENVIRONMENT_SHADOW, ENVIRONMENT_ACTIVE]
+ENVIRONMENT_SCORES_KEPT = 30
+ENVIRONMENT_MIN_SCORES = 7  # days scored before the balance can be used
+ABSORBED_SHARE = 0.6  # of the sun on the surface that ends up heating the water
+DAY_MEAN_BELOW_MAX = 4.0  # °C between the maximum of a day and its mean
+MAX_BALANCE_CHANGE = 3.0  # °C a day
 FORECAST_ORP = "forecast_orp"
 
 
@@ -114,6 +127,10 @@ class SmartManager:
         self.history_imported = False
         self._forecast_requested: datetime | None = None
         self.last_learned: dict[str, Any] | None = None
+        # Forecasts of the water temperature by day, to score them later,
+        # and the errors of each way of forecasting.
+        self.predictions: dict[str, dict[str, float]] = {}
+        self.scores: dict[str, list[float]] = {"model": [], "balance": []}
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -124,6 +141,8 @@ class SmartManager:
             "forecast": self.forecast,
             "history_imported": self.history_imported,
             "last_learned": self.last_learned,
+            "predictions": dict(self.predictions),
+            "scores": {key: list(values) for key, values in self.scores.items()},
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -135,6 +154,11 @@ class SmartManager:
         self.forecast = data.get("forecast")
         self.history_imported = bool(data.get("history_imported", False))
         self.last_learned = data.get("last_learned")
+        self.predictions = dict(data.get("predictions") or {})
+        scores = data.get("scores") or {}
+        self.scores = {
+            key: [float(v) for v in scores.get(key, [])] for key in ("model", "balance")
+        }
 
     # --- mode --------------------------------------------------------------
     @property
@@ -156,6 +180,8 @@ class SmartManager:
             self.accumulator.start(day)
         self.last_learned = None
         self.history_imported = True
+        self.predictions = {}
+        self.scores = {"model": [], "balance": []}
         self._apply_to_chemistry()
 
     # --- daily learning ----------------------------------------------------
@@ -198,6 +224,7 @@ class SmartManager:
                     "stable": sample.stable,
                     "pump_hours": sample.pump_hours,
                 }
+                self._score_predictions(sample)
             accumulator.start(iso)
 
         target = coordinator.target
@@ -207,6 +234,7 @@ class SmartManager:
             accumulator.away = target.away
 
         dosing = coordinator.dosing
+        environment = coordinator.environment
         ph = dosing.values.get(PRODUCT_ACID)
         orp = dosing.values.get(PRODUCT_CHLORINE)
         options = self._options
@@ -219,10 +247,10 @@ class SmartManager:
         accumulator.tick(
             now,
             water=None if coordinator.water_stale else coordinator.water.value,
-            air=read_temperature(self._hass, options.get(CONF_AIR_TEMPERATURE_SENSOR)),
-            uv=read_float(self._hass, options.get(CONF_UV_SENSOR)),
+            air=environment.value(AIR),
+            uv=environment.value(UV),
             bathers=read_bool(self._hass, options.get(CONF_BATHERS_ENTITY)),
-            rain=self._raining(),
+            rain=environment.raining(),
             ph=ph,
             orp=orp,
             ph_in_band=(
@@ -245,16 +273,7 @@ class SmartManager:
         )
         self._apply_to_chemistry()
         self._request_forecast(now)
-
-    def _raining(self) -> bool | None:
-        entity_id = self._options.get(CONF_RAIN_SENSOR)
-        state = get_state(self._hass, entity_id)
-        if state is None:
-            return None
-        value = parse_float(state)
-        if value is not None:
-            return value > 0
-        return read_bool(self._hass, entity_id)
+        self._keep_predictions(day)
 
     # --- what the model changes --------------------------------------------
     def _trusted_level(self, model: str) -> bool:
@@ -418,6 +437,72 @@ class SmartManager:
             )
         return None
 
+    # --- weather in the forecast, first in shadow ----------------------------
+    @property
+    def environment_mode(self) -> str:
+        """Whether the weather forecast is ignored, scored or used."""
+        return self._coordinator.live.get(SETTING_ENVIRONMENT_MODE, ENVIRONMENT_SHADOW)
+
+    def balance_forecast(self) -> float | None:
+        """Water temperature tomorrow from an energy balance of the surface.
+
+        Sun that the forecast expects on the surface heats the water; the
+        difference with the air cools or warms it. It needs the forecast of
+        the weather entity and the mean depth of the pool.
+        """
+        if self.environment_mode == ENVIRONMENT_OFF:
+            return None
+        coordinator = self._coordinator
+        water = coordinator.water.value
+        forecast = coordinator.environment.forecast_24h()
+        depth = coordinator.geometry.mean_depth(coordinator.learned_volume.accepted)
+        if water is None or coordinator.water_stale or not forecast or not depth:
+            return None
+        irradiation = forecast.get("irradiation")
+        maximum = forecast.get("max_temperature")
+        if irradiation is None or maximum is None:
+            return None
+        change = solar_heating(
+            ABSORBED_SHARE * float(irradiation), depth
+        ) + surface_exchange(float(maximum) - DAY_MEAN_BELOW_MAX - water, depth)
+        change = min(max(change, -MAX_BALANCE_CHANGE), MAX_BALANCE_CHANGE)
+        return round(water + change, 1)
+
+    def mean_error(self, kind: str) -> float | None:
+        """Mean error (°C) of a way of forecasting, None until it is scored."""
+        scores = self.scores.get(kind) or []
+        if len(scores) < ENVIRONMENT_MIN_SCORES:
+            return None
+        return round(sum(scores) / len(scores), 2)
+
+    def balance_trusted(self) -> bool:
+        """Whether the balance has proved better than the learned model."""
+        balance, model = self.mean_error("balance"), self.mean_error("model")
+        return balance is not None and (model is None or balance < model)
+
+    def _keep_predictions(self, day: date) -> None:
+        """Remember what is forecast for tomorrow, to score it when it comes."""
+        forecast = self.water_forecast()
+        if forecast is None:
+            return
+        tomorrow = (day + timedelta(days=1)).isoformat()
+        kept: dict[str, float] = {"model": float(forecast["model"])}
+        if forecast.get("balance") is not None:
+            kept["balance"] = float(forecast["balance"])
+        self.predictions[tomorrow] = kept
+        for old in sorted(self.predictions)[:-3]:
+            del self.predictions[old]
+
+    def _score_predictions(self, sample: DaySample) -> None:
+        """Compare the forecasts made for a day with what the water did."""
+        predicted = self.predictions.pop(sample.day, None)
+        if predicted is None or sample.water is None:
+            return
+        for kind, value in predicted.items():
+            scores = self.scores.setdefault(kind, [])
+            scores.append(round(abs(value - sample.water), 2))
+            del scores[:-ENVIRONMENT_SCORES_KEPT]
+
     def water_forecast(self) -> dict[str, Any] | None:
         """Water temperature expected tomorrow."""
         coordinator = self._coordinator
@@ -429,8 +514,19 @@ class SmartManager:
             return None
         air, uv, source = tomorrow
         change = self.model.temperature_change(water, air, uv)
+        model = round(water + change, 1)
+        balance = self.balance_forecast()
+        used = model
+        if (
+            balance is not None
+            and self.environment_mode == ENVIRONMENT_ACTIVE
+            and self.balance_trusted()
+        ):
+            used, source = balance, "environment"
         return {
-            "temperature": round(water + change, 1),
+            "temperature": used,
+            "model": model,
+            "balance": balance,
             "air": round(air, 1),
             "uv": uv,
             "source": source,

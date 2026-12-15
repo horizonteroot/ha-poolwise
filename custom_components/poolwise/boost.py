@@ -85,6 +85,11 @@ class BoostManager:
         self.handback_phase: str | None = None
 
     # --- persistence -------------------------------------------------------
+    @property
+    def can_switch(self) -> bool:
+        """Whether there is a pump switch a boost can turn on."""
+        return bool(self._pump_switch)
+
     def as_dict(self) -> dict[str, Any]:
         """Serialise."""
         return {

@@ -65,9 +65,17 @@ export const themeStyles = css`
     --pw-bad: #fb7185;
     --pw-solar: #fbbf24;
     --pw-grid: #a78bfa;
-    --pw-acid: #fb923c;
-    --pw-chlorine: #34d399;
-    --pw-air: #fda4af;
+    /* Product colours: red for pH and acid, yellow for ORP and chlorine. A
+       theme can set --poolwise-ph-color and --poolwise-chlorine-color. The
+       "-text" tones are the ones used for text and thin lines. */
+    --pw-acid: var(--poolwise-ph-color, #f87171);
+    --pw-chlorine: var(--poolwise-chlorine-color, #facc15);
+    --pw-acid-text: var(--pw-acid);
+    --pw-chlorine-text: var(--pw-chlorine);
+    /* Over the water, which is always dark, whatever the theme. */
+    --pw-acid-bright: var(--poolwise-ph-color, #f87171);
+    --pw-chlorine-bright: var(--poolwise-chlorine-color, #facc15);
+    --pw-air: #c4b5fd;
     --pw-radius: 22px;
     /* Tints of the colours above. Fixed values here, for the browsers
        without color-mix(); the real mixes are set further down. */
@@ -82,8 +90,8 @@ export const themeStyles = css`
     --pw-warn-45: rgba(251, 191, 36, 0.45);
     --pw-bad-12: rgba(251, 113, 133, 0.12);
     --pw-bad-50: rgba(251, 113, 133, 0.5);
-    --pw-acid-bubble: rgb(253, 206, 167);
-    --pw-chlorine-bubble: rgb(174, 237, 214);
+    --pw-acid-bubble: rgb(252, 196, 196);
+    --pw-chlorine-bubble: rgb(253, 236, 160);
   }
   :host([theme="auto"]) {
     --pw-bg: var(--ha-card-background, var(--card-background-color, #fff));
@@ -101,9 +109,13 @@ export const themeStyles = css`
     --pw-bad: var(--error-color, #db4437);
     --pw-solar: #e8a400;
     --pw-grid: #7c5cd6;
-    --pw-acid: #e06b12;
-    --pw-chlorine: #12a37a;
-    --pw-air: #e0607a;
+    /* On a light background the yellow is too pale for text: it gets a
+       darker tone, and so does the red. */
+    --pw-acid: var(--poolwise-ph-color, #e53935);
+    --pw-chlorine: var(--poolwise-chlorine-color, #e0aa00);
+    --pw-acid-text: var(--poolwise-ph-color, #c62828);
+    --pw-chlorine-text: var(--poolwise-chlorine-color, #8a6a00);
+    --pw-air: #8e6bd8;
     --pw-radius: var(--ha-card-border-radius, 12px);
     /* The theme colours are not known here: lines fall back to the plain
        colour, fills to the panel tint and glows to nothing. */
@@ -118,8 +130,14 @@ export const themeStyles = css`
     --pw-warn-45: var(--pw-warn);
     --pw-bad-12: var(--pw-panel);
     --pw-bad-50: var(--pw-bad);
-    --pw-acid-bubble: #fff;
-    --pw-chlorine-bubble: #fff;
+  }
+  /* The Home Assistant theme is dark: the bright tones read well as text. */
+  :host([theme="auto"][dark]) {
+    --pw-acid: var(--poolwise-ph-color, #f87171);
+    --pw-chlorine: var(--poolwise-chlorine-color, #facc15);
+    --pw-acid-text: var(--pw-acid);
+    --pw-chlorine-text: var(--pw-chlorine);
+    --pw-air: #c4b5fd;
   }
   @supports (color: color-mix(in srgb, red 50%, blue)) {
     :host,
@@ -135,8 +153,13 @@ export const themeStyles = css`
       --pw-warn-45: color-mix(in srgb, var(--pw-warn) 45%, transparent);
       --pw-bad-12: color-mix(in srgb, var(--pw-bad) 12%, transparent);
       --pw-bad-50: color-mix(in srgb, var(--pw-bad) 50%, transparent);
-      --pw-acid-bubble: color-mix(in srgb, var(--pw-acid) 45%, #fff);
-      --pw-chlorine-bubble: color-mix(in srgb, var(--pw-chlorine) 40%, #fff);
+      --pw-acid-bubble: color-mix(in srgb, var(--pw-acid-bright) 45%, #fff);
+      --pw-chlorine-bubble: color-mix(in srgb, var(--pw-chlorine-bright) 40%, #fff);
+    }
+    /* Whatever colour the theme sets, its text tone is darkened on light. */
+    :host([theme="auto"]:not([dark])) {
+      --pw-acid-text: color-mix(in srgb, var(--pw-acid) 68%, #000);
+      --pw-chlorine-text: color-mix(in srgb, var(--pw-chlorine) 55%, #000);
     }
   }
   /* Without the blur behind the card, the glass needs to be more opaque. */
@@ -232,6 +255,25 @@ export const themeStyles = css`
     color: var(--pw-bad);
     border-color: var(--pw-bad-50);
     background: var(--pw-bad-12);
+  }
+  /* An alarm is never told by colour alone (red is also the colour of the
+     pH): it carries this icon, which blinks. */
+  .alarm-icon {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    fill: currentColor;
+    animation: pw-blink 1.2s steps(2, start) infinite;
+  }
+  @keyframes pw-blink {
+    to {
+      opacity: 0.35;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .alarm-icon {
+      animation: none;
+    }
   }
   .dot {
     width: 8px;

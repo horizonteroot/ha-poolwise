@@ -9,11 +9,17 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SETTING_ACID_MODE, SETTING_CHLORINE_MODE, SETTING_FILTRATION_MODE
+from .const import (
+    SETTING_ACID_MODE,
+    SETTING_CHLORINE_MODE,
+    SETTING_ENVIRONMENT_MODE,
+    SETTING_FILTRATION_MODE,
+)
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
-from .entity import DEVICE_MAIN, PoolWiseEntity
+from .entity import DEVICE_MAIN, PoolWiseEntity, unwanted_keys
 from .model.chemistry import MODES
 from .model.pool import FILTRATION_MODES
+from .smart import ENVIRONMENT_MODES
 
 PARALLEL_UPDATES = 0
 
@@ -31,6 +37,12 @@ SELECTS: tuple[PoolWiseSelectDescription, ...] = (
         key="filtration_mode",
         setting=SETTING_FILTRATION_MODE,
         options=FILTRATION_MODES,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseSelectDescription(
+        key="environment_mode",
+        setting=SETTING_ENVIRONMENT_MODE,
+        options=ENVIRONMENT_MODES,
         entity_category=EntityCategory.CONFIG,
     ),
     PoolWiseSelectDescription(
@@ -55,7 +67,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up the selects."""
     coordinator = entry.runtime_data
-    async_add_entities(PoolWiseSettingSelect(coordinator, d) for d in SELECTS)
+    unwanted = unwanted_keys(coordinator)
+    async_add_entities(
+        PoolWiseSettingSelect(coordinator, d) for d in SELECTS if d.key not in unwanted
+    )
 
 
 class PoolWiseSettingSelect(PoolWiseEntity, SelectEntity):

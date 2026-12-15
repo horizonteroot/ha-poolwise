@@ -5,9 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PoolWise cards demo</title>
     <style>
-      /* Query: ?view=status|charts|both &theme=glass|auto &mode=dark|light
-         &lang=en|es &range=24h|7d|30d|1y &width=520 &now=13:40
-         &server=en|es &language=auto|es|en &flow=on|off|waiting|old &fail=1 */
+      /* Query parameters: see frontend/README.md. */
       html,
       body {
         margin: 0;
@@ -77,6 +75,11 @@
         const view = params.get("view") || "both";
         const theme = params.get("theme") || "glass";
         if (params.get("mode") === "light") document.body.classList.add("light");
+        // The two colours a Home Assistant theme can set.
+        if (params.get("ph_color")) document.body.style.setProperty("--poolwise-ph-color", params.get("ph_color"));
+        if (params.get("chlorine_color")) {
+          document.body.style.setProperty("--poolwise-chlorine-color", params.get("chlorine_color"));
+        }
         const stage = document.getElementById("stage");
         const width = Number(params.get("width")) || (view === "charts" ? 760 : 520);
         stage.style.gridTemplateColumns =
@@ -93,7 +96,11 @@
           cards.push(card);
           return card;
         };
-        if (view !== "charts" && view !== "editor") add("poolwise-card", { type: "custom:poolwise-card", theme });
+        const status = { type: "custom:poolwise-card", theme };
+        if (params.get("anim")) status.dosing_animation = params.get("anim");
+        if (params.get("force") === "1") status.force_animation = true;
+        if (params.get("show_weather") === "false") status.show_weather = false;
+        if (view !== "charts" && view !== "editor") add("poolwise-card", status);
         if (view !== "status" && view !== "editor") {
           add("poolwise-chart-card", {
             type: "custom:poolwise-chart-card",
@@ -112,6 +119,17 @@
 
       // ?test=1: leave a summary of what was drawn in the page, for the smoke
       // test (frontend/scripts/smoke.mjs), which cannot look into shadow DOM.
+      // Running animations on the dose elements (Chromium 84 and later).
+      function doseAnimations(root) {
+        const nodes = root.querySelectorAll(".bubble, .rotor, .drop, .trail");
+        if (!nodes.length || typeof nodes[0].getAnimations !== "function") return null;
+        let count = 0;
+        nodes.forEach((node) => {
+          count += node.getAnimations().filter((animation) => animation.playState === "running").length;
+        });
+        return count;
+      }
+
       function report(failure) {
         const texts = (root, selector) =>
           Array.from(root.querySelectorAll(selector)).map((node) => node.textContent.replace(/\s+/g, " ").trim());
@@ -146,6 +164,19 @@
               labels: texts(root, ".field > span"),
               poolColumn: column(root, ".pool"),
               gaugesColumn: column(root, ".gauges"),
+              cardClass: (root.querySelector("ha-card") || {}).className || "",
+              pills: texts(root, ".pill"),
+              weather: texts(root, ".weather").join(" | "),
+              weatherIcon: root.querySelectorAll(".weather svg").length,
+              dosers: root.querySelectorAll(".doser").length,
+              doserRunning: root.querySelectorAll(".dosing.on .doser").length,
+              bubbleGroups: root.querySelectorAll(".bubbles").length,
+              flowing: root.querySelectorAll(".dosing.flow").length,
+              manual: texts(root, ".manual"),
+              bottles: root.querySelectorAll(".bottle").length,
+              alarmIcons: root.querySelectorAll(".alarm-icon").length,
+              doseDrops: root.querySelectorAll(".dose-drop").length,
+              doseAnimations: doseAnimations(root),
             };
           }),
         };

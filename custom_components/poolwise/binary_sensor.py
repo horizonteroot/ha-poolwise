@@ -16,7 +16,13 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import PRODUCT_ACID, PRODUCT_CHLORINE
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
-from .entity import DEVICE_ACID_TANK, DEVICE_CHLORINE_TANK, DEVICE_MAIN, PoolWiseEntity
+from .entity import (
+    DEVICE_ACID_TANK,
+    DEVICE_CHLORINE_TANK,
+    DEVICE_MAIN,
+    PoolWiseEntity,
+    unwanted_keys,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -28,6 +34,16 @@ class PoolWiseBinarySensorDescription(BinarySensorEntityDescription):
     value_fn: Callable[[PoolWiseCoordinator], bool | None]
     attributes_fn: Callable[[PoolWiseCoordinator], Mapping[str, Any]] | None = None
     device: str = DEVICE_MAIN
+
+
+def _low_attributes(c: PoolWiseCoordinator, product: str) -> dict[str, Any]:
+    """Why the bottle is low: by percentage or by days left."""
+    reason = c.bottle_low_reason(product) or {}
+    return {
+        "reason": reason.get("reason"),
+        "threshold": reason.get("threshold"),
+        "value": reason.get("value"),
+    }
 
 
 BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
@@ -57,6 +73,7 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
         attributes_fn=lambda c: {
             "trips": c.dosing.interlock_trips,
             "last_trip": c.dosing.last_interlock,
+            "all_doses": c.dosing.interlock_all,
         },
     ),
     PoolWiseBinarySensorDescription(
@@ -92,12 +109,14 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
         device=DEVICE_ACID_TANK,
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda c: c.bottle_low(PRODUCT_ACID),
+        attributes_fn=lambda c: _low_attributes(c, PRODUCT_ACID),
     ),
     PoolWiseBinarySensorDescription(
         key="chlorine_bottle_low",
         device=DEVICE_CHLORINE_TANK,
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda c: c.bottle_low(PRODUCT_CHLORINE),
+        attributes_fn=lambda c: _low_attributes(c, PRODUCT_CHLORINE),
     ),
 )
 
@@ -109,7 +128,12 @@ async def async_setup_entry(
 ) -> None:
     """Set up the binary sensors."""
     coordinator = entry.runtime_data
-    async_add_entities(PoolWiseBinarySensor(coordinator, d) for d in BINARY_SENSORS)
+    unwanted = unwanted_keys(coordinator)
+    async_add_entities(
+        PoolWiseBinarySensor(coordinator, d)
+        for d in BINARY_SENSORS
+        if d.key not in unwanted
+    )
 
 
 class PoolWiseBinarySensor(PoolWiseEntity, BinarySensorEntity):

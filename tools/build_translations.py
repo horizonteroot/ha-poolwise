@@ -16,6 +16,7 @@ from custom_components.poolwise.config_flow import (
     STEP_BOTTLES_INITIAL,
     STEP_CONTROLLER,
     STEP_ENVIRONMENT,
+    STEP_POOL,
     STEP_PUMP,
 )
 
@@ -27,6 +28,7 @@ LANGUAGES = {"en": 0, "es": 1}
 CONFIG_STEPS: dict[str, tuple[str, ...]] = {
     "user": ("name", *STEP_PUMP),
     "controller": STEP_CONTROLLER,
+    "pool": STEP_POOL,
     "environment": STEP_ENVIRONMENT,
     "bottles": STEP_BOTTLES_INITIAL,
 }
@@ -116,6 +118,9 @@ def build(language: str) -> dict[str, Any]:
             key: {"message": value[index]} for key, value in texts.EXCEPTIONS.items()
         },
     }
+    result["issues"] = {
+        key: _issue(spec, index) for key, spec in texts.ISSUES.items()
+    }
     if texts.OPTIONS_ABORT:
         result["options"]["abort"] = {
             key: value[index] for key, value in texts.OPTIONS_ABORT.items()
@@ -125,6 +130,28 @@ def build(language: str) -> dict[str, Any]:
             key: value[index] for key, value in texts.OPTIONS_PROGRESS.items()
         }
     return result
+
+
+def _issue(spec: dict[str, Any], index: int) -> dict[str, Any]:
+    """A repair issue with its fix flow."""
+    steps: dict[str, Any] = {}
+    for step_id, step in spec["steps"].items():
+        if "fields" in step:
+            keys = OPTIONS_STEPS[step["fields"]]
+            built = _step(step["fields"], keys, index)
+            built["title"] = step["title"][index]
+            built["description"] = step["description"][index]
+        else:
+            built = _extra_step(step, index)
+        steps[step_id] = built
+    return {
+        "title": spec["title"][index],
+        "fix_flow": {
+            "step": steps,
+            "error": {key: value[index] for key, value in texts.ERRORS.items()},
+            "abort": {key: value[index] for key, value in spec["abort"].items()},
+        },
+    }
 
 
 def _extra_step(spec: dict[str, Any], index: int) -> dict[str, Any]:

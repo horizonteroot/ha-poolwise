@@ -105,6 +105,54 @@ async function openTab() {
 const READ_SUMMARY =
   "(function () { var node = document.getElementById('smoke'); return node ? node.textContent : null; })()";
 
+// A state update while a dose is animated: the bubbles and the waves must
+// keep their nodes and their animations (not restart them). Needs
+// Element.getAnimations (Chromium 84 and later); older ones skip it.
+const RESTART_PROBE = `(function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var bubble = root.querySelector(".dosing.flow .bubble");
+  var wave = root.querySelector(".wave");
+  if (!bubble || !wave || typeof bubble.getAnimations !== "function") return Promise.resolve(JSON.stringify({ skipped: true }));
+  var a0 = bubble.getAnimations()[0];
+  var w0 = wave.getAnimations()[0];
+  var t0 = a0.currentTime;
+  var u0 = w0.currentTime;
+  var id = "sensor.poolwise_acid_dose";
+  var states = Object.assign({}, card.hass.states);
+  states[id] = Object.assign({}, states[id], { attributes: Object.assign({}, states[id].attributes, { volume_ml: 150 }) });
+  card.hass = Object.assign({}, card.hass, { states: states });
+  return card.updateComplete
+    .then(function () { return new Promise(function (resolve) { setTimeout(resolve, 300); }); })
+    .then(function () {
+      var a1 = bubble.getAnimations()[0];
+      var w1 = wave.getAnimations()[0];
+      return JSON.stringify({
+        sameNodes: root.querySelector(".dosing.flow .bubble") === bubble && root.querySelector(".wave") === wave,
+        sameAnimations: a1 === a0 && w1 === w0,
+        advanced: a1.currentTime > t0 && w1.currentTime > u0,
+        pill: root.querySelector(".pill.acid").textContent.replace(/\\s+/g, " ").trim(),
+      });
+    });
+})()`;
+
+async function probe(query, expression) {
+  const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}`;
+  const tab = await openTab();
+  try {
+    await tab.send("Runtime.enable");
+    await tab.send("Page.navigate", { url });
+    await until(
+      async () => (await tab.send("Runtime.evaluate", { expression: READ_SUMMARY, returnByValue: true })).result.result.value,
+      `the summary of ${query}`,
+    );
+    const answer = await tab.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    return JSON.parse(answer.result.result.value);
+  } finally {
+    await tab.close();
+  }
+}
+
 async function load(query) {
   const extra = bundle ? `&bundle=${encodeURIComponent(bundle)}` : "";
   const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}${extra}`;
@@ -214,6 +262,74 @@ async function main() {
   summary = await load("view=editor&lang=en&language=es");
   check("the editor offers the language", card(summary, "poolwise-card-editor").labels.includes("Idioma"), card(summary, "poolwise-card-editor").labels);
 
+  console.log("Dose in progress");
+  summary = await load("view=both");
+  status = card(summary, "poolwise-card");
+  charts = card(summary, "poolwise-chart-card");
+  check("no errors", clean(summary), [summary.failure, summary.errors]);
+  check("pill with progress and time left", status.pills.join() === "Acid 120/300 mL · 6 min", status.pills);
+  check("simple: bubbles, no doser", /anim-simple/.test(status.cardClass) && status.flowing === 1 && status.bubbleGroups === 2 && status.dosers === 0, status);
+  check("weather line", status.weather === "Air 29.1 °C · UV 7" && status.weatherIcon === 1, [status.weather, status.weatherIcon]);
+  check("dose marks from the dose log on the curves", charts.doseDrops > 0, charts.doseDrops);
+  summary = await load("view=status&lang=es");
+  check("in Spanish", card(summary, "poolwise-card").pills.join() === "Ácido 120/300 mL · 6 min", card(summary, "poolwise-card").pills);
+  const restart = await probe("view=status", RESTART_PROBE);
+  if (restart.skipped) console.log("  skip  state updates keep the animations (no Element.getAnimations here)");
+  else {
+    check(
+      "a state update keeps the nodes and the running animations",
+      restart.sameNodes && restart.sameAnimations && restart.advanced && restart.pill === "Acid 150/300 mL · 6 min",
+      restart,
+    );
+  }
+
+  console.log("Dose states");
+  summary = await load("view=status&dose=external");
+  check("external dose without target", card(summary, "poolwise-card").pills.join() === "Acid 120 mL", card(summary, "poolwise-card").pills);
+  summary = await load("view=status&dose=last");
+  status = card(summary, "poolwise-card");
+  check("last dose, grey and still", status.pills.join() === "Last dose: acid 300 mL · 13:25" && status.flowing === 0, status.pills);
+  check("no dose animation at rest", status.doseAnimations === 0 || status.doseAnimations === null, status.doseAnimations);
+  summary = await load("view=status&dose=response");
+  check("last dose with its response", card(summary, "poolwise-card").pills.join() === "Last dose: acid 300 mL · 13:25 · −0.06 pH", card(summary, "poolwise-card").pills);
+  summary = await load("view=status&dose=last&lang=es");
+  check("last dose in Spanish", card(summary, "poolwise-card").pills.join() === "Última dosis: ácido 300 mL · 13:25", card(summary, "poolwise-card").pills);
+  summary = await load("view=status&dose=no_flow");
+  status = card(summary, "poolwise-card");
+  check("dosing without flow: alarm pill, no bubbles", status.pills.join() === "Dosing without flow · Acid" && status.alarmIcons >= 2 && status.flowing === 0, [status.pills, status.alarmIcons, status.flowing]);
+
+  console.log("Animation levels");
+  summary = await load("view=status&dose=both&anim=full&force=1");
+  status = card(summary, "poolwise-card");
+  check("full: a doser per product", /anim-full/.test(status.cardClass) && status.dosers === 2 && status.doserRunning === 2 && status.flowing === 2, status);
+  check("two pills", status.pills.join() === "Acid 120/300 mL · 6 min,Chlorine 340 mL", status.pills);
+  summary = await load("view=status&anim=off");
+  status = card(summary, "poolwise-card");
+  check("off: no dose drawing, the pill stays", status.dosers === 0 && status.bubbleGroups === 0 && status.pills.length === 1, status);
+  summary = await load("view=status&dose=none&anim=full&force=1");
+  status = card(summary, "poolwise-card");
+  check("full at rest: dosers drawn, nothing animated", status.dosers === 2 && status.doserRunning === 0 && (status.doseAnimations === 0 || status.doseAnimations === null), [status.dosers, status.doseAnimations]);
+
+  console.log("Products dosed by hand");
+  summary = await load("view=status&pumps=none&dose=none");
+  status = card(summary, "poolwise-card");
+  check("no pumps: no bubbles, pills or bottles", status.bubbleGroups === 0 && status.pills.length === 0 && status.bottles === 0, status);
+  check("suggested dose and log buttons", status.manual.length === 2 && /Add ~0\.6 L of acid half now: 310 mL/.test(status.manual[0]) && /Log dose/.test(status.manual[1]), status.manual);
+  summary = await load("view=status&pumps=acid");
+  status = card(summary, "poolwise-card");
+  check("one pump: one bottle, chlorine by hand", status.bottles === 1 && status.manual.length === 1 && status.bubbleGroups === 1, status);
+  summary = await load("view=status&pumps=none&lang=es");
+  check("suggestion in Spanish", /Echa ~0,6 L de ácido/.test(card(summary, "poolwise-card").manual[0]), card(summary, "poolwise-card").manual);
+
+  console.log("Weather");
+  summary = await load("view=status&sky=legacy");
+  status = card(summary, "poolwise-card");
+  check("older integration: the air of its source, no icon", status.weather === "Air 29.1 °C" && status.weatherIcon === 0, [status.weather, status.weatherIcon]);
+  summary = await load("view=status&show_weather=false");
+  check("hidden by its option", card(summary, "poolwise-card").weather === "", card(summary, "poolwise-card").weather);
+  summary = await load("view=editor");
+  check("the editor offers the dose animations", card(summary, "poolwise-card-editor").labels.includes("Dose animations"), card(summary, "poolwise-card-editor").labels);
+
   console.log("Failure while drawing");
   summary = await load("view=status&fail=1");
   status = card(summary, "poolwise-card");
@@ -247,7 +363,7 @@ const watchdog = setTimeout(() => {
   server.kill();
   browser.kill();
   process.exit(1);
-}, 240000);
+}, 480000);
 watchdog.unref();
 
 until(() => fetch(`${DEBUG}/json/version`).then((response) => response.ok), "the browser")

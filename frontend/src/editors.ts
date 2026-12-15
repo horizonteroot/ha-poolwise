@@ -16,7 +16,9 @@ const STATUS_SECTIONS = [
   "show_bottles",
   "show_probes",
   "show_explanation",
+  "show_weather",
 ];
+const ANIMATIONS = ["off", "simple", "full"];
 const CHART_SECTIONS = [
   "show_ph",
   "show_orp",
@@ -41,6 +43,8 @@ abstract class PoolWiseEditorBase extends LitElement {
 
   protected abstract sections: string[];
   protected abstract withRange: boolean;
+  /** Whether the card has dose animations (the status card). */
+  protected withDosing = false;
 
   setConfig(config: AnyConfig): void {
     this._config = { ...config };
@@ -63,6 +67,8 @@ abstract class PoolWiseEditorBase extends LitElement {
     if (key === "language" && value === "auto") delete config[key];
     // Sections are shown unless told otherwise: keep the YAML short.
     if (key.startsWith("show_") && value === true) delete config[key];
+    if (key === "dosing_animation" && value === "simple") delete config[key];
+    if (key === "force_animation" && value === false) delete config[key];
     this._config = config;
     this.dispatchEvent(
       new CustomEvent("config-changed", {
@@ -163,6 +169,32 @@ abstract class PoolWiseEditorBase extends LitElement {
             </select>
           </label>`
         : nothing}
+      ${this.withDosing
+        ? html`<label class="field">
+              <span>${t(lang, "ed_dosing_animation")}</span>
+              <select
+                @change=${(event: Event) => this._set("dosing_animation", (event.target as HTMLSelectElement).value)}
+              >
+                ${ANIMATIONS.map(
+                  (level) =>
+                    html`<option
+                      value=${level}
+                      ?selected=${(ANIMATIONS.includes(config.dosing_animation) ? config.dosing_animation : "simple") === level}
+                    >
+                      ${t(lang, `ed_anim_${level}` as TextKey)}
+                    </option>`,
+                )}
+              </select>
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                .checked=${config.force_animation === true}
+                @change=${(event: Event) => this._set("force_animation", (event.target as HTMLInputElement).checked)}
+              />
+              <span>${t(lang, "ed_force_animation")}</span>
+            </label>`
+        : nothing}
       <fieldset>
         <legend>${t(lang, "ed_sections")}</legend>
         ${this.sections.map(
@@ -243,6 +275,7 @@ abstract class PoolWiseEditorBase extends LitElement {
 export class PoolWiseCardEditor extends PoolWiseEditorBase {
   protected sections = STATUS_SECTIONS;
   protected withRange = false;
+  protected withDosing = true;
 }
 
 export class PoolWiseChartCardEditor extends PoolWiseEditorBase {

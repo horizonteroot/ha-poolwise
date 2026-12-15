@@ -76,18 +76,163 @@ entities of an ESPHome dosing controller when they exist.
   while the pump runs, so PoolWise keeps the last reading taken with flow.
 - SolarSplit *Manage* switch and plan sensor of the pump's load (optional).
 
-**Dosing controller** (all optional): pH and ORP probes, cumulative volume
-dosed by each peristaltic pump, their running state, the dose and stop actions
-and the calibration buttons of the probes.
+**Dosing controller** (all optional, per product): pH and ORP probes,
+cumulative volume dosed by each peristaltic pump, their running state, the
+dose and stop actions, the calibration buttons of the probes and a scale under
+each bottle. A product with no dosing pump (no counter, no pump state and no
+dose action) is simply dosed by hand: see
+[Pools without dosing pumps](#pools-without-dosing-pumps).
+
+**Pool** (optional): shape, measures, depths and floor profile, to work out
+the volume. See [Pool geometry](#pool-geometry).
 
 **Environment** (all optional): a secondary probe (pH, ORP, free chlorine,
-temperature), air temperature, UV index or irradiance, rain, people in the
-pool, house occupied, a weather entity and the notify action for the warnings.
+temperature), the weather inputs (see [Environment](#environment)), people in
+the pool, house occupied and the notify action for the warnings.
 
 **Bottles**: capacity of each bottle and what has already been used of the
-ones fitted now, to carry on from your current count.
+ones fitted now, to carry on from your current count, and the pH-minus
+product (type, concentration and density).
 
 Every parameter below can be changed later in **Options**, by section.
+
+## Pool geometry
+
+The **Pool** step of the configuration (and of the options, where it can be
+changed at any time) takes the measures of the pool and works out its surface,
+mean depth and volume. Everything in it is optional, but without a volume
+PoolWise cannot suggest doses.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| Shape | none | Rectangular, oval, round, L-shaped or freeform |
+| Length, width | none | Rectangular and oval pools, in metres |
+| Diameter | none | Round pools |
+| Surface by hand | none | L-shaped and freeform pools, in m² |
+| Shallowest and deepest depth | none | Depth of the water at each end |
+| Floor profile | Continuous slope | Continuous slope; flat, slope and flat (with the share of the length of each flat part); or uniform |
+| Roman steps: radius | none | Roman (omega) steps add a half circle of this radius |
+| Steps: surface by hand, mean depth | none | Instead of the radius; the depth defaults to half the shallowest one |
+| Other extensions | none | Any other surface in m², at the mean depth |
+| Volume by hand | none | If you know it: it wins over the calculation |
+| Pump flow | none | Real flow of the filtration pump in m³/h |
+
+**Example.** A rectangular pool of 8 × 4 m with Roman steps of 1.25 m radius
+at the shallow end, 1.05 m deep at one end and 1.6 m at the other on a
+continuous slope: the basin is 32 m² × 1.325 m = 42.4 m³, the steps add
+2.45 m² × 0.525 m = 1.3 m³, so the pool holds **43.7 m³** under 34.5 m² of
+water with a mean depth of 1.27 m. With a pump that moves 12 m³/h a turnover
+takes 3.6 hours.
+
+| Entity | Description |
+| --- | --- |
+| `sensor.poolwise_water_surface` | Surface of the water, m² |
+| `sensor.poolwise_pool_volume` | Volume in use, m³. Attribute `source`: `calculated`, `manual` or `learned`; the calculated, manual and learned figures and the measures entered are attributes too |
+| `sensor.poolwise_mean_depth` | Mean depth, m |
+| `sensor.poolwise_turnover_time` | Hours the pump takes to move the whole volume (only with a pump flow) |
+| `sensor.poolwise_turnovers_today` | Turnovers the guaranteed hours of today amount to; with the maximum hours and those done so far as attributes |
+| `sensor.poolwise_learned_volume` | Volume learned from the response to the acid, with its `confidence` and number of `samples` |
+
+An entry from an older version keeps working as it did: its volume is
+unknown until you enter the measures, and a repair issue (**Settings →
+System → Repairs**) takes you to the form.
+
+**Learned volume.** With the total alkalinity measured (see below), every acid
+dose whose effect could be measured gives an estimate of the volume: the one
+that explains the pH change. PoolWise keeps the median of the last estimates
+and a confidence (low, medium, high) from how many there are and how much
+they scatter. It is information: it never replaces your volume by itself. If
+it reaches a high confidence and differs from the configured volume by more
+than 25 %, a repair issue shows both figures and lets you accept the learned
+one or ignore it. *Reset learning* forgets it too.
+
+## Suggested acid dose
+
+`sensor.poolwise_acid_suggested_dose` says how much pH-minus product takes the
+pool from its current valid pH to the setpoint. It is worked out from the
+carbonate equilibrium of the water (total alkalinity, water temperature and
+cyanuric acid), not from a rule of thumb; the formulas, their references and
+the checks against known figures are in
+[Volume, acid demand and irradiance](docs/chemistry.md).
+
+It only informs: this sensor never doses anything. Its attributes say what it
+was worked out from (`ph_from`, `ph_target`, `volume_m3`, `volume_source`,
+`total_alkalinity` and whether it was assumed, `cyanuric_acid`,
+`water_temperature`, the product), how much to add now (`add_now`, half of
+it) and a safety note. Without a volume or a valid pH it is unknown and the
+attribute `reason` says which one is missing.
+
+| Option (section) | Default | Meaning |
+| --- | --- | --- |
+| pH-minus product (bottles) | Hydrochloric acid | Hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (in grams) |
+| Acid concentration (bottles) | 33 % / 38 % / 93 % | % by weight; empty uses the usual one of the product |
+| Acid density (bottles) | from the concentration | g/mL; 1.16 for hydrochloric acid at 33 % |
+
+**Total alkalinity and cyanuric acid** come from your water tests: enter them
+with `number.poolwise_reference_total_alkalinity` and
+`number.poolwise_reference_cyanuric_acid`, or with the action
+`poolwise.reference_reading` (`total_alkalinity`, `cyanuric_acid`, in ppm).
+The last values are kept with their date. Until you enter them, a TA of
+100 ppm and no cyanuric acid are assumed, and the sensor says so
+(`total_alkalinity_assumed`).
+
+**Example.** The 43 m³ pool above at pH 8.47 and 13 °C, with hydrochloric acid
+at 33 % and a setpoint of 7.4: **0.80 L** with a TA of 100 ppm (0.64 L at 80,
+0.96 L at 120, and 0.98 L at 100 with 50 ppm of cyanuric acid). Add half
+(0.4 L), let it mix with the pump running and measure again.
+
+## Environment
+
+Weather inputs are optional, and each variable is resolved by itself, in this
+order:
+
+1. **Your own sensor**, while it is valid and has reported in the last
+   30 minutes (configurable).
+2. **The weather entity** (`temperature`, `uv_index`, `cloud_coverage` and
+   its condition for the rain).
+3. For the irradiance only, **an estimate** from the elevation of the sun
+   (`sun.sun`, so from the location of Home Assistant; PoolWise stores no
+   coordinates) and the cloud cover: Haurwitz clear sky with the cloud
+   correction of Kasten and Czeplak.
+
+| Option (Environment) | Default | Meaning |
+| --- | --- | --- |
+| Air temperature sensor | none | °C or °F |
+| Solar irradiance sensor | none | W/m²; a sensor in lux is converted approximately (126 lux per W/m²) and logged |
+| UV index sensor | none | UV index, 0 to 11+ |
+| Cloud cover sensor | none | % |
+| Rain sensor | none | A binary sensor or a rain rate |
+| Weather entity | none | Fallback for every variable and source of the forecast |
+| Longest age of a weather reading | 30 min | An older sensor reading is left aside |
+
+| Entity | Description |
+| --- | --- |
+| `sensor.poolwise_air_temperature`, `sensor.poolwise_irradiance`, `sensor.poolwise_uv_index` | The value in use, with `source` (`sensor`, `weather` or `estimated`) and `source_entity` |
+| `sensor.poolwise_irradiation_today` | Solar energy of the day so far, kWh/m², integrated from the irradiance |
+| `sensor.poolwise_forecast_24h` | Highest temperature of the next 24 hours; attributes: estimated irradiation (kWh/m²), highest UV index, probability of rain |
+| `sensor.poolwise_evaporation` | Estimated evaporation of the pool, L/day (diagnostic) |
+| `select.poolwise_environment_mode` | Weather forecast in the model: off, shadow (default) or active |
+
+The forecast is read with `weather.get_forecasts` (hourly, or daily when the
+entity has no hourly one) every 45 minutes, in the background.
+
+**A solar radiation sensor in the UV field.** Earlier versions had a single
+"UV index or irradiance" input. When updating, a sensor there whose unit is
+W/m² (or lux) is moved to the irradiance input by itself, the UV index is left
+empty (it then comes from the weather entity, if there is one) and the change
+is logged.
+
+**What it is used for.** The values in use feed the learned model (thermal,
+pH drift, chlorine demand) exactly as the old inputs did, now with a fallback
+when a sensor is missing. On top of that the forecast gives a second estimate
+of tomorrow's water temperature, from an energy balance of the surface (sun
+in, exchange with the air). Like everything PoolWise learns it starts in
+**shadow**: it is shown next to the learned one
+(`sensor.poolwise_water_temperature_forecast`, attributes `learned_model` and
+`energy_balance`, with the mean error of each) and scored every day. Set the
+mode to *active* and it is used once it has proved to be the better of the
+two. Without any environment input none of these entities are created and
+everything works as before.
 
 ## Filtration hours
 
@@ -136,7 +281,7 @@ plus the hysteresis (7.4 + 0.1). Chlorine is dosed when the ORP is below the
 setpoint minus the hysteresis (700 − 20 mV), and only with the pH below 7.8,
 because the ORP depends on the pH. The two are never dosed at once and there
 are 15 minutes between them. After a dose PoolWise waits for the water to mix
-(60 minutes), measures again and works out the **real response** of the pool:
+(45 minutes of flow), measures again and works out the **real response** of the pool:
 pH per mL of acid, mV per mL of chlorine (normalised by pH and temperature,
 as chlorine acts less at a high pH). The next dose is sized from that response
 and the distance to the setpoint, between the minimum and the maximum dose
@@ -149,16 +294,75 @@ of your current automations.
 opposite effect, block the product and send a warning (probe, empty bottle or
 peristaltic pump that lost its prime). Press *Resume* when it is fixed.
 
+**Measuring the effect of a dose.** With the probes upstream of the
+injectors (an injection chamber), a dose is only seen once the water has gone
+round the pool: nothing for a good while, then a slow change. So the effect
+is the difference between two stable plateaus (the median of the last five
+minutes of valid readings before the dose and after the mixing time), the
+mixing time only counts minutes with the pump running, and a reading taken
+in the first minutes after the pump starts is never used: probes jump when
+the flow starts or stops.
+
 **The interlock.** A peristaltic pump never runs with the filtration pump
-stopped. It works in every mode, cannot be switched off and is described in
-[Safety](docs/safety.md), together with the local interlock you should add to
-the firmware of the controller.
+stopped. When the pump stops, or becomes unavailable or unknown, PoolWise
+calls the stop action of **both** peristaltic pumps at once, whoever started
+the dose (the loop, `poolwise.dose`, the controller itself or anything else)
+and whatever the mode, shadow and off included; the same happens when a
+peristaltic pump starts with the filtration stopped. Every trip is counted in
+`binary_sensor.poolwise_interlock_alarm` (attributes `trips` and `last_trip`,
+with the product, the origin of the dose and the mode), logged and notified.
+The option *Interlock for any dose* (Chemistry: common rules, on by default)
+decides whether the doses PoolWise did not ask for are stopped too; its own
+doses are always stopped. With it on, PoolWise replaces an external
+automation that stops the dosing when the pump stops: check once that it
+works on your installation (stop the pump during a dose and see both stop
+actions arrive) and then delete that automation. The details are in
+[Safety](docs/safety.md), together with the local interlock you should still
+add to the firmware of the controller.
 
 **Warnings**, sent once each: pH or ORP out of its alarm range for 30 minutes,
 daily limit reached, product blocked, a dose stopped by the interlock, and a
 peristaltic pump that does not stop.
 
-`poolwise.dose` gives a manual dose within the interlock and the limits.
+**Manual doses.** `poolwise.dose` gives a dose safely:
+
+- `volume` in mL, or `use_suggested: true` to give what PoolWise suggests
+  (half of it unless `half: false`), cut to the maximum dose and to what is
+  left of the daily limit; `duration_min` optionally fixes how long it takes.
+- If the filtration pump is stopped it starts a [boost](#boost) long enough
+  for the dose, the mixing time and a valid reading, and waits until the
+  water has been flowing for 2 minutes (configurable) before dosing.
+- It respects the daily limit, the blocks and the confidence in the probe,
+  and fails with a clear error when it cannot dose. The action ends when the
+  dose ends; if the interlock stops it halfway, it ends with an error.
+- After the mixing time the response is measured and learned from like any
+  other dose. If the pump turned but the reading did not move, a warning asks
+  whether liquid is coming out and the pump is primed; with a scale under the
+  bottle it also says whether anything left it.
+
+`button.poolwise_acid_dose_suggested` and
+`button.poolwise_chlorine_dose_suggested` do the same from the dashboard: half
+the suggested dose. For the acid the suggestion is the
+[suggested acid dose](#suggested-acid-dose); for the chlorine it is the dose
+the loop would give.
+
+`sensor.poolwise_acid_dose` and `sensor.poolwise_chlorine_dose` follow the
+real state of each peristaltic pump: `idle`, `dosing` or `no_flow` (dosing
+with the filtration stopped), with the volume so far, the target, the start,
+the origin (`poolwise_auto`, `poolwise_manual`, `external` or `manual_log`),
+the minutes left and the last dose as attributes.
+
+### Pools without dosing pumps
+
+Each product is optional. One with no peristaltic pump (no counter, no pump
+state and no dose action) gets no status, mode, block or bottle entities and
+raises no warnings; one product with a pump and the other without work side
+by side. The readings, the alarms and the suggested dose work the same, and
+what you pour by hand is logged with `poolwise.log_manual_dose` (`product`,
+`volume` in mL or g, optional `time`): it counts as dosed today, appears in
+the charts and its response is measured after the mixing time, like a dose of
+the loop. The status card shows the suggestion (*Add ~0.6 L of acid*) and a
+button to log the dose.
 
 | Option (section) | Default | Meaning |
 |------------------|---------|---------|
@@ -175,7 +379,9 @@ peristaltic pump that does not stop.
 | Dose without a learned response (per product) | 150 mL | |
 | Minimum / maximum dose (per product) | 50 / 300 mL | Hard limits |
 | Daily limit (per product) | 1000 mL | Hard limit |
-| Mixing time (per product) | 60 min | Wait before measuring the effect |
+| Mixing time (per product) | 45 min | Minutes of flow to wait before measuring the effect |
+| Interlock for any dose (common) | On | Stop both peristaltic pumps when the filtration stops, whoever started the dose |
+| Flow before a manual dose (common) | 2 min | Flow needed before `poolwise.dose` starts dosing |
 | Smallest change that counts as effect | 0.02 pH, 3 mV | Less than this is "no effect" |
 | Peristaltic pump flow rate (per product) | 50 mL/min | Bounds the duration of each dose |
 
@@ -339,6 +545,15 @@ type: custom:poolwise-card
 - An animated pool: the waves move faster with the pump running, the water
   colour follows its temperature and bubbles rise at the injector while a
   product is dosed.
+- The dose in progress, from the real state of the peristaltic pump: a pill
+  with its progress (*Acid 120/300 mL · 6 min*) that opens the origin, the
+  start and the mode when tapped; for 30 minutes after it ends, the last dose
+  and its response once measured (*Last dose: acid 300 mL · 15:25*); and a
+  red pill, *Dosing without flow*, if a peristaltic pump runs with the
+  filtration stopped. Products without a dosing pump show the suggested dose
+  and a button to log what you poured.
+- A discreet line with the air temperature, the UV index and a weather icon,
+  when there is environment data.
 - Arc gauges of pH and ORP with the ideal band, the setpoint, the value and
   the trend of the last hour, and a 24 hour sparkline of each.
 - Water and air temperature, the pump, and the boost with its button.
@@ -365,6 +580,36 @@ The default theme is dark glass, made for a dark tablet dashboard;
 | `theme` | `glass` | `glass` or `auto` |
 | `language` | `auto` | `auto` (user profile, then server, then English), `es` or `en` |
 | `show_pool`, `show_gauges`, `show_sparklines`, `show_timeline`, `show_bottles`, `show_probes`, `show_explanation` | `true` | Blocks of the card |
+| `show_weather` | `true` | The line with the air temperature, the UV index and the weather |
+| `dosing_animation` | `simple` | `off` (the pill only), `simple` (bubbles at the injector) or `full` (a doser per product as well) |
+| `force_animation` | `false` | Keep the animation on devices PoolWise would judge too slow for it |
+
+| | | |
+| --- | --- | --- |
+| <img src="docs/images/card-dose-progress.png" alt="A dose in progress" width="260"> | <img src="docs/images/card-dose-last.png" alt="The last dose and its response" width="260"> | <img src="docs/images/card-dose-no-flow.png" alt="Dosing without flow" width="260"> |
+| <img src="docs/images/card-dose-full.png" alt="Full dosing animation" width="260"> | <img src="docs/images/card-single-pump.png" alt="One product with a dosing pump" width="260"> | <img src="docs/images/card-no-pumps.png" alt="A pool without dosing pumps" width="260"> |
+
+**Animations and slow devices.** The dose animations only move `transform`
+and `opacity`, with at most 8 bubbles and 6 drops, and nothing is animated
+while the card is off screen or no dose is in progress. A state update does
+not restart them. On a device that cannot keep up the card steps down by
+itself (full → simple → off) unless `force_animation` is set, and *reduce
+motion* switches them off.
+
+**Colours.** pH and acid are red, ORP and chlorine yellow, in both cards and
+in the icons of the entities. Alarm states keep their own look (an icon and a
+blink), so they are not told by colour alone. A theme can change the two
+colours:
+
+```yaml
+my-theme:
+  poolwise-ph-color: "#fb923c"
+  poolwise-chlorine-color: "#84cc16"
+```
+
+| | |
+| --- | --- |
+| <img src="docs/images/card-colours-dark.png" alt="Colours on the dark theme" width="340"> | <img src="docs/images/card-colours-light.png" alt="Colours on a light theme" width="340"> |
 
 ### Chart card
 
@@ -375,7 +620,8 @@ range: 7d
 
 <img src="docs/images/card-charts.png" alt="Chart card" width="640">
 
-pH and ORP over their ideal bands with a mark at each dose and stripes while
+pH and ORP over their ideal bands with a mark at each dose (automatic,
+manual, external or logged by hand, with its volume) and stripes while
 the pump runs, the water against the air temperature, the product dosed and
 the hours filtered each day. Ranges of 24 hours, 7 days, 30 days and 1 year,
 read from the history and the long-term statistics of Home Assistant.
@@ -479,11 +725,43 @@ remote...), import the blueprint:
 ## Bottles
 
 The volume used comes from the increments of the cumulative counter of each
-peristaltic pump, so a controller that restarts and counts from zero again
-does no harm. Each bottle has its remaining volume and level, its average
-daily consumption (14 days), the days it will last and a *Bottle low* sensor
-(10 % or 7 days, configurable). A warning is sent once when a bottle gets low
-and once when it is empty. Press *New bottle* after replacing one.
+peristaltic pump. That counter is not always monotonic:
+
+- When the controller restarts it goes back to about zero; what it shows
+  afterwards was dosed after the restart and is counted.
+- Some controllers move it to an arbitrary lower value when a dose starts in
+  another mode (seen on a real doser: 800.0 mL, then 729.65 mL and growing
+  14.3 mL every 10 seconds). That is not a restart. A drop only counts as one
+  when the new value is small enough to have been dosed since the last
+  reading: the highest flow of the pump (105 mL/min by default) times the
+  time elapsed, with a margin. Otherwise the new value becomes the base and
+  nothing is added for the jump.
+- Whatever the counter says, the volume counted is capped by the time the
+  peristaltic pump was really running (its pump state) times its highest
+  flow; anything above is cut and logged.
+
+Every jump is logged with the previous value, the new one and the decision,
+and the last ten are in the attribute `counter_jumps` of
+`sensor.poolwise_<product>_remaining`, next to the real flow rate of the pump
+learned from its doses (`flow_rate`, `flow_rate_max`), which bounds what a
+restarted counter can show. `poolwise.adjust_bottle` (`product` and either
+`consumed` or `remaining`, in mL) corrects what the bottle holds without
+touching the statistics or anything learned.
+
+Each bottle has its remaining volume and level, its usual daily consumption
+(14 days), the days it will last and a *Bottle low* sensor (10 % or 7 days,
+configurable). The days left only raise the warning with at least 7 days of
+history (configurable), the usual consumption leaves out manual doses and
+clips a day far above the usual one, and the sensor says why it is on in its
+attributes (`reason`: `percent` or `days`, `threshold`, `value`), as does the
+notification (*about 6 days left at the current rate*). A warning is sent
+once when a bottle gets low and once when it is empty. Press *New bottle*
+after replacing one.
+
+| Option (Bottles) | Default | Meaning |
+| --- | --- | --- |
+| Highest flow of the acid / chlorine pump | 105 mL/min | The most the pump can deliver; bounds what the counter can have dosed |
+| History before warning by days | 7 days | Until then the bottle only warns by percentage |
 
 ## Entities
 
@@ -513,7 +791,13 @@ translated.
 | `sensor.poolwise_acid_response`, `sensor.poolwise_chlorine_response` | Learned response per 100 mL (diagnostic) |
 | `select.poolwise_<product>_mode` | Off, shadow or automatic |
 | `switch.poolwise_automatic_management` | Master switch of the chemistry |
-| `binary_sensor.poolwise_interlock_alarm` | A peristaltic pump runs without flow and does not stop |
+| `binary_sensor.poolwise_interlock_alarm` | A peristaltic pump runs without flow and does not stop (attributes: `trips`, `last_trip`, `all_doses`) |
+| `sensor.poolwise_<product>_dose` | Dose in progress from the real pump state: idle, dosing or no flow (attributes: volume, target, start, origin, last dose, warning) |
+| `sensor.poolwise_acid_suggested_dose` | Acid that takes the pool to the pH setpoint; informative |
+| `button.poolwise_<product>_dose_suggested` | Give half the suggested dose, safely |
+| `sensor.poolwise_pool_volume`, `_water_surface`, `_mean_depth`, `_learned_volume` | See [Pool geometry](#pool-geometry) |
+| `sensor.poolwise_turnover_time`, `_turnovers_today` | With a pump flow |
+| `sensor.poolwise_air_temperature`, `_irradiance`, `_uv_index`, `_irradiation_today`, `_forecast_24h`, `_evaporation`, `select.poolwise_environment_mode` | See [Environment](#environment) |
 | `binary_sensor.poolwise_ph_alarm`, `binary_sensor.poolwise_orp_alarm` | Out of the alarm range |
 | `binary_sensor.poolwise_<product>_blocked` | Blocked after doses without effect |
 | `button.poolwise_<product>_resume` | Clear the block |
@@ -526,7 +810,7 @@ translated.
 | `sensor.poolwise_<probe>_deviation` | Estimated deviation of the probe |
 | `sensor.poolwise_<probe>_probe_age`, `_probe_life`, `_calibration_due` | Days installed, life remaining and days until recalibration |
 | `button.poolwise_<probe>_new_probe` | A new probe was fitted |
-| `number.poolwise_reference_ph`, `_reference_orp`, `_reference_free_chlorine` | Readings of a test kit or photometer |
+| `number.poolwise_reference_ph`, `_reference_orp`, `_reference_free_chlorine`, `_reference_total_alkalinity`, `_reference_cyanuric_acid` | Readings of a test kit or photometer |
 | `select.poolwise_filtration_mode` | Basic, smart (shadow) or smart |
 | `sensor.poolwise_smart_hours` | Hours the model proposes for today's water |
 | `sensor.poolwise_model_confidence` | Confidence in the model; the learned parameters in its attributes (diagnostic) |
@@ -545,8 +829,10 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.boost` | Start a boost (`duration` in hours, optional) |
 | `poolwise.cancel_boost` | End the boost in progress |
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` in mL) |
-| `poolwise.dose` | Manual dose (`product`, `volume` in mL), within the interlock and the limits |
-| `poolwise.reference_reading` | Readings of a test kit or photometer (`ph`, `orp`, `free_chlorine`) |
+| `poolwise.dose` | Safe manual dose (`product`; `volume` in mL or `use_suggested`, optional `half` and `duration_min`): starts a boost if the pump is stopped, waits for flow, respects the limits |
+| `poolwise.log_manual_dose` | Log a dose poured by hand (`product`, `volume`, optional `time`) |
+| `poolwise.adjust_bottle` | Correct what a bottle holds (`product`, `consumed` or `remaining` in mL) |
+| `poolwise.reference_reading` | Readings of a test kit or photometer (`ph`, `orp`, `free_chlorine`, `total_alkalinity`, `cyanuric_acid`) |
 | `poolwise.log_calibration` | A probe was calibrated (`probe`, optional `kind`) |
 | `poolwise.new_probe` | A new probe was fitted (`probe`) |
 | `poolwise.reset_learning` | Forget everything learned (optional `import_history`) |
@@ -557,6 +843,8 @@ under it. *Download diagnostics* on the integration gives the configuration
   and the pool model.
 - [Safety](docs/safety.md): the interlock, the hard limits and the local
   interlock to add in the firmware of the controller.
+- [Volume, acid demand and irradiance](docs/chemistry.md): the formulas, their
+  references and the checks against known figures.
 - [Using PoolWise with SolarSplit](docs/solarsplit.md): what goes in each
   field of the load, living with TankWise, and using PoolWise without
   SolarSplit.

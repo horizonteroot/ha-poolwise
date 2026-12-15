@@ -143,6 +143,59 @@
       },
       "chlorine_demand": {
         "default": "mdi:trending-down"
+      },
+      "water_surface": {
+        "default": "mdi:texture-box"
+      },
+      "pool_volume": {
+        "default": "mdi:pool"
+      },
+      "mean_depth": {
+        "default": "mdi:arrow-expand-vertical"
+      },
+      "turnover_time": {
+        "default": "mdi:sync"
+      },
+      "turnovers_today": {
+        "default": "mdi:sync-circle"
+      },
+      "learned_volume": {
+        "default": "mdi:school-outline"
+      },
+      "acid_suggested_dose": {
+        "default": "mdi:beaker-plus-outline"
+      },
+      "acid_dose": {
+        "default": "mdi:water-outline",
+        "state": {
+          "dosing": "mdi:water-plus",
+          "no_flow": "mdi:water-alert"
+        }
+      },
+      "chlorine_dose": {
+        "default": "mdi:water-outline",
+        "state": {
+          "dosing": "mdi:water-plus",
+          "no_flow": "mdi:water-alert"
+        }
+      },
+      "air_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "irradiance": {
+        "default": "mdi:solar-power-variant-outline"
+      },
+      "uv_index": {
+        "default": "mdi:sun-wireless-outline"
+      },
+      "irradiation_today": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "forecast_24h": {
+        "default": "mdi:weather-partly-cloudy"
+      },
+      "evaporation": {
+        "default": "mdi:waves-arrow-up"
       }
     },
     "binary_sensor": {
@@ -216,6 +269,12 @@
       },
       "reset_learning": {
         "default": "mdi:restart"
+      },
+      "acid_dose_suggested": {
+        "default": "mdi:beaker-plus-outline"
+      },
+      "chlorine_dose_suggested": {
+        "default": "mdi:beaker-plus-outline"
       }
     },
     "number": {
@@ -229,6 +288,12 @@
         "default": "mdi:test-tube"
       },
       "reference_free_chlorine": {
+        "default": "mdi:test-tube"
+      },
+      "reference_total_alkalinity": {
+        "default": "mdi:test-tube"
+      },
+      "reference_cyanuric_acid": {
         "default": "mdi:test-tube"
       }
     },
@@ -245,6 +310,9 @@
           "basic": "mdi:calculator-variant-outline",
           "smart_shadow": "mdi:eye-outline"
         }
+      },
+      "environment_mode": {
+        "default": "mdi:weather-sunny-alert"
       }
     },
     "switch": {
@@ -280,6 +348,12 @@
     },
     "reset_learning": {
       "service": "mdi:restart"
+    },
+    "log_manual_dose": {
+      "service": "mdi:notebook-edit-outline"
+    },
+    "adjust_bottle": {
+      "service": "mdi:bottle-tonic-plus-outline"
     }
   }
 }

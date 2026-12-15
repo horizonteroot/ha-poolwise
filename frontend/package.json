@@ -1,6 +1,6 @@
 {
   "name": "poolwise-card",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Lovelace cards of the PoolWise integration for Home Assistant",
   "private": true,
   "license": "MIT",
@@ -11,6 +11,8 @@
     "check": "tsc --noEmit",
     "syntax": "node scripts/check-syntax.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "perf": "node scripts/perf.mjs",
+    "shots": "node scripts/shots.mjs",
     "demo": "node demo/serve.mjs"
   },
   "dependencies": {

@@ -38,7 +38,9 @@
           "chlorine_dose_action": "Chlorine dose action",
           "chlorine_stop_action": "Chlorine stop action",
           "ph_calibration_buttons": "pH calibration buttons",
-          "orp_calibration_buttons": "ORP calibration buttons"
+          "orp_calibration_buttons": "ORP calibration buttons",
+          "acid_scale": "Acid bottle scale",
+          "chlorine_scale": "Chlorine bottle scale"
         },
         "data_description": {
           "ph_sensor": "pH probe of the controller.",
@@ -52,23 +54,68 @@
           "chlorine_dose_action": "Action that doses a volume over a time, for example esphome.pool_controller_cl_dose_volume_over_time. It is called with the volume in mL and the duration in minutes.",
           "chlorine_stop_action": "Action that stops the chlorine pump at once, for example esphome.pool_controller_cl_stop_dosing. The interlock calls it whenever the filtration pump is not running.",
           "ph_calibration_buttons": "Buttons of the controller that calibrate the pH probe (4.00, 7.00, 10.00, clear). Pressing one is logged as a calibration.",
-          "orp_calibration_buttons": "Buttons of the controller that calibrate the ORP probe. Pressing one is logged as a calibration."
+          "orp_calibration_buttons": "Buttons of the controller that calibrate the ORP probe. Pressing one is logged as a calibration.",
+          "acid_scale": "Weight of the bottle (g or kg). Only used to tell whether liquid left the bottle when a manual dose does not move the pH.",
+          "chlorine_scale": "Weight of the bottle (g or kg). Only used to tell whether liquid left the bottle when a manual dose does not move the ORP."
+        }
+      },
+      "pool": {
+        "title": "Pool: shape and volume",
+        "description": "Measures of the pool, to work out its surface and its volume. Fill in what applies to the shape: length and width (rectangular, oval), diameter (round) or the surface by hand (L-shaped, freeform). A volume entered by hand wins over the calculation. Everything is optional, but without a volume PoolWise cannot suggest doses.\n\nExample: a rectangular pool of 8 × 4 m, from 1.05 to 1.6 m deep on a continuous slope, with Roman steps of 1.25 m radius, holds about 43.7 m³.",
+        "data": {
+          "pool_shape": "Shape",
+          "pool_length": "Length",
+          "pool_width": "Width",
+          "pool_diameter": "Diameter",
+          "pool_surface": "Surface by hand",
+          "pool_depth_min": "Shallowest depth",
+          "pool_depth_max": "Deepest depth",
+          "pool_profile": "Floor profile",
+          "pool_shallow_percent": "Flat shallow part",
+          "pool_deep_percent": "Flat deep part",
+          "pool_steps_radius": "Roman steps: radius",
+          "pool_steps_surface": "Steps: surface by hand",
+          "pool_steps_depth": "Steps: mean depth",
+          "pool_extra_surface": "Other extensions",
+          "pool_volume": "Volume by hand",
+          "pump_flow": "Pump flow"
+        },
+        "data_description": {
+          "pool_shape": "Rectangular, oval, round, L-shaped or freeform.",
+          "pool_length": "Rectangular and oval pools, in metres.",
+          "pool_width": "Rectangular and oval pools, in metres.",
+          "pool_diameter": "Round pools, in metres.",
+          "pool_surface": "L-shaped and freeform pools: surface of the water in m², without steps or extensions.",
+          "pool_depth_min": "Depth of the water at the shallow end, in metres.",
+          "pool_depth_max": "Depth of the water at the deep end, in metres.",
+          "pool_profile": "Continuous slope from one end to the other; flat, slope and flat; or the same depth everywhere (the mean of the two depths).",
+          "pool_shallow_percent": "Flat-slope-flat floor: share of the length that is flat at the shallowest depth.",
+          "pool_deep_percent": "Flat-slope-flat floor: share of the length that is flat at the deepest depth.",
+          "pool_steps_radius": "Roman (omega) steps add a half circle of this radius, in metres.",
+          "pool_steps_surface": "Surface the steps add, in m², instead of the radius.",
+          "pool_steps_depth": "Mean depth of the water over the steps. Empty: half the shallowest depth.",
+          "pool_extra_surface": "Any other surface to add, in m², taken at the mean depth of the pool.",
+          "pool_volume": "If you know the volume (from the builder or the water meter), enter it in m³: it wins over the calculation.",
+          "pump_flow": "Real flow of the filtration pump in m³/h, to tell how long a turnover of the whole volume takes."
         }
       },
       "environment": {
         "title": "Environment and notifications",
-        "description": "Optional inputs that improve the decisions and the learned model.",
+        "description": "Optional inputs that improve the decisions and the learned model. For the weather each value is taken from its own sensor while it is valid and recent, else from the weather entity; the irradiance is estimated from the height of the sun and the cloud cover when nothing measures it.",
         "data": {
           "secondary_ph_sensor": "Secondary pH",
           "secondary_orp_sensor": "Secondary ORP",
           "secondary_chlorine_sensor": "Secondary free chlorine",
           "secondary_temperature_sensor": "Secondary water temperature",
           "air_temperature_sensor": "Air temperature",
-          "uv_sensor": "UV index or irradiance",
+          "irradiance_sensor": "Solar irradiance sensor",
+          "uv_sensor": "UV index sensor",
+          "cloud_sensor": "Cloud cover sensor",
           "rain_sensor": "Rain",
+          "weather_entity": "Weather entity",
+          "environment_max_age": "Longest age of a weather reading",
           "bathers_entity": "People in the pool",
           "occupancy_entity": "House occupied",
-          "weather_entity": "Weather forecast",
           "notify_service": "Notify action",
           "import_history": "Import the history"
         },
@@ -78,11 +125,14 @@
           "secondary_chlorine_sensor": "Free chlorine in ppm from a second probe, shown and kept for reference.",
           "secondary_temperature_sensor": "Water temperature from a second probe that is in the pool itself.",
           "air_temperature_sensor": "Outdoor air temperature.",
-          "uv_sensor": "UV index or solar irradiance. Sunlight destroys chlorine: the model learns how much.",
+          "irradiance_sensor": "Solar radiation in W/m² (a sensor in lux is converted approximately).",
+          "uv_sensor": "UV index (0 to 11+). A solar radiation sensor in W/m² goes in the irradiance field.",
+          "cloud_sensor": "Cloud cover in %.",
           "rain_sensor": "Rain rate or a binary rain sensor of a weather station.",
+          "weather_entity": "Fallback for what no sensor measures (temperature, UV, cloud cover) and source of the forecast of the next 24 hours.",
+          "environment_max_age": "A sensor that has not reported for longer is left aside and the weather entity is used instead.",
           "bathers_entity": "Binary sensor that is on while someone is detected in the pool (for example by a camera). Bathers use up chlorine.",
           "occupancy_entity": "On while the house is occupied. While it is off PoolWise filters the away hours; the chemistry goes on.",
-          "weather_entity": "Weather entity with a daily forecast, to estimate tomorrow's water temperature.",
           "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant.",
           "import_history": "Start the pool model from the long-term statistics the recorder already has of these sensors (up to one year). It is done once, in the background."
         }
@@ -93,6 +143,7 @@
         "data": {
           "acid_capacity": "Acid bottle capacity",
           "acid_initial_consumed": "Acid already used",
+          "acid_type": "pH-minus product",
           "acid_concentration": "Acid concentration",
           "chlorine_capacity": "Chlorine bottle capacity",
           "chlorine_initial_consumed": "Chlorine already used",
@@ -101,7 +152,8 @@
         "data_description": {
           "acid_capacity": "Volume of a full bottle.",
           "acid_initial_consumed": "What has already been dosed from the bottle fitted now.",
-          "acid_concentration": "Optional, for your records.",
+          "acid_type": "Hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (dosed in grams, by hand).",
+          "acid_concentration": "% by weight. Empty: the usual one for the product (33 % hydrochloric, 38 % sulfuric, 93 % bisulfate).",
           "chlorine_capacity": "Volume of a full bottle.",
           "chlorine_initial_consumed": "What has already been dosed from the bottle fitted now.",
           "chlorine_concentration": "Optional, for your records."
@@ -111,7 +163,12 @@
     "error": {
       "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
       "setpoint_outside_band": "The setpoint must be inside the ideal band.",
-      "min_above_max": "The maximum must not be below the minimum."
+      "min_above_max": "The maximum must not be below the minimum.",
+      "pool_shape_required": "Choose the shape of the pool.",
+      "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
+      "pool_depth_required": "Enter at least one depth (or the volume by hand).",
+      "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
+      "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part."
     }
   },
   "options": {
@@ -120,6 +177,7 @@
         "title": "PoolWise options",
         "menu_options": {
           "pump": "Filtration pump",
+          "pool": "Pool: shape and volume",
           "controller": "Dosing controller",
           "environment": "Environment and notifications",
           "filtration": "Filtration hours",
@@ -150,6 +208,46 @@
           "plan_sensor": "Optional. The estimated cost sensor of the pump's load in SolarSplit (its plan attribute holds the planned hours). The card draws the plan of the day from it."
         }
       },
+      "pool": {
+        "title": "Pool: shape and volume",
+        "description": "Measures of the pool, to work out its surface and its volume. Fill in what applies to the shape: length and width (rectangular, oval), diameter (round) or the surface by hand (L-shaped, freeform). A volume entered by hand wins over the calculation. Everything is optional, but without a volume PoolWise cannot suggest doses.\n\nExample: a rectangular pool of 8 × 4 m, from 1.05 to 1.6 m deep on a continuous slope, with Roman steps of 1.25 m radius, holds about 43.7 m³.",
+        "data": {
+          "pool_shape": "Shape",
+          "pool_length": "Length",
+          "pool_width": "Width",
+          "pool_diameter": "Diameter",
+          "pool_surface": "Surface by hand",
+          "pool_depth_min": "Shallowest depth",
+          "pool_depth_max": "Deepest depth",
+          "pool_profile": "Floor profile",
+          "pool_shallow_percent": "Flat shallow part",
+          "pool_deep_percent": "Flat deep part",
+          "pool_steps_radius": "Roman steps: radius",
+          "pool_steps_surface": "Steps: surface by hand",
+          "pool_steps_depth": "Steps: mean depth",
+          "pool_extra_surface": "Other extensions",
+          "pool_volume": "Volume by hand",
+          "pump_flow": "Pump flow"
+        },
+        "data_description": {
+          "pool_shape": "Rectangular, oval, round, L-shaped or freeform.",
+          "pool_length": "Rectangular and oval pools, in metres.",
+          "pool_width": "Rectangular and oval pools, in metres.",
+          "pool_diameter": "Round pools, in metres.",
+          "pool_surface": "L-shaped and freeform pools: surface of the water in m², without steps or extensions.",
+          "pool_depth_min": "Depth of the water at the shallow end, in metres.",
+          "pool_depth_max": "Depth of the water at the deep end, in metres.",
+          "pool_profile": "Continuous slope from one end to the other; flat, slope and flat; or the same depth everywhere (the mean of the two depths).",
+          "pool_shallow_percent": "Flat-slope-flat floor: share of the length that is flat at the shallowest depth.",
+          "pool_deep_percent": "Flat-slope-flat floor: share of the length that is flat at the deepest depth.",
+          "pool_steps_radius": "Roman (omega) steps add a half circle of this radius, in metres.",
+          "pool_steps_surface": "Surface the steps add, in m², instead of the radius.",
+          "pool_steps_depth": "Mean depth of the water over the steps. Empty: half the shallowest depth.",
+          "pool_extra_surface": "Any other surface to add, in m², taken at the mean depth of the pool.",
+          "pool_volume": "If you know the volume (from the builder or the water meter), enter it in m³: it wins over the calculation.",
+          "pump_flow": "Real flow of the filtration pump in m³/h, to tell how long a turnover of the whole volume takes."
+        }
+      },
       "controller": {
         "title": "Dosing controller",
         "description": "Entities and actions of the controller that measures pH and ORP and drives the peristaltic pumps (for example an ESPHome device). All of them are optional: leave empty what you do not have.",
@@ -165,7 +263,9 @@
           "chlorine_dose_action": "Chlorine dose action",
           "chlorine_stop_action": "Chlorine stop action",
           "ph_calibration_buttons": "pH calibration buttons",
-          "orp_calibration_buttons": "ORP calibration buttons"
+          "orp_calibration_buttons": "ORP calibration buttons",
+          "acid_scale": "Acid bottle scale",
+          "chlorine_scale": "Chlorine bottle scale"
         },
         "data_description": {
           "ph_sensor": "pH probe of the controller.",
@@ -179,23 +279,28 @@
           "chlorine_dose_action": "Action that doses a volume over a time, for example esphome.pool_controller_cl_dose_volume_over_time. It is called with the volume in mL and the duration in minutes.",
           "chlorine_stop_action": "Action that stops the chlorine pump at once, for example esphome.pool_controller_cl_stop_dosing. The interlock calls it whenever the filtration pump is not running.",
           "ph_calibration_buttons": "Buttons of the controller that calibrate the pH probe (4.00, 7.00, 10.00, clear). Pressing one is logged as a calibration.",
-          "orp_calibration_buttons": "Buttons of the controller that calibrate the ORP probe. Pressing one is logged as a calibration."
+          "orp_calibration_buttons": "Buttons of the controller that calibrate the ORP probe. Pressing one is logged as a calibration.",
+          "acid_scale": "Weight of the bottle (g or kg). Only used to tell whether liquid left the bottle when a manual dose does not move the pH.",
+          "chlorine_scale": "Weight of the bottle (g or kg). Only used to tell whether liquid left the bottle when a manual dose does not move the ORP."
         }
       },
       "environment": {
         "title": "Environment and notifications",
-        "description": "Optional inputs that improve the decisions and the learned model.",
+        "description": "Optional inputs that improve the decisions and the learned model. For the weather each value is taken from its own sensor while it is valid and recent, else from the weather entity; the irradiance is estimated from the height of the sun and the cloud cover when nothing measures it.",
         "data": {
           "secondary_ph_sensor": "Secondary pH",
           "secondary_orp_sensor": "Secondary ORP",
           "secondary_chlorine_sensor": "Secondary free chlorine",
           "secondary_temperature_sensor": "Secondary water temperature",
           "air_temperature_sensor": "Air temperature",
-          "uv_sensor": "UV index or irradiance",
+          "irradiance_sensor": "Solar irradiance sensor",
+          "uv_sensor": "UV index sensor",
+          "cloud_sensor": "Cloud cover sensor",
           "rain_sensor": "Rain",
+          "weather_entity": "Weather entity",
+          "environment_max_age": "Longest age of a weather reading",
           "bathers_entity": "People in the pool",
           "occupancy_entity": "House occupied",
-          "weather_entity": "Weather forecast",
           "notify_service": "Notify action",
           "import_history": "Import the history"
         },
@@ -205,11 +310,14 @@
           "secondary_chlorine_sensor": "Free chlorine in ppm from a second probe, shown and kept for reference.",
           "secondary_temperature_sensor": "Water temperature from a second probe that is in the pool itself.",
           "air_temperature_sensor": "Outdoor air temperature.",
-          "uv_sensor": "UV index or solar irradiance. Sunlight destroys chlorine: the model learns how much.",
+          "irradiance_sensor": "Solar radiation in W/m² (a sensor in lux is converted approximately).",
+          "uv_sensor": "UV index (0 to 11+). A solar radiation sensor in W/m² goes in the irradiance field.",
+          "cloud_sensor": "Cloud cover in %.",
           "rain_sensor": "Rain rate or a binary rain sensor of a weather station.",
+          "weather_entity": "Fallback for what no sensor measures (temperature, UV, cloud cover) and source of the forecast of the next 24 hours.",
+          "environment_max_age": "A sensor that has not reported for longer is left aside and the weather entity is used instead.",
           "bathers_entity": "Binary sensor that is on while someone is detected in the pool (for example by a camera). Bathers use up chlorine.",
           "occupancy_entity": "On while the house is occupied. While it is off PoolWise filters the away hours; the chemistry goes on.",
-          "weather_entity": "Weather entity with a daily forecast, to estimate tomorrow's water temperature.",
           "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant.",
           "import_history": "Start the pool model from the long-term statistics the recorder already has of these sensors (up to one year). It is done once, in the background."
         }
@@ -252,7 +360,7 @@
       },
       "chemistry": {
         "title": "Chemistry: common rules",
-        "description": "Rules shared by both products. The interlock with the filtration pump is not an option: it is always on.",
+        "description": "Rules shared by both products. PoolWise never doses without flow; whether the doses it did not ask for are stopped too is the interlock option below.",
         "data": {
           "min_flow_minutes": "Flow before trusting the probes",
           "reading_max_age": "Reading valid for",
@@ -260,7 +368,9 @@
           "chlorine_max_ph": "Highest pH to dose chlorine",
           "alarm_delay": "Alarm delay",
           "dose_volume_field": "Volume field of the dose action",
-          "dose_duration_field": "Duration field of the dose action"
+          "dose_duration_field": "Duration field of the dose action",
+          "interlock_all_doses": "Interlock for any dose",
+          "manual_dose_flow_wait": "Flow before a manual dose"
         },
         "data_description": {
           "min_flow_minutes": "Minutes the pump must have been running before the pH and ORP readings are used.",
@@ -269,7 +379,9 @@
           "chlorine_max_ph": "Chlorine is only dosed with the pH below this: the ORP depends on the pH, and at a high pH chlorine hardly acts.",
           "alarm_delay": "Minutes the pH or the ORP must stay out of its alarm range before a warning is sent.",
           "dose_volume_field": "Name of the field of the dose action that takes the volume in mL.",
-          "dose_duration_field": "Name of the field that takes the duration in minutes. Empty if the action has none (not recommended: the duration bounds the dose)."
+          "dose_duration_field": "Name of the field that takes the duration in minutes. Empty if the action has none (not recommended: the duration bounds the dose).",
+          "interlock_all_doses": "On: when the filtration pump stops (or is not known to run) both peristaltic pumps are stopped at once, whoever started the dose and whatever the mode. Off: only the doses PoolWise asked for are stopped.",
+          "manual_dose_flow_wait": "Minutes the water must have been flowing before the dose action starts dosing."
         }
       },
       "ph": {
@@ -393,19 +505,29 @@
         "description": "Capacity of each bottle. In \"already used\" enter what has been dosed from the bottles fitted now, to carry on from your current count.",
         "data": {
           "acid_capacity": "Acid bottle capacity",
+          "acid_type": "pH-minus product",
           "acid_concentration": "Acid concentration",
+          "acid_density": "Acid density",
           "chlorine_capacity": "Chlorine bottle capacity",
           "chlorine_concentration": "Chlorine concentration",
           "bottle_low_percent": "Bottle low below",
-          "bottle_low_days": "Bottle low with days left"
+          "bottle_low_days": "Bottle low with days left",
+          "bottle_low_min_history": "History before warning by days",
+          "acid_max_flow_rate": "Highest flow of the acid pump",
+          "chlorine_max_flow_rate": "Highest flow of the chlorine pump"
         },
         "data_description": {
           "acid_capacity": "Volume of a full bottle.",
-          "acid_concentration": "Optional, for your records.",
+          "acid_type": "Hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (dosed in grams, by hand).",
+          "acid_concentration": "% by weight. Empty: the usual one for the product (33 % hydrochloric, 38 % sulfuric, 93 % bisulfate).",
+          "acid_density": "In g/mL. Empty: the usual one for the concentration (1.16 for hydrochloric acid at 33 %).",
           "chlorine_capacity": "Volume of a full bottle.",
           "chlorine_concentration": "Optional, for your records.",
           "bottle_low_percent": "A bottle is low when this share or less is left.",
-          "bottle_low_days": "A bottle is also low when it will last this many days or fewer at the average rate."
+          "bottle_low_days": "A bottle is also low when it will last this many days or fewer at the average rate.",
+          "bottle_low_min_history": "Days of consumption history needed before the bottle can warn by days left; until then it only warns by percentage.",
+          "acid_max_flow_rate": "The most the pump can deliver, in mL/min (105 for an EZO-PMP). The counter cannot have dosed more than this for the time the pump ran: what exceeds it is cut and logged.",
+          "chlorine_max_flow_rate": "The most the pump can deliver, in mL/min (105 for an EZO-PMP)."
         }
       },
       "verify_probe": {
@@ -432,7 +554,12 @@
     "error": {
       "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
       "setpoint_outside_band": "The setpoint must be inside the ideal band.",
-      "min_above_max": "The maximum must not be below the minimum."
+      "min_above_max": "The maximum must not be below the minimum.",
+      "pool_shape_required": "Choose the shape of the pool.",
+      "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
+      "pool_depth_required": "Enter at least one depth (or the volume by hand).",
+      "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
+      "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part."
     },
     "progress": {
       "verify_wait": "Waiting for a stable reading in the {standard} solution…"
@@ -1246,6 +1373,326 @@
       },
       "chlorine_days_remaining": {
         "name": "Days remaining"
+      },
+      "water_surface": {
+        "name": "Water surface"
+      },
+      "pool_volume": {
+        "name": "Pool volume",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "calculated": "Calculated",
+              "manual": "Entered by hand",
+              "learned": "Learned"
+            }
+          },
+          "calculated": {
+            "name": "Calculated"
+          },
+          "manual": {
+            "name": "Entered by hand"
+          },
+          "learned": {
+            "name": "Learned"
+          },
+          "inputs": {
+            "name": "Measures"
+          }
+        }
+      },
+      "mean_depth": {
+        "name": "Mean depth"
+      },
+      "turnover_time": {
+        "name": "Turnover time"
+      },
+      "turnovers_today": {
+        "name": "Turnovers planned today",
+        "state_attributes": {
+          "guaranteed_hours": {
+            "name": "Guaranteed hours"
+          },
+          "with_maximum_hours": {
+            "name": "With the maximum hours"
+          },
+          "done_today": {
+            "name": "Done today"
+          },
+          "pump_flow": {
+            "name": "Pump flow"
+          }
+        }
+      },
+      "learned_volume": {
+        "name": "Learned volume",
+        "state_attributes": {
+          "confidence": {
+            "name": "Confidence",
+            "state": {
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
+          "samples": {
+            "name": "Samples"
+          },
+          "spread": {
+            "name": "Scatter"
+          },
+          "configured": {
+            "name": "Configured volume"
+          },
+          "deviation_percent": {
+            "name": "Deviation"
+          },
+          "accepted": {
+            "name": "In use"
+          }
+        }
+      },
+      "acid_suggested_dose": {
+        "name": "Suggested acid dose",
+        "state_attributes": {
+          "reason": {
+            "name": "Why it is unknown",
+            "state": {
+              "no_volume": "The volume of the pool is not set",
+              "no_ph": "There is no valid pH"
+            }
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "add_now": {
+            "name": "Add now (half)"
+          },
+          "ph_from": {
+            "name": "pH now"
+          },
+          "ph_target": {
+            "name": "Target pH"
+          },
+          "ph_measured_at": {
+            "name": "pH measured at"
+          },
+          "volume_m3": {
+            "name": "Volume used"
+          },
+          "volume_source": {
+            "name": "Volume source"
+          },
+          "total_alkalinity": {
+            "name": "Total alkalinity used"
+          },
+          "total_alkalinity_assumed": {
+            "name": "Alkalinity assumed"
+          },
+          "total_alkalinity_measured_at": {
+            "name": "Alkalinity measured at"
+          },
+          "cyanuric_acid": {
+            "name": "Cyanuric acid used"
+          },
+          "cyanuric_acid_assumed": {
+            "name": "Cyanuric acid assumed"
+          },
+          "water_temperature": {
+            "name": "Water temperature"
+          },
+          "acid_type": {
+            "name": "Product"
+          },
+          "concentration": {
+            "name": "Concentration"
+          },
+          "safety_note": {
+            "name": "Safety note"
+          }
+        }
+      },
+      "acid_dose": {
+        "name": "Acid dose in progress",
+        "state": {
+          "idle": "Idle",
+          "dosing": "Dosing",
+          "no_flow": "Dosing without flow"
+        },
+        "state_attributes": {
+          "volume_ml": {
+            "name": "Volume dosed"
+          },
+          "target_ml": {
+            "name": "Target volume"
+          },
+          "started_at": {
+            "name": "Started at"
+          },
+          "origin": {
+            "name": "Origin",
+            "state": {
+              "poolwise_auto": "PoolWise, automatic",
+              "poolwise_manual": "PoolWise, manual",
+              "external": "External",
+              "manual_log": "Poured by hand"
+            }
+          },
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "off": "Off",
+              "shadow": "Shadow",
+              "auto": "Automatic"
+            }
+          },
+          "remaining_minutes": {
+            "name": "Minutes left"
+          },
+          "last_dose": {
+            "name": "Last dose"
+          },
+          "warning": {
+            "name": "Warning"
+          }
+        }
+      },
+      "chlorine_dose": {
+        "name": "Chlorine dose in progress",
+        "state": {
+          "idle": "Idle",
+          "dosing": "Dosing",
+          "no_flow": "Dosing without flow"
+        },
+        "state_attributes": {
+          "volume_ml": {
+            "name": "Volume dosed"
+          },
+          "target_ml": {
+            "name": "Target volume"
+          },
+          "started_at": {
+            "name": "Started at"
+          },
+          "origin": {
+            "name": "Origin",
+            "state": {
+              "poolwise_auto": "PoolWise, automatic",
+              "poolwise_manual": "PoolWise, manual",
+              "external": "External",
+              "manual_log": "Poured by hand"
+            }
+          },
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "off": "Off",
+              "shadow": "Shadow",
+              "auto": "Automatic"
+            }
+          },
+          "remaining_minutes": {
+            "name": "Minutes left"
+          },
+          "last_dose": {
+            "name": "Last dose"
+          },
+          "warning": {
+            "name": "Warning"
+          }
+        }
+      },
+      "air_temperature": {
+        "name": "Air temperature",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "sensor": "Own sensor",
+              "weather": "Weather entity",
+              "estimated": "Estimated"
+            }
+          },
+          "source_entity": {
+            "name": "Source entity"
+          },
+          "condition": {
+            "name": "Weather"
+          }
+        }
+      },
+      "irradiance": {
+        "name": "Solar irradiance",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "sensor": "Own sensor",
+              "weather": "Weather entity",
+              "estimated": "Estimated"
+            }
+          },
+          "source_entity": {
+            "name": "Source entity"
+          }
+        }
+      },
+      "uv_index": {
+        "name": "UV index",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "sensor": "Own sensor",
+              "weather": "Weather entity",
+              "estimated": "Estimated"
+            }
+          },
+          "source_entity": {
+            "name": "Source entity"
+          }
+        }
+      },
+      "irradiation_today": {
+        "name": "Solar irradiation today",
+        "state_attributes": {
+          "day": {
+            "name": "Day"
+          },
+          "yesterday": {
+            "name": "Yesterday"
+          }
+        }
+      },
+      "forecast_24h": {
+        "name": "Forecast for 24 hours",
+        "state_attributes": {
+          "max_temperature": {
+            "name": "Highest temperature"
+          },
+          "irradiation": {
+            "name": "Estimated irradiation"
+          },
+          "uv_max": {
+            "name": "Highest UV index"
+          },
+          "rain_probability": {
+            "name": "Chance of rain"
+          },
+          "forecast_type": {
+            "name": "Forecast type"
+          },
+          "updated_at": {
+            "name": "Updated at"
+          },
+          "condition": {
+            "name": "Weather now"
+          }
+        }
+      },
+      "evaporation": {
+        "name": "Estimated evaporation"
       }
     },
     "binary_sensor": {
@@ -1345,6 +1792,12 @@
       },
       "chlorine_new_bottle": {
         "name": "New bottle"
+      },
+      "acid_dose_suggested": {
+        "name": "Dose suggested acid"
+      },
+      "chlorine_dose_suggested": {
+        "name": "Dose suggested chlorine"
       }
     },
     "number": {
@@ -1374,6 +1827,12 @@
             "name": "Measured at"
           }
         }
+      },
+      "reference_total_alkalinity": {
+        "name": "Total alkalinity (test)"
+      },
+      "reference_cyanuric_acid": {
+        "name": "Cyanuric acid (test)"
       }
     },
     "select": {
@@ -1399,6 +1858,14 @@
           "off": "Off",
           "shadow": "Shadow",
           "auto": "Automatic"
+        }
+      },
+      "environment_mode": {
+        "name": "Weather in the forecast",
+        "state": {
+          "off": "Off",
+          "shadow": "Shadow",
+          "active": "Active"
         }
       }
     },
@@ -1443,6 +1910,35 @@
       "options": {
         "acid": "Acid (pH)",
         "chlorine": "Chlorine (ORP)"
+      }
+    },
+    "pool_shape": {
+      "options": {
+        "rectangular": "Rectangular",
+        "oval": "Oval",
+        "round": "Round",
+        "l_shaped": "L-shaped",
+        "freeform": "Freeform"
+      }
+    },
+    "pool_profile": {
+      "options": {
+        "slope": "Continuous slope",
+        "flat_slope_flat": "Flat, slope, flat",
+        "uniform": "Uniform depth"
+      }
+    },
+    "acid_type": {
+      "options": {
+        "hydrochloric": "Hydrochloric (muriatic) acid",
+        "sulfuric": "Sulfuric acid",
+        "sodium_bisulfate": "Sodium bisulfate (dry)"
+      }
+    },
+    "learned_volume_action": {
+      "options": {
+        "accept": "Use the learned volume",
+        "ignore": "Keep the configured volume"
       }
     }
   },
@@ -1491,7 +1987,7 @@
     },
     "dose": {
       "name": "Manual dose",
-      "description": "Doses a volume of a product now. It respects the interlock and the limits: it is refused if the filtration pump is not running, if the other product is being dosed or was dosed a moment ago, above the maximum dose or above what is left of the daily limit.",
+      "description": "Doses a product now, safely. If the filtration pump is stopped it starts a boost that covers the dose, the mixing time and a valid reading, and waits for the water to flow before dosing. It respects the interlock, the limits and the blocks, and it ends with an error if the dose cannot be given or is stopped. The response is measured after the mixing time and used for learning.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -1503,13 +1999,25 @@
         },
         "volume": {
           "name": "Volume",
-          "description": "Volume to dose, in mL."
+          "description": "Volume to dose, in mL. Not needed with the suggested dose."
+        },
+        "use_suggested": {
+          "name": "Use the suggested dose",
+          "description": "Dose what PoolWise suggests, cut to the maximum dose and to what is left of the daily limit."
+        },
+        "half": {
+          "name": "Half of it",
+          "description": "With the suggested dose, give only half now (on by default)."
+        },
+        "duration_min": {
+          "name": "Duration",
+          "description": "Minutes over which the volume is dosed. Empty: from the flow rate of the pump."
         }
       }
     },
     "reference_reading": {
       "name": "Reference reading",
-      "description": "Enters readings taken with a test kit or a photometer. pH and ORP are compared with what the probes read with flow in the last 30 minutes: a deviation above the tolerance marks the probe as decalibrated.",
+      "description": "Enters readings taken with a test kit or a photometer. pH and ORP are compared with what the probes read with flow in the last 30 minutes: a deviation above the tolerance marks the probe as decalibrated. Total alkalinity and cyanuric acid are kept for the suggested acid dose.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -1526,6 +2034,14 @@
         "free_chlorine": {
           "name": "Free chlorine",
           "description": "Free chlorine, in ppm."
+        },
+        "total_alkalinity": {
+          "name": "Total alkalinity",
+          "description": "In ppm of CaCO₃."
+        },
+        "cyanuric_acid": {
+          "name": "Cyanuric acid",
+          "description": "Stabiliser, in ppm."
         }
       }
     },
@@ -1574,6 +2090,50 @@
           "description": "pH or ORP."
         }
       }
+    },
+    "log_manual_dose": {
+      "name": "Log a manual dose",
+      "description": "Logs a dose poured by hand into the pool. It counts towards today's total, shows in the charts and its response is measured like any other dose.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Acid (pH) or chlorine (ORP)."
+        },
+        "volume": {
+          "name": "Amount",
+          "description": "What was poured, in mL (grams for a dry product)."
+        },
+        "time": {
+          "name": "Time",
+          "description": "When it was poured. Empty: now."
+        }
+      }
+    },
+    "adjust_bottle": {
+      "name": "Adjust a bottle",
+      "description": "Corrects what a bottle holds without touching the statistics or the learning. Give what has been used or what is left. To fit a new bottle use New bottle.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Acid (pH) or chlorine (ORP)."
+        },
+        "consumed": {
+          "name": "Used",
+          "description": "Volume used of the bottle, in mL."
+        },
+        "remaining": {
+          "name": "Left",
+          "description": "Volume left in the bottle, in mL."
+        }
+      }
     }
   },
   "exceptions": {
@@ -1581,13 +2141,13 @@
       "message": "There is no probe reading taken with flow in the last 30 minutes to compare with. Enter the reference with the pump running."
     },
     "reference_empty": {
-      "message": "Give at least one reading: pH, ORP or free chlorine."
+      "message": "Give at least one reading: pH, ORP, free chlorine, total alkalinity or cyanuric acid."
     },
     "dose_not_configured": {
       "message": "The dose action of this product is not set."
     },
     "dose_pump_stopped": {
-      "message": "The filtration pump is not running: nothing is dosed without flow."
+      "message": "The filtration pump is not running and PoolWise has no pump switch to start it: nothing is dosed without flow."
     },
     "dose_above_maximum": {
       "message": "The volume is above the maximum dose of {maximum} mL."
@@ -1609,6 +2169,125 @@
     },
     "entry_required": {
       "message": "There is more than one pool: say which PoolWise entry the action is for."
+    },
+    "dose_volume_required": {
+      "message": "Give a volume, or ask for the suggested dose."
+    },
+    "dose_no_suggestion": {
+      "message": "There is no suggested dose now: the reading is in range, or there is no valid reading."
+    },
+    "dose_blocked": {
+      "message": "This product is blocked: its doses had no effect. Check it and press Resume."
+    },
+    "dose_probe_not_trusted": {
+      "message": "The probe of this product is not trusted or is being checked: nothing is dosed on its readings."
+    },
+    "dose_no_flow": {
+      "message": "The water did not start flowing: the dose was not given."
+    },
+    "dose_interrupted": {
+      "message": "The filtration pump stopped during the dose: the interlock stopped it before it was complete."
+    },
+    "dose_not_started": {
+      "message": "The dosing pump did not start: the dose was not given."
+    },
+    "time_in_future": {
+      "message": "The time of the dose cannot be in the future."
+    },
+    "adjust_empty": {
+      "message": "Give what has been used or what is left."
+    }
+  },
+  "issues": {
+    "pool_geometry_missing": {
+      "title": "{name}: tell PoolWise the size of the pool",
+      "fix_flow": {
+        "step": {
+          "pool": {
+            "title": "Pool: shape and volume",
+            "description": "PoolWise does not know the volume of the pool, so it cannot suggest doses. Enter its shape and measures (or the volume by hand). You can change them later in the Pool section of the options.",
+            "data": {
+              "pool_shape": "Shape",
+              "pool_length": "Length",
+              "pool_width": "Width",
+              "pool_diameter": "Diameter",
+              "pool_surface": "Surface by hand",
+              "pool_depth_min": "Shallowest depth",
+              "pool_depth_max": "Deepest depth",
+              "pool_profile": "Floor profile",
+              "pool_shallow_percent": "Flat shallow part",
+              "pool_deep_percent": "Flat deep part",
+              "pool_steps_radius": "Roman steps: radius",
+              "pool_steps_surface": "Steps: surface by hand",
+              "pool_steps_depth": "Steps: mean depth",
+              "pool_extra_surface": "Other extensions",
+              "pool_volume": "Volume by hand",
+              "pump_flow": "Pump flow"
+            },
+            "data_description": {
+              "pool_shape": "Rectangular, oval, round, L-shaped or freeform.",
+              "pool_length": "Rectangular and oval pools, in metres.",
+              "pool_width": "Rectangular and oval pools, in metres.",
+              "pool_diameter": "Round pools, in metres.",
+              "pool_surface": "L-shaped and freeform pools: surface of the water in m², without steps or extensions.",
+              "pool_depth_min": "Depth of the water at the shallow end, in metres.",
+              "pool_depth_max": "Depth of the water at the deep end, in metres.",
+              "pool_profile": "Continuous slope from one end to the other; flat, slope and flat; or the same depth everywhere (the mean of the two depths).",
+              "pool_shallow_percent": "Flat-slope-flat floor: share of the length that is flat at the shallowest depth.",
+              "pool_deep_percent": "Flat-slope-flat floor: share of the length that is flat at the deepest depth.",
+              "pool_steps_radius": "Roman (omega) steps add a half circle of this radius, in metres.",
+              "pool_steps_surface": "Surface the steps add, in m², instead of the radius.",
+              "pool_steps_depth": "Mean depth of the water over the steps. Empty: half the shallowest depth.",
+              "pool_extra_surface": "Any other surface to add, in m², taken at the mean depth of the pool.",
+              "pool_volume": "If you know the volume (from the builder or the water meter), enter it in m³: it wins over the calculation.",
+              "pump_flow": "Real flow of the filtration pump in m³/h, to tell how long a turnover of the whole volume takes."
+            }
+          }
+        },
+        "error": {
+          "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
+          "setpoint_outside_band": "The setpoint must be inside the ideal band.",
+          "min_above_max": "The maximum must not be below the minimum.",
+          "pool_shape_required": "Choose the shape of the pool.",
+          "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
+          "pool_depth_required": "Enter at least one depth (or the volume by hand).",
+          "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
+          "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part."
+        },
+        "abort": {
+          "entry_missing": "The PoolWise entry is not loaded."
+        }
+      }
+    },
+    "learned_volume_differs": {
+      "title": "{name}: the learned volume differs from the configured one",
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "Which volume is right?",
+            "description": "From the response of the pH to the acid doses PoolWise works out a volume of {learned} m³, while {configured} m³ is configured. If the total alkalinity entered is right, the learned volume is usually the better one. You can use it from now on, or keep the configured one (PoolWise will only ask again if the learned volume moves a good deal).",
+            "data": {
+              "action": "What to do"
+            },
+            "data_description": {
+              "action": "The configured measures are not changed either way."
+            }
+          }
+        },
+        "error": {
+          "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
+          "setpoint_outside_band": "The setpoint must be inside the ideal band.",
+          "min_above_max": "The maximum must not be below the minimum.",
+          "pool_shape_required": "Choose the shape of the pool.",
+          "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
+          "pool_depth_required": "Enter at least one depth (or the volume by hand).",
+          "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
+          "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part."
+        },
+        "abort": {
+          "entry_missing": "The PoolWise entry is not loaded."
+        }
+      }
     }
   }
 }

@@ -19,6 +19,12 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
+ORIGIN_AUTO = "poolwise_auto"  # asked for by the automatic loop
+ORIGIN_MANUAL = "poolwise_manual"  # asked for through the dose action
+ORIGIN_EXTERNAL = "external"  # started on the controller or by something else
+ORIGIN_LOGGED = "manual_log"  # poured by hand and logged
+ORIGINS = [ORIGIN_AUTO, ORIGIN_MANUAL, ORIGIN_EXTERNAL, ORIGIN_LOGGED]
+
 PRODUCT_ACID = "acid"
 PRODUCT_CHLORINE = "chlorine"
 PRODUCTS = (PRODUCT_ACID, PRODUCT_CHLORINE)  # pH first
@@ -99,6 +105,14 @@ LOW_CONFIDENCE_STOP = "stop"
 LOW_CONFIDENCE_MINIMUM = "minimum"
 
 DECISIONS_KEPT = 60
+DOSES_KEPT = 400  # doses remembered for the charts
+# The response to a dose is the difference between two stable plateaus of
+# the reading, not between two single points.
+PLATEAU_MINUTES = 5.0  # readings a plateau is the median of
+PLATEAU_KEPT_MINUTES = 10.0
+PLATEAU_TIMEOUT_MINUTES = 15.0  # longest wait for the reading to settle
+PLATEAU_TOLERANCE = 2.0  # spread of a plateau, in times the smallest effect
+MAX_EVALUATION_GAP = 600.0  # s; a longer gap is Home Assistant stopped
 RESPONSES_KEPT = 12
 MIN_RESPONSES = 2  # samples before the learned response sizes the doses
 NO_EFFECT_LIMIT = 2  # doses in a row without effect that block the product
@@ -147,7 +161,7 @@ class ProductSettings:
     max_dose: float = 300.0
     fixed_dose: float = 150.0
     daily_limit: float = 1000.0
-    mixing_minutes: float = 60.0
+    mixing_minutes: float = 45.0
     min_effect: float = 0.02
 
     def error(self, value: float) -> float:
@@ -210,10 +224,25 @@ class Dose:
     volume_ml: float = 0.0  # from the counter of the controller
     factor: float = 1.0  # chlorine_factor when it started
     contaminated: bool = False  # the other product was dosed before the check
+    origin: str = ORIGIN_EXTERNAL
+    mode: str | None = None  # mode of the product when it started
+    flow_seconds: float = 0.0  # time with flow since it ended (mixing)
+    merged_ml: float = 0.0  # part of volume_ml that belongs to earlier doses
+    temperature: float | None = None  # water temperature when it started
+
+    @property
+    def own_volume_ml(self) -> float:
+        """Volume of this dose alone, without the ones checked with it."""
+        return max(self.volume_ml - self.merged_ml, 0.0)
 
     def as_dict(self) -> dict[str, Any]:
         """Serialise."""
         return {
+            "origin": self.origin,
+            "mode": self.mode,
+            "flow_seconds": self.flow_seconds,
+            "merged_ml": self.merged_ml,
+            "temperature": self.temperature,
             "started_at": self.started_at.isoformat(),
             "before": self.before,
             "own": self.own,
@@ -232,10 +261,17 @@ class Dose:
         if not data:
             return None
         ended = data.get("ended_at")
+        own = bool(data.get("own", False))
         return cls(
+            origin=data.get("origin") or (ORIGIN_AUTO if own else ORIGIN_EXTERNAL),
+            mode=data.get("mode"),
+            # A dose saved by an older version had already mixed by the clock.
+            flow_seconds=float(data.get("flow_seconds", 86400.0)),
+            merged_ml=float(data.get("merged_ml", 0.0)),
+            temperature=data.get("temperature"),
             started_at=datetime.fromisoformat(data["started_at"]),
             before=data.get("before"),
-            own=bool(data.get("own", False)),
+            own=own,
             commanded_ml=data.get("commanded_ml"),
             duration_minutes=data.get("duration_minutes"),
             seen_running=bool(data.get("seen_running", False)),
@@ -263,6 +299,7 @@ class ProductState:
     limit_day: date | None = None  # day the daily limit was last reported
     failed_starts: int = 0
     retry_after: datetime | None = None
+    last_dose: dict[str, Any] | None = None  # the last one that ended
 
     @property
     def response(self) -> float | None:
@@ -287,6 +324,7 @@ class ProductState:
             "limit_day": self.limit_day.isoformat() if self.limit_day else None,
             "failed_starts": self.failed_starts,
             "retry_after": self.retry_after.isoformat() if self.retry_after else None,
+            "last_dose": self.last_dose,
         }
 
     @classmethod
@@ -314,6 +352,7 @@ class ProductState:
             limit_day=date.fromisoformat(limit_day) if limit_day else None,
             failed_starts=int(data.get("failed_starts", 0)),
             retry_after=datetime.fromisoformat(retry_after) if retry_after else None,
+            last_dose=data.get("last_dose"),
         )
 
 
@@ -374,6 +413,12 @@ class ChemistryController:
         # Natural drift per hour of each reading, learned by the smart mode,
         # taken out of the response of a dose. None: not known.
         self.drift_per_hour: dict[str, float | None] = dict.fromkeys(PRODUCTS)
+        self.doses: deque[dict[str, Any]] = deque(maxlen=DOSES_KEPT)
+        # Recent valid readings of each product, to tell its plateaus.
+        self._recent: dict[str, deque[tuple[datetime, float]]] = {
+            p: deque() for p in PRODUCTS
+        }
+        self._evaluated_at: datetime | None = None
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -381,6 +426,7 @@ class ChemistryController:
         return {
             "products": {p: self.states[p].as_dict() for p in PRODUCTS},
             "decisions": list(self.decisions),
+            "doses": list(self.doses),
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -391,6 +437,7 @@ class ChemistryController:
         for product in PRODUCTS:
             self.states[product] = ProductState.from_dict(products.get(product))
         self.decisions = deque(data.get("decisions", []), maxlen=DECISIONS_KEPT)
+        self.doses = deque(data.get("doses", []), maxlen=DOSES_KEPT)
 
     # --- helpers -----------------------------------------------------------
     def mixing(self, product: str) -> timedelta:
@@ -398,6 +445,47 @@ class ChemistryController:
         learned = self.learned_mixing.get(product)
         minutes = learned if learned else self.settings[product].mixing_minutes
         return timedelta(minutes=minutes)
+
+    def plateau(self, product: str, now: datetime) -> tuple[float | None, float | None]:
+        """Median and spread of the valid readings of the last minutes."""
+        since = now - timedelta(minutes=PLATEAU_MINUTES)
+        values = [value for at, value in self._recent[product] if at >= since]
+        if not values:
+            return None, None
+        return median(values), max(values) - min(values)
+
+    def _feed(self, product: str, now: datetime, value: float | None) -> None:
+        recent = self._recent[product]
+        if value is None:
+            # No flow, or a reading that cannot be trusted: the plateau is
+            # lost, and so are the jumps of the probe around a pump start.
+            recent.clear()
+            return
+        recent.append((now, value))
+        oldest = now - timedelta(minutes=PLATEAU_KEPT_MINUTES)
+        while recent and recent[0][0] < oldest:
+            recent.popleft()
+
+    def _record(self, product: str, dose: Dose, response: float | None = None) -> None:
+        """Keep a dose that ended for the entities and the charts."""
+        started = dose.started_at.isoformat()
+        entry = {
+            "product": product,
+            "started_at": started,
+            "ended_at": (dose.ended_at or dose.started_at).isoformat(),
+            "volume_ml": round(dose.own_volume_ml, 1),
+            "target_ml": dose.commanded_ml,
+            "origin": dose.origin,
+            "mode": dose.mode,
+            "response": response,
+        }
+        for index, known in enumerate(self.doses):
+            if known["product"] == product and known["started_at"] == started:
+                self.doses[index] = entry
+                break
+        else:
+            self.doses.append(entry)
+        self.states[product].last_dose = entry
 
     def _log(self, now: datetime, product: str, kind: str, **detail: Any) -> dict:
         decision = {"at": now.isoformat(), "product": product, "kind": kind, **detail}
@@ -475,6 +563,42 @@ class ChemistryController:
             state.last_end = now
             self._contaminate(product)
         dose.volume_ml += volume_ml
+        if dose is state.pending:
+            self._record(product, dose)
+
+    def log_dose(
+        self,
+        product: str,
+        now: datetime,
+        day: date,
+        volume: float,
+        before: float | None = None,
+        at: datetime | None = None,
+    ) -> None:
+        """A dose poured by hand: it counts, and it is checked like any other."""
+        self._roll_day(day)
+        state = self.states[product]
+        state.dosed_today += volume
+        at = at or now
+        dose = state.active or state.pending
+        logged = Dose(
+            started_at=at,
+            before=before,
+            own=False,
+            ended_at=at,
+            volume_ml=volume,
+            origin=ORIGIN_LOGGED,
+        )
+        if dose is None:
+            state.pending = logged
+            state.last_end = at
+            self._contaminate(product)
+        else:
+            # Checked together with the dose already waiting.
+            dose.volume_ml += volume
+            dose.merged_ml += volume
+        self._record(product, logged)
+        self._log(now, product, "manual_log", volume=volume, before=before)
 
     def _contaminate(self, product: str) -> None:
         # A dose of acid spoils the check of a chlorine dose: acid lowers the
@@ -497,6 +621,8 @@ class ChemistryController:
         ph: float | None = None,
         temperature: float | None = None,
         seen_running: bool = False,
+        origin: str | None = None,
+        mode: str | None = None,
     ) -> None:
         """A dose was asked for, or the peristaltic pump was seen running."""
         state = self.states[product]
@@ -513,6 +639,9 @@ class ChemistryController:
             duration_minutes=duration_minutes,
             seen_running=seen_running,
             factor=factor,
+            origin=origin or (ORIGIN_AUTO if own else ORIGIN_EXTERNAL),
+            mode=mode,
+            temperature=temperature,
         )
         # A dose given before the last one was checked is checked with it.
         previous = state.pending
@@ -520,6 +649,7 @@ class ChemistryController:
             dose.before = previous.before
             dose.own = dose.own or previous.own
             dose.volume_ml = previous.volume_ml
+            dose.merged_ml = previous.volume_ml
             dose.factor = previous.factor
             dose.contaminated = previous.contaminated
             state.pending = None
@@ -541,9 +671,11 @@ class ChemistryController:
             dose.volume_ml += dose.commanded_ml
             state.dosed_today += dose.commanded_ml
         dose.ended_at = now
+        dose.flow_seconds = 0.0
         state.last_end = now
         state.pending = dose
         state.failed_starts = 0
+        self._record(product, dose)
         self._log(
             now,
             product,
@@ -563,8 +695,10 @@ class ChemistryController:
         if dose.volume_ml > 0:
             # It did dose something: check it as usual.
             dose.ended_at = now
+            dose.flow_seconds = 0.0
             state.last_end = now
             state.pending = dose
+            self._record(product, dose)
             return None
         state.failed_starts += 1
         state.retry_after = now + timedelta(minutes=RETRY_MINUTES)
@@ -589,6 +723,8 @@ class ChemistryController:
         for state in self.states.values():
             state.responses.clear()
             state.last_assessment = None
+        for recent in self._recent.values():
+            recent.clear()
 
     # --- evaluation --------------------------------------------------------
     def _valid_value(
@@ -609,6 +745,49 @@ class ChemistryController:
             return None, STATUS_OUT_OF_RANGE
         return reading.value, None
 
+    def _try_assess(
+        self,
+        now: datetime,
+        product: str,
+        events: list[dict[str, Any]],
+        trusted: bool,
+    ) -> bool:
+        """Check the dose that is mixing, once it has mixed and settled.
+
+        The mixing time only runs while water flows: the probes sit before
+        the injectors, so they see a dose only when the water has gone round
+        the pool. After it, the reading must hold a stable plateau (or the
+        wait for one must run out). Returns whether the dose was checked.
+        """
+        state = self.states[product]
+        dose = state.pending
+        if dose is None:
+            return True
+        mixing = self.mixing(product).total_seconds()
+        if dose.flow_seconds < mixing:
+            return False
+        after, spread = self.plateau(product, now)
+        if after is None or spread is None:
+            return False
+        tolerance = PLATEAU_TOLERANCE * self.settings[product].min_effect
+        waited = dose.flow_seconds - mixing
+        if spread > tolerance and waited < PLATEAU_TIMEOUT_MINUTES * 60.0:
+            return False
+        self._assess(now, product, after, events, trusted)
+        return True
+
+    @staticmethod
+    def _dose_facts(dose: Dose) -> dict[str, Any]:
+        """Volume and pump time of the last dose alone, to learn its flow."""
+        seconds: float | None = None
+        if dose.seen_running and dose.ended_at is not None and not dose.merged_ml:
+            seconds = (dose.ended_at - dose.started_at).total_seconds()
+        return {
+            "dose_ml": round(dose.own_volume_ml, 1),
+            "dose_seconds": seconds,
+            "started_at": dose.started_at.isoformat(),
+        }
+
     def _assess(
         self,
         now: datetime,
@@ -617,7 +796,7 @@ class ChemistryController:
         events: list[dict[str, Any]],
         trusted: bool = True,
     ) -> None:
-        """Compare the reading after the mixing time with the one before."""
+        """Compare the plateau after the mixing time with the one before."""
         state = self.states[product]
         settings = self.settings[product]
         dose = state.pending
@@ -631,7 +810,12 @@ class ChemistryController:
                 "at": now.isoformat(),
                 "result": ASSESSMENT_INCONCLUSIVE,
                 "volume_ml": volume,
+                "origin": dose.origin,
+                **self._dose_facts(dose),
             }
+            events.append(
+                {"kind": "assessment", "product": product, **state.last_assessment}
+            )
             return
         hours = (now - dose.started_at).total_seconds() / 3600.0
         drift = (self.drift_per_hour.get(product) or 0.0) * hours
@@ -654,8 +838,16 @@ class ChemistryController:
             "after": value,
             "change": round(change, 4),
             "own": dose.own,
+            "origin": dose.origin,
+            "temperature": dose.temperature,
+            **self._dose_facts(dose),
         }
         self._log(now, product, "assessment", **state.last_assessment)
+        events.append(
+            {"kind": "assessment", "product": product, **state.last_assessment}
+        )
+        if dose.ended_at is not None:
+            self._record(product, dose, round(value - dose.before, 4))
         # Only the doses PoolWise asked for can block the product.
         if result != ASSESSMENT_EFFECTIVE and dose.own:
             state.no_effect_count += 1
@@ -669,11 +861,32 @@ class ChemistryController:
         """Work out the status of each product and the doses to give."""
         self._roll_day(ctx.day)
         result = Evaluation()
+        elapsed = 0.0
+        if self._evaluated_at is not None:
+            elapsed = (now - self._evaluated_at).total_seconds()
+            if not 0.0 <= elapsed <= MAX_EVALUATION_GAP:
+                elapsed = 0.0
+        self._evaluated_at = now
         acid_value: float | None = None
         acid_goes_first = False
         for product in PRODUCTS:
             value, invalid = self._valid_value(now, product, ctx)
             result.values[product] = value
+            self._feed(product, now, value)
+            pending = self.states[product].pending
+            if pending is not None and ctx.pump_running:
+                since_end = (now - (pending.ended_at or now)).total_seconds()
+                pending.flow_seconds += max(min(elapsed, since_end), 0.0)
+            if (
+                pending is not None
+                and self.states[product].active is None
+                and value is not None
+                and not ctx.verifying.get(product)
+            ):
+                # Doses are checked whatever the mode: the ones poured by
+                # hand or started elsewhere teach as much as the automatic.
+                trusted = ctx.confidence.get(product) != CONFIDENCE_LOW
+                self._try_assess(now, product, result.events, trusted)
             if product == PRODUCT_ACID:
                 acid_value = value
             status, proposal = self._evaluate_product(
@@ -715,11 +928,7 @@ class ChemistryController:
         if ctx.verifying.get(product):
             return STATUS_VERIFYING, None
         if state.pending is not None:
-            waited = now - (state.pending.ended_at or now)
-            if waited < self.mixing(product):
-                return STATUS_MIXING, None
-            trusted = ctx.confidence.get(product) != CONFIDENCE_LOW
-            self._assess(now, product, value, result.events, trusted)
+            return STATUS_MIXING, None
         if state.blocked is not None:
             return STATUS_BLOCKED, None
 

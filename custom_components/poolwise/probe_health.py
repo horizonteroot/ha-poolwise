@@ -202,7 +202,9 @@ class ProbeManager:
         """A manual reading from a kit or photometer; returns the test result."""
         now = dt_util.utcnow()
         self.references[kind] = {"value": value, "at": now.isoformat()}
-        if kind == REFERENCE_FREE_CHLORINE:
+        if kind not in PROBE_PRODUCT:
+            # Free chlorine, total alkalinity, cyanuric acid: kept, not a
+            # check of a probe.
             return None
         product = PROBE_PRODUCT[kind]
         last = self._coordinator.dosing.last_valid.get(product)

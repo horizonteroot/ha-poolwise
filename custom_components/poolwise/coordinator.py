@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict
 from datetime import date, datetime, time, timedelta
 import logging
@@ -9,6 +10,8 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -16,8 +19,12 @@ from homeassistant.util import dt as dt_util
 from .boost import BoostManager
 from .const import (
     CAPACITY_KEYS,
+    CONF_ACID_CONCENTRATION,
+    CONF_ACID_DENSITY,
+    CONF_ACID_TYPE,
     CONF_AWAY_HOURS,
     CONF_BOTTLE_LOW_DAYS,
+    CONF_BOTTLE_LOW_MIN_HISTORY,
     CONF_BOTTLE_LOW_PERCENT,
     CONF_DAY_START,
     CONF_DEADLINE,
@@ -28,6 +35,23 @@ from .const import (
     CONF_MIN_HOURS,
     CONF_NOTIFY_SERVICE,
     CONF_OCCUPANCY_ENTITY,
+    CONF_PH_SETPOINT,
+    CONF_POOL_DEEP_PERCENT,
+    CONF_POOL_DEPTH_MAX,
+    CONF_POOL_DEPTH_MIN,
+    CONF_POOL_DIAMETER,
+    CONF_POOL_EXTRA_SURFACE,
+    CONF_POOL_LENGTH,
+    CONF_POOL_PROFILE,
+    CONF_POOL_SHALLOW_PERCENT,
+    CONF_POOL_SHAPE,
+    CONF_POOL_STEPS_DEPTH,
+    CONF_POOL_STEPS_RADIUS,
+    CONF_POOL_STEPS_SURFACE,
+    CONF_POOL_SURFACE,
+    CONF_POOL_VOLUME,
+    CONF_POOL_WIDTH,
+    CONF_PUMP_FLOW,
     CONF_PUMP_POWER_THRESHOLD,
     CONF_PUMP_RUNNING_ENTITY,
     CONF_PUMP_SWITCH,
@@ -44,10 +68,15 @@ from .const import (
     DEFAULT_SETTINGS,
     DOMAIN,
     INITIAL_CONSUMED_KEYS,
+    ISSUE_GEOMETRY,
+    ISSUE_LEARNED_VOLUME,
+    MAX_FLOW_RATE_KEYS,
     PROBE_PH,
     PROBES,
+    PRODUCT_ACID,
     PRODUCT_PROBE,
     PRODUCTS,
+    PUMP_STATE_KEYS,
     STATUS_BOOST,
     STATUS_DONE,
     STATUS_GUARANTEED_DONE,
@@ -55,11 +84,27 @@ from .const import (
     STATUS_RUNNING,
     UPDATE_INTERVAL_SECONDS,
 )
-from .dosing import DosingManager
+from .dosing import LAST_VALID_MAX_AGE, DosingManager
+from .environment import EnvironmentManager
 from .inputs import read_bool, read_running, read_temperature, read_volume_ml
 from .messages import number, text
-from .model.bottles import Bottle
-from .model.chemistry import STATUS_DOSE_REQUESTED, STATUS_WOULD_DOSE
+from .model.acid import (
+    DEFAULT_CYANURIC_ACID,
+    DEFAULT_TOTAL_ALKALINITY,
+    AcidProduct,
+    dose_for,
+    volume_from_response,
+)
+from .model.bottles import REASON_DAYS, Bottle, FlowRate
+from .model.chemistry import (
+    ASSESSMENT_EFFECTIVE,
+    MODE_AUTO,
+    ORIGIN_AUTO,
+    ORIGIN_LOGGED,
+    ORIGIN_MANUAL,
+    STATUS_DOSE_REQUESTED,
+    STATUS_WOULD_DOSE,
+)
 from .model.filtration import (
     DailyTarget,
     FiltrationSettings,
@@ -68,7 +113,9 @@ from .model.filtration import (
     deadline_datetime,
     filtration_day,
 )
+from .model.geometry import PROFILE_SLOPE, PoolGeometry
 from .model.pool import MODE_SMART_SHADOW
+from .model.volume import LearnedVolume
 from .notifier import Notifier
 from .probe_health import ProbeManager
 from .smart import SmartManager
@@ -82,6 +129,48 @@ type PoolWiseConfigEntry = ConfigEntry[PoolWiseCoordinator]
 def entry_settings(entry: ConfigEntry) -> dict[str, Any]:
     """Options of an entry over the defaults."""
     return {**DEFAULT_PARAMETERS, **entry.data, **entry.options}
+
+
+REFERENCE_TOTAL_ALKALINITY = "total_alkalinity"
+REFERENCE_CYANURIC_ACID = "cyanuric_acid"
+
+REASON_NO_VOLUME = "no_volume"
+REASON_NO_PH = "no_ph"
+
+
+def _optional(value: Any) -> float | None:
+    return float(value) if value not in (None, "") else None
+
+
+def geometry_from_options(options: dict[str, Any]) -> PoolGeometry:
+    """The pool as the user described it in the options."""
+    return PoolGeometry(
+        shape=options.get(CONF_POOL_SHAPE),
+        length=_optional(options.get(CONF_POOL_LENGTH)),
+        width=_optional(options.get(CONF_POOL_WIDTH)),
+        diameter=_optional(options.get(CONF_POOL_DIAMETER)),
+        surface=_optional(options.get(CONF_POOL_SURFACE)),
+        depth_min=_optional(options.get(CONF_POOL_DEPTH_MIN)),
+        depth_max=_optional(options.get(CONF_POOL_DEPTH_MAX)),
+        profile=options.get(CONF_POOL_PROFILE) or PROFILE_SLOPE,
+        shallow_percent=_optional(options.get(CONF_POOL_SHALLOW_PERCENT)) or 0.0,
+        deep_percent=_optional(options.get(CONF_POOL_DEEP_PERCENT)) or 0.0,
+        steps_radius=_optional(options.get(CONF_POOL_STEPS_RADIUS)),
+        steps_surface=_optional(options.get(CONF_POOL_STEPS_SURFACE)),
+        steps_depth=_optional(options.get(CONF_POOL_STEPS_DEPTH)),
+        extra_surface=_optional(options.get(CONF_POOL_EXTRA_SURFACE)),
+        manual_volume=_optional(options.get(CONF_POOL_VOLUME)),
+        pump_flow=_optional(options.get(CONF_PUMP_FLOW)),
+    )
+
+
+def acid_product_from_options(options: dict[str, Any]) -> AcidProduct:
+    """The pH-minus product set in the options."""
+    return AcidProduct(
+        acid_type=options.get(CONF_ACID_TYPE) or "hydrochloric",
+        concentration=_optional(options.get(CONF_ACID_CONCENTRATION)),
+        density=_optional(options.get(CONF_ACID_DENSITY)),
+    )
 
 
 def _parse_time(value: Any, default: str) -> time:
@@ -137,6 +226,13 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             product: Bottle(capacity_ml=self._capacity_ml(product))
             for product in PRODUCTS
         }
+        self.flow_rates: dict[str, FlowRate] = {p: FlowRate() for p in PRODUCTS}
+        # Time each peristaltic pump has run since its counter last moved.
+        self._pump_seconds: dict[str, float | None] = dict.fromkeys(PRODUCTS, 0.0)
+        self._pump_seen: dict[str, tuple[datetime, bool | None]] = {}
+        self.geometry = geometry_from_options(self.options)
+        self.acid_product = acid_product_from_options(self.options)
+        self.learned_volume = LearnedVolume()
         self.boost = BoostManager(
             hass,
             self,
@@ -146,6 +242,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
         self.dosing = DosingManager(hass, self)
         self.probes = ProbeManager(hass, self)
+        self.environment = EnvironmentManager(hass, self)
         self.smart = SmartManager(hass, self)
 
         self.pump_running: bool | None = None
@@ -202,6 +299,16 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             self.bottles[product] = Bottle.from_dict(
                 bottles.get(product), self._capacity_ml(product)
             )
+        flow_rates = data.get("flow_rates", {})
+        for product in PRODUCTS:
+            self.flow_rates[product] = FlowRate.from_dict(flow_rates.get(product))
+        self.learned_volume = LearnedVolume.from_dict(data.get("learned_volume"))
+        if data.get("geometry") != self.geometry.signature():
+            # The measures changed: the choice made about the learned volume
+            # was about the old ones.
+            self.learned_volume.accepted = None
+            self.learned_volume.ignored = None
+        self.environment.load(data.get("environment"))
         self.boost.load(data.get("boost"))
         self.dosing.load(data.get("dosing"))
         self.probes.load(data.get("probes"))
@@ -215,6 +322,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "target_settings": self._target_settings(),
             "runtime": self.runtime.as_dict(),
             "bottles": {p: self.bottles[p].as_dict() for p in PRODUCTS},
+            "flow_rates": {p: self.flow_rates[p].as_dict() for p in PRODUCTS},
+            "learned_volume": self.learned_volume.as_dict(),
+            "geometry": self.geometry.signature(),
+            "environment": self.environment.as_dict(),
             "boost": self.boost.as_dict(),
             "dosing": self.dosing.as_dict(),
             "probes": self.probes.as_dict(),
@@ -279,9 +390,11 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self._update_bottles(now, local.date())
         self.dosing.evaluate(now, local.date())
         self.probes.evaluate(now, local.date())
+        self.environment.evaluate(now, local.date())
         self.smart.evaluate(now, day)
         self._update_target(now, day, local)
         self._update_urgency(now)
+        self._update_issues()
         self._schedule_save()
 
     @callback
@@ -346,11 +459,71 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             timedelta(hours=float(self.options[CONF_TEMPERATURE_MAX_AGE])),
         )
 
+    def _pump_time(self, product: str, now: datetime) -> float | None:
+        """Seconds the peristaltic pump has run since its counter last moved.
+
+        None when the controller does not tell (or did not for a while): the
+        counter then cannot be bounded by the time of the pump.
+        """
+        if not self.options.get(PUMP_STATE_KEYS[product]):
+            return None
+        running = self.dosing.peristaltic(product)
+        seen = self._pump_seen.get(product)
+        self._pump_seen[product] = (now, running)
+        total = self._pump_seconds[product]
+        if seen is None or seen[1] is None or running is None:
+            total = None
+        elif total is not None and seen[1]:
+            total += max((now - seen[0]).total_seconds(), 0.0)
+        self._pump_seconds[product] = total
+        return total
+
+    def _by_hand(self, product: str, origin: str | None) -> bool:
+        """Whether a volume says nothing about the usual consumption.
+
+        Doses asked for by hand never count for the daily average. One that
+        was started elsewhere does not either while the loop of PoolWise is
+        the one dosing; when it is not, the controller doses by itself and
+        that is the usual consumption.
+        """
+        if origin == ORIGIN_AUTO:
+            return False
+        if origin in (ORIGIN_MANUAL, ORIGIN_LOGGED):
+            return True
+        return self.dosing.mode(product) == MODE_AUTO
+
     def _update_bottles(self, now: datetime, today: date) -> None:
         for product in PRODUCTS:
+            if not self.dosing.has_bottle(product):
+                continue
             bottle = self.bottles[product]
             counter = read_volume_ml(self.hass, self.options.get(COUNTER_KEYS[product]))
-            delta = bottle.update(counter, today)
+            pump_seconds = self._pump_time(product, now)
+            moved = counter is not None and counter != bottle.last_counter
+            state = self.dosing.controller.states[product]
+            dose = state.active or state.pending
+            known = {id(jump) for jump in bottle.jumps}
+            delta = bottle.update(
+                counter,
+                today,
+                now,
+                manual=self._by_hand(product, dose.origin if dose else None),
+                max_rate=float(self.options[MAX_FLOW_RATE_KEYS[product]]),
+                pump_seconds=pump_seconds,
+                learned_rate=self.flow_rates[product].maximum,
+            )
+            if moved:
+                # The pump time counted so far belongs to this reading.
+                self._pump_seconds[product] = 0.0
+            for jump in (j for j in bottle.jumps if id(j) not in known):
+                _LOGGER.warning(
+                    "The %s counter jumped from %s to %s mL: %s, %s mL counted",
+                    product,
+                    jump["previous"],
+                    jump["new"],
+                    jump["decision"],
+                    jump["counted"],
+                )
             if delta > 0:
                 self.dosing.on_volume(product, now, today, delta)
                 self.smart.on_dose(product, delta)
@@ -370,37 +543,201 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                     )
                 )
             return
-        if not self.bottle_low(product, today) or bottle.low_notified:
+        reason = self.bottle_low_reason(product, today)
+        if reason is None or bottle.low_notified:
             return
         bottle.low_notified = True
-        days = bottle.days_remaining(today)
-        days_text = (
-            text(self.hass, "bottle_low_days", days=round(days))
-            if days is not None
-            else ""
-        )
+        by_days = reason["reason"] == REASON_DAYS
         self.hass.async_create_task(
             self.notifier.async_send(
                 f"{product}_bottle",
                 text(self.hass, "bottle_low_title", product=name),
                 text(
                     self.hass,
-                    "bottle_low",
+                    "bottle_low_by_days" if by_days else "bottle_low_by_percent",
                     product=name,
                     percent=round(bottle.remaining_percent),
                     liters=number(self.hass, bottle.remaining_ml / 1000.0),
-                    days=days_text,
+                    days=round(reason["value"]) if by_days else "",
+                    threshold=number(self.hass, float(reason["threshold"]), 0),
                 ),
             )
         )
 
-    def bottle_low(self, product: str, today: date | None = None) -> bool:
-        """Whether a bottle is below its low thresholds."""
-        return self.bottles[product].is_low(
+    def bottle_low_reason(
+        self, product: str, today: date | None = None
+    ) -> dict[str, Any] | None:
+        """Why a bottle is below its low thresholds, None when it is not."""
+        if not self.dosing.has_bottle(product):
+            return None
+        return self.bottles[product].low_reason(
             today or dt_util.now().date(),
             float(self.options[CONF_BOTTLE_LOW_PERCENT]),
             float(self.options[CONF_BOTTLE_LOW_DAYS]),
+            float(self.options[CONF_BOTTLE_LOW_MIN_HISTORY]),
         )
+
+    def bottle_low(self, product: str, today: date | None = None) -> bool:
+        """Whether a bottle is below its low thresholds."""
+        return self.bottle_low_reason(product, today) is not None
+
+    # --- pool volume and suggested dose ------------------------------------
+    def pool_volume(self) -> tuple[float | None, str | None]:
+        """Volume of the pool in use (m3) and where it comes from."""
+        return self.geometry.volume(self.learned_volume.accepted)
+
+    def water_test(self, kind: str, default: float) -> tuple[float, bool, str | None]:
+        """A value of the last water test: value, whether assumed, and when."""
+        reference = self.probes.references.get(kind)
+        if reference is None:
+            return default, True, None
+        return float(reference["value"]), False, reference.get("at")
+
+    def suggested_acid(self) -> dict[str, Any]:
+        """Acid that takes the pool from its pH to the setpoint.
+
+        ``value`` is in the unit of the product (mL, or grams for a dry
+        one); None with a ``reason`` when the volume of the pool or a valid
+        pH is missing. It only informs: nothing is dosed from here.
+        """
+        volume, source = self.pool_volume()
+        dosing = self.dosing
+        now = dt_util.utcnow()
+        ph = dosing.values.get(PRODUCT_ACID)
+        ph_at: datetime | None = now if ph is not None else None
+        if ph is None:
+            last = dosing.last_valid.get(PRODUCT_ACID)
+            if last is not None and now - last[1] <= LAST_VALID_MAX_AGE:
+                ph, ph_at = last
+        target = float(self.options[CONF_PH_SETPOINT])
+        alkalinity, alkalinity_assumed, alkalinity_at = self.water_test(
+            REFERENCE_TOTAL_ALKALINITY, DEFAULT_TOTAL_ALKALINITY
+        )
+        cyanuric, cyanuric_assumed, _ = self.water_test(
+            REFERENCE_CYANURIC_ACID, DEFAULT_CYANURIC_ACID
+        )
+        product = self.acid_product
+        result: dict[str, Any] = {
+            "value": None,
+            "reason": None,
+            "unit": product.unit,
+            "add_now": None,
+            "ph_from": ph,
+            "ph_target": target,
+            "ph_measured_at": ph_at.isoformat() if ph_at else None,
+            "volume_m3": None if volume is None else round(volume, 1),
+            "volume_source": source,
+            "total_alkalinity": alkalinity,
+            "total_alkalinity_assumed": alkalinity_assumed,
+            "total_alkalinity_measured_at": alkalinity_at,
+            "cyanuric_acid": cyanuric,
+            "cyanuric_acid_assumed": cyanuric_assumed,
+            "water_temperature": self.water.value,
+            "acid_type": product.acid_type,
+            "concentration": product.strength,
+        }
+        if volume is None:
+            result["reason"] = REASON_NO_VOLUME
+            return result
+        if ph is None:
+            result["reason"] = REASON_NO_PH
+            return result
+        amount = 0.0
+        if ph > target:
+            amount = dose_for(
+                product, volume, ph, target, alkalinity, self.water.value, cyanuric
+            )
+        # Rounded to what can be measured out: 10 mL or 10 g.
+        result["value"] = round(amount / 10.0) * 10.0
+        result["add_now"] = round(amount / 20.0) * 10.0
+        return result
+
+    @callback
+    def on_dose_assessed(self, product: str, event: dict[str, Any]) -> None:
+        """A dose was checked: learn the flow of the pump and the volume."""
+        seconds = event.get("dose_seconds")
+        dosed = event.get("dose_ml")
+        if seconds and dosed and self.dosing.has_bottle(product):
+            self.flow_rates[product].add(float(dosed), float(seconds))
+        if product != PRODUCT_ACID or event.get("result") != ASSESSMENT_EFFECTIVE:
+            return
+        alkalinity, assumed, _ = self.water_test(
+            REFERENCE_TOTAL_ALKALINITY, DEFAULT_TOTAL_ALKALINITY
+        )
+        if assumed:
+            return  # the volume cannot be told without a measured alkalinity
+        cyanuric, _, _ = self.water_test(REFERENCE_CYANURIC_ACID, DEFAULT_CYANURIC_ACID)
+        before = event.get("before")
+        change = event.get("change")
+        volume_ml = event.get("volume_ml")
+        if before is None or change is None or not volume_ml:
+            return
+        estimate = volume_from_response(
+            self.acid_product,
+            float(volume_ml),
+            float(before),
+            float(before) - float(change),
+            alkalinity,
+            event.get("temperature"),
+            cyanuric,
+        )
+        if self.learned_volume.add(estimate):
+            _LOGGER.debug("Learned pool volume sample: %.1f m3", estimate)
+
+    def _update_issues(self) -> None:
+        """Repair issues: geometry missing, learned volume far from it."""
+        entry_id = self.config_entry.entry_id
+        geometry_issue = f"{ISSUE_GEOMETRY}_{entry_id}"
+        if self.geometry.configured:
+            ir.async_delete_issue(self.hass, DOMAIN, geometry_issue)
+        else:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                geometry_issue,
+                is_fixable=True,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_GEOMETRY,
+                translation_placeholders={"name": self.config_entry.title},
+                data={"entry_id": entry_id},
+            )
+        learned_issue = f"{ISSUE_LEARNED_VOLUME}_{entry_id}"
+        configured, _ = self.geometry.volume()
+        learned = self.learned_volume
+        if learned.accepted is None and learned.disagrees(configured):
+            assert learned.value is not None and configured is not None
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                learned_issue,
+                is_fixable=True,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_LEARNED_VOLUME,
+                translation_placeholders={
+                    "name": self.config_entry.title,
+                    "configured": f"{configured:.1f}",
+                    "learned": f"{learned.value:.1f}",
+                    "samples": str(len(learned.samples)),
+                },
+                data={"entry_id": entry_id},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, learned_issue)
+
+    async def async_accept_learned_volume(self, accept: bool) -> None:
+        """Use the learned volume from now on, or keep the configured one."""
+        learned = self.learned_volume
+        if learned.value is None:
+            return
+        if accept:
+            learned.accepted = round(learned.value, 1)
+            learned.ignored = None
+        else:
+            learned.ignored = learned.value
+        await self.async_save_now()
+        self.async_evaluate()
 
     def _smart_hours(self, temperature: float | None) -> float | None:
         """Hours of the smart mode when it acts (None: the basic rule)."""
@@ -436,6 +773,55 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         await self.async_save_now()
         self.async_evaluate()
 
+    async def async_adjust_bottle(
+        self,
+        product: str,
+        consumed_ml: float | None = None,
+        remaining_ml: float | None = None,
+    ) -> None:
+        """Correct what a bottle holds; statistics and learning stay."""
+        self.bottles[product].adjust(consumed_ml=consumed_ml, remaining_ml=remaining_ml)
+        await self.async_save_now()
+        self.async_evaluate()
+
+    async def async_log_manual_dose(
+        self, product: str, volume: float, at: datetime | None = None
+    ) -> None:
+        """A dose poured by hand."""
+        self.dosing.log_manual_dose(product, volume, at)
+        await self.async_save_now()
+        self.async_evaluate()
+
+    async def async_dose_suggested(self, product: str) -> None:
+        """Give the suggested dose (half of it) in the background.
+
+        What can be told at once (no suggestion, limits, a block) is raised
+        to whoever pressed the button; what fails later is notified.
+        """
+
+        async def _run() -> None:
+            try:
+                await self.dosing.async_manual_dose(product, use_suggested=True)
+            except HomeAssistantError as err:
+                if not started:
+                    raise
+                _LOGGER.warning("The suggested %s dose failed: %s", product, err)
+                name = text(self.hass, f"product_{product}")
+                await self.notifier.async_send(
+                    f"manual_dose_{product}",
+                    text(self.hass, "manual_dose_failed_title", product=name),
+                    text(self.hass, "manual_dose_failed", product=name, error=str(err)),
+                )
+
+        started = False
+        task = self.config_entry.async_create_background_task(
+            self.hass, _run(), f"poolwise suggested {product} dose"
+        )
+        await asyncio.sleep(0)
+        started = True
+        if task.done() and (error := task.exception()) is not None:
+            raise error
+
     async def async_resume(self, product: str) -> None:
         """Clear the block of a product."""
         self.dosing.resume(product)
@@ -465,6 +851,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """Forget everything learned: the pool model and the dose responses."""
         self.smart.reset()
         self.dosing.controller.reset_learning()
+        self.learned_volume.reset()
+        for flow_rate in self.flow_rates.values():
+            flow_rate.samples.clear()
         for health in self.probes.health.values():
             health.settling = []
         if import_history:

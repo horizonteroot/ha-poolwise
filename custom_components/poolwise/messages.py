@@ -117,7 +117,7 @@ _CHEMISTRY: dict[str, dict[str, str]] = {
         "chem_dose_requested": "{probe} {value}: dosing {volume} mL of {product}.",
         "chem_retry_wait": "{probe} {value}: the last {product} dose did not start, trying again shortly.",
         "interlock_title": "PoolWise: {product} dosing stopped",
-        "interlock": "The filtration pump is not running: the {product} dose in progress was stopped so product does not build up in the injection chamber.",
+        "interlock": "The filtration pump is not running: the {product} dose in progress was stopped, whoever started it, so product does not build up in the injection chamber.",
         "interlock_unconfirmed_title": "PoolWise: the {product} pump does not stop",
         "interlock_unconfirmed": "The filtration pump is not running and the {product} pump still reports it is dosing after several stop requests. Check the controller now. PoolWise keeps asking it to stop.",
         "blocked_no_effect_title": "PoolWise: {product} blocked",
@@ -164,7 +164,7 @@ _CHEMISTRY: dict[str, dict[str, str]] = {
         "chem_dose_requested": "{probe} {value}: dosificando {volume} mL de {product}.",
         "chem_retry_wait": "{probe} {value}: la última dosis de {product} no arrancó, se reintenta en breve.",
         "interlock_title": "PoolWise: dosis de {product} parada",
-        "interlock": "La depuradora no está en marcha: se ha parado la dosis de {product} en curso para que no se acumule producto en la cámara de inyección.",
+        "interlock": "La depuradora no está en marcha: se ha parado la dosis de {product} en curso, la haya arrancado quien la haya arrancado, para que no se acumule producto en la cámara de inyección.",
         "interlock_unconfirmed_title": "PoolWise: la peristáltica de {product} no se para",
         "interlock_unconfirmed": "La depuradora no está en marcha y la peristáltica de {product} sigue indicando que dosifica tras varias órdenes de parada. Revisa el controlador ahora. PoolWise sigue pidiéndole que pare.",
         "blocked_no_effect_title": "PoolWise: {product} bloqueado",
@@ -235,6 +235,90 @@ _PROBES: dict[str, dict[str, str]] = {
     },
 }
 for _language, _texts in _PROBES.items():
+    MESSAGES[_language].update(_texts)
+
+
+# Bottles, suggested doses and manual doses.
+_DOSES: dict[str, dict[str, str]] = {
+    "en": {
+        "bottle_low_by_percent": (
+            "The {product} bottle has {percent} % left ({liters} L), below the "
+            "{threshold} % warning level. Have a new one ready."
+        ),
+        "bottle_low_by_days": (
+            "The {product} bottle has about {days} days left at the current rate "
+            "({percent} %, {liters} L). Have a new one ready."
+        ),
+        "acid_safety_note": (
+            "Add half now with the pump running, wait for it to mix and measure "
+            "again before adding the rest. Wear gloves and goggles, pour the acid "
+            "into the water (never water into acid) and never mix it with chlorine."
+        ),
+        "manual_no_response_title": "PoolWise: the {product} dose did nothing",
+        "manual_no_response": (
+            "The pump turned for {volume} mL of {product} but the {probe} did not "
+            "move: is liquid coming out? Is the pump primed? Check the tube, the "
+            "injector and the bottle."
+        ),
+        "manual_no_response_none_title": "PoolWise: the {product} dose did nothing",
+        "manual_no_response_none": (
+            "The pump turned for {volume} mL of {product} but the {probe} did not "
+            "move, and the scale says nothing left the bottle: the pump is not "
+            "primed, the tube is out of the liquid or the bottle is empty."
+        ),
+        "manual_no_response_left_title": "PoolWise: the {product} dose did nothing",
+        "manual_no_response_left": (
+            "The pump turned for {volume} mL of {product} and the scale says the "
+            "liquid left the bottle, but the {probe} did not move: check for a leak "
+            "before the injector, the product in the bottle and the probe."
+        ),
+        "manual_dose_failed_title": "PoolWise: the {product} dose was not given",
+        "manual_dose_failed": "The suggested {product} dose failed: {error}",
+    },
+    "es": {
+        "bottle_low_by_percent": (
+            "A la garrafa de {product} le queda un {percent} % ({liters} L), por "
+            "debajo del aviso del {threshold} %. Ten una nueva preparada."
+        ),
+        "bottle_low_by_days": (
+            "A la garrafa de {product} le quedan ~{days} días al ritmo actual "
+            "({percent} %, {liters} L). Ten una nueva preparada."
+        ),
+        "acid_safety_note": (
+            "Echa la mitad ahora con la bomba en marcha, espera a que se mezcle y "
+            "vuelve a medir antes de echar el resto. Usa guantes y gafas, vierte "
+            "el ácido sobre el agua (nunca agua sobre ácido) y no lo mezcles nunca "
+            "con cloro."
+        ),
+        "manual_no_response_title": "PoolWise: la dosis de {product} no ha hecho nada",
+        "manual_no_response": (
+            "La bomba ha girado para {volume} mL de {product} pero el {probe} no se "
+            "ha movido: ¿sale líquido? ¿está cebada? Revisa el tubo, el inyector y "
+            "la garrafa."
+        ),
+        "manual_no_response_none_title": (
+            "PoolWise: la dosis de {product} no ha hecho nada"
+        ),
+        "manual_no_response_none": (
+            "La bomba ha girado para {volume} mL de {product} pero el {probe} no se "
+            "ha movido, y la báscula dice que no ha salido nada de la garrafa: la "
+            "bomba no está cebada, el tubo no llega al líquido o la garrafa está "
+            "vacía."
+        ),
+        "manual_no_response_left_title": (
+            "PoolWise: la dosis de {product} no ha hecho nada"
+        ),
+        "manual_no_response_left": (
+            "La bomba ha girado para {volume} mL de {product} y la báscula dice que "
+            "el líquido ha salido de la garrafa, pero el {probe} no se ha movido: "
+            "revisa si hay una fuga antes del inyector, el producto de la garrafa y "
+            "la sonda."
+        ),
+        "manual_dose_failed_title": "PoolWise: no se ha dado la dosis de {product}",
+        "manual_dose_failed": "La dosis sugerida de {product} ha fallado: {error}",
+    },
+}
+for _language, _texts in _DOSES.items():
     MESSAGES[_language].update(_texts)
 
 

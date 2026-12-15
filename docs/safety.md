@@ -17,14 +17,17 @@ chlorine gas. So:
 The interlock has the highest priority and is independent of everything else
 in PoolWise. It does not depend on the mode of a product (off, shadow or
 automatic), on the *Automatic management* switch, on the confidence in the
-probes or on anything the model learned. It cannot be configured off.
+probes or on anything the model learned. For the doses PoolWise asks for it
+cannot be configured off.
 
 1. **No dose without flow.** A dose action is only called when the *pump
    running* source is on. It is checked again right before the call.
 2. **Immediate stop.** PoolWise listens to the state of the *pump running*
    source (it does not poll it). The moment it goes off, becomes `unknown` or
-   `unavailable`, or disappears, the stop action of every peristaltic pump
-   that is running, or that may be running, is called.
+   `unavailable`, or disappears, the stop action of **both** peristaltic
+   pumps is called, whether they report they are running or not (their state
+   can arrive late). Only a pump that was really dosing counts as a trip, is
+   logged and is notified.
 3. **Retry until confirmed.** The stop is called again every 5 seconds until
    the controller reports the peristaltic pump stopped. After three requests
    without confirmation you get a warning and
@@ -36,8 +39,26 @@ probes or on anything the model learned. It cannot be configured off.
 5. **Startup.** When Home Assistant starts, a peristaltic pump that runs while
    the filtration pump does not is stopped at once.
 6. **Doses of others.** The interlock also stops doses that PoolWise did not
-   ask for (the controller's own automations, a dose started by hand), in any
-   mode.
+   ask for (the controller's own automations, a dose started by hand on the
+   controller or from another automation), in any mode, shadow and off
+   included, and a peristaltic pump that starts while the filtration is
+   stopped. This is the option *Interlock for any dose* (Options → Chemistry:
+   common rules), on by default. Switch it off only if something else must
+   be able to dose without the filtration pump; the doses of PoolWise are
+   stopped all the same.
+7. **A record of every trip.** `binary_sensor.poolwise_interlock_alarm` keeps
+   the number of trips and the last one (when, which product, the origin of
+   the dose and the mode) in its attributes; each trip is logged and
+   notified. A manual dose given with `poolwise.dose` that the interlock
+   stops ends with an error.
+
+**Replacing an external safety automation.** If you had an automation that
+calls the stop actions when the pump stops, PoolWise now does the same for
+any dose. Check it once on your installation: start a dose, stop the
+filtration pump and see both stop actions arrive and the trip appear in the
+sensor. Then delete the automation, so two things do not act on the same
+event. Keep the local interlock in the firmware of the controller (below):
+it is the one that still works when Home Assistant is down.
 
 When the controller does not publish the state of its peristaltic pumps,
 PoolWise cannot confirm a stop: it calls the stop actions whenever the

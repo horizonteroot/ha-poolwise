@@ -11,11 +11,26 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.poolwise.config_flow import FIELDS, OPTIONS_STEPS
-from custom_components.poolwise.const import DOMAIN
+from custom_components.poolwise.const import (
+    CONF_AIR_TEMPERATURE_SENSOR,
+    CONF_PUMP_FLOW,
+    DOMAIN,
+)
 from custom_components.poolwise.messages import MESSAGES
 from tools.build_translations import CONFIG_STEPS, FILES, FOLDER, build, render
 
-from .conftest import set_sources, setup_entry
+from .conftest import POOL, set_sources, setup_entry
+
+
+@pytest.fixture
+def entry_options(entry_options: dict[str, Any]) -> dict[str, Any]:
+    """A whole installation, so that every entity is created."""
+    return {
+        **entry_options,
+        **POOL,
+        CONF_PUMP_FLOW: 12.0,
+        CONF_AIR_TEMPERATURE_SENSOR: "sensor.outdoor_temperature",
+    }
 
 
 def _keys(data: Any, prefix: str = "") -> set[str]:

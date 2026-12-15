@@ -6,11 +6,13 @@ import { PoolWiseBase } from "./base";
 import {
   changePoints,
   downsample,
+  fetchDoses,
   fetchHistory,
   fetchStatistics,
   meanPoints,
   nearest,
   toIncrements,
+  valueAt,
   toPoints,
   toSpans,
   type StatisticPeriod,
@@ -18,7 +20,15 @@ import {
 import { num, t, type TextKey } from "./i18n";
 import { gapFallback, sized, themeStyles } from "./styles";
 import type {
-  HomeAssistant, ChartCardConfig, ChartRange, Point, ProbeSettings, Span } from "./types";
+  ChartCardConfig,
+  ChartRange,
+  DoseRecord,
+  HomeAssistant,
+  Point,
+  ProbeSettings,
+  Product,
+  Span,
+} from "./types";
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
@@ -81,6 +91,18 @@ const SPECS: Record<ChartRange, RangeSpec> = {
   },
 };
 
+/**
+ * A dose on a chart. From the dose log of the integration it sits on the
+ * curve and knows where it came from; from the daily counters of an older
+ * integration it sits on the time axis.
+ */
+interface DoseMark extends Point {
+  logged: boolean;
+  origin?: string | null;
+  response?: number | null;
+  target?: number | null;
+}
+
 interface ChartData {
   range: ChartRange;
   span: Span;
@@ -89,8 +111,8 @@ interface ChartData {
   water: Point[];
   air: Point[];
   pump: Span[];
-  acidDoses: Point[];
-  chlorineDoses: Point[];
+  acidDoses: DoseMark[];
+  chlorineDoses: DoseMark[];
   acidUse: Point[];
   chlorineUse: Point[];
   filtration: Point[];
@@ -127,6 +149,26 @@ function niceTicks(lo: number, hi: number, count = 4): number[] {
     ticks.push(Number(v.toFixed(6)));
   }
   return ticks;
+}
+
+/** Doses of one product from the log, inside a span and in time order. */
+function logMarks(log: DoseRecord[], product: Product, span: Span): DoseMark[] {
+  const marks: DoseMark[] = [];
+  for (const dose of log) {
+    const time = Date.parse(dose?.started_at);
+    const volume = Number(dose?.volume_ml);
+    if (dose?.product !== product || !Number.isFinite(time) || !Number.isFinite(volume)) continue;
+    if (time < span.start || time > span.end || volume <= 0) continue;
+    marks.push({
+      t: time,
+      v: volume,
+      logged: true,
+      origin: dose.origin,
+      response: dose.response,
+      target: dose.target_ml,
+    });
+  }
+  return marks.sort((a, b) => a.t - b.t);
 }
 
 function decimalsFor(ticks: number[]): number {
@@ -209,6 +251,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
   }
 
   protected shouldUpdate(changed: Map<PropertyKey, unknown>): boolean {
+    this.syncDark();
     if (changed.size === 1 && changed.has("hass") && this._pool) {
       return this.languageChanged(changed.get("hass") as HomeAssistant | undefined);
     }
@@ -258,7 +301,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
         start: tomorrow.getTime() - spec.filtrationLength,
         end: tomorrow.getTime(),
       };
-      const [history, lines, doses, bars, filtration] = await Promise.all([
+      const [history, lines, doses, bars, filtration, log] = await Promise.all([
         historyIds.length ? fetchHistory(hass, historyIds, start, end) : Promise.resolve({}),
         spec.lines
           ? fetchStatistics(hass, lineIds, start, end, spec.lines, ["mean", "min", "max"])
@@ -282,6 +325,8 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
           spec.filtration,
           ["change", "max"],
         ),
+        // The dose log; an older integration does not have it.
+        fetchDoses(hass, pool.entry_id, start, end).catch(() => null),
       ]);
       if (request !== this._request) return;
       const h = history as Record<string, any[]>;
@@ -291,10 +336,13 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
           ? meanPoints((lines as Record<string, any[]>)[id])
           : downsample(toPoints(h[id]), span, 288);
       };
-      const doseMarks = (counter: string, consumed: string): Point[] =>
-        spec.history
+      const doseMarks = (product: Product, counter: string, consumed: string): DoseMark[] => {
+        if (log) return logMarks(log, product, span);
+        const points = spec.history
           ? toIncrements(toPoints(h[counter]))
           : changePoints((doses as Record<string, any[]>)[consumed]).filter((p) => p.v >= 1);
+        return points.map((point) => ({ ...point, logged: false }));
+      };
       const perDay = spec.filtration === "week" ? 7 : 1;
       this._data = {
         range,
@@ -304,8 +352,8 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
         water: line(e.water_temperature),
         air: line(air),
         pump: spec.history ? toSpans(h[e.pump_running], now) : [],
-        acidDoses: doseMarks(e.acid_dosed_today, e.acid_consumed),
-        chlorineDoses: doseMarks(e.chlorine_dosed_today, e.chlorine_consumed),
+        acidDoses: doseMarks("acid", e.acid_dosed_today, e.acid_consumed),
+        chlorineDoses: doseMarks("chlorine", e.chlorine_dosed_today, e.chlorine_consumed),
         acidUse: changePoints((bars as Record<string, any[]>)[e.acid_consumed]),
         chlorineUse: changePoints((bars as Record<string, any[]>)[e.chlorine_consumed]),
         filtration: ((filtration as Record<string, any[]>)[e.filtered_hours_today] || [])
@@ -363,7 +411,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
               ? this._linePanel(
                   data,
                   t(lang, "ph"),
-                  [{ points: data.ph, colour: "var(--pw-accent)", label: t(lang, "ph"), decimals: 2, unit: "" }],
+                  [{ points: data.ph, colour: "var(--pw-acid-text)", label: t(lang, "ph"), decimals: 2, unit: "" }],
                   settings.ph,
                   data.acidDoses,
                   "acid",
@@ -373,7 +421,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
               ? this._linePanel(
                   data,
                   t(lang, "orp"),
-                  [{ points: data.orp, colour: "var(--pw-accent)", label: t(lang, "orp"), decimals: 0, unit: " mV" }],
+                  [{ points: data.orp, colour: "var(--pw-chlorine-text)", label: t(lang, "orp"), decimals: 0, unit: " mV" }],
                   settings.orp,
                   data.chlorineDoses,
                   "chlorine",
@@ -465,8 +513,8 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
     title: string,
     series: Series[],
     settings?: ProbeSettings,
-    doses: Point[] = [],
-    product?: "acid" | "chlorine",
+    doses: DoseMark[] = [],
+    product?: Product,
   ): TemplateResult {
     const lang = this._lang;
     const span = data.span;
@@ -547,7 +595,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
             : nothing}
           ${settings ? html`<span><i class="key band-key"></i>${t(lang, "ideal_band")}</span>` : nothing}
           ${product && marks.length
-            ? html`<span><i class="key dose-key ${product}"></i>${t(lang, "dose")} ${t(lang, product).toLowerCase()}</span>`
+            ? html`<span><i class="key dose-key ${product} ${marks[0].logged ? "drop" : ""}"></i>${t(lang, "dose")} ${t(lang, product).toLowerCase()}</span>`
             : nothing}
           ${data.pump.length
             ? html`<span><i class="key pump-key"></i>${t(lang, "pump_running_band")}</span>`
@@ -582,6 +630,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
                 <text class="axis" x=${x(tick.t)} y=${height - 5} text-anchor="middle">${tick.label}</text>`,
           )}
           ${marks.map((dose) => {
+            if (dose.logged) return nothing;
             const size = (dense ? 3 : 4) + (dense ? 3 : 6) * Math.sqrt(dose.v / maxDose);
             const cx = x(dose.t);
             const base = top + innerH;
@@ -592,6 +641,17 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
             const area = envelope(s.points);
             return svg`${area ? svg`<path class="envelope" d=${area} fill=${s.colour} />` : nothing}
               <path class="line" d=${path(s.points)} stroke=${s.colour} />`;
+          })}
+          ${marks.map((dose) => {
+            // A dose of the log: a drop on the curve, at the moment it began.
+            if (!dose.logged) return nothing;
+            const on = valueAt(series[0]?.points ?? [], dose.t) ?? nearest(series[0]?.points ?? [], dose.t);
+            if (!on) return nothing;
+            const size = (dense ? 3 : 4) + (dense ? 2 : 4) * Math.sqrt(dose.v / maxDose);
+            const cx = x(dose.t);
+            const cy = Math.min(Math.max(y(on.v), top + size * 2), top + innerH);
+            return svg`<path class="dose-drop ${product ?? ""} ${dose.origin === "external" || dose.origin === "manual_log" ? "outside" : ""}"
+              d="M${cx.toFixed(1)} ${(cy - size * 2.2).toFixed(1)} C${(cx + size).toFixed(1)} ${(cy - size).toFixed(1)} ${(cx + size).toFixed(1)} ${(cy - size * 0.2).toFixed(1)} ${cx.toFixed(1)} ${(cy - size * 0.2).toFixed(1)} C${(cx - size).toFixed(1)} ${(cy - size * 0.2).toFixed(1)} ${(cx - size).toFixed(1)} ${(cy - size).toFixed(1)} ${cx.toFixed(1)} ${(cy - size * 2.2).toFixed(1)} Z" />`;
           })}
           ${empty
             ? svg`<text class="axis" x=${left + innerW / 2} y=${top + innerH / 2} text-anchor="middle">${t(lang, "no_data")}</text>`
@@ -612,13 +672,31 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
                   html`<span><i class="key" style="background:${item.series.colour}"></i>${item.series.label}
                     ${num(lang, item.point!.v, item.series.decimals)}${item.series.unit}</span>`,
               )}
-              ${doseNear && product
-                ? html`<span><i class="key dose-key ${product}"></i>${t(lang, "dose")} ${num(lang, doseNear.v, 0)} mL</span>`
-                : nothing}
+              ${doseNear && product ? this._doseTip(doseNear as DoseMark, product) : nothing}
             </div>`
           : nothing}
       </div>
     </div>`;
+  }
+
+  /** "Acid dose 300 mL · PoolWise automatic · −0.06 pH". */
+  private _doseTip(dose: DoseMark, product: Product): TemplateResult {
+    const lang = this._lang;
+    const parts = [`${t(lang, "dose")} ${num(lang, dose.v, 0)} mL`];
+    if (dose.origin) {
+      const key = `origin_${dose.origin}` as TextKey;
+      const text = t(lang, key);
+      parts.push(text === key ? dose.origin : text);
+    }
+    if (typeof dose.response === "number" && Number.isFinite(dose.response)) {
+      const sign = dose.response > 0 ? "+" : dose.response < 0 ? "−" : "±";
+      parts.push(
+        product === "acid"
+          ? `${sign}${num(lang, Math.abs(dose.response), 2)} pH`
+          : `${sign}${num(lang, Math.abs(dose.response), 0)} mV`,
+      );
+    }
+    return html`<span><i class="key dose-key ${product} ${dose.logged ? "drop" : ""}"></i>${parts.join(" · ")}</span>`;
   }
 
   private _barsPanel(
@@ -846,6 +924,24 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
       .dose-key.chlorine {
         border-bottom-color: var(--pw-chlorine);
       }
+      /* A drop: the doses of the log, drawn on the curves. */
+      .dose-key.drop {
+        width: 8px;
+        height: 8px;
+        border: 0;
+        border-radius: 50% 0 50% 50%;
+        transform: rotate(-45deg);
+        background: var(--pw-acid-text) !important;
+      }
+      .dose-key.drop.chlorine {
+        background: var(--pw-chlorine-text) !important;
+      }
+      .chart-legend .dose-key.acid {
+        border-bottom-color: var(--pw-acid-text);
+      }
+      .chart-legend .dose-key.chlorine {
+        border-bottom-color: var(--pw-chlorine-text);
+      }
       .chart-body {
         position: relative;
         touch-action: pan-y;
@@ -905,6 +1001,26 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
       }
       .dose-line.chlorine {
         stroke: var(--pw-chlorine);
+      }
+      .dose-drop {
+        fill: var(--pw-acid);
+        stroke: var(--pw-bg-solid, rgba(6, 18, 32, 0.9));
+        stroke-width: 1;
+      }
+      .dose-drop.chlorine {
+        fill: var(--pw-chlorine);
+      }
+      /* Doses PoolWise did not start: hollow. */
+      .dose-drop.outside {
+        fill: var(--pw-bg-solid, rgba(6, 18, 32, 0.9));
+        stroke: var(--pw-acid-text);
+        stroke-width: 1.400;
+      }
+      .dose-drop.chlorine.outside {
+        stroke: var(--pw-chlorine-text);
+      }
+      :host([theme="auto"]) .dose-drop {
+        --pw-bg-solid: var(--card-background-color, #fff);
       }
       .bar {
         opacity: 0.9;

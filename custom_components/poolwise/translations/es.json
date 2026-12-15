@@ -38,7 +38,9 @@
           "chlorine_dose_action": "Acción de dosis de cloro",
           "chlorine_stop_action": "Acción de parada de cloro",
           "ph_calibration_buttons": "Botones de calibración de pH",
-          "orp_calibration_buttons": "Botones de calibración de ORP"
+          "orp_calibration_buttons": "Botones de calibración de ORP",
+          "acid_scale": "Báscula de la garrafa de ácido",
+          "chlorine_scale": "Báscula de la garrafa de cloro"
         },
         "data_description": {
           "ph_sensor": "Sonda de pH del controlador.",
@@ -52,23 +54,68 @@
           "chlorine_dose_action": "Acción que dosifica un volumen durante un tiempo, por ejemplo esphome.pool_controller_cl_dose_volume_over_time. Se llama con el volumen en mL y la duración en minutos.",
           "chlorine_stop_action": "Acción que para la peristáltica de cloro al momento, por ejemplo esphome.pool_controller_cl_stop_dosing. El enclavamiento la llama siempre que la depuradora no está en marcha.",
           "ph_calibration_buttons": "Botones del controlador que calibran la sonda de pH (4,00, 7,00, 10,00, borrar). Al pulsar uno se apunta una calibración.",
-          "orp_calibration_buttons": "Botones del controlador que calibran la sonda de ORP. Al pulsar uno se apunta una calibración."
+          "orp_calibration_buttons": "Botones del controlador que calibran la sonda de ORP. Al pulsar uno se apunta una calibración.",
+          "acid_scale": "Peso de la garrafa (g o kg). Solo se usa para saber si ha salido líquido cuando una dosis manual no mueve el pH.",
+          "chlorine_scale": "Peso de la garrafa (g o kg). Solo se usa para saber si ha salido líquido cuando una dosis manual no mueve el ORP."
+        }
+      },
+      "pool": {
+        "title": "Piscina: forma y volumen",
+        "description": "Medidas de la piscina, para calcular su superficie y su volumen. Rellena lo que corresponda a la forma: largo y ancho (rectangular, ovalada), diámetro (redonda) o la superficie a mano (en L, libre). Un volumen puesto a mano manda sobre el cálculo. Todo es opcional, pero sin volumen PoolWise no puede sugerir dosis.\n\nEjemplo: una piscina rectangular de 8 × 4 m, de 1,05 a 1,6 m de fondo en pendiente continua, con escalera romana de 1,25 m de radio, tiene unos 43,7 m³.",
+        "data": {
+          "pool_shape": "Forma",
+          "pool_length": "Largo",
+          "pool_width": "Ancho",
+          "pool_diameter": "Diámetro",
+          "pool_surface": "Superficie a mano",
+          "pool_depth_min": "Profundidad mínima",
+          "pool_depth_max": "Profundidad máxima",
+          "pool_profile": "Perfil del fondo",
+          "pool_shallow_percent": "Parte plana poco honda",
+          "pool_deep_percent": "Parte plana honda",
+          "pool_steps_radius": "Escalera romana: radio",
+          "pool_steps_surface": "Escalera: superficie a mano",
+          "pool_steps_depth": "Escalera: profundidad media",
+          "pool_extra_surface": "Otras ampliaciones",
+          "pool_volume": "Volumen a mano",
+          "pump_flow": "Caudal de la bomba"
+        },
+        "data_description": {
+          "pool_shape": "Rectangular, ovalada, redonda, en L o libre.",
+          "pool_length": "Piscinas rectangulares y ovaladas, en metros.",
+          "pool_width": "Piscinas rectangulares y ovaladas, en metros.",
+          "pool_diameter": "Piscinas redondas, en metros.",
+          "pool_surface": "Piscinas en L y de forma libre: superficie del agua en m², sin escaleras ni ampliaciones.",
+          "pool_depth_min": "Profundidad del agua en la parte menos honda, en metros.",
+          "pool_depth_max": "Profundidad del agua en la parte más honda, en metros.",
+          "pool_profile": "Pendiente continua de un extremo a otro; plano, pendiente y plano; o la misma profundidad en todas partes (la media de las dos).",
+          "pool_shallow_percent": "Fondo plano-pendiente-plano: parte del largo que es plana en la profundidad mínima.",
+          "pool_deep_percent": "Fondo plano-pendiente-plano: parte del largo que es plana en la profundidad máxima.",
+          "pool_steps_radius": "La escalera romana (omega) añade un semicírculo de este radio, en metros.",
+          "pool_steps_surface": "Superficie que añade la escalera, en m², en lugar del radio.",
+          "pool_steps_depth": "Profundidad media del agua sobre la escalera. Vacío: la mitad de la profundidad mínima.",
+          "pool_extra_surface": "Cualquier otra superficie que añadir, en m², a la profundidad media de la piscina.",
+          "pool_volume": "Si conoces el volumen (por el constructor o el contador de agua), ponlo en m³: manda sobre el cálculo.",
+          "pump_flow": "Caudal real de la depuradora en m³/h, para saber cuánto tarda una renovación de todo el volumen."
         }
       },
       "environment": {
         "title": "Entorno y notificaciones",
-        "description": "Entradas opcionales que mejoran las decisiones y el modelo aprendido.",
+        "description": "Entradas opcionales que mejoran las decisiones y el modelo aprendido. Para la meteorología cada valor se toma de su propio sensor mientras sea válido y reciente, y si no de la entidad del tiempo; la irradiancia se estima con la altura del sol y la nubosidad cuando nada la mide.",
         "data": {
           "secondary_ph_sensor": "pH secundario",
           "secondary_orp_sensor": "ORP secundario",
           "secondary_chlorine_sensor": "Cloro libre secundario",
           "secondary_temperature_sensor": "Temperatura del agua secundaria",
           "air_temperature_sensor": "Temperatura del aire",
-          "uv_sensor": "Índice UV o irradiancia",
+          "irradiance_sensor": "Sensor de irradiancia solar",
+          "uv_sensor": "Sensor de índice UV",
+          "cloud_sensor": "Sensor de nubosidad",
           "rain_sensor": "Lluvia",
+          "weather_entity": "Entidad del tiempo",
+          "environment_max_age": "Antigüedad máxima de un dato meteorológico",
           "bathers_entity": "Personas en la piscina",
           "occupancy_entity": "Casa habitada",
-          "weather_entity": "Previsión del tiempo",
           "notify_service": "Acción de notificación",
           "import_history": "Importar el historial"
         },
@@ -78,11 +125,14 @@
           "secondary_chlorine_sensor": "Cloro libre en ppm de una segunda sonda; se muestra y se guarda como referencia.",
           "secondary_temperature_sensor": "Temperatura del agua de una segunda sonda que está en la propia piscina.",
           "air_temperature_sensor": "Temperatura del aire exterior.",
-          "uv_sensor": "Índice UV o irradiancia solar. El sol destruye el cloro: el modelo aprende cuánto.",
+          "irradiance_sensor": "Radiación solar en W/m² (un sensor en lux se convierte de forma aproximada).",
+          "uv_sensor": "Índice UV (de 0 a 11+). Un sensor de radiación solar en W/m² va en el campo de irradiancia.",
+          "cloud_sensor": "Nubosidad en %.",
           "rain_sensor": "Intensidad de lluvia o un sensor binario de lluvia de una estación meteorológica.",
+          "weather_entity": "Respaldo de lo que ningún sensor mide (temperatura, UV, nubosidad) y origen de la previsión de las próximas 24 horas.",
+          "environment_max_age": "Un sensor que lleva más tiempo sin informar se deja de lado y se usa la entidad del tiempo.",
           "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
           "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
-          "weather_entity": "Entidad weather con previsión diaria, para estimar la temperatura del agua de mañana.",
           "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant.",
           "import_history": "Arrancar el modelo de la piscina con las estadísticas a largo plazo que el recorder ya tiene de estos sensores (hasta un año). Se hace una vez, en segundo plano."
         }
@@ -93,6 +143,7 @@
         "data": {
           "acid_capacity": "Capacidad de la garrafa de ácido",
           "acid_initial_consumed": "Ácido ya consumido",
+          "acid_type": "Producto para bajar el pH",
           "acid_concentration": "Concentración del ácido",
           "chlorine_capacity": "Capacidad de la garrafa de cloro",
           "chlorine_initial_consumed": "Cloro ya consumido",
@@ -101,7 +152,8 @@
         "data_description": {
           "acid_capacity": "Volumen de una garrafa llena.",
           "acid_initial_consumed": "Lo que ya se ha dosificado de la garrafa puesta ahora.",
-          "acid_concentration": "Opcional, para tu referencia.",
+          "acid_type": "Ácido clorhídrico (salfumán), ácido sulfúrico o bisulfato sódico seco (se dosifica en gramos, a mano).",
+          "acid_concentration": "% en peso. Vacío: la habitual del producto (33 % clorhídrico, 38 % sulfúrico, 93 % bisulfato).",
           "chlorine_capacity": "Volumen de una garrafa llena.",
           "chlorine_initial_consumed": "Lo que ya se ha dosificado de la garrafa puesta ahora.",
           "chlorine_concentration": "Opcional, para tu referencia."
@@ -111,7 +163,12 @@
     "error": {
       "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
       "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
-      "min_above_max": "El máximo no puede ser menor que el mínimo."
+      "min_above_max": "El máximo no puede ser menor que el mínimo.",
+      "pool_shape_required": "Elige la forma de la piscina.",
+      "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
+      "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
+      "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
+      "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano."
     }
   },
   "options": {
@@ -120,6 +177,7 @@
         "title": "Opciones de PoolWise",
         "menu_options": {
           "pump": "Bomba depuradora",
+          "pool": "Piscina: forma y volumen",
           "controller": "Controlador de dosificación",
           "environment": "Entorno y notificaciones",
           "filtration": "Horas de filtrado",
@@ -150,6 +208,46 @@
           "plan_sensor": "Opcional. El sensor de coste estimado de la carga de la bomba en SolarSplit (su atributo plan tiene las horas planificadas). La tarjeta dibuja con él el plan del día."
         }
       },
+      "pool": {
+        "title": "Piscina: forma y volumen",
+        "description": "Medidas de la piscina, para calcular su superficie y su volumen. Rellena lo que corresponda a la forma: largo y ancho (rectangular, ovalada), diámetro (redonda) o la superficie a mano (en L, libre). Un volumen puesto a mano manda sobre el cálculo. Todo es opcional, pero sin volumen PoolWise no puede sugerir dosis.\n\nEjemplo: una piscina rectangular de 8 × 4 m, de 1,05 a 1,6 m de fondo en pendiente continua, con escalera romana de 1,25 m de radio, tiene unos 43,7 m³.",
+        "data": {
+          "pool_shape": "Forma",
+          "pool_length": "Largo",
+          "pool_width": "Ancho",
+          "pool_diameter": "Diámetro",
+          "pool_surface": "Superficie a mano",
+          "pool_depth_min": "Profundidad mínima",
+          "pool_depth_max": "Profundidad máxima",
+          "pool_profile": "Perfil del fondo",
+          "pool_shallow_percent": "Parte plana poco honda",
+          "pool_deep_percent": "Parte plana honda",
+          "pool_steps_radius": "Escalera romana: radio",
+          "pool_steps_surface": "Escalera: superficie a mano",
+          "pool_steps_depth": "Escalera: profundidad media",
+          "pool_extra_surface": "Otras ampliaciones",
+          "pool_volume": "Volumen a mano",
+          "pump_flow": "Caudal de la bomba"
+        },
+        "data_description": {
+          "pool_shape": "Rectangular, ovalada, redonda, en L o libre.",
+          "pool_length": "Piscinas rectangulares y ovaladas, en metros.",
+          "pool_width": "Piscinas rectangulares y ovaladas, en metros.",
+          "pool_diameter": "Piscinas redondas, en metros.",
+          "pool_surface": "Piscinas en L y de forma libre: superficie del agua en m², sin escaleras ni ampliaciones.",
+          "pool_depth_min": "Profundidad del agua en la parte menos honda, en metros.",
+          "pool_depth_max": "Profundidad del agua en la parte más honda, en metros.",
+          "pool_profile": "Pendiente continua de un extremo a otro; plano, pendiente y plano; o la misma profundidad en todas partes (la media de las dos).",
+          "pool_shallow_percent": "Fondo plano-pendiente-plano: parte del largo que es plana en la profundidad mínima.",
+          "pool_deep_percent": "Fondo plano-pendiente-plano: parte del largo que es plana en la profundidad máxima.",
+          "pool_steps_radius": "La escalera romana (omega) añade un semicírculo de este radio, en metros.",
+          "pool_steps_surface": "Superficie que añade la escalera, en m², en lugar del radio.",
+          "pool_steps_depth": "Profundidad media del agua sobre la escalera. Vacío: la mitad de la profundidad mínima.",
+          "pool_extra_surface": "Cualquier otra superficie que añadir, en m², a la profundidad media de la piscina.",
+          "pool_volume": "Si conoces el volumen (por el constructor o el contador de agua), ponlo en m³: manda sobre el cálculo.",
+          "pump_flow": "Caudal real de la depuradora en m³/h, para saber cuánto tarda una renovación de todo el volumen."
+        }
+      },
       "controller": {
         "title": "Controlador de dosificación",
         "description": "Entidades y acciones del controlador que mide pH y ORP y maneja las peristálticas (por ejemplo un dispositivo ESPHome). Todas son opcionales: deja vacío lo que no tengas.",
@@ -165,7 +263,9 @@
           "chlorine_dose_action": "Acción de dosis de cloro",
           "chlorine_stop_action": "Acción de parada de cloro",
           "ph_calibration_buttons": "Botones de calibración de pH",
-          "orp_calibration_buttons": "Botones de calibración de ORP"
+          "orp_calibration_buttons": "Botones de calibración de ORP",
+          "acid_scale": "Báscula de la garrafa de ácido",
+          "chlorine_scale": "Báscula de la garrafa de cloro"
         },
         "data_description": {
           "ph_sensor": "Sonda de pH del controlador.",
@@ -179,23 +279,28 @@
           "chlorine_dose_action": "Acción que dosifica un volumen durante un tiempo, por ejemplo esphome.pool_controller_cl_dose_volume_over_time. Se llama con el volumen en mL y la duración en minutos.",
           "chlorine_stop_action": "Acción que para la peristáltica de cloro al momento, por ejemplo esphome.pool_controller_cl_stop_dosing. El enclavamiento la llama siempre que la depuradora no está en marcha.",
           "ph_calibration_buttons": "Botones del controlador que calibran la sonda de pH (4,00, 7,00, 10,00, borrar). Al pulsar uno se apunta una calibración.",
-          "orp_calibration_buttons": "Botones del controlador que calibran la sonda de ORP. Al pulsar uno se apunta una calibración."
+          "orp_calibration_buttons": "Botones del controlador que calibran la sonda de ORP. Al pulsar uno se apunta una calibración.",
+          "acid_scale": "Peso de la garrafa (g o kg). Solo se usa para saber si ha salido líquido cuando una dosis manual no mueve el pH.",
+          "chlorine_scale": "Peso de la garrafa (g o kg). Solo se usa para saber si ha salido líquido cuando una dosis manual no mueve el ORP."
         }
       },
       "environment": {
         "title": "Entorno y notificaciones",
-        "description": "Entradas opcionales que mejoran las decisiones y el modelo aprendido.",
+        "description": "Entradas opcionales que mejoran las decisiones y el modelo aprendido. Para la meteorología cada valor se toma de su propio sensor mientras sea válido y reciente, y si no de la entidad del tiempo; la irradiancia se estima con la altura del sol y la nubosidad cuando nada la mide.",
         "data": {
           "secondary_ph_sensor": "pH secundario",
           "secondary_orp_sensor": "ORP secundario",
           "secondary_chlorine_sensor": "Cloro libre secundario",
           "secondary_temperature_sensor": "Temperatura del agua secundaria",
           "air_temperature_sensor": "Temperatura del aire",
-          "uv_sensor": "Índice UV o irradiancia",
+          "irradiance_sensor": "Sensor de irradiancia solar",
+          "uv_sensor": "Sensor de índice UV",
+          "cloud_sensor": "Sensor de nubosidad",
           "rain_sensor": "Lluvia",
+          "weather_entity": "Entidad del tiempo",
+          "environment_max_age": "Antigüedad máxima de un dato meteorológico",
           "bathers_entity": "Personas en la piscina",
           "occupancy_entity": "Casa habitada",
-          "weather_entity": "Previsión del tiempo",
           "notify_service": "Acción de notificación",
           "import_history": "Importar el historial"
         },
@@ -205,11 +310,14 @@
           "secondary_chlorine_sensor": "Cloro libre en ppm de una segunda sonda; se muestra y se guarda como referencia.",
           "secondary_temperature_sensor": "Temperatura del agua de una segunda sonda que está en la propia piscina.",
           "air_temperature_sensor": "Temperatura del aire exterior.",
-          "uv_sensor": "Índice UV o irradiancia solar. El sol destruye el cloro: el modelo aprende cuánto.",
+          "irradiance_sensor": "Radiación solar en W/m² (un sensor en lux se convierte de forma aproximada).",
+          "uv_sensor": "Índice UV (de 0 a 11+). Un sensor de radiación solar en W/m² va en el campo de irradiancia.",
+          "cloud_sensor": "Nubosidad en %.",
           "rain_sensor": "Intensidad de lluvia o un sensor binario de lluvia de una estación meteorológica.",
+          "weather_entity": "Respaldo de lo que ningún sensor mide (temperatura, UV, nubosidad) y origen de la previsión de las próximas 24 horas.",
+          "environment_max_age": "Un sensor que lleva más tiempo sin informar se deja de lado y se usa la entidad del tiempo.",
           "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
           "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
-          "weather_entity": "Entidad weather con previsión diaria, para estimar la temperatura del agua de mañana.",
           "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant.",
           "import_history": "Arrancar el modelo de la piscina con las estadísticas a largo plazo que el recorder ya tiene de estos sensores (hasta un año). Se hace una vez, en segundo plano."
         }
@@ -252,7 +360,7 @@
       },
       "chemistry": {
         "title": "Química: reglas comunes",
-        "description": "Reglas comunes a los dos productos. El enclavamiento con la depuradora no es una opción: está siempre activo.",
+        "description": "Reglas comunes a los dos productos. PoolWise nunca dosifica sin caudal; que pare también las dosis que no ha pedido es la opción de enclavamiento de abajo.",
         "data": {
           "min_flow_minutes": "Caudal antes de fiarse de las sondas",
           "reading_max_age": "Validez de una lectura",
@@ -260,7 +368,9 @@
           "chlorine_max_ph": "pH máximo para dosificar cloro",
           "alarm_delay": "Retardo de las alarmas",
           "dose_volume_field": "Campo de volumen de la acción de dosis",
-          "dose_duration_field": "Campo de duración de la acción de dosis"
+          "dose_duration_field": "Campo de duración de la acción de dosis",
+          "interlock_all_doses": "Enclavamiento para cualquier dosis",
+          "manual_dose_flow_wait": "Caudal antes de una dosis manual"
         },
         "data_description": {
           "min_flow_minutes": "Minutos que la bomba debe llevar en marcha antes de usar las lecturas de pH y ORP.",
@@ -269,7 +379,9 @@
           "chlorine_max_ph": "El cloro solo se dosifica con el pH por debajo de esto: el ORP depende del pH y con el pH alto el cloro apenas actúa.",
           "alarm_delay": "Minutos que el pH o el ORP deben seguir fuera de su rango de alarma antes de avisar.",
           "dose_volume_field": "Nombre del campo de la acción de dosis que recibe el volumen en mL.",
-          "dose_duration_field": "Nombre del campo que recibe la duración en minutos. Vacío si la acción no lo tiene (no recomendado: la duración acota la dosis)."
+          "dose_duration_field": "Nombre del campo que recibe la duración en minutos. Vacío si la acción no lo tiene (no recomendado: la duración acota la dosis).",
+          "interlock_all_doses": "Activado: cuando la depuradora se para (o no se sabe si funciona) se paran las dos peristálticas al momento, las haya arrancado quien las haya arrancado y en cualquier modo. Desactivado: solo se paran las dosis que pidió PoolWise.",
+          "manual_dose_flow_wait": "Minutos que el agua debe llevar circulando antes de que la acción de dosis empiece a dosificar."
         }
       },
       "ph": {
@@ -393,19 +505,29 @@
         "description": "Capacidad de cada garrafa. En «ya consumido» indica lo dosificado de las garrafas puestas ahora, para seguir con tu cuenta actual.",
         "data": {
           "acid_capacity": "Capacidad de la garrafa de ácido",
+          "acid_type": "Producto para bajar el pH",
           "acid_concentration": "Concentración del ácido",
+          "acid_density": "Densidad del ácido",
           "chlorine_capacity": "Capacidad de la garrafa de cloro",
           "chlorine_concentration": "Concentración del cloro",
           "bottle_low_percent": "Garrafa baja por debajo de",
-          "bottle_low_days": "Garrafa baja con días restantes"
+          "bottle_low_days": "Garrafa baja con días restantes",
+          "bottle_low_min_history": "Historial antes de avisar por días",
+          "acid_max_flow_rate": "Caudal máximo de la bomba de ácido",
+          "chlorine_max_flow_rate": "Caudal máximo de la bomba de cloro"
         },
         "data_description": {
           "acid_capacity": "Volumen de una garrafa llena.",
-          "acid_concentration": "Opcional, para tu referencia.",
+          "acid_type": "Ácido clorhídrico (salfumán), ácido sulfúrico o bisulfato sódico seco (se dosifica en gramos, a mano).",
+          "acid_concentration": "% en peso. Vacío: la habitual del producto (33 % clorhídrico, 38 % sulfúrico, 93 % bisulfato).",
+          "acid_density": "En g/mL. Vacío: la habitual para la concentración (1,16 para clorhídrico al 33 %).",
           "chlorine_capacity": "Volumen de una garrafa llena.",
           "chlorine_concentration": "Opcional, para tu referencia.",
           "bottle_low_percent": "Una garrafa está baja cuando queda este porcentaje o menos.",
-          "bottle_low_days": "Una garrafa también está baja cuando, al ritmo medio, durará estos días o menos."
+          "bottle_low_days": "Una garrafa también está baja cuando, al ritmo medio, durará estos días o menos.",
+          "bottle_low_min_history": "Días de historial de consumo necesarios para que la garrafa avise por días restantes; hasta entonces solo avisa por porcentaje.",
+          "acid_max_flow_rate": "Lo máximo que puede dar la bomba, en mL/min (105 en una EZO-PMP). El contador no puede haber dosificado más que esto durante el tiempo que la bomba giró: lo que lo supere se recorta y se anota.",
+          "chlorine_max_flow_rate": "Lo máximo que puede dar la bomba, en mL/min (105 en una EZO-PMP)."
         }
       },
       "verify_probe": {
@@ -432,7 +554,12 @@
     "error": {
       "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
       "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
-      "min_above_max": "El máximo no puede ser menor que el mínimo."
+      "min_above_max": "El máximo no puede ser menor que el mínimo.",
+      "pool_shape_required": "Elige la forma de la piscina.",
+      "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
+      "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
+      "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
+      "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano."
     },
     "progress": {
       "verify_wait": "Esperando una lectura estable en la solución de {standard}…"
@@ -1246,6 +1373,326 @@
       },
       "chlorine_days_remaining": {
         "name": "Días restantes"
+      },
+      "water_surface": {
+        "name": "Superficie del agua"
+      },
+      "pool_volume": {
+        "name": "Volumen de la piscina",
+        "state_attributes": {
+          "source": {
+            "name": "Origen",
+            "state": {
+              "calculated": "Calculado",
+              "manual": "Puesto a mano",
+              "learned": "Aprendido"
+            }
+          },
+          "calculated": {
+            "name": "Calculado"
+          },
+          "manual": {
+            "name": "Puesto a mano"
+          },
+          "learned": {
+            "name": "Aprendido"
+          },
+          "inputs": {
+            "name": "Medidas"
+          }
+        }
+      },
+      "mean_depth": {
+        "name": "Profundidad media"
+      },
+      "turnover_time": {
+        "name": "Tiempo de renovación"
+      },
+      "turnovers_today": {
+        "name": "Renovaciones previstas hoy",
+        "state_attributes": {
+          "guaranteed_hours": {
+            "name": "Horas garantizadas"
+          },
+          "with_maximum_hours": {
+            "name": "Con las horas máximas"
+          },
+          "done_today": {
+            "name": "Hechas hoy"
+          },
+          "pump_flow": {
+            "name": "Caudal de la bomba"
+          }
+        }
+      },
+      "learned_volume": {
+        "name": "Volumen aprendido",
+        "state_attributes": {
+          "confidence": {
+            "name": "Confianza",
+            "state": {
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta"
+            }
+          },
+          "samples": {
+            "name": "Muestras"
+          },
+          "spread": {
+            "name": "Dispersión"
+          },
+          "configured": {
+            "name": "Volumen configurado"
+          },
+          "deviation_percent": {
+            "name": "Desviación"
+          },
+          "accepted": {
+            "name": "En uso"
+          }
+        }
+      },
+      "acid_suggested_dose": {
+        "name": "Dosis de ácido sugerida",
+        "state_attributes": {
+          "reason": {
+            "name": "Por qué no se conoce",
+            "state": {
+              "no_volume": "Falta el volumen de la piscina",
+              "no_ph": "No hay un pH válido"
+            }
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "add_now": {
+            "name": "Echar ahora (la mitad)"
+          },
+          "ph_from": {
+            "name": "pH actual"
+          },
+          "ph_target": {
+            "name": "pH objetivo"
+          },
+          "ph_measured_at": {
+            "name": "pH medido a las"
+          },
+          "volume_m3": {
+            "name": "Volumen usado"
+          },
+          "volume_source": {
+            "name": "Origen del volumen"
+          },
+          "total_alkalinity": {
+            "name": "Alcalinidad total usada"
+          },
+          "total_alkalinity_assumed": {
+            "name": "Alcalinidad supuesta"
+          },
+          "total_alkalinity_measured_at": {
+            "name": "Alcalinidad medida el"
+          },
+          "cyanuric_acid": {
+            "name": "Ácido cianúrico usado"
+          },
+          "cyanuric_acid_assumed": {
+            "name": "Ácido cianúrico supuesto"
+          },
+          "water_temperature": {
+            "name": "Temperatura del agua"
+          },
+          "acid_type": {
+            "name": "Producto"
+          },
+          "concentration": {
+            "name": "Concentración"
+          },
+          "safety_note": {
+            "name": "Nota de seguridad"
+          }
+        }
+      },
+      "acid_dose": {
+        "name": "Dosis de ácido en curso",
+        "state": {
+          "idle": "En reposo",
+          "dosing": "Dosificando",
+          "no_flow": "Dosificando sin caudal"
+        },
+        "state_attributes": {
+          "volume_ml": {
+            "name": "Volumen dosificado"
+          },
+          "target_ml": {
+            "name": "Volumen objetivo"
+          },
+          "started_at": {
+            "name": "Inicio"
+          },
+          "origin": {
+            "name": "Origen",
+            "state": {
+              "poolwise_auto": "PoolWise, automática",
+              "poolwise_manual": "PoolWise, manual",
+              "external": "Externa",
+              "manual_log": "Echada a mano"
+            }
+          },
+          "mode": {
+            "name": "Modo",
+            "state": {
+              "off": "Apagado",
+              "shadow": "Sombra",
+              "auto": "Automático"
+            }
+          },
+          "remaining_minutes": {
+            "name": "Minutos restantes"
+          },
+          "last_dose": {
+            "name": "Última dosis"
+          },
+          "warning": {
+            "name": "Aviso"
+          }
+        }
+      },
+      "chlorine_dose": {
+        "name": "Dosis de cloro en curso",
+        "state": {
+          "idle": "En reposo",
+          "dosing": "Dosificando",
+          "no_flow": "Dosificando sin caudal"
+        },
+        "state_attributes": {
+          "volume_ml": {
+            "name": "Volumen dosificado"
+          },
+          "target_ml": {
+            "name": "Volumen objetivo"
+          },
+          "started_at": {
+            "name": "Inicio"
+          },
+          "origin": {
+            "name": "Origen",
+            "state": {
+              "poolwise_auto": "PoolWise, automática",
+              "poolwise_manual": "PoolWise, manual",
+              "external": "Externa",
+              "manual_log": "Echada a mano"
+            }
+          },
+          "mode": {
+            "name": "Modo",
+            "state": {
+              "off": "Apagado",
+              "shadow": "Sombra",
+              "auto": "Automático"
+            }
+          },
+          "remaining_minutes": {
+            "name": "Minutos restantes"
+          },
+          "last_dose": {
+            "name": "Última dosis"
+          },
+          "warning": {
+            "name": "Aviso"
+          }
+        }
+      },
+      "air_temperature": {
+        "name": "Temperatura del aire",
+        "state_attributes": {
+          "source": {
+            "name": "Origen",
+            "state": {
+              "sensor": "Sensor propio",
+              "weather": "Entidad del tiempo",
+              "estimated": "Estimado"
+            }
+          },
+          "source_entity": {
+            "name": "Entidad de origen"
+          },
+          "condition": {
+            "name": "Tiempo"
+          }
+        }
+      },
+      "irradiance": {
+        "name": "Irradiancia solar",
+        "state_attributes": {
+          "source": {
+            "name": "Origen",
+            "state": {
+              "sensor": "Sensor propio",
+              "weather": "Entidad del tiempo",
+              "estimated": "Estimado"
+            }
+          },
+          "source_entity": {
+            "name": "Entidad de origen"
+          }
+        }
+      },
+      "uv_index": {
+        "name": "Índice UV",
+        "state_attributes": {
+          "source": {
+            "name": "Origen",
+            "state": {
+              "sensor": "Sensor propio",
+              "weather": "Entidad del tiempo",
+              "estimated": "Estimado"
+            }
+          },
+          "source_entity": {
+            "name": "Entidad de origen"
+          }
+        }
+      },
+      "irradiation_today": {
+        "name": "Irradiación solar de hoy",
+        "state_attributes": {
+          "day": {
+            "name": "Día"
+          },
+          "yesterday": {
+            "name": "Ayer"
+          }
+        }
+      },
+      "forecast_24h": {
+        "name": "Previsión a 24 horas",
+        "state_attributes": {
+          "max_temperature": {
+            "name": "Temperatura máxima"
+          },
+          "irradiation": {
+            "name": "Irradiación estimada"
+          },
+          "uv_max": {
+            "name": "Índice UV máximo"
+          },
+          "rain_probability": {
+            "name": "Probabilidad de lluvia"
+          },
+          "forecast_type": {
+            "name": "Tipo de previsión"
+          },
+          "updated_at": {
+            "name": "Actualizada a las"
+          },
+          "condition": {
+            "name": "Tiempo ahora"
+          }
+        }
+      },
+      "evaporation": {
+        "name": "Evaporación estimada"
       }
     },
     "binary_sensor": {
@@ -1345,6 +1792,12 @@
       },
       "chlorine_new_bottle": {
         "name": "Garrafa nueva"
+      },
+      "acid_dose_suggested": {
+        "name": "Echar ácido sugerido"
+      },
+      "chlorine_dose_suggested": {
+        "name": "Echar cloro sugerido"
       }
     },
     "number": {
@@ -1374,6 +1827,12 @@
             "name": "Medida a las"
           }
         }
+      },
+      "reference_total_alkalinity": {
+        "name": "Alcalinidad total (análisis)"
+      },
+      "reference_cyanuric_acid": {
+        "name": "Ácido cianúrico (análisis)"
       }
     },
     "select": {
@@ -1399,6 +1858,14 @@
           "off": "Apagado",
           "shadow": "Sombra",
           "auto": "Automático"
+        }
+      },
+      "environment_mode": {
+        "name": "Meteorología en la previsión",
+        "state": {
+          "off": "Apagada",
+          "shadow": "Sombra",
+          "active": "Activa"
         }
       }
     },
@@ -1443,6 +1910,35 @@
       "options": {
         "acid": "Ácido (pH)",
         "chlorine": "Cloro (ORP)"
+      }
+    },
+    "pool_shape": {
+      "options": {
+        "rectangular": "Rectangular",
+        "oval": "Ovalada",
+        "round": "Redonda",
+        "l_shaped": "En L",
+        "freeform": "Forma libre"
+      }
+    },
+    "pool_profile": {
+      "options": {
+        "slope": "Pendiente continua",
+        "flat_slope_flat": "Plano, pendiente, plano",
+        "uniform": "Profundidad uniforme"
+      }
+    },
+    "acid_type": {
+      "options": {
+        "hydrochloric": "Ácido clorhídrico (salfumán)",
+        "sulfuric": "Ácido sulfúrico",
+        "sodium_bisulfate": "Bisulfato sódico (seco)"
+      }
+    },
+    "learned_volume_action": {
+      "options": {
+        "accept": "Usar el volumen aprendido",
+        "ignore": "Mantener el volumen configurado"
       }
     }
   },
@@ -1491,7 +1987,7 @@
     },
     "dose": {
       "name": "Dosis manual",
-      "description": "Dosifica ahora un volumen de un producto. Respeta el enclavamiento y los topes: se rechaza si la depuradora no está en marcha, si se está dosificando el otro producto o se acaba de dosificar, por encima de la dosis máxima o de lo que queda del tope diario.",
+      "description": "Dosifica ahora un producto, de forma segura. Si la depuradora está parada arranca un Boost que cubre la dosis, la espera de mezcla y una lectura válida, y espera a que el agua circule antes de dosificar. Respeta el enclavamiento, los topes y los bloqueos, y termina con error si la dosis no se puede dar o se interrumpe. La respuesta se mide tras la espera de mezcla y se usa para aprender.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -1503,13 +1999,25 @@
         },
         "volume": {
           "name": "Volumen",
-          "description": "Volumen que se dosifica, en mL."
+          "description": "Volumen que se dosifica, en mL. No hace falta con la dosis sugerida."
+        },
+        "use_suggested": {
+          "name": "Usar la dosis sugerida",
+          "description": "Dosifica lo que PoolWise sugiere, recortado a la dosis máxima y a lo que queda del tope diario."
+        },
+        "half": {
+          "name": "La mitad",
+          "description": "Con la dosis sugerida, echar solo la mitad ahora (activado por defecto)."
+        },
+        "duration_min": {
+          "name": "Duración",
+          "description": "Minutos en los que se reparte el volumen. Vacío: según el caudal de la bomba."
         }
       }
     },
     "reference_reading": {
       "name": "Medida de referencia",
-      "description": "Introduce medidas hechas con un kit o un fotómetro. El pH y el ORP se comparan con lo que leen las sondas con caudal en los últimos 30 minutos: un desvío mayor que la tolerancia marca la sonda como descalibrada.",
+      "description": "Introduce medidas hechas con un kit o un fotómetro. El pH y el ORP se comparan con lo que leen las sondas con caudal en los últimos 30 minutos: un desvío mayor que la tolerancia marca la sonda como descalibrada. La alcalinidad total y el ácido cianúrico se guardan para la dosis de ácido sugerida.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -1526,6 +2034,14 @@
         "free_chlorine": {
           "name": "Cloro libre",
           "description": "Cloro libre, en ppm."
+        },
+        "total_alkalinity": {
+          "name": "Alcalinidad total",
+          "description": "En ppm de CaCO₃."
+        },
+        "cyanuric_acid": {
+          "name": "Ácido cianúrico",
+          "description": "Estabilizante, en ppm."
         }
       }
     },
@@ -1574,6 +2090,50 @@
           "description": "pH u ORP."
         }
       }
+    },
+    "log_manual_dose": {
+      "name": "Apuntar una dosis manual",
+      "description": "Apunta una dosis echada a mano en la piscina. Cuenta en el total de hoy, aparece en las gráficas y su respuesta se mide como la de cualquier otra dosis.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "product": {
+          "name": "Producto",
+          "description": "Ácido (pH) o cloro (ORP)."
+        },
+        "volume": {
+          "name": "Cantidad",
+          "description": "Lo que se ha echado, en mL (gramos si el producto es seco)."
+        },
+        "time": {
+          "name": "Hora",
+          "description": "Cuándo se echó. Vacío: ahora."
+        }
+      }
+    },
+    "adjust_bottle": {
+      "name": "Ajustar una garrafa",
+      "description": "Corrige lo que queda en una garrafa sin tocar las estadísticas ni el aprendizaje. Indica lo consumido o lo que queda. Para poner una garrafa nueva usa Garrafa nueva.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "product": {
+          "name": "Producto",
+          "description": "Ácido (pH) o cloro (ORP)."
+        },
+        "consumed": {
+          "name": "Consumido",
+          "description": "Volumen consumido de la garrafa, en mL."
+        },
+        "remaining": {
+          "name": "Restante",
+          "description": "Volumen que queda en la garrafa, en mL."
+        }
+      }
     }
   },
   "exceptions": {
@@ -1581,13 +2141,13 @@
       "message": "No hay una lectura de la sonda tomada con caudal en los últimos 30 minutos con la que comparar. Introduce la referencia con la bomba en marcha."
     },
     "reference_empty": {
-      "message": "Indica al menos una medida: pH, ORP o cloro libre."
+      "message": "Indica al menos una medida: pH, ORP, cloro libre, alcalinidad total o ácido cianúrico."
     },
     "dose_not_configured": {
       "message": "La acción de dosis de este producto no está configurada."
     },
     "dose_pump_stopped": {
-      "message": "La depuradora no está en marcha: no se dosifica sin caudal."
+      "message": "La depuradora no está en marcha y PoolWise no tiene un interruptor de bomba para arrancarla: no se dosifica sin caudal."
     },
     "dose_above_maximum": {
       "message": "El volumen supera la dosis máxima de {maximum} mL."
@@ -1609,6 +2169,125 @@
     },
     "entry_required": {
       "message": "Hay más de una piscina: indica para qué entrada de PoolWise es la acción."
+    },
+    "dose_volume_required": {
+      "message": "Indica un volumen, o pide la dosis sugerida."
+    },
+    "dose_no_suggestion": {
+      "message": "Ahora no hay dosis sugerida: la lectura está en rango, o no hay una lectura válida."
+    },
+    "dose_blocked": {
+      "message": "Este producto está bloqueado: sus dosis no hicieron efecto. Revísalo y pulsa Reanudar."
+    },
+    "dose_probe_not_trusted": {
+      "message": "La sonda de este producto no es fiable o se está verificando: no se dosifica con sus lecturas."
+    },
+    "dose_no_flow": {
+      "message": "El agua no ha empezado a circular: no se ha dado la dosis."
+    },
+    "dose_interrupted": {
+      "message": "La depuradora se ha parado durante la dosis: el enclavamiento la ha interrumpido antes de completarse."
+    },
+    "dose_not_started": {
+      "message": "La bomba dosificadora no ha arrancado: no se ha dado la dosis."
+    },
+    "time_in_future": {
+      "message": "La hora de la dosis no puede estar en el futuro."
+    },
+    "adjust_empty": {
+      "message": "Indica lo consumido o lo que queda."
+    }
+  },
+  "issues": {
+    "pool_geometry_missing": {
+      "title": "{name}: indica a PoolWise el tamaño de la piscina",
+      "fix_flow": {
+        "step": {
+          "pool": {
+            "title": "Piscina: forma y volumen",
+            "description": "PoolWise no conoce el volumen de la piscina, así que no puede sugerir dosis. Indica su forma y sus medidas (o el volumen a mano). Puedes cambiarlas después en la sección Piscina de las opciones.",
+            "data": {
+              "pool_shape": "Forma",
+              "pool_length": "Largo",
+              "pool_width": "Ancho",
+              "pool_diameter": "Diámetro",
+              "pool_surface": "Superficie a mano",
+              "pool_depth_min": "Profundidad mínima",
+              "pool_depth_max": "Profundidad máxima",
+              "pool_profile": "Perfil del fondo",
+              "pool_shallow_percent": "Parte plana poco honda",
+              "pool_deep_percent": "Parte plana honda",
+              "pool_steps_radius": "Escalera romana: radio",
+              "pool_steps_surface": "Escalera: superficie a mano",
+              "pool_steps_depth": "Escalera: profundidad media",
+              "pool_extra_surface": "Otras ampliaciones",
+              "pool_volume": "Volumen a mano",
+              "pump_flow": "Caudal de la bomba"
+            },
+            "data_description": {
+              "pool_shape": "Rectangular, ovalada, redonda, en L o libre.",
+              "pool_length": "Piscinas rectangulares y ovaladas, en metros.",
+              "pool_width": "Piscinas rectangulares y ovaladas, en metros.",
+              "pool_diameter": "Piscinas redondas, en metros.",
+              "pool_surface": "Piscinas en L y de forma libre: superficie del agua en m², sin escaleras ni ampliaciones.",
+              "pool_depth_min": "Profundidad del agua en la parte menos honda, en metros.",
+              "pool_depth_max": "Profundidad del agua en la parte más honda, en metros.",
+              "pool_profile": "Pendiente continua de un extremo a otro; plano, pendiente y plano; o la misma profundidad en todas partes (la media de las dos).",
+              "pool_shallow_percent": "Fondo plano-pendiente-plano: parte del largo que es plana en la profundidad mínima.",
+              "pool_deep_percent": "Fondo plano-pendiente-plano: parte del largo que es plana en la profundidad máxima.",
+              "pool_steps_radius": "La escalera romana (omega) añade un semicírculo de este radio, en metros.",
+              "pool_steps_surface": "Superficie que añade la escalera, en m², en lugar del radio.",
+              "pool_steps_depth": "Profundidad media del agua sobre la escalera. Vacío: la mitad de la profundidad mínima.",
+              "pool_extra_surface": "Cualquier otra superficie que añadir, en m², a la profundidad media de la piscina.",
+              "pool_volume": "Si conoces el volumen (por el constructor o el contador de agua), ponlo en m³: manda sobre el cálculo.",
+              "pump_flow": "Caudal real de la depuradora en m³/h, para saber cuánto tarda una renovación de todo el volumen."
+            }
+          }
+        },
+        "error": {
+          "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+          "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
+          "min_above_max": "El máximo no puede ser menor que el mínimo.",
+          "pool_shape_required": "Elige la forma de la piscina.",
+          "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
+          "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
+          "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
+          "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano."
+        },
+        "abort": {
+          "entry_missing": "La entrada de PoolWise no está cargada."
+        }
+      }
+    },
+    "learned_volume_differs": {
+      "title": "{name}: el volumen aprendido no coincide con el configurado",
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "¿Qué volumen es el correcto?",
+            "description": "Por la respuesta del pH a las dosis de ácido, PoolWise calcula un volumen de {learned} m³, y hay configurados {configured} m³. Si la alcalinidad total introducida es correcta, el volumen aprendido suele ser el bueno. Puedes usarlo a partir de ahora, o mantener el configurado (PoolWise solo volverá a preguntar si el volumen aprendido cambia bastante).",
+            "data": {
+              "action": "Qué hacer"
+            },
+            "data_description": {
+              "action": "Las medidas configuradas no se cambian en ningún caso."
+            }
+          }
+        },
+        "error": {
+          "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+          "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
+          "min_above_max": "El máximo no puede ser menor que el mínimo.",
+          "pool_shape_required": "Elige la forma de la piscina.",
+          "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
+          "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
+          "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
+          "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano."
+        },
+        "abort": {
+          "entry_missing": "La entrada de PoolWise no está cargada."
+        }
+      }
     }
   }
 }

@@ -49,6 +49,8 @@ export interface PoolWiseConfig {
     ph?: string | null;
     orp?: string | null;
     water_temperature?: string | null;
+    /** Weather entity: its state is the condition. */
+    weather?: string | null;
   };
   settings: {
     ph: ProbeSettings;
@@ -58,7 +60,24 @@ export interface PoolWiseConfig {
     /** Minutes of pump before a reading counts as valid. */
     min_flow_minutes?: number;
     temperature_min_run?: number;
+    /** What each product has: a peristaltic pump, a bottle to draw. */
+    dosing?: Partial<Record<Product, { pump?: boolean; bottle?: boolean }>>;
   };
+}
+
+export type Product = "acid" | "chlorine";
+export type DosingAnimation = "off" | "simple" | "full";
+export type DoseOrigin = "poolwise_auto" | "poolwise_manual" | "external" | "manual_log";
+
+/** One dose of the log of the integration (`poolwise/doses`). */
+export interface DoseRecord {
+  product: Product;
+  started_at: string;
+  ended_at?: string | null;
+  volume_ml: number;
+  target_ml?: number | null;
+  origin?: DoseOrigin | string | null;
+  response?: number | null;
 }
 
 export interface EntryInfo {
@@ -83,6 +102,11 @@ export interface StatusCardConfig {
   show_bottles?: boolean;
   show_probes?: boolean;
   show_explanation?: boolean;
+  show_weather?: boolean;
+  /** Dose animations: off, simple (bubbles) or full (dosers too). */
+  dosing_animation?: DosingAnimation;
+  /** Keep the level asked for even on a device that looks slow. */
+  force_animation?: boolean;
 }
 
 export interface ChartCardConfig {

@@ -15,6 +15,7 @@ from custom_components.poolwise.const import (
     CONF_ACID_COUNTER,
     CONF_ACID_INITIAL_CONSUMED,
     CONF_ACID_STOP_ACTION,
+    CONF_CHLORINE_COUNTER,
     CONF_CHLORINE_INITIAL_CONSUMED,
     CONF_DEADLINE,
     CONF_MAX_HOURS,
@@ -22,6 +23,11 @@ from custom_components.poolwise.const import (
     CONF_NOTIFY_SERVICE,
     CONF_OCCUPANCY_ENTITY,
     CONF_PH_SENSOR,
+    CONF_POOL_DEPTH_MAX,
+    CONF_POOL_DEPTH_MIN,
+    CONF_POOL_LENGTH,
+    CONF_POOL_SHAPE,
+    CONF_POOL_WIDTH,
     CONF_PUMP_RUNNING_ENTITY,
     CONF_PUMP_SWITCH,
     CONF_WATER_TEMPERATURE_SENSOR,
@@ -30,7 +36,14 @@ from custom_components.poolwise.const import (
     PRODUCT_CHLORINE,
 )
 
-from .conftest import ACID_STOP, PUMP, WATER, set_sources, setup_entry
+from .conftest import (
+    ACID_STOP,
+    CHLORINE_COUNTER,
+    PUMP,
+    WATER,
+    set_sources,
+    setup_entry,
+)
 
 
 async def test_full_flow_with_migrated_bottles(hass: HomeAssistant) -> None:
@@ -67,7 +80,29 @@ async def test_full_flow_with_migrated_bottles(hass: HomeAssistant) -> None:
     assert result["errors"] == {CONF_ACID_STOP_ACTION: "invalid_action"}
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_PH_SENSOR: "sensor.ph", CONF_ACID_STOP_ACTION: ACID_STOP},
+        {
+            CONF_PH_SENSOR: "sensor.ph",
+            CONF_ACID_STOP_ACTION: ACID_STOP,
+            CONF_CHLORINE_COUNTER: CHLORINE_COUNTER,
+        },
+    )
+    assert result["step_id"] == "pool"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_POOL_SHAPE: "rectangular", CONF_POOL_LENGTH: 8}
+    )
+    assert result["errors"] == {
+        CONF_POOL_WIDTH: "pool_measure_required",
+        CONF_POOL_DEPTH_MAX: "pool_depth_required",
+    }
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_POOL_SHAPE: "rectangular",
+            CONF_POOL_LENGTH: 8,
+            CONF_POOL_WIDTH: 4,
+            CONF_POOL_DEPTH_MIN: 1.05,
+            CONF_POOL_DEPTH_MAX: 1.6,
+        },
     )
     assert result["step_id"] == "environment"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
@@ -88,6 +123,7 @@ async def test_full_flow_with_migrated_bottles(hass: HomeAssistant) -> None:
     assert options[CONF_OCCUPANCY_ENTITY] is None
     assert options[CONF_NOTIFY_SERVICE] is None
     assert options[CONF_MIN_HOURS] == 2.0
+    assert options[CONF_POOL_LENGTH] == 8
     await hass.async_block_till_done()
 
     coordinator = result["result"].runtime_data

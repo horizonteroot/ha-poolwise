@@ -44,21 +44,26 @@ from .const import (
     CONF_ACID_CONCENTRATION,
     CONF_ACID_COUNTER,
     CONF_ACID_DAILY_LIMIT,
+    CONF_ACID_DENSITY,
     CONF_ACID_DOSE_ACTION,
     CONF_ACID_FIXED_DOSE,
     CONF_ACID_FLOW_RATE,
     CONF_ACID_INITIAL_CONSUMED,
     CONF_ACID_MAX_DOSE,
+    CONF_ACID_MAX_FLOW_RATE,
     CONF_ACID_MIN_DOSE,
     CONF_ACID_MIN_EFFECT,
     CONF_ACID_MIXING_MINUTES,
     CONF_ACID_PUMP_STATE,
+    CONF_ACID_SCALE,
     CONF_ACID_STOP_ACTION,
+    CONF_ACID_TYPE,
     CONF_AIR_TEMPERATURE_SENSOR,
     CONF_ALARM_DELAY,
     CONF_AWAY_HOURS,
     CONF_BATHERS_ENTITY,
     CONF_BOTTLE_LOW_DAYS,
+    CONF_BOTTLE_LOW_MIN_HISTORY,
     CONF_BOTTLE_LOW_PERCENT,
     CONF_CHLORINE_CAPACITY,
     CONF_CHLORINE_CONCENTRATION,
@@ -69,22 +74,29 @@ from .const import (
     CONF_CHLORINE_FLOW_RATE,
     CONF_CHLORINE_INITIAL_CONSUMED,
     CONF_CHLORINE_MAX_DOSE,
+    CONF_CHLORINE_MAX_FLOW_RATE,
     CONF_CHLORINE_MAX_PH,
     CONF_CHLORINE_MIN_DOSE,
     CONF_CHLORINE_MIN_EFFECT,
     CONF_CHLORINE_MIXING_MINUTES,
     CONF_CHLORINE_PUMP_STATE,
+    CONF_CHLORINE_SCALE,
     CONF_CHLORINE_STOP_ACTION,
+    CONF_CLOUD_SENSOR,
     CONF_DAY_START,
     CONF_DEADLINE,
     CONF_DIVISOR,
     CONF_DOSE_DURATION_FIELD,
     CONF_DOSE_VOLUME_FIELD,
+    CONF_ENVIRONMENT_MAX_AGE,
     CONF_FALLBACK_HOURS,
     CONF_FLAT_HOURS,
     CONF_IMPORT_HISTORY,
+    CONF_INTERLOCK_ALL_DOSES,
+    CONF_IRRADIANCE_SENSOR,
     CONF_LOW_CONFIDENCE_POLICY,
     CONF_MANAGE_SWITCH,
+    CONF_MANUAL_DOSE_FLOW_WAIT,
     CONF_MAX_HOURS,
     CONF_MIN_FLOW_MINUTES,
     CONF_MIN_HOURS,
@@ -123,8 +135,24 @@ from .const import (
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
     CONF_PLAN_SENSOR,
+    CONF_POOL_DEEP_PERCENT,
+    CONF_POOL_DEPTH_MAX,
+    CONF_POOL_DEPTH_MIN,
+    CONF_POOL_DIAMETER,
+    CONF_POOL_EXTRA_SURFACE,
+    CONF_POOL_LENGTH,
+    CONF_POOL_PROFILE,
+    CONF_POOL_SHALLOW_PERCENT,
+    CONF_POOL_SHAPE,
+    CONF_POOL_STEPS_DEPTH,
+    CONF_POOL_STEPS_RADIUS,
+    CONF_POOL_STEPS_SURFACE,
+    CONF_POOL_SURFACE,
+    CONF_POOL_VOLUME,
+    CONF_POOL_WIDTH,
     CONF_PROBE_WARNING_DAYS,
     CONF_PRODUCT_GAP,
+    CONF_PUMP_FLOW,
     CONF_PUMP_POWER_THRESHOLD,
     CONF_PUMP_RUNNING_ENTITY,
     CONF_PUMP_SWITCH,
@@ -155,7 +183,18 @@ from .const import (
     SUGGESTED_ACTIONS,
     SUGGESTED_ENTITIES,
 )
+from .model.acid import ACID_TYPES
 from .model.chemistry import LOW_CONFIDENCE_MINIMUM, LOW_CONFIDENCE_STOP
+from .model.geometry import (
+    PROFILE_FLAT_SLOPE_FLAT,
+    PROFILES,
+    SHAPE_FREEFORM,
+    SHAPE_L,
+    SHAPE_OVAL,
+    SHAPE_RECTANGULAR,
+    SHAPE_ROUND,
+    SHAPES,
+)
 from .model.probes import PROBE_TYPES
 
 ON_OFF_DOMAINS = ["binary_sensor", "input_boolean", "switch"]
@@ -191,6 +230,8 @@ MINUTES = UnitOfTime.MINUTES
 CELSIUS = UnitOfTemperature.CELSIUS
 MILLILITERS = UnitOfVolume.MILLILITERS
 MILLIVOLT = UnitOfElectricPotential.MILLIVOLT
+METERS = "m"
+SQUARE_METERS = "m²"
 
 # Selector of every field of the flows. A field is required when it is in
 # REQUIRED_FIELDS; any other can be left empty (stored as None).
@@ -222,7 +263,29 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_SECONDARY_CHLORINE_SENSOR: lambda: _entity("sensor"),
     CONF_SECONDARY_TEMPERATURE_SENSOR: lambda: _entity("sensor"),
     CONF_AIR_TEMPERATURE_SENSOR: lambda: _entity("sensor"),
+    CONF_IRRADIANCE_SENSOR: lambda: _entity("sensor"),
     CONF_UV_SENSOR: lambda: _entity("sensor"),
+    CONF_CLOUD_SENSOR: lambda: _entity("sensor"),
+    CONF_ENVIRONMENT_MAX_AGE: lambda: _number(1, 720, 1, MINUTES),
+    CONF_ACID_SCALE: lambda: _entity("sensor"),
+    CONF_CHLORINE_SCALE: lambda: _entity("sensor"),
+    # Pool
+    CONF_POOL_SHAPE: lambda: _select(SHAPES, "pool_shape"),
+    CONF_POOL_LENGTH: lambda: _number(0.5, 100, 0.01, METERS),
+    CONF_POOL_WIDTH: lambda: _number(0.5, 50, 0.01, METERS),
+    CONF_POOL_DIAMETER: lambda: _number(0.5, 50, 0.01, METERS),
+    CONF_POOL_SURFACE: lambda: _number(0.5, 5000, 0.1, SQUARE_METERS),
+    CONF_POOL_DEPTH_MIN: lambda: _number(0.1, 6, 0.01, METERS),
+    CONF_POOL_DEPTH_MAX: lambda: _number(0.1, 6, 0.01, METERS),
+    CONF_POOL_PROFILE: lambda: _select(PROFILES, "pool_profile"),
+    CONF_POOL_SHALLOW_PERCENT: lambda: _number(0, 100, 1, PERCENTAGE),
+    CONF_POOL_DEEP_PERCENT: lambda: _number(0, 100, 1, PERCENTAGE),
+    CONF_POOL_STEPS_RADIUS: lambda: _number(0.1, 10, 0.01, METERS),
+    CONF_POOL_STEPS_SURFACE: lambda: _number(0.1, 200, 0.1, SQUARE_METERS),
+    CONF_POOL_STEPS_DEPTH: lambda: _number(0.05, 3, 0.01, METERS),
+    CONF_POOL_EXTRA_SURFACE: lambda: _number(0.1, 1000, 0.1, SQUARE_METERS),
+    CONF_POOL_VOLUME: lambda: _number(0.5, 5000, 0.1, "m³"),
+    CONF_PUMP_FLOW: lambda: _number(0.5, 200, 0.1, "m³/h"),
     CONF_RAIN_SENSOR: lambda: _entity(["sensor", "binary_sensor"]),
     CONF_BATHERS_ENTITY: lambda: _entity(ON_OFF_DOMAINS),
     CONF_OCCUPANCY_ENTITY: lambda: _entity(ON_OFF_DOMAINS),
@@ -253,6 +316,11 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_CHLORINE_INITIAL_CONSUMED: lambda: _number(0, 1000000, 1, MILLILITERS),
     CONF_BOTTLE_LOW_PERCENT: lambda: _number(0, 90, 1, PERCENTAGE),
     CONF_BOTTLE_LOW_DAYS: lambda: _number(0, 90, 1, UnitOfTime.DAYS),
+    CONF_BOTTLE_LOW_MIN_HISTORY: lambda: _number(0, 60, 1, UnitOfTime.DAYS),
+    CONF_ACID_TYPE: lambda: _select(ACID_TYPES, "acid_type"),
+    CONF_ACID_DENSITY: lambda: _number(0.5, 2.5, 0.001, "g/mL"),
+    CONF_ACID_MAX_FLOW_RATE: lambda: _number(1, 1000, 1, "mL/min"),
+    CONF_CHLORINE_MAX_FLOW_RATE: lambda: _number(1, 1000, 1, "mL/min"),
     # Chemistry
     CONF_MIN_FLOW_MINUTES: lambda: _number(1, 120, 1, MINUTES),
     CONF_READING_MAX_AGE: lambda: _number(1, 120, 1, MINUTES),
@@ -261,6 +329,8 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_ALARM_DELAY: lambda: _number(0, 720, 1, MINUTES),
     CONF_DOSE_VOLUME_FIELD: TextSelector,
     CONF_DOSE_DURATION_FIELD: TextSelector,
+    CONF_INTERLOCK_ALL_DOSES: BooleanSelector,
+    CONF_MANUAL_DOSE_FLOW_WAIT: lambda: _number(0, 60, 0.5, MINUTES),
     CONF_PH_SETPOINT: lambda: _number(6.5, 8.5, 0.05, "pH"),
     CONF_PH_HYSTERESIS: lambda: _number(0.02, 1, 0.01, "pH"),
     CONF_PH_BAND_LOW: lambda: _number(6, 9, 0.05, "pH"),
@@ -335,6 +405,26 @@ STEP_CONTROLLER = (
     CONF_CHLORINE_STOP_ACTION,
     CONF_PH_CALIBRATION_BUTTONS,
     CONF_ORP_CALIBRATION_BUTTONS,
+    CONF_ACID_SCALE,
+    CONF_CHLORINE_SCALE,
+)
+STEP_POOL = (
+    CONF_POOL_SHAPE,
+    CONF_POOL_LENGTH,
+    CONF_POOL_WIDTH,
+    CONF_POOL_DIAMETER,
+    CONF_POOL_SURFACE,
+    CONF_POOL_DEPTH_MIN,
+    CONF_POOL_DEPTH_MAX,
+    CONF_POOL_PROFILE,
+    CONF_POOL_SHALLOW_PERCENT,
+    CONF_POOL_DEEP_PERCENT,
+    CONF_POOL_STEPS_RADIUS,
+    CONF_POOL_STEPS_SURFACE,
+    CONF_POOL_STEPS_DEPTH,
+    CONF_POOL_EXTRA_SURFACE,
+    CONF_POOL_VOLUME,
+    CONF_PUMP_FLOW,
 )
 STEP_ENVIRONMENT = (
     CONF_SECONDARY_PH_SENSOR,
@@ -342,11 +432,14 @@ STEP_ENVIRONMENT = (
     CONF_SECONDARY_CHLORINE_SENSOR,
     CONF_SECONDARY_TEMPERATURE_SENSOR,
     CONF_AIR_TEMPERATURE_SENSOR,
+    CONF_IRRADIANCE_SENSOR,
     CONF_UV_SENSOR,
+    CONF_CLOUD_SENSOR,
     CONF_RAIN_SENSOR,
+    CONF_WEATHER_ENTITY,
+    CONF_ENVIRONMENT_MAX_AGE,
     CONF_BATHERS_ENTITY,
     CONF_OCCUPANCY_ENTITY,
-    CONF_WEATHER_ENTITY,
     CONF_NOTIFY_SERVICE,
     CONF_IMPORT_HISTORY,
 )
@@ -368,15 +461,21 @@ STEP_FILTRATION = (
 )
 STEP_BOTTLES = (
     CONF_ACID_CAPACITY,
+    CONF_ACID_TYPE,
     CONF_ACID_CONCENTRATION,
+    CONF_ACID_DENSITY,
     CONF_CHLORINE_CAPACITY,
     CONF_CHLORINE_CONCENTRATION,
     CONF_BOTTLE_LOW_PERCENT,
     CONF_BOTTLE_LOW_DAYS,
+    CONF_BOTTLE_LOW_MIN_HISTORY,
+    CONF_ACID_MAX_FLOW_RATE,
+    CONF_CHLORINE_MAX_FLOW_RATE,
 )
 STEP_BOTTLES_INITIAL = (
     CONF_ACID_CAPACITY,
     CONF_ACID_INITIAL_CONSUMED,
+    CONF_ACID_TYPE,
     CONF_ACID_CONCENTRATION,
     CONF_CHLORINE_CAPACITY,
     CONF_CHLORINE_INITIAL_CONSUMED,
@@ -391,6 +490,8 @@ STEP_CHEMISTRY = (
     CONF_ALARM_DELAY,
     CONF_DOSE_VOLUME_FIELD,
     CONF_DOSE_DURATION_FIELD,
+    CONF_INTERLOCK_ALL_DOSES,
+    CONF_MANUAL_DOSE_FLOW_WAIT,
 )
 STEP_PH = (
     CONF_PH_SETPOINT,
@@ -449,6 +550,7 @@ STEP_PROBES = (
 # Steps of the options flow, in the order of the menu.
 OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "pump": STEP_PUMP,
+    "pool": STEP_POOL,
     "controller": STEP_CONTROLLER,
     "environment": STEP_ENVIRONMENT,
     "filtration": STEP_FILTRATION,
@@ -512,7 +614,53 @@ ORDERED_PAIRS = (
     (CONF_ORP_VALID_MIN, CONF_ORP_VALID_MAX),
     (CONF_ACID_MIN_DOSE, CONF_ACID_MAX_DOSE),
     (CONF_CHLORINE_MIN_DOSE, CONF_CHLORINE_MAX_DOSE),
+    (CONF_POOL_DEPTH_MIN, CONF_POOL_DEPTH_MAX),
 )
+# Measures each shape of pool needs to tell its surface.
+SHAPE_MEASURES = {
+    SHAPE_RECTANGULAR: (CONF_POOL_LENGTH, CONF_POOL_WIDTH),
+    SHAPE_OVAL: (CONF_POOL_LENGTH, CONF_POOL_WIDTH),
+    SHAPE_ROUND: (CONF_POOL_DIAMETER,),
+    SHAPE_L: (CONF_POOL_SURFACE,),
+    SHAPE_FREEFORM: (CONF_POOL_SURFACE,),
+}
+
+
+def validate_pool(values: dict[str, Any]) -> dict[str, str]:
+    """Check the measures of the pool.
+
+    The whole step can be left empty (the volume is then unknown). With a
+    volume entered by hand the measures are optional; without one, the
+    shape needs its measures and a depth.
+    """
+    errors: dict[str, str] = {}
+    shape = values.get(CONF_POOL_SHAPE)
+    manual = values.get(CONF_POOL_VOLUME)
+    shallow = values.get(CONF_POOL_SHALLOW_PERCENT) or 0.0
+    deep = values.get(CONF_POOL_DEEP_PERCENT) or 0.0
+    if shallow + deep > 100:
+        errors[CONF_POOL_DEEP_PERCENT] = "pool_percent_total"
+    if shape is None:
+        measures = [key for keys in SHAPE_MEASURES.values() for key in keys]
+        if not manual and any(values.get(key) for key in measures):
+            errors[CONF_POOL_SHAPE] = "pool_shape_required"
+        return errors
+    if manual:
+        return errors
+    for key in SHAPE_MEASURES[shape]:
+        if not values.get(key):
+            errors[key] = "pool_measure_required"
+    if not values.get(CONF_POOL_DEPTH_MIN) and not values.get(CONF_POOL_DEPTH_MAX):
+        errors[CONF_POOL_DEPTH_MAX] = "pool_depth_required"
+    if (
+        values.get(CONF_POOL_PROFILE) == PROFILE_FLAT_SLOPE_FLAT
+        and not shallow
+        and not deep
+    ):
+        errors[CONF_POOL_SHALLOW_PERCENT] = "pool_percent_required"
+    return errors
+
+
 SETPOINT_BANDS = (
     (CONF_PH_BAND_LOW, CONF_PH_SETPOINT, CONF_PH_BAND_HIGH),
     (CONF_ORP_BAND_LOW, CONF_ORP_SETPOINT, CONF_ORP_BAND_HIGH),
@@ -539,6 +687,8 @@ def validate(keys: tuple[str, ...], values: dict[str, Any]) -> dict[str, str]:
     for low, setpoint, high in SETPOINT_BANDS:
         if setpoint in keys and not values[low] <= values[setpoint] <= values[high]:
             errors[setpoint] = "setpoint_outside_band"
+    if CONF_POOL_SHAPE in keys:
+        errors.update(validate_pool(values))
     return errors
 
 
@@ -599,6 +749,19 @@ class PoolWiseConfigFlow(ConfigFlow, domain=DOMAIN):
         """Entities and actions of the dosing controller."""
         form, values = await self._async_step(
             "controller", STEP_CONTROLLER, user_input, suggested_sources(self.hass)
+        )
+        if values is None:
+            assert form is not None
+            return form
+        self._options.update(values)
+        return await self.async_step_pool()
+
+    async def async_step_pool(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Shape and measures of the pool, to work out its volume."""
+        form, values = await self._async_step(
+            "pool", STEP_POOL, user_input, dict(DEFAULT_PARAMETERS)
         )
         if values is None:
             assert form is not None

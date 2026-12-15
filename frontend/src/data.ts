@@ -1,6 +1,7 @@
 /** Data access: the PoolWise config, history and long-term statistics. */
 
 import type {
+  DoseRecord,
   EntryInfo,
   HassEntity,
   HomeAssistant,
@@ -22,6 +23,22 @@ export function fetchConfig(
   const message: Record<string, unknown> = { type: "poolwise/config" };
   if (entryId) message.entry_id = entryId;
   return hass.callWS<PoolWiseConfig>(message);
+}
+
+/** Doses of the log of the integration; rejects on an older integration. */
+export function fetchDoses(
+  hass: HomeAssistant,
+  entryId: string | undefined,
+  start: Date,
+  end: Date,
+): Promise<DoseRecord[]> {
+  const message: Record<string, unknown> = {
+    type: "poolwise/doses",
+    start: start.toISOString(),
+    end: end.toISOString(),
+  };
+  if (entryId) message.entry_id = entryId;
+  return hass.callWS<DoseRecord[]>(message).then((doses) => (Array.isArray(doses) ? doses : []));
 }
 
 /** State object of an entity, undefined when it does not exist or is not usable. */

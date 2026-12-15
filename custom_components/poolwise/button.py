@@ -25,6 +25,7 @@ from .entity import (
     DEVICE_ORP_PROBE,
     DEVICE_PH_PROBE,
     PoolWiseEntity,
+    unwanted_keys,
 )
 
 PARALLEL_UPDATES = 0
@@ -63,6 +64,14 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
         press_fn=lambda c: c.async_resume(PRODUCT_CHLORINE),
     ),
     PoolWiseButtonDescription(
+        key="acid_dose_suggested",
+        press_fn=lambda c: c.async_dose_suggested(PRODUCT_ACID),
+    ),
+    PoolWiseButtonDescription(
+        key="chlorine_dose_suggested",
+        press_fn=lambda c: c.async_dose_suggested(PRODUCT_CHLORINE),
+    ),
+    PoolWiseButtonDescription(
         key="ph_new_probe",
         device=DEVICE_PH_PROBE,
         entity_category=EntityCategory.CONFIG,
@@ -94,7 +103,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up the buttons."""
     coordinator = entry.runtime_data
-    async_add_entities(PoolWiseButton(coordinator, d) for d in BUTTONS)
+    unwanted = unwanted_keys(coordinator)
+    async_add_entities(
+        PoolWiseButton(coordinator, d) for d in BUTTONS if d.key not in unwanted
+    )
 
 
 class PoolWiseButton(PoolWiseEntity, ButtonEntity):

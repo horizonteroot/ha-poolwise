@@ -7,7 +7,7 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -27,6 +27,7 @@ from .conftest import (
     CHLORINE_PUMP,
     PUMP,
     FakeDoser,
+    call_dose,
     run,
     set_mode,
     set_sources,
@@ -83,13 +84,18 @@ async def test_nothing_is_dosed_with_the_pump_stopped(
     assert hass.states.get("sensor.poolwise_acid_status").state == "pump_off"
     assert hass.states.get("sensor.poolwise_chlorine_status").state == "pump_off"
 
-    # A manual dose is refused too.
-    with pytest.raises(ServiceValidationError) as error:
-        await hass.services.async_call(
-            DOMAIN, "dose", {"product": "acid", "volume": 100}, blocking=True
-        )
-    assert error.value.translation_key == "dose_pump_stopped"
+    # A manual dose asks for the pump (a boost), and gives up without dosing
+    # when the water does not start flowing.
+    switched = async_mock_service(hass, "homeassistant", "turn_on")
+    async_mock_service(hass, "homeassistant", "turn_off")
+    task = await call_dose(hass, product="acid", volume=100)
+    assert switched
+    await run(hass, freezer, 6, ph=8.2, orp=500)
+    with pytest.raises(HomeAssistantError) as error:
+        await task
+    assert error.value.translation_key == "dose_no_flow"
     assert doser.calls == []
+    await hass.services.async_call(DOMAIN, "cancel_boost", {}, blocking=True)
 
     # Running, but not for long enough to trust the probes: still nothing.
     hass.states.async_set(PUMP, "on")
@@ -112,7 +118,8 @@ async def test_stop_at_once_when_the_pump_stops_during_a_dose(
     # No time passes: the stop comes from the state change, not from polling.
     hass.states.async_set(PUMP, pump_state)
     await hass.async_block_till_done()
-    assert doser.names()[1:] == ["acid_stop"]
+    # Both pumps are told to stop; only the one that was dosing is reported.
+    assert sorted(doser.names()[1:]) == ["acid_stop", "chlorine_stop"]
     assert hass.states.get(ACID_PUMP).state == "off"
     assert len(notifications) == 1
     assert "acid dosing stopped" in notifications[0].data["title"]
@@ -209,12 +216,17 @@ async def test_interlock_acts_in_shadow_mode_and_on_doses_of_others(
     assert doser.calls == []
     hass.states.async_set(PUMP, "off")
     await hass.async_block_till_done()
-    assert doser.names() == ["chlorine_stop"]
+    assert sorted(doser.names()) == ["acid_stop", "chlorine_stop"]
+    trip = hass.states.get("binary_sensor.poolwise_interlock_alarm").attributes
+    assert trip["trips"] == 1
+    assert trip["last_trip"]["product"] == "chlorine"
+    assert trip["last_trip"]["origin"] == "external"
+    assert trip["last_trip"]["mode"] == "shadow"
 
     # Something else starts a dose with the pump stopped.
     hass.states.async_set(ACID_PUMP, "on")
     await hass.async_block_till_done()
-    assert doser.names() == ["chlorine_stop", "acid_stop"]
+    assert doser.names().count("acid_stop") == 2
     assert hass.states.get(ACID_PUMP).state == "off"
 
 
@@ -231,9 +243,13 @@ async def test_pump_stop_without_any_dose_is_quiet(
     hass.states.async_set(PUMP, "off")
     await hass.async_block_till_done()
     await _seconds(hass, freezer, 10)
-    # Both peristaltic pumps report they are stopped: nothing to do.
-    assert doser.calls == []
+    # Both peristaltic pumps report they are stopped: they are told to stop
+    # once all the same (their state can arrive late), with no warning.
+    assert sorted(doser.names()) == ["acid_stop", "chlorine_stop"]
     assert not notifications
+    alarm = hass.states.get("binary_sensor.poolwise_interlock_alarm")
+    assert alarm.state == "off"
+    assert alarm.attributes["trips"] == 0
 
 
 class TestWithoutPumpStates:

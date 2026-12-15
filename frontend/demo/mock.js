@@ -39,6 +39,15 @@ const spanish = shown.startsWith("es");
 // flow: on (default) | off | waiting | old. What the cards show while the
 // probes have no validated reading.
 const flow = params.get("flow") || "on";
+// dose: progress (default) | external | last | response | no_flow | both | none.
+const dose = params.get("dose") || "progress";
+// pumps: both (default) | acid | chlorine | none. Which products have a
+// peristaltic pump; a product without one is dosed by hand and has no bottle.
+const pumps = params.get("pumps") || "both";
+const hasPump = (product) => pumps === "both" || pumps === product;
+// sky: condition of the weather entity, or none (no weather data at all), or
+// legacy (only the air temperature of an older integration).
+const sky = params.get("sky") || "sunny";
 
 const KEYS = {
   sensor: [
@@ -51,14 +60,17 @@ const KEYS = {
     "chlorine_consumed", "acid_days_remaining", "chlorine_days_remaining",
     "ph_confidence", "orp_confidence", "ph_calibration_due",
     "orp_calibration_due", "ph_probe_life", "orp_probe_life",
-    "model_confidence", "smart_hours",
+    "model_confidence", "smart_hours", "acid_suggested_dose", "irradiance",
+    "irradiation_today", "forecast_24h",
+    ...(sky === "none" || sky === "legacy" ? [] : ["air_temperature", "uv_index"]),
+    ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose`),
   ],
   binary_sensor: [
     "pump_running", "urgency", "boost_active", "interlock_alarm", "ph_alarm",
     "orp_alarm", "acid_blocked", "chlorine_blocked", "acid_bottle_low",
     "chlorine_bottle_low",
   ],
-  button: ["boost", "cancel_boost"],
+  button: ["boost", "cancel_boost", ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose_suggested`)],
   number: ["boost_duration"],
 };
 const entities = {};
@@ -76,12 +88,13 @@ const SOURCES = {
   ph: "sensor.pool_ph",
   orp: "sensor.pool_orp",
   water_temperature: "sensor.pool_water_temperature",
+  weather: sky === "none" || sky === "legacy" ? null : "weather.home",
 };
 
 const config = {
   entry_id: "demo",
   title: "PoolWise",
-  version: "0.6.2",
+  version: "0.7.0",
   entities,
   sources: SOURCES,
   settings: {
@@ -91,12 +104,20 @@ const config = {
     deadline: "17:00:00",
     min_flow_minutes: 15,
     temperature_min_run: 10,
+    dosing: {
+      acid: { pump: hasPump("acid"), bottle: hasPump("acid") },
+      chlorine: { pump: hasPump("chlorine"), bottle: hasPump("chlorine") },
+    },
   },
 };
 
-const explanation = spanish
-  ? "Filtrando con excedente solar: llevo 3,2 de las 6,5 h de hoy y el plan termina antes de las 17:00. El pH está algo alto (7,42), así que estoy dosificando 60 mL de ácido."
-  : "Filtering on solar surplus: 3.2 of today's 6.5 h are done and the plan ends before 17:00. pH is slightly high (7.42), so I am dosing 60 mL of acid.";
+const explanation = !hasPump("acid")
+  ? spanish
+    ? "Filtrando con excedente solar: llevo 3,2 de las 6,5 h de hoy. El pH está algo alto (7,42): echa unos 0,6 L de ácido a mano, la mitad ahora."
+    : "Filtering on solar surplus: 3.2 of today's 6.5 h are done. pH is slightly high (7.42): add about 0.6 L of acid by hand, half of it now."
+  : spanish
+  ? "Filtrando con excedente solar: llevo 3,2 de las 6,5 h de hoy y el plan termina antes de las 17:00. El pH está algo alto (7,42), así que estoy dosificando 300 mL de ácido."
+  : "Filtering on solar surplus: 3.2 of today's 6.5 h are done and the plan ends before 17:00. pH is slightly high (7.42), so I am dosing 300 mL of acid.";
 
 const STATES = {
   water_temperature: ["26.4", { measured_at: at(13.6), stale: false, unit_of_measurement: "°C" }],
@@ -144,11 +165,28 @@ const STATES = {
   boost: ["unknown", {}],
   cancel_boost: ["unknown", {}],
   boost_duration: ["2", {}],
+  acid_suggested_dose: ["620", {
+    unit: "mL", add_now: 310, ph_from: 7.62, ph_target: 7.3, volume_m3: 48, volume_source: "configured",
+    total_alkalinity: 110, total_alkalinity_assumed: true, cyanuric_acid: 30, cyanuric_acid_assumed: true,
+    safety_note: spanish
+      ? "Echa el ácido con la bomba en marcha, cerca de la impulsión y repartido."
+      : "Pour the acid with the pump running, near a return, spread out.",
+    reason: null,
+  }],
+  air_temperature: ["29.1", { source: "sensor", source_entity: "sensor.outdoor_temperature", unit_of_measurement: "°C" }],
+  uv_index: ["7", { source: "weather", source_entity: "weather.home" }],
+  irradiance: ["812", { source: "estimated", source_entity: null, unit_of_measurement: "W/m²" }],
+  irradiation_today: ["4.1", { unit_of_measurement: "kWh/m²" }],
+  forecast_24h: ["sunny", {}],
+  acid_dose: ["idle", { volume_ml: 0, target_ml: null, started_at: null, origin: null, mode: "auto", remaining_minutes: null, last_dose: null }],
+  chlorine_dose: ["idle", { volume_ml: 0, target_ml: null, started_at: null, origin: null, mode: "auto", remaining_minutes: null, last_dose: null }],
+  acid_dose_suggested: ["unknown", {}],
+  chlorine_dose_suggested: ["unknown", {}],
 };
 
 const states = {};
 for (const [key, [state, attributes]] of Object.entries(STATES)) {
-  states[entities[key]] = { entity_id: entities[key], state, attributes };
+  if (entities[key]) states[entities[key]] = { entity_id: entities[key], state, attributes };
 }
 states[SOURCES.air_temperature] = { entity_id: SOURCES.air_temperature, state: "29.1", attributes: {} };
 states[SOURCES.pump_running] = { entity_id: SOURCES.pump_running, state: "on", attributes: {} };
@@ -188,6 +226,61 @@ if (flow !== "on") {
     patch("water_temperature", "unknown", { measured_at: null, stale: true });
   }
 }
+// The doses. The real state of each peristaltic pump goes with its sensor.
+const minutesAgo = (minutes) => new Date(now - minutes * 60000).toISOString();
+const setDose = (product, state, attributes) => {
+  if (!entities[`${product}_dose`]) return;
+  patch(`${product}_dose`, state, attributes);
+  states[SOURCES[`${product}_pump_state`]].state = state === "idle" ? "off" : "on";
+};
+if (flow === "on") {
+  const progress = {
+    volume_ml: 120, target_ml: 300, started_at: minutesAgo(12), origin: "poolwise_auto",
+    mode: "auto", remaining_minutes: 6,
+  };
+  const lastDose = (response) => ({
+    last_dose: {
+      volume_ml: 300, target_ml: 300, started_at: minutesAgo(30), ended_at: minutesAgo(15),
+      origin: "poolwise_auto", response,
+    },
+  });
+  states[SOURCES.acid_pump_state].state = "off";
+  if (dose === "progress" || dose === "both") setDose("acid", "dosing", progress);
+  if (dose === "both") {
+    setDose("chlorine", "dosing", {
+      volume_ml: 340, target_ml: null, started_at: minutesAgo(9), origin: "external",
+      mode: "shadow", remaining_minutes: null,
+    });
+  }
+  if (dose === "external") {
+    setDose("acid", "dosing", {
+      volume_ml: 120, target_ml: null, started_at: minutesAgo(5), origin: "external",
+      mode: "shadow", remaining_minutes: null,
+    });
+  }
+  if (dose === "last") setDose("acid", "idle", lastDose(null));
+  if (dose === "response") setDose("acid", "idle", lastDose(-0.06));
+  if (dose === "no_flow") {
+    // The peristaltic pump runs with the filtration pump stopped.
+    setDose("acid", "no_flow", { ...progress, volume_ml: 40, remaining_minutes: 10 });
+    states[SOURCES.pump_running].state = "off";
+    patch("pump_running", "off", { since: null });
+    patch("interlock_alarm", "on");
+    patch("filtration_status", "pending");
+  }
+  if (dose !== "progress" && dose !== "both" && dose !== "external") {
+    patch("acid_status", "in_range");
+  }
+  if (!hasPump("acid")) {
+    patch("acid_status", "would_dose");
+    states[SOURCES.acid_pump_state].state = "off";
+  }
+}
+if (sky !== "none" && sky !== "legacy") {
+  states["weather.home"] = { entity_id: "weather.home", state: sky, attributes: { temperature: 29 } };
+}
+if (sky === "none") delete states[SOURCES.air_temperature];
+
 // fail=1: a state the card cannot draw, to see its error message.
 if (params.get("fail")) states[entities.ph].attributes = null;
 
@@ -207,13 +300,13 @@ const STATE_TEXT = {
     running: "Filtering", pending: "Pending", done: "Done", boost: "Boost",
     guaranteed_done: "Guaranteed hours done", dosing: "Dosing", in_band: "In band",
     high: "High", medium: "Medium", low: "Low", pump_off: "Waiting for the pump",
-    waiting_flow: "Waiting for flow",
+    waiting_flow: "Waiting for flow", in_range: "Fine", would_dose: "Would dose (shadow)",
   },
   es: {
     running: "Filtrando", pending: "Pendiente", done: "Hecho", boost: "Boost",
     guaranteed_done: "Horas garantizadas hechas", dosing: "Dosificando", in_band: "En banda",
     high: "Alta", medium: "Media", low: "Baja", pump_off: "Esperando a la bomba",
-    waiting_flow: "Esperando caudal",
+    waiting_flow: "Esperando caudal", in_range: "Correcto", would_dose: "Dosificaría (sombra)",
   },
 };
 
@@ -330,6 +423,35 @@ function statistics(entityId, start, end, period) {
   return items;
 }
 
+// The dose log of the integration: the same doses as the daily counters,
+// mostly started by PoolWise, some from outside, one poured by hand.
+const ORIGINS = ["poolwise_auto", "poolwise_auto", "poolwise_auto", "external", "poolwise_manual", "manual_log"];
+function doseLog(start, end) {
+  const doses = [];
+  for (let day = Math.floor((start - today) / DAY); today + day * DAY <= end; day++) {
+    const base = today + day * DAY;
+    for (const product of ["acid", "chlorine"]) {
+      DOSES[product].forEach((hour, index) => {
+        const time = base + hour * HOUR;
+        if (time < start || time > end || time > now) return;
+        const volume = doseSize(product, time, index);
+        const origin = ORIGINS[Math.floor(noise(day * 13 + index + (product === "acid" ? 1 : 2)) * ORIGINS.length)];
+        const response = product === "acid" ? -(volume / 1000).toFixed(2) : Math.round(volume / 6);
+        doses.push({
+          product,
+          started_at: new Date(time).toISOString(),
+          ended_at: new Date(time + volume * 3000).toISOString(),
+          volume_ml: volume,
+          target_ml: origin === "external" || origin === "manual_log" ? null : volume,
+          origin,
+          response: time + 2 * HOUR < now ? response : null,
+        });
+      });
+    }
+  }
+  return doses;
+}
+
 export const hass = {
   states,
   language,
@@ -349,6 +471,11 @@ export const hass = {
         const start = Date.parse(message.start_time);
         const end = Date.parse(message.end_time);
         return Object.fromEntries(message.entity_ids.map((id) => [id, history(id, start, end)]));
+      }
+      case "poolwise/doses": {
+        const start = Date.parse(message.start);
+        const end = Date.parse(message.end);
+        return doseLog(start, end);
       }
       case "recorder/statistics_during_period": {
         const start = Date.parse(message.start_time);

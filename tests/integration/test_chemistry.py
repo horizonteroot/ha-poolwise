@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,12 +15,13 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.poolwise.const import CONF_NOTIFY_SERVICE, DOMAIN
+from custom_components.poolwise.const import CONF_NOTIFY_SERVICE
 
 from .conftest import (
     ACID_PUMP,
     PUMP,
     FakeDoser,
+    call_dose,
     run,
     set_mode,
     set_sources,
@@ -195,7 +197,7 @@ async def test_urgency_when_a_correction_waits_for_the_pump(
     assert urgency.state == "on"
     assert urgency.attributes["reasons"] == ["chlorine_correction"]
     assert _state(hass, "chlorine_status") == "pump_off"
-    assert doser.calls == []
+    assert doser.doses() == []
     assert "ORP 640 (last reading with flow)" in _state(hass, "explanation")
 
 
@@ -210,11 +212,8 @@ async def test_manual_dose_respects_the_limits(
     await setup_entry(hass, mock_entry)
     await run(hass, freezer, 2, ph=7.4, orp=700)
 
-    async def dose(product: str, volume: float) -> None:
-        await hass.services.async_call(
-            DOMAIN, "dose", {"product": product, "volume": volume}, blocking=True
-        )
-        await hass.async_block_till_done()
+    async def dose(product: str, volume: float) -> asyncio.Task:
+        return await call_dose(hass, product=product, volume=volume)
 
     with pytest.raises(ServiceValidationError) as error:
         await dose("acid", 301)
@@ -242,8 +241,11 @@ async def test_manual_dose_respects_the_limits(
         await dose("chlorine", 300)
     assert error.value.translation_key == "dose_daily_limit"
     assert error.value.translation_placeholders == {"remaining": "200"}
-    await dose("chlorine", 200)
+    last = await dose("chlorine", 200)
     assert len(doser.doses()) == 4
+    await run(hass, freezer, 4, ph=7.4, orp=700)
+    await doser.finish("chlorine", 200)
+    await last
 
 
 async def test_alarm_is_debounced_and_sent_once(

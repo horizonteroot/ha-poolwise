@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Generator
 from datetime import timedelta
 from typing import Any, ClassVar
@@ -29,6 +30,13 @@ from custom_components.poolwise.const import (
     CONF_OCCUPANCY_ENTITY,
     CONF_ORP_SENSOR,
     CONF_PH_SENSOR,
+    CONF_POOL_DEPTH_MAX,
+    CONF_POOL_DEPTH_MIN,
+    CONF_POOL_LENGTH,
+    CONF_POOL_SHAPE,
+    CONF_POOL_STEPS_DEPTH,
+    CONF_POOL_STEPS_RADIUS,
+    CONF_POOL_WIDTH,
     CONF_PUMP_SWITCH,
     CONF_WATER_TEMPERATURE_SENSOR,
     CONFIG_ENTRY_MINOR_VERSION,
@@ -68,6 +76,18 @@ SOURCES = {
     CONF_CHLORINE_DOSE_ACTION: CHLORINE_DOSE,
     CONF_CHLORINE_STOP_ACTION: CHLORINE_STOP,
     CONF_OCCUPANCY_ENTITY: OCCUPANCY,
+}
+
+# An 8 x 4 m pool with Roman steps at the shallow end, 1.05 to 1.6 m deep
+# on a continuous slope: about 43 m3.
+POOL = {
+    CONF_POOL_SHAPE: "rectangular",
+    CONF_POOL_LENGTH: 8.0,
+    CONF_POOL_WIDTH: 4.0,
+    CONF_POOL_DEPTH_MIN: 1.05,
+    CONF_POOL_DEPTH_MAX: 1.6,
+    CONF_POOL_STEPS_RADIUS: 1.25,
+    CONF_POOL_STEPS_DEPTH: 0.6,
 }
 
 
@@ -277,3 +297,36 @@ async def run(
         report(hass, ph=ph, orp=orp)
         async_fire_time_changed(hass)
         await hass.async_block_till_done()
+
+
+_DOSE_TASKS: list[asyncio.Task[Any]] = []
+
+
+@pytest.fixture(autouse=True)
+async def cancel_pending_doses() -> Any:
+    """Cancel the dose actions a test left waiting."""
+    yield
+    for task in _DOSE_TASKS:
+        if not task.done():
+            task.cancel()
+    await asyncio.gather(*_DOSE_TASKS, return_exceptions=True)
+    _DOSE_TASKS.clear()
+
+
+async def call_dose(hass: HomeAssistant, **data: Any) -> asyncio.Task[Any]:
+    """Call the dose action without waiting for the dose to end.
+
+    The action returns when the dose ends, so it runs as a task: what it
+    refuses at once is raised here, and the task is returned to be awaited
+    once the dose has ended.
+    """
+    task = asyncio.ensure_future(
+        hass.services.async_call(DOMAIN, "dose", data, blocking=True)
+    )
+    _DOSE_TASKS.append(task)
+    for _ in range(5):
+        await asyncio.sleep(0)
+    await hass.async_block_till_done()
+    if task.done():
+        task.result()
+    return task

@@ -39,6 +39,33 @@ async def async_get_config_entry_diagnostics(
         "target": coordinator.target.as_dict(),
         "runtime": coordinator.runtime.as_dict(),
         "bottles": {p: coordinator.bottles[p].as_dict() for p in PRODUCTS},
+        "flow_rates": {p: coordinator.flow_rates[p].as_dict() for p in PRODUCTS},
+        "pool": {
+            "geometry": coordinator.geometry.inputs(),
+            "water_surface": coordinator.geometry.water_surface,
+            "calculated_volume": coordinator.geometry.calculated_volume,
+            "volume": coordinator.pool_volume()[0],
+            "volume_source": coordinator.pool_volume()[1],
+            "learned_volume": {
+                **coordinator.learned_volume.as_dict(),
+                "value": coordinator.learned_volume.value,
+                "confidence": coordinator.learned_volume.confidence,
+            },
+            "suggested_acid": coordinator.suggested_acid(),
+        },
+        "environment": {
+            "values": {
+                name: {
+                    "value": resolved.value,
+                    "source": resolved.source,
+                    "entity": resolved.entity,
+                }
+                for name, resolved in coordinator.environment.values.items()
+            },
+            "irradiation_today": coordinator.environment.irradiation_today,
+            "forecast": coordinator.environment.forecast,
+            "mode": coordinator.smart.environment_mode,
+        },
         "boost": coordinator.boost.as_dict(),
         "dosing": {
             **coordinator.dosing.as_dict(),

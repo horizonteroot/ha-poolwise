@@ -17,6 +17,10 @@ from pytest_homeassistant_custom_component.typing import (
 
 from custom_components.poolwise import frontend
 from custom_components.poolwise.const import (
+    CONF_ACID_COUNTER,
+    CONF_ACID_DOSE_ACTION,
+    CONF_ACID_PUMP_STATE,
+    CONF_ACID_STOP_ACTION,
     CONF_AIR_TEMPERATURE_SENSOR,
     CONF_PLAN_SENSOR,
     DOMAIN,
@@ -51,6 +55,11 @@ CARD_KEYS = {
     "cancel_boost",
     "boost_duration",
     "model_confidence",
+    "acid_suggested_dose",
+    "acid_dose",
+    "chlorine_dose",
+    "air_temperature",
+    "uv_index",
     *(
         f"{product}_{key}"
         for product in ("acid", "chlorine")
@@ -247,6 +256,11 @@ async def test_websocket_entries_and_config(
         "ph": PH,
         "orp": ORP,
         "water_temperature": WATER,
+        "weather": None,
+    }
+    assert config["settings"]["dosing"] == {
+        "acid": {"pump": True, "bottle": True},
+        "chlorine": {"pump": True, "bottle": True},
     }
     assert config["settings"]["ph"] == {
         "setpoint": 7.4,
@@ -290,3 +304,51 @@ async def test_websocket_entries_and_config(
     response = await client.receive_json()
     assert response["success"] is False
     assert response["error"]["code"] == "not_found"
+
+
+async def test_websocket_doses_and_products_without_a_pump(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Acid by hand, chlorine with a pump: what the cards are told."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Pool",
+        data={"name": "Pool"},
+        options={
+            **SOURCES,
+            CONF_ACID_COUNTER: None,
+            CONF_ACID_PUMP_STATE: None,
+            CONF_ACID_DOSE_ACTION: None,
+            CONF_ACID_STOP_ACTION: None,
+        },
+    )
+    set_sources(hass)
+    await setup_entry(hass, entry)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "poolwise/config"})
+    config = (await client.receive_json())["result"]
+    assert config["settings"]["dosing"] == {
+        "acid": {"pump": False, "bottle": False},
+        "chlorine": {"pump": True, "bottle": True},
+    }
+    assert "acid_status" not in config["entities"]
+    assert "acid_remaining" not in config["entities"]
+    assert "acid_suggested_dose" in config["entities"]
+    assert "chlorine_status" in config["entities"]
+
+    await client.send_json_auto_id({"type": "poolwise/doses"})
+    assert (await client.receive_json())["result"] == []
+    await hass.services.async_call(
+        DOMAIN, "log_manual_dose", {"product": "acid", "volume": 600}, blocking=True
+    )
+    await client.send_json_auto_id({"type": "poolwise/doses"})
+    doses = (await client.receive_json())["result"]
+    assert len(doses) == 1
+    assert doses[0]["product"] == "acid"
+    assert doses[0]["volume_ml"] == 600
+    assert doses[0]["origin"] == "manual_log"
+    # Outside the period asked for there is nothing.
+    await client.send_json_auto_id(
+        {"type": "poolwise/doses", "end": "2000-01-01T00:00:00+00:00"}
+    )
+    assert (await client.receive_json())["result"] == []

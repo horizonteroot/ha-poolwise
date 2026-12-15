@@ -7,6 +7,140 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+The pool gets a shape and a volume, the acid a dose worked out from the
+chemistry of the water, the weather its own inputs with a fallback, and the
+manual doses a safe path. Pools with one dosing pump, or none, are supported.
+
+### Added
+
+- **Pool geometry and volume.** A new *Pool* step in the configuration and in
+  the options: shape (rectangular, oval, round, L-shaped, freeform), measures,
+  shallowest and deepest depth, floor profile (continuous slope, flat – slope –
+  flat, uniform), Roman steps and other extensions, an optional volume by hand
+  (it wins over the calculation) and the flow of the pump. New sensors: water
+  surface, volume (attribute `source`: `calculated`, `manual` or `learned`),
+  mean depth and, with a pump flow, turnover time and turnovers expected
+  today. An 8 × 4 m pool from 1.05 to 1.6 m with Roman steps comes out at
+  43.7 m³.
+- **Suggested acid dose.** `sensor.poolwise_acid_suggested_dose` gives the
+  pH-minus product that takes the pool from its valid pH to the setpoint, from
+  the carbonate equilibrium of the water (total alkalinity, temperature,
+  cyanuric acid). The product is configurable (hydrochloric acid, sulfuric
+  acid or dry sodium bisulfate, with its concentration and density). It only
+  informs and suggests adding half first. The formulas and their references
+  are in `docs/chemistry.md`.
+- Total alkalinity and cyanuric acid in `poolwise.reference_reading`
+  (`total_alkalinity`, `cyanuric_acid`) and as number entities; until they
+  are measured 100 ppm and 0 ppm are assumed and flagged as such.
+- **Learned volume.** With a measured alkalinity, every acid dose with a
+  measurable response gives an estimate of the volume.
+  `sensor.poolwise_learned_volume` holds their median with a confidence and
+  the number of samples. It never replaces the configured volume by itself:
+  at a high confidence and more than 25 % away, a repair issue lets you
+  accept it or ignore it.
+- **Environment.** Separate optional sensors for air temperature, solar
+  irradiance (W/m², lux converted), UV index, cloud cover and rain, and a
+  weather entity as fallback. Each variable uses its own sensor while it is
+  valid and recent (30 minutes, configurable), then the weather entity; the
+  irradiance is estimated from the elevation of the sun and the cloud cover
+  when nothing measures it. New sensors for the air temperature, irradiance
+  and UV index in use (with their `source`), the irradiation of the day, the
+  forecast of the next 24 hours and the estimated evaporation.
+- A second forecast of tomorrow's water temperature, from an energy balance
+  with the forecast sun, scored in shadow against the learned model
+  (`select.poolwise_environment_mode`: off, shadow, active).
+- **Safe manual dose.** `poolwise.dose` takes `use_suggested` (half of the
+  suggestion by default, `half: false` for all of it) and `duration_min`.
+  With the pump stopped it starts a boost that covers the dose, the mixing
+  time and a valid reading, and waits for 2 minutes of flow (configurable)
+  before dosing. Buttons *Dose suggested acid* and *Dose suggested
+  chlorine*. A manual dose that does not move the reading raises a warning
+  that asks whether liquid is coming out, using a scale under the bottle when
+  there is one.
+- **Pools without dosing pumps.** Each product is optional: one without a
+  counter, a pump state or a dose action gets no meaningless entities and no
+  warnings. `poolwise.log_manual_dose` logs what was poured by hand, which
+  counts for the day, shows in the charts and is assessed like any dose.
+- **The dose in progress.** `sensor.poolwise_acid_dose` and
+  `sensor.poolwise_chlorine_dose` follow the real state of each peristaltic
+  pump (idle, dosing, no flow) with the volume, the target, the start, the
+  origin and the last dose. The status card shows a progress pill
+  (*Acid 120/300 mL · 6 min*), the last dose with its response for 30 minutes,
+  a red *Dosing without flow* pill, the suggested dose and a button to log a
+  manual one; the chart card marks every dose with its origin.
+- Card options `dosing_animation` (`off`, `simple`, `full`; default
+  `simple`), `force_animation` and `show_weather`, all in the visual editor.
+  The animations only move `transform` and `opacity`, stop when the card is
+  off screen and step down by themselves on slow devices.
+- Theme variables `--poolwise-ph-color` and `--poolwise-chlorine-color`.
+- `poolwise.adjust_bottle` corrects what a bottle holds without touching the
+  statistics or what was learned.
+- The real flow rate of each peristaltic pump is learned from its doses.
+- Options: *Interlock for any dose*, *Flow before a manual dose*, *Highest
+  flow* of each pump, *History before warning by days*, bottle scales and
+  *Longest age of a weather reading*.
+
+### Changed
+
+- **The interlock stops any dose.** When the filtration pump stops, or is
+  unavailable or unknown, the stop action of both peristaltic pumps is called
+  at once, whoever started the dose and whatever the mode; so is it when a
+  peristaltic pump starts without flow. Each trip records the product, the
+  origin and the mode. The new option (on by default) limits it to the doses
+  of PoolWise. It replaces an external automation doing the same.
+- **Colours.** pH and acid are red, ORP and chlorine yellow, in the cards and
+  in the icons of the entities. Alarms keep their own icon and blink.
+- **The response to a dose is measured between plateaus.** The reading before
+  a dose and the one after the mixing time are the median of the last five
+  minutes of valid readings, and the mixing time only counts minutes with
+  flow, so a slow response through an injection chamber is measured whole.
+  The default mixing time for new installations is 45 minutes.
+- `poolwise.dose` now ends when the dose ends, and fails if the dose was
+  stopped or did not start.
+- The low-bottle warning by days needs 7 days of history (configurable), its
+  average leaves out manual doses and clips unusual days, and the sensor and
+  the notification say why (percentage or days left).
+- The environment step no longer has a single "UV index or irradiance"
+  input.
+
+### Fixed
+
+- **Bottle consumption inflated when the counter dropped without going back
+  to zero.** A doser moved its cumulative counter from 800.0 to 729.65 mL at
+  the start of a dose in another mode; PoolWise took it for a restart and
+  added the 729.65 mL (1787 mL counted for about 1060 mL dosed). A drop is
+  now a restart only if the new value could have been dosed since the last
+  reading; otherwise it becomes the new base. The volume counted is also
+  capped by the time the peristaltic pump ran. Every jump is logged and kept
+  in the attribute `counter_jumps`.
+
+### When updating
+
+- **Enter the measures of the pool**: Options → *Pool: shape and volume* (a
+  repair issue takes you there). Until then the volume and the suggested acid
+  dose are unknown; everything else works as before.
+- Enter your total alkalinity (and cyanuric acid) with
+  `poolwise.reference_reading` or their number entities: the suggested dose
+  assumes 100 ppm otherwise, and the volume is only learned with a measured
+  one.
+- Check the acid product in Options → *Bottles* (hydrochloric acid at 33 % by
+  default).
+- A solar radiation sensor (W/m² or lux) that was set as the UV index is
+  moved to the irradiance input by itself, and it is logged. Review
+  Options → *Environment* and add a weather entity for the forecast and the
+  UV index.
+- Existing installations keep their mixing time (60 minutes if it was never
+  changed). With the probes upstream of the injectors, 45 minutes of flow is
+  a good value.
+- If an automation of yours stops the dosing when the pump stops, check that
+  PoolWise does it (stop the pump during a dose) and delete it.
+- If a bottle shows too much consumed because of the counter bug, correct it
+  with `poolwise.adjust_bottle`.
+- The cards are updated with the integration; reload the browser if the old
+  one stays in its cache.
+
 ## [0.6.2] - 2026-12-14
 
 A clean hand-back of the pump to its manager at the end of a boost.

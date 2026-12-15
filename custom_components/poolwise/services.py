@@ -6,27 +6,37 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .const import (
     ATTR_CONFIG_ENTRY_ID,
     ATTR_CONSUMED,
+    ATTR_CYANURIC_ACID,
     ATTR_DURATION,
+    ATTR_DURATION_MIN,
     ATTR_FREE_CHLORINE,
+    ATTR_HALF,
     ATTR_IMPORT_HISTORY,
     ATTR_KIND,
     ATTR_ORP,
     ATTR_PH,
     ATTR_PROBE,
     ATTR_PRODUCT,
+    ATTR_REMAINING,
+    ATTR_TIME,
+    ATTR_TOTAL_ALKALINITY,
+    ATTR_USE_SUGGESTED,
     ATTR_VOLUME,
     DOMAIN,
     PROBES,
     PRODUCTS,
+    SERVICE_ADJUST_BOTTLE,
     SERVICE_BOOST,
     SERVICE_CANCEL_BOOST,
     SERVICE_DOSE,
     SERVICE_LOG_CALIBRATION,
+    SERVICE_LOG_MANUAL_DOSE,
     SERVICE_NEW_BOTTLE,
     SERVICE_NEW_PROBE,
     SERVICE_REFERENCE_READING,
@@ -62,7 +72,34 @@ DOSE_SCHEMA = vol.Schema(
     {
         **ENTRY_SCHEMA,
         vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
-        vol.Required(ATTR_VOLUME): vol.All(vol.Coerce(float), vol.Range(min=1)),
+        vol.Optional(ATTR_VOLUME): vol.All(vol.Coerce(float), vol.Range(min=1)),
+        vol.Optional(ATTR_USE_SUGGESTED, default=False): cv.boolean,
+        vol.Optional(ATTR_HALF, default=True): cv.boolean,
+        vol.Optional(ATTR_DURATION_MIN): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=240)
+        ),
+    }
+)
+LOG_MANUAL_DOSE_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
+        vol.Required(ATTR_VOLUME): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=100000)
+        ),
+        vol.Optional(ATTR_TIME): cv.datetime,
+    }
+)
+ADJUST_BOTTLE_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
+        vol.Exclusive(ATTR_CONSUMED, "amount"): vol.All(
+            vol.Coerce(float), vol.Range(min=0)
+        ),
+        vol.Exclusive(ATTR_REMAINING, "amount"): vol.All(
+            vol.Coerce(float), vol.Range(min=0)
+        ),
     }
 )
 
@@ -76,6 +113,12 @@ REFERENCE_SCHEMA = vol.Schema(
         ),
         vol.Optional(ATTR_FREE_CHLORINE): vol.All(
             vol.Coerce(float), vol.Range(min=0, max=50)
+        ),
+        vol.Optional(ATTR_TOTAL_ALKALINITY): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=500)
+        ),
+        vol.Optional(ATTR_CYANURIC_ACID): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=300)
         ),
     }
 )
@@ -136,14 +179,50 @@ def async_setup_services(hass: HomeAssistant) -> None:
         )
 
     async def _dose(call: ServiceCall) -> None:
+        volume = call.data.get(ATTR_VOLUME)
         await async_get_coordinator(hass, call).dosing.async_manual_dose(
-            call.data[ATTR_PRODUCT], float(call.data[ATTR_VOLUME])
+            call.data[ATTR_PRODUCT],
+            None if volume is None else float(volume),
+            use_suggested=bool(call.data[ATTR_USE_SUGGESTED]),
+            half=bool(call.data[ATTR_HALF]),
+            duration_min=call.data.get(ATTR_DURATION_MIN),
+        )
+
+    async def _log_manual_dose(call: ServiceCall) -> None:
+        at = call.data.get(ATTR_TIME)
+        if at is not None:
+            if at.tzinfo is None:
+                at = at.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+            at = dt_util.as_utc(at)
+            if at > dt_util.utcnow():
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="time_in_future"
+                )
+        await async_get_coordinator(hass, call).async_log_manual_dose(
+            call.data[ATTR_PRODUCT], float(call.data[ATTR_VOLUME]), at
+        )
+
+    async def _adjust_bottle(call: ServiceCall) -> None:
+        consumed = call.data.get(ATTR_CONSUMED)
+        remaining = call.data.get(ATTR_REMAINING)
+        if consumed is None and remaining is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="adjust_empty"
+            )
+        await async_get_coordinator(hass, call).async_adjust_bottle(
+            call.data[ATTR_PRODUCT], consumed_ml=consumed, remaining_ml=remaining
         )
 
     async def _reference(call: ServiceCall) -> None:
         readings = {
             key: float(call.data[key])
-            for key in (ATTR_PH, ATTR_ORP, ATTR_FREE_CHLORINE)
+            for key in (
+                ATTR_PH,
+                ATTR_ORP,
+                ATTR_FREE_CHLORINE,
+                ATTR_TOTAL_ALKALINITY,
+                ATTR_CYANURIC_ACID,
+            )
             if call.data.get(key) is not None
         }
         if not readings:
@@ -176,6 +255,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_RESET_LEARNING, _reset_learning, RESET_LEARNING_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_DOSE, _dose, DOSE_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_LOG_MANUAL_DOSE, _log_manual_dose, LOG_MANUAL_DOSE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_ADJUST_BOTTLE, _adjust_bottle, ADJUST_BOTTLE_SCHEMA
+    )
     hass.services.async_register(DOMAIN, SERVICE_BOOST, _boost, BOOST_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_CANCEL_BOOST, _cancel_boost, CANCEL_BOOST_SCHEMA

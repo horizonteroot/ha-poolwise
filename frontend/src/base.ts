@@ -136,7 +136,14 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
     this._maybeLoad();
   }
 
+  /** Tell the styles whether the Home Assistant theme is dark. */
+  protected syncDark(): void {
+    const dark = this.hass?.themes?.darkMode === true;
+    if (this.hasAttribute("dark") !== dark) this.toggleAttribute("dark", dark);
+  }
+
   protected shouldUpdate(changed: PropertyValues): boolean {
+    this.syncDark();
     if (changed.size > 1 || !changed.has("hass")) return true;
     const previous = changed.get("hass") as HomeAssistant | undefined;
     if (!previous || !this.hass || !this._pool) return true;

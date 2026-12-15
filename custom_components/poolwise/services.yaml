@@ -45,11 +45,70 @@ dose:
     config_entry_id: *entry
     product: *product
     volume:
-      required: true
+      required: false
       selector:
         number:
           min: 1
           max: 2000
+          step: 1
+          unit_of_measurement: mL
+          mode: box
+    use_suggested:
+      required: false
+      default: false
+      selector:
+        boolean:
+    half:
+      required: false
+      default: true
+      selector:
+        boolean:
+    duration_min:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 240
+          step: 1
+          unit_of_measurement: min
+          mode: box
+
+log_manual_dose:
+  fields:
+    config_entry_id: *entry
+    product: *product
+    volume:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100000
+          step: 1
+          mode: box
+    time:
+      required: false
+      selector:
+        datetime:
+
+adjust_bottle:
+  fields:
+    config_entry_id: *entry
+    product: *product
+    consumed:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 1
+          unit_of_measurement: mL
+          mode: box
+    remaining:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000
           step: 1
           unit_of_measurement: mL
           mode: box
@@ -81,6 +140,24 @@ reference_reading:
           min: 0
           max: 20
           step: 0.05
+          unit_of_measurement: ppm
+          mode: box
+    total_alkalinity:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 500
+          step: 1
+          unit_of_measurement: ppm
+          mode: box
+    cyanuric_acid:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 300
+          step: 1
           unit_of_measurement: ppm
           mode: box
 

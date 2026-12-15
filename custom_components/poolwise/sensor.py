@@ -17,6 +17,8 @@ from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
     UnitOfElectricPotential,
+    UnitOfIrradiance,
+    UnitOfLength,
     UnitOfTemperature,
     UnitOfTime,
     UnitOfVolume,
@@ -34,7 +36,16 @@ from .const import (
     PRODUCTS,
 )
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
-from .entity import DEVICE_MAIN, PROBE_DEVICES, TANK_DEVICES, PoolWiseEntity
+from .dosing import DOSE_STATES
+from .entity import (
+    DEVICE_MAIN,
+    PROBE_DEVICES,
+    TANK_DEVICES,
+    PoolWiseEntity,
+    unwanted_keys,
+)
+from .environment import AIR, IRRADIANCE, UV
+from .messages import text
 from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
 from .model.filtration import FILTRATION_REASONS
 from .model.pool import LEVELS, MODE_SMART_SHADOW
@@ -51,6 +62,7 @@ class PoolWiseSensorDescription(SensorEntityDescription):
 
     value_fn: Callable[[PoolWiseCoordinator], Value]
     attributes_fn: Callable[[PoolWiseCoordinator], Mapping[str, Any]] | None = None
+    unit_fn: Callable[[PoolWiseCoordinator], str | None] | None = None
     device: str = DEVICE_MAIN
 
 
@@ -114,7 +126,202 @@ def _forecast_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
         "air_temperature": forecast.get("air"),
         "uv_index": forecast.get("uv"),
         "source": forecast.get("source"),
+        "learned_model": forecast.get("model"),
+        "energy_balance": forecast.get("balance"),
+        "learned_model_error": c.smart.mean_error("model"),
+        "energy_balance_error": c.smart.mean_error("balance"),
+        "environment_mode": c.smart.environment_mode,
     }
+
+
+def _volume_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    _, source = c.pool_volume()
+    calculated = c.geometry.calculated_volume
+    return {
+        "source": source,
+        "calculated": _rounded(calculated, 1),
+        "manual": c.geometry.manual_volume,
+        "learned": _rounded(c.learned_volume.value, 1),
+        "inputs": c.geometry.inputs(),
+    }
+
+
+def _learned_volume_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    learned = c.learned_volume
+    configured, _ = c.geometry.volume()
+    deviation = learned.deviation(configured)
+    return {
+        "confidence": learned.confidence,
+        "samples": len(learned.samples),
+        "spread": _rounded(learned.spread, 3),
+        "configured": _rounded(configured, 1),
+        "deviation_percent": None if deviation is None else round(deviation * 100),
+        "accepted": learned.accepted is not None,
+    }
+
+
+def _suggested_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    suggestion = dict(c.suggested_acid())
+    suggestion.pop("value")
+    suggestion["safety_note"] = text(c.hass, "acid_safety_note")
+    return suggestion
+
+
+def _turnovers_today(c: PoolWiseCoordinator) -> float | None:
+    hours = c.geometry.turnover_hours(c.learned_volume.accepted)
+    if not hours or c.target.day is None:
+        return None
+    return round(c.target.guaranteed / hours, 2)
+
+
+def _turnover_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    hours = c.geometry.turnover_hours(c.learned_volume.accepted)
+    return {
+        "guaranteed_hours": c.target.guaranteed if c.target.day else None,
+        "with_maximum_hours": (
+            round(c.target.maximum / hours, 2) if hours and c.target.day else None
+        ),
+        "done_today": round(c.filtered_hours / hours, 2) if hours else None,
+        "pump_flow": c.geometry.pump_flow,
+    }
+
+
+def _forecast_24h(c: PoolWiseCoordinator) -> dict[str, Any]:
+    forecast = c.environment.forecast_24h() or {}
+    return {
+        "max_temperature": forecast.get("max_temperature"),
+        "irradiation": forecast.get("irradiation"),
+        "uv_max": forecast.get("uv_max"),
+        "rain_probability": forecast.get("rain_probability"),
+        "forecast_type": forecast.get("type"),
+        "updated_at": forecast.get("at"),
+        "condition": c.environment.condition,
+    }
+
+
+POOL_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
+    PoolWiseSensorDescription(
+        key="water_surface",
+        native_unit_of_measurement="m²",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _rounded(c.geometry.water_surface, 2),
+    ),
+    PoolWiseSensorDescription(
+        key="pool_volume",
+        device_class=SensorDeviceClass.VOLUME_STORAGE,
+        native_unit_of_measurement=UnitOfVolume.CUBIC_METERS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _rounded(c.pool_volume()[0], 2),
+        attributes_fn=_volume_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="mean_depth",
+        device_class=SensorDeviceClass.DISTANCE,
+        native_unit_of_measurement=UnitOfLength.METERS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda c: _rounded(
+            c.geometry.mean_depth(c.learned_volume.accepted), 3
+        ),
+    ),
+    PoolWiseSensorDescription(
+        key="turnover_time",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _rounded(
+            c.geometry.turnover_hours(c.learned_volume.accepted), 2
+        ),
+    ),
+    PoolWiseSensorDescription(
+        key="turnovers_today",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=_turnovers_today,
+        attributes_fn=_turnover_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="learned_volume",
+        device_class=SensorDeviceClass.VOLUME_STORAGE,
+        native_unit_of_measurement=UnitOfVolume.CUBIC_METERS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: _rounded(c.learned_volume.value, 1),
+        attributes_fn=_learned_volume_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="acid_suggested_dose",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda c: c.suggested_acid()["value"],
+        unit_fn=lambda c: c.acid_product.unit,
+        attributes_fn=_suggested_attributes,
+    ),
+)
+
+ENVIRONMENT_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
+    PoolWiseSensorDescription(
+        key="air_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _rounded(c.environment.value(AIR), 1),
+        attributes_fn=lambda c: {
+            **c.environment.attributes(AIR),
+            "condition": c.environment.condition,
+        },
+    ),
+    PoolWiseSensorDescription(
+        key="irradiance",
+        device_class=SensorDeviceClass.IRRADIANCE,
+        native_unit_of_measurement=UnitOfIrradiance.WATTS_PER_SQUARE_METER,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda c: _rounded(c.environment.value(IRRADIANCE), 1),
+        attributes_fn=lambda c: c.environment.attributes(IRRADIANCE),
+    ),
+    PoolWiseSensorDescription(
+        key="uv_index",
+        native_unit_of_measurement="UV index",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _rounded(c.environment.value(UV), 1),
+        attributes_fn=lambda c: c.environment.attributes(UV),
+    ),
+    PoolWiseSensorDescription(
+        key="irradiation_today",
+        native_unit_of_measurement="kWh/m²",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=2,
+        value_fn=lambda c: round(c.environment.irradiation_today, 3),
+        attributes_fn=lambda c: {
+            "day": c.environment.irradiation_day,
+            "yesterday": c.environment.irradiation_yesterday,
+        },
+    ),
+    PoolWiseSensorDescription(
+        key="forecast_24h",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: (c.environment.forecast_24h() or {}).get("max_temperature"),
+        attributes_fn=_forecast_24h,
+    ),
+    PoolWiseSensorDescription(
+        key="evaporation",
+        native_unit_of_measurement="L/d",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: _rounded(c.environment.evaporation(), 0),
+    ),
+)
 
 
 MAIN_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
@@ -259,6 +466,9 @@ def _bottle_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
             value_fn=lambda c: round(c.bottles[product].remaining_ml, 1),
             attributes_fn=lambda c: {
                 "capacity_ml": c.bottles[product].capacity_ml,
+                "flow_rate": _rounded(c.flow_rates[product].typical, 1),
+                "flow_rate_max": _rounded(c.flow_rates[product].maximum, 1),
+                "counter_jumps": list(c.bottles[product].jumps),
                 "replaced_on": (
                     c.bottles[product].replaced_on.isoformat()
                     if c.bottles[product].replaced_on
@@ -293,6 +503,12 @@ def _bottle_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
             state_class=SensorStateClass.MEASUREMENT,
             suggested_display_precision=0,
             value_fn=lambda c: _rounded(c.bottles[product].daily_average(_today()), 1),
+            attributes_fn=lambda c: {
+                "history_days": c.bottles[product].history_days(_today()),
+                "manual_today": round(
+                    c.bottles[product].daily_manual.get(_today().isoformat(), 0.0), 1
+                ),
+            },
         ),
         PoolWiseSensorDescription(
             key=f"{product}_days_remaining",
@@ -367,6 +583,13 @@ def _chemistry_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
             native_unit_of_measurement=UnitOfVolume.MILLILITERS,
             suggested_display_precision=0,
             value_fn=lambda c: c.dosing.proposals[product] or 0.0,
+        ),
+        PoolWiseSensorDescription(
+            key=f"{product}_dose",
+            device_class=SensorDeviceClass.ENUM,
+            options=DOSE_STATES,
+            value_fn=lambda c: c.dosing.dose_state(product),
+            attributes_fn=lambda c: c.dosing.dose_attributes(product),
         ),
         PoolWiseSensorDescription(
             key=f"{product}_dosed_today",
@@ -497,6 +720,8 @@ def _probe_sensors(probe: str) -> tuple[PoolWiseSensorDescription, ...]:
 
 SENSORS: tuple[PoolWiseSensorDescription, ...] = (
     *MAIN_SENSORS,
+    *POOL_SENSORS,
+    *ENVIRONMENT_SENSORS,
     *CHEMISTRY_SENSORS,
     *_probe_sensors(PROBE_PH),
     *_probe_sensors(PROBE_ORP),
@@ -513,7 +738,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors."""
     coordinator = entry.runtime_data
-    async_add_entities(PoolWiseSensor(coordinator, d) for d in SENSORS)
+    unwanted = unwanted_keys(coordinator)
+    async_add_entities(
+        PoolWiseSensor(coordinator, d) for d in SENSORS if d.key not in unwanted
+    )
 
 
 class PoolWiseSensor(PoolWiseEntity, SensorEntity):
@@ -533,6 +761,13 @@ class PoolWiseSensor(PoolWiseEntity, SensorEntity):
     def native_value(self) -> Value:
         """Return the value."""
         return self.entity_description.value_fn(self.coordinator)
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        """Return the unit (the one of the product for a suggested dose)."""
+        if self.entity_description.unit_fn is not None:
+            return self.entity_description.unit_fn(self.coordinator)
+        return self.entity_description.native_unit_of_measurement
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any] | None:

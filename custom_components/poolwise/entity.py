@@ -18,6 +18,61 @@ TANK_DEVICES = {"acid": DEVICE_ACID_TANK, "chlorine": DEVICE_CHLORINE_TANK}
 PROBE_DEVICES = {"ph": DEVICE_PH_PROBE, "orp": DEVICE_ORP_PROBE}
 
 
+def unwanted_keys(coordinator: PoolWiseCoordinator) -> set[str]:
+    """Keys of the entities that make no sense for this installation.
+
+    A product with no dosing pump has no pump state, no automatic dose and
+    no block; one with no counter has no bottle to follow. They are not
+    created, and the ones an older configuration left behind are removed.
+    """
+    keys: set[str] = set()
+    dosing = coordinator.dosing
+    for product in ("acid", "chlorine"):
+        if not dosing.has_pump(product):
+            keys.update(
+                f"{product}_{suffix}"
+                for suffix in (
+                    "status",
+                    "proposed_dose",
+                    "dose",
+                    "blocked",
+                    "resume",
+                    "mode",
+                    "dose_suggested",
+                )
+            )
+        if not dosing.has_bottle(product):
+            keys.update(
+                f"{product}_{suffix}"
+                for suffix in (
+                    "remaining",
+                    "remaining_percent",
+                    "consumed",
+                    "daily_consumption",
+                    "days_remaining",
+                    "bottle_low",
+                    "new_bottle",
+                )
+            )
+    if not any(dosing.has_pump(product) for product in ("acid", "chlorine")):
+        keys.add("interlock_alarm")
+    if not coordinator.environment.configured:
+        keys.update(
+            (
+                "air_temperature",
+                "irradiance",
+                "uv_index",
+                "irradiation_today",
+                "forecast_24h",
+                "evaporation",
+                "environment_mode",
+            )
+        )
+    if not coordinator.geometry.pump_flow:
+        keys.update(("turnover_time", "turnovers_today"))
+    return keys
+
+
 def poolwise_entity_id(platform: str, object_id: str) -> str:
     """Return the entity ID PoolWise gives an entity (``sensor.poolwise_x``)."""
     return f"{platform}.{DOMAIN}_{object_id}"

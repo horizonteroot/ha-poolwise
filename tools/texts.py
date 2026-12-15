@@ -1521,3 +1521,699 @@ EXCEPTIONS: dict[str, Pair] = {
         "Hay más de una piscina: indica para qué entrada de PoolWise es la acción.",
     ),
 }
+
+
+# --- 0.7.0: pool geometry, suggested dose, environment, manual doses --------
+STEPS["pool"] = (
+    ("Pool: shape and volume", "Piscina: forma y volumen"),
+    (
+        "Measures of the pool, to work out its surface and its volume. Fill in what applies to the shape: length and width (rectangular, oval), diameter (round) or the surface by hand (L-shaped, freeform). A volume entered by hand wins over the calculation. Everything is optional, but without a volume PoolWise cannot suggest doses.\n\nExample: a rectangular pool of 8 × 4 m, from 1.05 to 1.6 m deep on a continuous slope, with Roman steps of 1.25 m radius, holds about 43.7 m³.",
+        "Medidas de la piscina, para calcular su superficie y su volumen. Rellena lo que corresponda a la forma: largo y ancho (rectangular, ovalada), diámetro (redonda) o la superficie a mano (en L, libre). Un volumen puesto a mano manda sobre el cálculo. Todo es opcional, pero sin volumen PoolWise no puede sugerir dosis.\n\nEjemplo: una piscina rectangular de 8 × 4 m, de 1,05 a 1,6 m de fondo en pendiente continua, con escalera romana de 1,25 m de radio, tiene unos 43,7 m³.",
+    ),
+)
+STEPS["environment"] = (
+    ("Environment and notifications", "Entorno y notificaciones"),
+    (
+        "Optional inputs that improve the decisions and the learned model. For the weather each value is taken from its own sensor while it is valid and recent, else from the weather entity; the irradiance is estimated from the height of the sun and the cloud cover when nothing measures it.",
+        "Entradas opcionales que mejoran las decisiones y el modelo aprendido. Para la meteorología cada valor se toma de su propio sensor mientras sea válido y reciente, y si no de la entidad del tiempo; la irradiancia se estima con la altura del sol y la nubosidad cuando nada la mide.",
+    ),
+)
+STEPS["chemistry"] = (
+    ("Chemistry: common rules", "Química: reglas comunes"),
+    (
+        "Rules shared by both products. PoolWise never doses without flow; whether the doses it did not ask for are stopped too is the interlock option below.",
+        "Reglas comunes a los dos productos. PoolWise nunca dosifica sin caudal; que pare también las dosis que no ha pedido es la opción de enclavamiento de abajo.",
+    ),
+)
+MENU_STEPS = ("pump", "pool", *MENU_STEPS[1:])
+
+FIELDS.update(
+    {
+        "pool_shape": (
+            ("Shape", "Forma"),
+            (
+                "Rectangular, oval, round, L-shaped or freeform.",
+                "Rectangular, ovalada, redonda, en L o libre.",
+            ),
+        ),
+        "pool_length": (
+            ("Length", "Largo"),
+            (
+                "Rectangular and oval pools, in metres.",
+                "Piscinas rectangulares y ovaladas, en metros.",
+            ),
+        ),
+        "pool_width": (
+            ("Width", "Ancho"),
+            (
+                "Rectangular and oval pools, in metres.",
+                "Piscinas rectangulares y ovaladas, en metros.",
+            ),
+        ),
+        "pool_diameter": (
+            ("Diameter", "Diámetro"),
+            ("Round pools, in metres.", "Piscinas redondas, en metros."),
+        ),
+        "pool_surface": (
+            ("Surface by hand", "Superficie a mano"),
+            (
+                "L-shaped and freeform pools: surface of the water in m², without steps or extensions.",
+                "Piscinas en L y de forma libre: superficie del agua en m², sin escaleras ni ampliaciones.",
+            ),
+        ),
+        "pool_depth_min": (
+            ("Shallowest depth", "Profundidad mínima"),
+            (
+                "Depth of the water at the shallow end, in metres.",
+                "Profundidad del agua en la parte menos honda, en metros.",
+            ),
+        ),
+        "pool_depth_max": (
+            ("Deepest depth", "Profundidad máxima"),
+            (
+                "Depth of the water at the deep end, in metres.",
+                "Profundidad del agua en la parte más honda, en metros.",
+            ),
+        ),
+        "pool_profile": (
+            ("Floor profile", "Perfil del fondo"),
+            (
+                "Continuous slope from one end to the other; flat, slope and flat; or the same depth everywhere (the mean of the two depths).",
+                "Pendiente continua de un extremo a otro; plano, pendiente y plano; o la misma profundidad en todas partes (la media de las dos).",
+            ),
+        ),
+        "pool_shallow_percent": (
+            ("Flat shallow part", "Parte plana poco honda"),
+            (
+                "Flat-slope-flat floor: share of the length that is flat at the shallowest depth.",
+                "Fondo plano-pendiente-plano: parte del largo que es plana en la profundidad mínima.",
+            ),
+        ),
+        "pool_deep_percent": (
+            ("Flat deep part", "Parte plana honda"),
+            (
+                "Flat-slope-flat floor: share of the length that is flat at the deepest depth.",
+                "Fondo plano-pendiente-plano: parte del largo que es plana en la profundidad máxima.",
+            ),
+        ),
+        "pool_steps_radius": (
+            ("Roman steps: radius", "Escalera romana: radio"),
+            (
+                "Roman (omega) steps add a half circle of this radius, in metres.",
+                "La escalera romana (omega) añade un semicírculo de este radio, en metros.",
+            ),
+        ),
+        "pool_steps_surface": (
+            ("Steps: surface by hand", "Escalera: superficie a mano"),
+            (
+                "Surface the steps add, in m², instead of the radius.",
+                "Superficie que añade la escalera, en m², en lugar del radio.",
+            ),
+        ),
+        "pool_steps_depth": (
+            ("Steps: mean depth", "Escalera: profundidad media"),
+            (
+                "Mean depth of the water over the steps. Empty: half the shallowest depth.",
+                "Profundidad media del agua sobre la escalera. Vacío: la mitad de la profundidad mínima.",
+            ),
+        ),
+        "pool_extra_surface": (
+            ("Other extensions", "Otras ampliaciones"),
+            (
+                "Any other surface to add, in m², taken at the mean depth of the pool.",
+                "Cualquier otra superficie que añadir, en m², a la profundidad media de la piscina.",
+            ),
+        ),
+        "pool_volume": (
+            ("Volume by hand", "Volumen a mano"),
+            (
+                "If you know the volume (from the builder or the water meter), enter it in m³: it wins over the calculation.",
+                "Si conoces el volumen (por el constructor o el contador de agua), ponlo en m³: manda sobre el cálculo.",
+            ),
+        ),
+        "pump_flow": (
+            ("Pump flow", "Caudal de la bomba"),
+            (
+                "Real flow of the filtration pump in m³/h, to tell how long a turnover of the whole volume takes.",
+                "Caudal real de la depuradora en m³/h, para saber cuánto tarda una renovación de todo el volumen.",
+            ),
+        ),
+        "irradiance_sensor": (
+            ("Solar irradiance sensor", "Sensor de irradiancia solar"),
+            (
+                "Solar radiation in W/m² (a sensor in lux is converted approximately).",
+                "Radiación solar en W/m² (un sensor en lux se convierte de forma aproximada).",
+            ),
+        ),
+        "cloud_sensor": (
+            ("Cloud cover sensor", "Sensor de nubosidad"),
+            ("Cloud cover in %.", "Nubosidad en %."),
+        ),
+        "environment_max_age": (
+            ("Longest age of a weather reading", "Antigüedad máxima de un dato meteorológico"),
+            (
+                "A sensor that has not reported for longer is left aside and the weather entity is used instead.",
+                "Un sensor que lleva más tiempo sin informar se deja de lado y se usa la entidad del tiempo.",
+            ),
+        ),
+        "acid_scale": (
+            ("Acid bottle scale", "Báscula de la garrafa de ácido"),
+            (
+                "Weight of the bottle (g or kg). Only used to tell whether liquid left the bottle when a manual dose does not move the pH.",
+                "Peso de la garrafa (g o kg). Solo se usa para saber si ha salido líquido cuando una dosis manual no mueve el pH.",
+            ),
+        ),
+        "chlorine_scale": (
+            ("Chlorine bottle scale", "Báscula de la garrafa de cloro"),
+            (
+                "Weight of the bottle (g or kg). Only used to tell whether liquid left the bottle when a manual dose does not move the ORP.",
+                "Peso de la garrafa (g o kg). Solo se usa para saber si ha salido líquido cuando una dosis manual no mueve el ORP.",
+            ),
+        ),
+        "bottle_low_min_history": (
+            ("History before warning by days", "Historial antes de avisar por días"),
+            (
+                "Days of consumption history needed before the bottle can warn by days left; until then it only warns by percentage.",
+                "Días de historial de consumo necesarios para que la garrafa avise por días restantes; hasta entonces solo avisa por porcentaje.",
+            ),
+        ),
+        "acid_type": (
+            ("pH-minus product", "Producto para bajar el pH"),
+            (
+                "Hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (dosed in grams, by hand).",
+                "Ácido clorhídrico (salfumán), ácido sulfúrico o bisulfato sódico seco (se dosifica en gramos, a mano).",
+            ),
+        ),
+        "acid_density": (
+            ("Acid density", "Densidad del ácido"),
+            (
+                "In g/mL. Empty: the usual one for the concentration (1.16 for hydrochloric acid at 33 %).",
+                "En g/mL. Vacío: la habitual para la concentración (1,16 para clorhídrico al 33 %).",
+            ),
+        ),
+        "acid_max_flow_rate": (
+            ("Highest flow of the acid pump", "Caudal máximo de la bomba de ácido"),
+            (
+                "The most the pump can deliver, in mL/min (105 for an EZO-PMP). The counter cannot have dosed more than this for the time the pump ran: what exceeds it is cut and logged.",
+                "Lo máximo que puede dar la bomba, en mL/min (105 en una EZO-PMP). El contador no puede haber dosificado más que esto durante el tiempo que la bomba giró: lo que lo supere se recorta y se anota.",
+            ),
+        ),
+        "chlorine_max_flow_rate": (
+            ("Highest flow of the chlorine pump", "Caudal máximo de la bomba de cloro"),
+            (
+                "The most the pump can deliver, in mL/min (105 for an EZO-PMP).",
+                "Lo máximo que puede dar la bomba, en mL/min (105 en una EZO-PMP).",
+            ),
+        ),
+        "interlock_all_doses": (
+            ("Interlock for any dose", "Enclavamiento para cualquier dosis"),
+            (
+                "On: when the filtration pump stops (or is not known to run) both peristaltic pumps are stopped at once, whoever started the dose and whatever the mode. Off: only the doses PoolWise asked for are stopped.",
+                "Activado: cuando la depuradora se para (o no se sabe si funciona) se paran las dos peristálticas al momento, las haya arrancado quien las haya arrancado y en cualquier modo. Desactivado: solo se paran las dosis que pidió PoolWise.",
+            ),
+        ),
+        "manual_dose_flow_wait": (
+            ("Flow before a manual dose", "Caudal antes de una dosis manual"),
+            (
+                "Minutes the water must have been flowing before the dose action starts dosing.",
+                "Minutos que el agua debe llevar circulando antes de que la acción de dosis empiece a dosificar.",
+            ),
+        ),
+    }
+)
+FIELDS["acid_concentration"] = (
+    ("Acid concentration", "Concentración del ácido"),
+    (
+        "% by weight. Empty: the usual one for the product (33 % hydrochloric, 38 % sulfuric, 93 % bisulfate).",
+        "% en peso. Vacío: la habitual del producto (33 % clorhídrico, 38 % sulfúrico, 93 % bisulfato).",
+    ),
+)
+FIELDS["uv_sensor"] = (
+    ("UV index sensor", "Sensor de índice UV"),
+    (
+        "UV index (0 to 11+). A solar radiation sensor in W/m² goes in the irradiance field.",
+        "Índice UV (de 0 a 11+). Un sensor de radiación solar en W/m² va en el campo de irradiancia.",
+    ),
+)
+FIELDS["weather_entity"] = (
+    ("Weather entity", "Entidad del tiempo"),
+    (
+        "Fallback for what no sensor measures (temperature, UV, cloud cover) and source of the forecast of the next 24 hours.",
+        "Respaldo de lo que ningún sensor mide (temperatura, UV, nubosidad) y origen de la previsión de las próximas 24 horas.",
+    ),
+)
+
+ERRORS.update(
+    {
+        "pool_shape_required": (
+            "Choose the shape of the pool.",
+            "Elige la forma de la piscina.",
+        ),
+        "pool_measure_required": (
+            "This shape needs this measure (or enter the volume by hand).",
+            "Esta forma necesita esta medida (o pon el volumen a mano).",
+        ),
+        "pool_depth_required": (
+            "Enter at least one depth (or the volume by hand).",
+            "Indica al menos una profundidad (o el volumen a mano).",
+        ),
+        "pool_percent_total": (
+            "The two flat parts cannot add up to more than 100 %.",
+            "Las dos partes planas no pueden sumar más del 100 %.",
+        ),
+        "pool_percent_required": (
+            "A flat-slope-flat floor needs the share of at least one flat part.",
+            "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
+        ),
+    }
+)
+
+SELECTORS.update(
+    {
+        "pool_shape": {
+            "rectangular": ("Rectangular", "Rectangular"),
+            "oval": ("Oval", "Ovalada"),
+            "round": ("Round", "Redonda"),
+            "l_shaped": ("L-shaped", "En L"),
+            "freeform": ("Freeform", "Forma libre"),
+        },
+        "pool_profile": {
+            "slope": ("Continuous slope", "Pendiente continua"),
+            "flat_slope_flat": ("Flat, slope, flat", "Plano, pendiente, plano"),
+            "uniform": ("Uniform depth", "Profundidad uniforme"),
+        },
+        "acid_type": {
+            "hydrochloric": ("Hydrochloric (muriatic) acid", "Ácido clorhídrico (salfumán)"),
+            "sulfuric": ("Sulfuric acid", "Ácido sulfúrico"),
+            "sodium_bisulfate": ("Sodium bisulfate (dry)", "Bisulfato sódico (seco)"),
+        },
+        "learned_volume_action": {
+            "accept": ("Use the learned volume", "Usar el volumen aprendido"),
+            "ignore": ("Keep the configured volume", "Mantener el volumen configurado"),
+        },
+    }
+)
+
+SOURCE_STATES: dict[str, Pair] = {
+    "sensor": ("Own sensor", "Sensor propio"),
+    "weather": ("Weather entity", "Entidad del tiempo"),
+    "estimated": ("Estimated", "Estimado"),
+}
+SOURCE_ATTRIBUTES: dict[str, Any] = {
+    "source": {"name": ("Source", "Origen"), "state": SOURCE_STATES},
+    "source_entity": ("Source entity", "Entidad de origen"),
+}
+ORIGIN_STATES: dict[str, Pair] = {
+    "poolwise_auto": ("PoolWise, automatic", "PoolWise, automática"),
+    "poolwise_manual": ("PoolWise, manual", "PoolWise, manual"),
+    "external": ("External", "Externa"),
+    "manual_log": ("Poured by hand", "Echada a mano"),
+}
+DOSE_STATE_STATES: dict[str, Pair] = {
+    "idle": ("Idle", "En reposo"),
+    "dosing": ("Dosing", "Dosificando"),
+    "no_flow": ("Dosing without flow", "Dosificando sin caudal"),
+}
+
+
+def _dose_sensor(en: str, es: str) -> dict[str, Any]:
+    return {
+        "name": (f"{en} dose in progress", f"Dosis de {es} en curso"),
+        "state": DOSE_STATE_STATES,
+        "attributes": {
+            "volume_ml": ("Volume dosed", "Volumen dosificado"),
+            "target_ml": ("Target volume", "Volumen objetivo"),
+            "started_at": ("Started at", "Inicio"),
+            "origin": {"name": ("Origin", "Origen"), "state": ORIGIN_STATES},
+            "mode": {"name": ("Mode", "Modo"), "state": MODE_STATES},
+            "remaining_minutes": ("Minutes left", "Minutos restantes"),
+            "last_dose": ("Last dose", "Última dosis"),
+            "warning": ("Warning", "Aviso"),
+        },
+    }
+
+
+ENTITIES["sensor"].update(
+    {
+        "water_surface": {"name": ("Water surface", "Superficie del agua")},
+        "pool_volume": {
+            "name": ("Pool volume", "Volumen de la piscina"),
+            "attributes": {
+                "source": {
+                    "name": ("Source", "Origen"),
+                    "state": {
+                        "calculated": ("Calculated", "Calculado"),
+                        "manual": ("Entered by hand", "Puesto a mano"),
+                        "learned": ("Learned", "Aprendido"),
+                    },
+                },
+                "calculated": ("Calculated", "Calculado"),
+                "manual": ("Entered by hand", "Puesto a mano"),
+                "learned": ("Learned", "Aprendido"),
+                "inputs": ("Measures", "Medidas"),
+            },
+        },
+        "mean_depth": {"name": ("Mean depth", "Profundidad media")},
+        "turnover_time": {"name": ("Turnover time", "Tiempo de renovación")},
+        "turnovers_today": {
+            "name": ("Turnovers planned today", "Renovaciones previstas hoy"),
+            "attributes": {
+                "guaranteed_hours": ("Guaranteed hours", "Horas garantizadas"),
+                "with_maximum_hours": (
+                    "With the maximum hours",
+                    "Con las horas máximas",
+                ),
+                "done_today": ("Done today", "Hechas hoy"),
+                "pump_flow": ("Pump flow", "Caudal de la bomba"),
+            },
+        },
+        "learned_volume": {
+            "name": ("Learned volume", "Volumen aprendido"),
+            "attributes": {
+                "confidence": {
+                    "name": ("Confidence", "Confianza"),
+                    "state": {
+                        "low": ("Low", "Baja"),
+                        "medium": ("Medium", "Media"),
+                        "high": ("High", "Alta"),
+                    },
+                },
+                "samples": ("Samples", "Muestras"),
+                "spread": ("Scatter", "Dispersión"),
+                "configured": ("Configured volume", "Volumen configurado"),
+                "deviation_percent": ("Deviation", "Desviación"),
+                "accepted": ("In use", "En uso"),
+            },
+        },
+        "acid_suggested_dose": {
+            "name": ("Suggested acid dose", "Dosis de ácido sugerida"),
+            "attributes": {
+                "reason": {
+                    "name": ("Why it is unknown", "Por qué no se conoce"),
+                    "state": {
+                        "no_volume": (
+                            "The volume of the pool is not set",
+                            "Falta el volumen de la piscina",
+                        ),
+                        "no_ph": ("There is no valid pH", "No hay un pH válido"),
+                    },
+                },
+                "unit": ("Unit", "Unidad"),
+                "add_now": ("Add now (half)", "Echar ahora (la mitad)"),
+                "ph_from": ("pH now", "pH actual"),
+                "ph_target": ("Target pH", "pH objetivo"),
+                "ph_measured_at": ("pH measured at", "pH medido a las"),
+                "volume_m3": ("Volume used", "Volumen usado"),
+                "volume_source": ("Volume source", "Origen del volumen"),
+                "total_alkalinity": ("Total alkalinity used", "Alcalinidad total usada"),
+                "total_alkalinity_assumed": (
+                    "Alkalinity assumed",
+                    "Alcalinidad supuesta",
+                ),
+                "total_alkalinity_measured_at": (
+                    "Alkalinity measured at",
+                    "Alcalinidad medida el",
+                ),
+                "cyanuric_acid": ("Cyanuric acid used", "Ácido cianúrico usado"),
+                "cyanuric_acid_assumed": (
+                    "Cyanuric acid assumed",
+                    "Ácido cianúrico supuesto",
+                ),
+                "water_temperature": ("Water temperature", "Temperatura del agua"),
+                "acid_type": ("Product", "Producto"),
+                "concentration": ("Concentration", "Concentración"),
+                "safety_note": ("Safety note", "Nota de seguridad"),
+            },
+        },
+        "acid_dose": _dose_sensor("Acid", "ácido"),
+        "chlorine_dose": _dose_sensor("Chlorine", "cloro"),
+        "air_temperature": {
+            "name": ("Air temperature", "Temperatura del aire"),
+            "attributes": {
+                **SOURCE_ATTRIBUTES,
+                "condition": ("Weather", "Tiempo"),
+            },
+        },
+        "irradiance": {
+            "name": ("Solar irradiance", "Irradiancia solar"),
+            "attributes": SOURCE_ATTRIBUTES,
+        },
+        "uv_index": {
+            "name": ("UV index", "Índice UV"),
+            "attributes": SOURCE_ATTRIBUTES,
+        },
+        "irradiation_today": {
+            "name": ("Solar irradiation today", "Irradiación solar de hoy"),
+            "attributes": {
+                "day": ("Day", "Día"),
+                "yesterday": ("Yesterday", "Ayer"),
+            },
+        },
+        "forecast_24h": {
+            "name": ("Forecast for 24 hours", "Previsión a 24 horas"),
+            "attributes": {
+                "max_temperature": ("Highest temperature", "Temperatura máxima"),
+                "irradiation": ("Estimated irradiation", "Irradiación estimada"),
+                "uv_max": ("Highest UV index", "Índice UV máximo"),
+                "rain_probability": ("Chance of rain", "Probabilidad de lluvia"),
+                "forecast_type": ("Forecast type", "Tipo de previsión"),
+                "updated_at": ("Updated at", "Actualizada a las"),
+                "condition": ("Weather now", "Tiempo ahora"),
+            },
+        },
+        "evaporation": {"name": ("Estimated evaporation", "Evaporación estimada")},
+    }
+)
+ENTITIES["button"].update(
+    {
+        "acid_dose_suggested": {
+            "name": ("Dose suggested acid", "Echar ácido sugerido")
+        },
+        "chlorine_dose_suggested": {
+            "name": ("Dose suggested chlorine", "Echar cloro sugerido")
+        },
+    }
+)
+ENTITIES["number"].update(
+    {
+        "reference_total_alkalinity": {
+            "name": ("Total alkalinity (test)", "Alcalinidad total (análisis)")
+        },
+        "reference_cyanuric_acid": {
+            "name": ("Cyanuric acid (test)", "Ácido cianúrico (análisis)")
+        },
+    }
+)
+ENTITIES["select"]["environment_mode"] = {
+    "name": ("Weather in the forecast", "Meteorología en la previsión"),
+    "state": {
+        "off": ("Off", "Apagada"),
+        "shadow": ("Shadow", "Sombra"),
+        "active": ("Active", "Activa"),
+    },
+}
+
+SERVICES["dose"] = {
+    "name": ("Manual dose", "Dosis manual"),
+    "description": (
+        "Doses a product now, safely. If the filtration pump is stopped it starts a boost that covers the dose, the mixing time and a valid reading, and waits for the water to flow before dosing. It respects the interlock, the limits and the blocks, and it ends with an error if the dose cannot be given or is stopped. The response is measured after the mixing time and used for learning.",
+        "Dosifica ahora un producto, de forma segura. Si la depuradora está parada arranca un Boost que cubre la dosis, la espera de mezcla y una lectura válida, y espera a que el agua circule antes de dosificar. Respeta el enclavamiento, los topes y los bloqueos, y termina con error si la dosis no se puede dar o se interrumpe. La respuesta se mide tras la espera de mezcla y se usa para aprender.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "product": PRODUCT_FIELD,
+        "volume": (
+            ("Volume", "Volumen"),
+            (
+                "Volume to dose, in mL. Not needed with the suggested dose.",
+                "Volumen que se dosifica, en mL. No hace falta con la dosis sugerida.",
+            ),
+        ),
+        "use_suggested": (
+            ("Use the suggested dose", "Usar la dosis sugerida"),
+            (
+                "Dose what PoolWise suggests, cut to the maximum dose and to what is left of the daily limit.",
+                "Dosifica lo que PoolWise sugiere, recortado a la dosis máxima y a lo que queda del tope diario.",
+            ),
+        ),
+        "half": (
+            ("Half of it", "La mitad"),
+            (
+                "With the suggested dose, give only half now (on by default).",
+                "Con la dosis sugerida, echar solo la mitad ahora (activado por defecto).",
+            ),
+        ),
+        "duration_min": (
+            ("Duration", "Duración"),
+            (
+                "Minutes over which the volume is dosed. Empty: from the flow rate of the pump.",
+                "Minutos en los que se reparte el volumen. Vacío: según el caudal de la bomba.",
+            ),
+        ),
+    },
+}
+SERVICES["reference_reading"]["description"] = (
+    "Enters readings taken with a test kit or a photometer. pH and ORP are compared with what the probes read with flow in the last 30 minutes: a deviation above the tolerance marks the probe as decalibrated. Total alkalinity and cyanuric acid are kept for the suggested acid dose.",
+    "Introduce medidas hechas con un kit o un fotómetro. El pH y el ORP se comparan con lo que leen las sondas con caudal en los últimos 30 minutos: un desvío mayor que la tolerancia marca la sonda como descalibrada. La alcalinidad total y el ácido cianúrico se guardan para la dosis de ácido sugerida.",
+)
+SERVICES["reference_reading"]["fields"].update(
+    {
+        "total_alkalinity": (
+            ("Total alkalinity", "Alcalinidad total"),
+            ("In ppm of CaCO₃.", "En ppm de CaCO₃."),
+        ),
+        "cyanuric_acid": (
+            ("Cyanuric acid", "Ácido cianúrico"),
+            ("Stabiliser, in ppm.", "Estabilizante, en ppm."),
+        ),
+    }
+)
+SERVICES["log_manual_dose"] = {
+    "name": ("Log a manual dose", "Apuntar una dosis manual"),
+    "description": (
+        "Logs a dose poured by hand into the pool. It counts towards today's total, shows in the charts and its response is measured like any other dose.",
+        "Apunta una dosis echada a mano en la piscina. Cuenta en el total de hoy, aparece en las gráficas y su respuesta se mide como la de cualquier otra dosis.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "product": PRODUCT_FIELD,
+        "volume": (
+            ("Amount", "Cantidad"),
+            (
+                "What was poured, in mL (grams for a dry product).",
+                "Lo que se ha echado, en mL (gramos si el producto es seco).",
+            ),
+        ),
+        "time": (
+            ("Time", "Hora"),
+            ("When it was poured. Empty: now.", "Cuándo se echó. Vacío: ahora."),
+        ),
+    },
+}
+SERVICES["adjust_bottle"] = {
+    "name": ("Adjust a bottle", "Ajustar una garrafa"),
+    "description": (
+        "Corrects what a bottle holds without touching the statistics or the learning. Give what has been used or what is left. To fit a new bottle use New bottle.",
+        "Corrige lo que queda en una garrafa sin tocar las estadísticas ni el aprendizaje. Indica lo consumido o lo que queda. Para poner una garrafa nueva usa Garrafa nueva.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "product": PRODUCT_FIELD,
+        "consumed": (
+            ("Used", "Consumido"),
+            ("Volume used of the bottle, in mL.", "Volumen consumido de la garrafa, en mL."),
+        ),
+        "remaining": (
+            ("Left", "Restante"),
+            ("Volume left in the bottle, in mL.", "Volumen que queda en la garrafa, en mL."),
+        ),
+    },
+}
+
+EXCEPTIONS.update(
+    {
+        "reference_empty": (
+            "Give at least one reading: pH, ORP, free chlorine, total alkalinity or cyanuric acid.",
+            "Indica al menos una medida: pH, ORP, cloro libre, alcalinidad total o ácido cianúrico.",
+        ),
+        "dose_pump_stopped": (
+            "The filtration pump is not running and PoolWise has no pump switch to start it: nothing is dosed without flow.",
+            "La depuradora no está en marcha y PoolWise no tiene un interruptor de bomba para arrancarla: no se dosifica sin caudal.",
+        ),
+        "dose_volume_required": (
+            "Give a volume, or ask for the suggested dose.",
+            "Indica un volumen, o pide la dosis sugerida.",
+        ),
+        "dose_no_suggestion": (
+            "There is no suggested dose now: the reading is in range, or there is no valid reading.",
+            "Ahora no hay dosis sugerida: la lectura está en rango, o no hay una lectura válida.",
+        ),
+        "dose_blocked": (
+            "This product is blocked: its doses had no effect. Check it and press Resume.",
+            "Este producto está bloqueado: sus dosis no hicieron efecto. Revísalo y pulsa Reanudar.",
+        ),
+        "dose_probe_not_trusted": (
+            "The probe of this product is not trusted or is being checked: nothing is dosed on its readings.",
+            "La sonda de este producto no es fiable o se está verificando: no se dosifica con sus lecturas.",
+        ),
+        "dose_no_flow": (
+            "The water did not start flowing: the dose was not given.",
+            "El agua no ha empezado a circular: no se ha dado la dosis.",
+        ),
+        "dose_interrupted": (
+            "The filtration pump stopped during the dose: the interlock stopped it before it was complete.",
+            "La depuradora se ha parado durante la dosis: el enclavamiento la ha interrumpido antes de completarse.",
+        ),
+        "dose_not_started": (
+            "The dosing pump did not start: the dose was not given.",
+            "La bomba dosificadora no ha arrancado: no se ha dado la dosis.",
+        ),
+        "time_in_future": (
+            "The time of the dose cannot be in the future.",
+            "La hora de la dosis no puede estar en el futuro.",
+        ),
+        "adjust_empty": (
+            "Give what has been used or what is left.",
+            "Indica lo consumido o lo que queda.",
+        ),
+    }
+)
+
+# --- Repairs: (title, description), and the steps of their fix flows --------
+ISSUES: dict[str, dict[str, Any]] = {
+    "pool_geometry_missing": {
+        "title": (
+            "{name}: tell PoolWise the size of the pool",
+            "{name}: indica a PoolWise el tamaño de la piscina",
+        ),
+        "steps": {
+            "pool": {
+                "title": STEPS["pool"][0],
+                "description": (
+                    "PoolWise does not know the volume of the pool, so it cannot suggest doses. Enter its shape and measures (or the volume by hand). You can change them later in the Pool section of the options.",
+                    "PoolWise no conoce el volumen de la piscina, así que no puede sugerir dosis. Indica su forma y sus medidas (o el volumen a mano). Puedes cambiarlas después en la sección Piscina de las opciones.",
+                ),
+                "fields": "pool",
+            },
+        },
+        "abort": {
+            "entry_missing": (
+                "The PoolWise entry is not loaded.",
+                "La entrada de PoolWise no está cargada.",
+            ),
+        },
+    },
+    "learned_volume_differs": {
+        "title": (
+            "{name}: the learned volume differs from the configured one",
+            "{name}: el volumen aprendido no coincide con el configurado",
+        ),
+        "steps": {
+            "choose": {
+                "title": (
+                    "Which volume is right?",
+                    "¿Qué volumen es el correcto?",
+                ),
+                "description": (
+                    "From the response of the pH to the acid doses PoolWise works out a volume of {learned} m³, while {configured} m³ is configured. If the total alkalinity entered is right, the learned volume is usually the better one. You can use it from now on, or keep the configured one (PoolWise will only ask again if the learned volume moves a good deal).",
+                    "Por la respuesta del pH a las dosis de ácido, PoolWise calcula un volumen de {learned} m³, y hay configurados {configured} m³. Si la alcalinidad total introducida es correcta, el volumen aprendido suele ser el bueno. Puedes usarlo a partir de ahora, o mantener el configurado (PoolWise solo volverá a preguntar si el volumen aprendido cambia bastante).",
+                ),
+                "data": {
+                    "action": (
+                        ("What to do", "Qué hacer"),
+                        (
+                            "The configured measures are not changed either way.",
+                            "Las medidas configuradas no se cambian en ningún caso.",
+                        ),
+                    ),
+                },
+            },
+        },
+        "abort": {
+            "entry_missing": (
+                "The PoolWise entry is not loaded.",
+                "La entrada de PoolWise no está cargada.",
+            ),
+        },
+    },
+}

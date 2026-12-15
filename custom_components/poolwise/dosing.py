@@ -11,10 +11,17 @@ Two things live here, on purpose apart:
   controller confirms.
 * The **loop**. It feeds ``ChemistryController`` with valid readings and
   carries out the doses it asks for, each with a bounded duration.
+
+The interlock covers every dose, whoever started it: the automatic loop, the
+dose action of PoolWise, the controller itself or another automation. The
+``interlock_all_doses`` option only decides whether doses PoolWise did not
+ask for are stopped too; PoolWise never starts one without flow.
 """
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from functools import partial
 import logging
@@ -28,7 +35,7 @@ from homeassistant.core import (
     HomeAssistant,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
@@ -51,7 +58,9 @@ from .const import (
     CONF_CHLORINE_MIXING_MINUTES,
     CONF_DOSE_DURATION_FIELD,
     CONF_DOSE_VOLUME_FIELD,
+    CONF_INTERLOCK_ALL_DOSES,
     CONF_LOW_CONFIDENCE_POLICY,
+    CONF_MANUAL_DOSE_FLOW_WAIT,
     CONF_MIN_FLOW_MINUTES,
     CONF_ORP_ALARM_HIGH,
     CONF_ORP_ALARM_LOW,
@@ -82,6 +91,7 @@ from .const import (
     PRODUCT_PROBE,
     PRODUCTS,
     PUMP_STATE_KEYS,
+    SCALE_KEYS,
     SETTING_MANAGEMENT,
     STOP_ACTION_KEYS,
 )
@@ -89,9 +99,15 @@ from .inputs import get_state, parse_float, read_bool, read_running
 from .messages import number, text
 from .model.alerts import Alerts
 from .model.chemistry import (
+    ASSESSMENT_EFFECTIVE,
+    ASSESSMENT_INCONCLUSIVE,
+    CONFIDENCE_LOW,
     MODE_AUTO,
     MODE_OFF,
     NEEDS_FLOW_STATUSES,
+    ORIGIN_AUTO,
+    ORIGIN_EXTERNAL,
+    ORIGIN_MANUAL,
     STATUS_OFF,
     ChemistryController,
     Context,
@@ -113,6 +129,17 @@ START_TIMEOUT = timedelta(seconds=90)  # a dose asked for must be seen running
 OVERRUN_MARGIN = timedelta(minutes=2)
 UNKNOWN_DOSE_MAX = timedelta(minutes=45)  # longest dose not asked for by PoolWise
 LAST_VALID_MAX_AGE = timedelta(hours=24)
+LOG_BEFORE_MAX_AGE = timedelta(minutes=5)  # a dose logged later has no "before"
+BOOST_MARGIN_MINUTES = 10.0  # added to a boost started for a manual dose
+FLOW_TIMEOUT = timedelta(minutes=5)  # longest wait for the pump to be seen on
+WAIT_TICK_SECONDS = 5
+SCALE_MIN_DROP = 20.0  # g; less than this is noise of the scale
+OWN_ORIGINS = (ORIGIN_AUTO, ORIGIN_MANUAL)
+
+DOSE_IDLE = "idle"
+DOSE_DOSING = "dosing"
+DOSE_NO_FLOW = "no_flow"
+DOSE_STATES = [DOSE_IDLE, DOSE_DOSING, DOSE_NO_FLOW]
 
 ALARM_KEYS = {
     PRODUCT_ACID: (CONF_PH_ALARM_LOW, CONF_PH_ALARM_HIGH),
@@ -191,6 +218,11 @@ class DosingManager:
         self.unconfirmed: dict[str, bool] = dict.fromkeys(PRODUCTS, False)
         self.interlock_trips = 0
         self.last_interlock: dict[str, Any] | None = None
+        # Manual doses asked for through the dose action.
+        self._changed = asyncio.Event()
+        self._manual_busy: set[str] = set()
+        self._scale_before: dict[str, float | None] = {}
+        self.last_warning: dict[str, dict[str, Any] | None] = dict.fromkeys(PRODUCTS)
 
     # --- configuration -----------------------------------------------------
     def _entity(self, keys: dict[str, str], product: str) -> str | None:
@@ -204,9 +236,33 @@ class DosingManager:
             and self._options.get(PROBE_SENSOR_KEYS[PRODUCT_PROBE[product]])
         )
 
+    def has_pump(self, product: str) -> bool:
+        """Whether a product has a dosing pump PoolWise knows anything about.
+
+        A pool can be dosed by hand, or have a pump for one product only:
+        without a counter, a pump state or a dose action there is nothing to
+        show or to drive for that product.
+        """
+        return bool(
+            self._entity(COUNTER_KEYS, product)
+            or self._entity(PUMP_STATE_KEYS, product)
+            or self._entity(DOSE_ACTION_KEYS, product)
+        )
+
+    def has_bottle(self, product: str) -> bool:
+        """Whether the bottle of a product can be tracked (it has a counter)."""
+        return bool(self._entity(COUNTER_KEYS, product))
+
     def mode(self, product: str) -> str:
         """Mode of a product: off, shadow or auto."""
+        if not self.has_pump(product):
+            return MODE_OFF
         return self._coordinator.live.get(MODE_SETTINGS[product], MODE_OFF)
+
+    @property
+    def interlock_all(self) -> bool:
+        """Whether doses PoolWise did not ask for are stopped without flow too."""
+        return bool(self._options.get(CONF_INTERLOCK_ALL_DOSES, True))
 
     @property
     def master(self) -> bool:
@@ -230,6 +286,7 @@ class DosingManager:
             },
             "interlock_trips": self.interlock_trips,
             "last_interlock": self.last_interlock,
+            "last_warning": dict(self.last_warning),
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -244,6 +301,10 @@ class DosingManager:
         }
         self.interlock_trips = int(data.get("interlock_trips", 0))
         self.last_interlock = data.get("last_interlock")
+        self.last_warning = {
+            product: (data.get("last_warning") or {}).get(product)
+            for product in PRODUCTS
+        }
 
     # --- sources -----------------------------------------------------------
     def flow(self) -> bool:
@@ -310,6 +371,7 @@ class DosingManager:
     @callback
     def _pump_event(self, _event: Event[EventStateChangedData]) -> None:
         """The "pump running" source changed."""
+        self._changed.set()
         if self.flow():
             return
         now = dt_util.utcnow()
@@ -317,6 +379,10 @@ class DosingManager:
             dose = self.controller.states[product].active
             if self.peristaltic(product) is not False or dose is not None:
                 self._trip(product, now, "pump_stopped")
+            elif self.interlock_all and product not in self._stop_timers:
+                # Nothing is seen dosing, but the state of a pump can arrive
+                # late: the stop action is called anyway, quietly.
+                self._hass.async_create_task(self._async_call_stop(product))
 
     @callback
     def _peristaltic_event(
@@ -337,6 +403,9 @@ class DosingManager:
     def _trip(self, product: str, now: datetime, reason: str) -> None:
         """Stop a peristaltic pump because water is not flowing."""
         dose = self.controller.states[product].active
+        own = dose is not None and dose.origin in OWN_ORIGINS
+        if not own and not self.interlock_all:
+            return  # the user chose to leave the doses of others alone
         during_dose = dose is not None or self.peristaltic(product) is True
         if product not in self._stop_timers and during_dose:
             self.interlock_trips += 1
@@ -345,6 +414,8 @@ class DosingManager:
                 "product": product,
                 "reason": reason,
                 "during_dose": during_dose,
+                "origin": dose.origin if dose is not None else ORIGIN_EXTERNAL,
+                "mode": self.mode(product),
             }
             self.controller.decisions.append(
                 {**self.last_interlock, "kind": "interlock"}
@@ -412,7 +483,15 @@ class DosingManager:
 
     # --- what the peristaltic pumps do --------------------------------------
     def _before(self, product: str, now: datetime) -> float | None:
-        """Reading to compare a dose against: the last one taken with flow."""
+        """Reading to compare a dose against: the plateau it starts from.
+
+        The median of the last minutes of valid readings, so one odd reading
+        (the probe jumps when the pump starts or stops) does not count; else
+        the last one taken with flow.
+        """
+        plateau, _ = self.controller.plateau(product, now)
+        if plateau is not None:
+            return plateau
         if (value := self.values.get(product)) is not None:
             return value
         last = self.last_valid.get(product)
@@ -431,7 +510,10 @@ class DosingManager:
             ph=self.values.get(PRODUCT_ACID),
             temperature=self._coordinator.water.value,
             seen_running=True,
+            origin=ORIGIN_EXTERNAL,
+            mode=self.mode(product),
         )
+        self._changed.set()
 
     @callback
     def _seen_stopped(self, product: str, now: datetime) -> None:
@@ -448,6 +530,7 @@ class DosingManager:
         self._coordinator.async_read_counters(now)
         self.controller.end_dose(product, now, has_counter=has_counter)
         self._coordinator.probes.on_dose_ended(product, now)
+        self._changed.set()
 
     @callback
     def on_volume(self, product: str, now: datetime, day: date, volume: float) -> None:
@@ -545,12 +628,22 @@ class DosingManager:
         for event in result.events:
             self._notify_event(event)
         self._update_alarms(now)
+        self._changed.set()
 
     @callback
-    def _execute(self, command: DoseCommand, now: datetime, own: bool) -> None:
+    def _execute(
+        self,
+        command: DoseCommand,
+        now: datetime,
+        own: bool,
+        origin: str | None = None,
+        minutes: int | None = None,
+    ) -> None:
         """Start a dose: tell the controller now, call the action right after."""
         product = command.product
-        minutes = self.duration_minutes(product, command.volume_ml)
+        if minutes is None:
+            minutes = self.duration_minutes(product, command.volume_ml)
+        self._scale_before[product] = self.scale(product)
         self.controller.start_dose(
             product,
             now,
@@ -560,6 +653,8 @@ class DosingManager:
             duration_minutes=minutes,
             ph=self.values.get(PRODUCT_ACID),
             temperature=self._coordinator.water.value,
+            origin=origin or (ORIGIN_AUTO if own else ORIGIN_MANUAL),
+            mode=self.mode(product),
         )
         self._hass.async_create_task(
             self._async_call_dose(product, command.volume_ml, minutes)
@@ -585,45 +680,282 @@ class DosingManager:
             self._dose_failed(product, dt_util.utcnow())
             self._coordinator.async_evaluate()
 
-    async def async_manual_dose(self, product: str, volume: float) -> None:
-        """Dose by hand, within the interlock and the limits."""
-        now = dt_util.utcnow()
+    # --- manual doses ------------------------------------------------------
+    def scale(self, product: str) -> float | None:
+        """Weight of the bottle of a product, in grams, if it sits on a scale."""
+        entity_id = self._entity(SCALE_KEYS, product)
+        state = get_state(self._hass, entity_id)
+        value = parse_float(state)
+        if state is None or value is None:
+            return None
+        unit = str(state.attributes.get("unit_of_measurement") or "").lower()
+        return value * 1000.0 if unit in ("kg", "l") else value
+
+    def suggested(self, product: str) -> float | None:
+        """Dose PoolWise would give by hand now, in mL (None: nothing to do).
+
+        For the acid it is the dose of the carbonate model when the volume
+        of the pool is known; else, and for the chlorine, the dose the loop
+        would give from the response it has learned.
+        """
+        coordinator = self._coordinator
+        if product == PRODUCT_ACID:
+            suggestion = coordinator.suggested_acid()
+            if suggestion["value"] is not None:
+                if coordinator.acid_product.dry:
+                    return None
+                return float(suggestion["value"]) or None
+        value = self.values.get(product)
+        if value is None:
+            last = self.last_valid.get(product)
+            if last is None or dt_util.utcnow() - last[1] > LAST_VALID_MAX_AGE:
+                return None
+            value = last[0]
         settings = self.controller.settings[product]
+        if settings.error(value) <= settings.hysteresis:
+            return None
+        ph = self.values.get(PRODUCT_ACID) if product == PRODUCT_CHLORINE else None
+        return self.controller.dose_for(product, value, ph, coordinator.water.value)
+
+    def _refusal(self, key: str, **placeholders: str) -> ServiceValidationError:
+        return ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders=placeholders,
+        )
+
+    def _failure(self, key: str, **placeholders: str) -> HomeAssistantError:
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders=placeholders,
+        )
+
+    def _busy(self, product: str, now: datetime) -> bool:
         other = PRODUCT_CHLORINE if product == PRODUCT_ACID else PRODUCT_ACID
-
-        def _refuse(key: str, **placeholders: str) -> ServiceValidationError:
-            return ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key=key,
-                translation_placeholders=placeholders,
-            )
-
-        if not self._entity(DOSE_ACTION_KEYS, product):
-            raise _refuse("dose_not_configured")
-        if not self.flow():
-            raise _refuse("dose_pump_stopped")
-        if volume > settings.max_dose:
-            raise _refuse("dose_above_maximum", maximum=f"{settings.max_dose:g}")
-        if volume > self.controller.remaining_today(product):
-            raise _refuse(
-                "dose_daily_limit",
-                remaining=f"{self.controller.remaining_today(product):g}",
-            )
-        if self._coordinator.bottles[product].empty:
-            raise _refuse("dose_bottle_empty")
         states = self.controller.states
         gap = timedelta(minutes=self.controller.loop.product_gap_minutes)
         other_end = states[other].last_end
-        if (
+        return (
             states[product].active is not None
             or states[other].active is not None
             or self.peristaltic(product) is True
             or self.peristaltic(other) is True
             or (other_end is not None and now - other_end < gap)
-        ):
-            raise _refuse("dose_busy")
-        self._execute(DoseCommand(product, float(volume)), now, own=False)
-        self._coordinator.async_evaluate()
+        )
+
+    @callback
+    def _wake(self, _now: datetime) -> None:
+        self._changed.set()
+
+    async def _async_wait(
+        self, condition: Callable[[], bool], until: datetime | None = None
+    ) -> bool:
+        """Wait for a condition, looking again at every change and tick."""
+        while not condition():
+            if until is not None and dt_util.utcnow() >= until:
+                return False
+            self._changed.clear()
+            cancel = async_call_later(self._hass, WAIT_TICK_SECONDS, self._wake)
+            try:
+                await self._changed.wait()
+            finally:
+                cancel()
+        return True
+
+    def _flow_minutes(self, now: datetime) -> float | None:
+        """Minutes the water has been flowing, None when it is not."""
+        since = self._coordinator.pump_running_since
+        if not self.flow() or since is None:
+            return None
+        return (now - since).total_seconds() / 60.0
+
+    async def async_manual_dose(
+        self,
+        product: str,
+        volume: float | None = None,
+        *,
+        use_suggested: bool = False,
+        half: bool = True,
+        duration_min: float | None = None,
+    ) -> dict[str, Any]:
+        """Dose by hand, safely: with flow, within the limits, and checked.
+
+        With the filtration pump stopped a boost is started (it takes the
+        pump from its manager and hands it back) that covers the dose, the
+        mixing time and a valid reading. The dose only starts once the water
+        has been flowing for a while. The call returns when the dose ends,
+        and fails if the dose could not be given or was stopped.
+        """
+        coordinator = self._coordinator
+        now = dt_util.utcnow()
+        settings = self.controller.settings[product]
+        state = self.controller.states[product]
+
+        if not self._entity(DOSE_ACTION_KEYS, product):
+            raise self._refusal("dose_not_configured")
+        if coordinator.bottles[product].empty and self.has_bottle(product):
+            raise self._refusal("dose_bottle_empty")
+        if state.blocked is not None:
+            raise self._refusal("dose_blocked")
+        if coordinator.probe_confidence().get(
+            product
+        ) == CONFIDENCE_LOW or coordinator.probes_verifying().get(product):
+            raise self._refusal("dose_probe_not_trusted")
+        remaining = self.controller.remaining_today(product)
+        if use_suggested:
+            suggested = self.suggested(product)
+            if not suggested:
+                raise self._refusal("dose_no_suggestion")
+            volume = suggested / 2.0 if half else suggested
+            # A suggestion is cut to what the limits allow.
+            volume = float(int(min(volume, settings.max_dose, remaining)))
+            if volume < 1:
+                raise self._refusal("dose_daily_limit", remaining=f"{remaining:g}")
+        elif volume is None:
+            raise self._refusal("dose_volume_required")
+        elif volume > settings.max_dose:
+            raise self._refusal("dose_above_maximum", maximum=f"{settings.max_dose:g}")
+        elif volume > remaining:
+            raise self._refusal("dose_daily_limit", remaining=f"{remaining:g}")
+        if self._manual_busy or self._busy(product, now):
+            raise self._refusal("dose_busy")
+        minutes = (
+            max(1, math.ceil(duration_min))
+            if duration_min
+            else self.duration_minutes(product, volume)
+        )
+
+        self._manual_busy.add(product)
+        try:
+            await self._async_ensure_flow(product, minutes)
+            now = dt_util.utcnow()
+            if self._busy(product, now):
+                raise self._failure("dose_busy")
+            started = now
+            self._execute(
+                DoseCommand(product, float(volume)),
+                now,
+                own=False,
+                origin=ORIGIN_MANUAL,
+                minutes=minutes,
+            )
+            coordinator.async_evaluate()
+            limit = now + timedelta(minutes=minutes) + OVERRUN_MARGIN + START_TIMEOUT
+            await self._async_wait(lambda: state.active is None, limit)
+            trip = self.last_interlock
+            if (
+                trip is not None
+                and trip.get("product") == product
+                and datetime.fromisoformat(trip["at"]) >= started
+            ):
+                raise self._failure("dose_interrupted")
+            dose = state.pending
+            if dose is None or dose.started_at != started:
+                raise self._failure("dose_not_started")
+            return {
+                "product": product,
+                "volume": float(volume),
+                "dosed": round(dose.own_volume_ml, 1),
+                "duration_min": minutes,
+            }
+        finally:
+            self._manual_busy.discard(product)
+
+    async def _async_ensure_flow(self, product: str, minutes: int) -> None:
+        """Make the water flow, and wait until it has for long enough."""
+        coordinator = self._coordinator
+        wait = float(self._options[CONF_MANUAL_DOSE_FLOW_WAIT])
+        if not self.flow():
+            if not coordinator.boost.can_switch:
+                raise self._refusal("dose_pump_stopped")
+            hours = (
+                wait
+                + minutes
+                + self.controller.mixing(product).total_seconds() / 60.0
+                + self.controller.loop.min_flow_minutes
+                + BOOST_MARGIN_MINUTES
+            ) / 60.0
+            boost = coordinator.boost
+            ends_at = dt_util.utcnow() + timedelta(hours=hours)
+            if not boost.active or boost.ends_at is None or boost.ends_at < ends_at:
+                _LOGGER.info(
+                    "Manual %s dose with the pump stopped: boost of %.0f min",
+                    product,
+                    hours * 60.0,
+                )
+                await boost.async_start(hours)
+            started = await self._async_wait(self.flow, dt_util.utcnow() + FLOW_TIMEOUT)
+            if not started:
+                raise self._failure("dose_no_flow")
+            coordinator.async_evaluate()
+
+        def _flowing_long_enough() -> bool:
+            flowing = self._flow_minutes(dt_util.utcnow())
+            return flowing is None or flowing >= wait
+
+        await self._async_wait(_flowing_long_enough)
+        if not self.flow():
+            raise self._failure("dose_no_flow")
+
+    @callback
+    def log_manual_dose(
+        self, product: str, volume: float, at: datetime | None = None
+    ) -> None:
+        """A dose poured by hand: it counts, shows and teaches like the rest."""
+        now = dt_util.utcnow()
+        local = dt_util.as_local(at or now)
+        recent = at is None or now - at <= LOG_BEFORE_MAX_AGE
+        self.controller.log_dose(
+            product,
+            now,
+            local.date(),
+            volume,
+            before=self._before(product, now) if recent else None,
+            at=at,
+        )
+        self._coordinator.smart.on_dose(product, volume)
+        self._coordinator.probes.on_dose_ended(product, at or now)
+
+    # --- the dose in progress, for the entities ------------------------------
+    def dose_state(self, product: str) -> str:
+        """Idle, dosing, or dosing without flow (from the real pump state)."""
+        running = self.peristaltic(product)
+        if self._entity(PUMP_STATE_KEYS, product) is None:
+            running = self.controller.states[product].active is not None
+        if running is not True:
+            return DOSE_IDLE
+        return DOSE_DOSING if self.flow() else DOSE_NO_FLOW
+
+    def dose_attributes(self, product: str) -> dict[str, Any]:
+        """The dose in progress and the last one that ended."""
+        state = self.controller.states[product]
+        dose = state.active
+        attributes: dict[str, Any] = {
+            "volume_ml": None,
+            "target_ml": None,
+            "started_at": None,
+            "origin": None,
+            "mode": None,
+            "remaining_minutes": None,
+            "last_dose": state.last_dose,
+            "warning": self.last_warning[product],
+        }
+        if dose is None or self.dose_state(product) == DOSE_IDLE:
+            return attributes
+        remaining: float | None = None
+        if dose.duration_minutes:
+            elapsed = (dt_util.utcnow() - dose.started_at).total_seconds() / 60.0
+            remaining = round(max(dose.duration_minutes - elapsed, 0.0), 1)
+        attributes.update(
+            volume_ml=round(dose.own_volume_ml, 1),
+            target_ml=dose.commanded_ml,
+            started_at=dose.started_at.isoformat(),
+            origin=dose.origin,
+            mode=dose.mode,
+            remaining_minutes=remaining,
+        )
+        return attributes
 
     @callback
     def resume(self, product: str) -> None:
@@ -689,7 +1021,9 @@ class DosingManager:
     @callback
     def _notify_event(self, event: dict[str, Any]) -> None:
         product = event["product"]
-        if event["kind"] == "blocked":
+        if event["kind"] == "assessment":
+            self._on_assessment(product, event)
+        elif event["kind"] == "blocked":
             self._notify(
                 f"blocked_{product}", f"blocked_{event['reason']}", product=product
             )
@@ -701,6 +1035,45 @@ class DosingManager:
                 product=product,
                 limit=number(self._hass, limit, 0),
             )
+
+    @callback
+    def _on_assessment(self, product: str, event: dict[str, Any]) -> None:
+        """A dose was checked: learn from it, warn if nothing moved."""
+        coordinator = self._coordinator
+        coordinator.on_dose_assessed(product, event)
+        result = event.get("result")
+        origin = event.get("origin")
+        if result == ASSESSMENT_EFFECTIVE:
+            self.last_warning[product] = None
+            return
+        if origin != ORIGIN_MANUAL or result == ASSESSMENT_INCONCLUSIVE:
+            return
+        # The pump turned but the reading did not move: is liquid coming out?
+        before = self._scale_before.get(product)
+        after = self.scale(product)
+        expected = float(event.get("dose_ml") or event.get("volume_ml") or 0.0)
+        message = "manual_no_response"
+        left: bool | None = None
+        if before is not None and after is not None:
+            dropped = before - after
+            left = dropped >= max(SCALE_MIN_DROP, 0.3 * expected)
+            message = "manual_no_response_left" if left else "manual_no_response_none"
+        self.last_warning[product] = {
+            "at": event.get("at"),
+            "kind": "no_response",
+            "volume_ml": expected,
+            "left_the_bottle": left,
+        }
+        _LOGGER.warning(
+            "The manual %s dose of %.0f mL did not move the reading", product, expected
+        )
+        self._notify(
+            f"manual_no_response_{product}",
+            message,
+            product=product,
+            probe=text(self._hass, f"probe_{PRODUCT_PROBE[product]}"),
+            volume=number(self._hass, expected, 0),
+        )
 
     @callback
     def _notify(self, key: str, message: str, **placeholders: Any) -> None:

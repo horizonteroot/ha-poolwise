@@ -48,7 +48,23 @@ class Pool:
         self.extra: dict = {}
 
     def step(self, minutes: float = 0) -> Evaluation:
-        self.now += timedelta(minutes=minutes)
+        """Let time pass, evaluating every minute as Home Assistant does."""
+        events: list[dict] = []
+        remaining = float(minutes)
+        while True:
+            tick = min(remaining, 1.0)
+            remaining -= tick
+            self.now += timedelta(minutes=tick)
+            result = self._evaluate()
+            events.extend(result.events)
+            if remaining <= 0:
+                break
+        # Assessments are reported for whoever wants them; the tests of the
+        # loop look at the warnings only.
+        result.events = [e for e in events if e["kind"] != "assessment"]
+        return result
+
+    def _evaluate(self) -> Evaluation:
         ctx = Context(
             pump_running=self.flow_since is not None,
             flow_since=self.flow_since,
@@ -125,7 +141,7 @@ def test_mixing_wait_before_the_next_dose() -> None:
     pool.ph = 7.8
     pool.give(pool.step().commands[0])
     pool.ph = 7.7
-    for _ in range(59):
+    for _ in range(44):
         result = pool.step(1)
         assert result.statuses[ACID] == "mixing"
         assert not result.commands
@@ -278,7 +294,8 @@ def test_shadow_mode_proposes_without_commands() -> None:
         assert result.proposals == {ACID: 150, CHLORINE: 150}
     kinds = [d["kind"] for d in pool.controller.decisions]
     assert set(kinds) == {"shadow"}
-    assert len(kinds) == 10  # one per product and per mixing time, not per step
+    # One per product and per mixing time (45 min), not per step: 300 min.
+    assert len(kinds) == 14
 
 
 def test_shadow_mode_learns_from_the_doses_of_others() -> None:

@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.poolwise.const import (
     CONF_AIR_TEMPERATURE_SENSOR,
+    CONF_ENVIRONMENT_MAX_AGE,
     CONF_SMART_MIN_SHARE,
     CONF_UV_SENSOR,
     CONF_WEATHER_ENTITY,
@@ -35,9 +36,14 @@ WEATHER = "weather.home"
 
 @pytest.fixture
 def entry_options(entry_options: dict[str, Any]) -> dict[str, Any]:
-    """Air temperature, UV index and a weather entity."""
+    """Air temperature, UV index and a weather entity.
+
+    The sensors of these tests report once, so their readings stay valid for
+    a whole day.
+    """
     return {
         **entry_options,
+        CONF_ENVIRONMENT_MAX_AGE: 1440,
         CONF_AIR_TEMPERATURE_SENSOR: AIR,
         CONF_UV_SENSOR: UV,
         CONF_WEATHER_ENTITY: WEATHER,
@@ -227,10 +233,11 @@ async def test_forecast_of_tomorrow_from_the_weather_entity(
     # 23.2 °C tomorrow: 11.5 hours with the basic rule.
     assert float(_sensor(hass, "tomorrow_hours").state) == 11.5
     # The forecast is asked for once an hour, not every minute.
+    daily = [call for call in calls if call.data["type"] == "daily"]
     await run(hass, freezer, 30)
-    assert len(calls) == 1
+    assert len([call for call in calls if call.data["type"] == "daily"]) == len(daily)
     await run(hass, freezer, 40)
-    assert len(calls) == 2
+    assert len([call for call in calls if call.data["type"] == "daily"]) > len(daily)
 
 
 async def test_forecast_without_a_weather_entity_uses_today(
