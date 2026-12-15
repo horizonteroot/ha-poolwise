@@ -38,6 +38,7 @@ MAX_ELAPSED = timedelta(minutes=30)  # a longer gap proves nothing more
 PUMP_SLACK = timedelta(minutes=2)  # the pump state and the counter arrive apart
 PUMP_MARGIN = 1.2
 JUMPS_KEPT = 10
+UNCONFIRMED_KEPT = 20
 
 DECISION_RESTART = "restart"
 DECISION_REBASE = "rebase"
@@ -117,6 +118,11 @@ class Bottle:
     low_notified: bool = False
     empty_notified: bool = False
     jumps: list[dict[str, Any]] = field(default_factory=list)
+    # Doses the counter counted but that had no effect on the water: maybe
+    # the pump turned without taking any liquid. Kept apart so the user can
+    # give them back to the bottle.
+    unconfirmed: list[dict[str, Any]] = field(default_factory=list)
+    manufactured_on: date | None = None  # of the product, when it is known
 
     def update(
         self,
@@ -222,10 +228,45 @@ class Bottle:
             for old in sorted(history)[:-DAILY_HISTORY_DAYS]:
                 del history[old]
 
-    def replace(self, today: date, consumed_ml: float = 0.0) -> None:
+    def add_unconfirmed(self, at: datetime, volume_ml: float) -> None:
+        """A dose was counted but did nothing to the water."""
+        if volume_ml <= 0:
+            return
+        self.unconfirmed.append(
+            {"at": at.isoformat(), "volume_ml": round(volume_ml, 1)}
+        )
+        del self.unconfirmed[:-UNCONFIRMED_KEPT]
+
+    @property
+    def unconfirmed_ml(self) -> float:
+        """Volume counted by doses that had no effect."""
+        return sum(float(dose["volume_ml"]) for dose in self.unconfirmed)
+
+    def settle_unconfirmed(self, refund: bool) -> float:
+        """Give the unconfirmed doses back to the bottle, or keep them counted.
+
+        Either way they stop being unconfirmed. Returns what was given back.
+        """
+        volume = self.unconfirmed_ml
+        self.unconfirmed = []
+        if not refund or volume <= 0:
+            return 0.0
+        self.consumed_ml = max(self.consumed_ml - volume, 0.0)
+        self.low_notified = False
+        self.empty_notified = False
+        return volume
+
+    def replace(
+        self,
+        today: date,
+        consumed_ml: float = 0.0,
+        manufactured_on: date | None = None,
+    ) -> None:
         """A new bottle was fitted."""
         self.consumed_ml = max(consumed_ml, 0.0)
         self.replaced_on = today
+        self.manufactured_on = manufactured_on
+        self.unconfirmed = []
         self.low_notified = False
         self.empty_notified = False
 
@@ -362,6 +403,10 @@ class Bottle:
             "low_notified": self.low_notified,
             "empty_notified": self.empty_notified,
             "jumps": list(self.jumps),
+            "unconfirmed": list(self.unconfirmed),
+            "manufactured_on": (
+                self.manufactured_on.isoformat() if self.manufactured_on else None
+            ),
         }
 
     @classmethod
@@ -372,6 +417,7 @@ class Bottle:
         replaced = data.get("replaced_on")
         counter_at = data.get("last_counter_at")
         tracked = data.get("tracked_since")
+        manufactured = data.get("manufactured_on")
         return cls(
             capacity_ml=capacity_ml,
             consumed_ml=float(data.get("consumed_ml", 0.0)),
@@ -385,6 +431,8 @@ class Bottle:
             low_notified=bool(data.get("low_notified", False)),
             empty_notified=bool(data.get("empty_notified", False)),
             jumps=list(data.get("jumps", [])),
+            unconfirmed=list(data.get("unconfirmed", [])),
+            manufactured_on=date.fromisoformat(manufactured) if manufactured else None,
         )
 
 

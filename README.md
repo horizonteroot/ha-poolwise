@@ -162,11 +162,30 @@ was worked out from (`ph_from`, `ph_target`, `volume_m3`, `volume_source`,
 it) and a safety note. Without a volume or a valid pH it is unknown and the
 attribute `reason` says which one is missing.
 
-| Option (section) | Default | Meaning |
+The product is described in the *Products and bottles* section of the
+options, and nothing about it is fixed in the code: choosing a type fills
+its fields with typical values, and every one of them can be changed to what
+the label or the data sheet of your product says.
+
+| Option (Products and bottles) | Default | Meaning |
 | --- | --- | --- |
-| pH-minus product (bottles) | Hydrochloric acid | Hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (in grams) |
-| Acid concentration (bottles) | 33 % / 38 % / 93 % | % by weight; empty uses the usual one of the product |
-| Acid density (bottles) | from the concentration | g/mL; 1.16 for hydrochloric acid at 33 % |
+| pH-minus product | Hydrochloric acid | Commercial pH reducer, hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (in grams) |
+| Acid concentration | 33 % / 38 % / 93 % | % by weight (hydrochloric, sulfuric, bisulfate). Not used for a commercial pH reducer |
+| Density of the pH-minus product | 1.16 / 1.29 / 1.10 g/mL | Hydrochloric at 33 %, sulfuric at 38 %, commercial pH reducer |
+| Dosing rule: litres of product, pH it lowers, volume of water | 3.25 L, 0.2 pH, 100 m³ | Only for a commercial pH reducer: the rule of its label, «X L lower the pH by Y in Z m³» |
+
+**Commercial pH reducers.** A liquid sold as «pH minus» or «pH reducer» is
+usually a diluted acid whose concentration the label does not give; it gives
+a dosing rule instead. Enter that rule and the density of the data sheet, and
+PoolWise works out the acid a millilitre holds (see
+[chemistry](docs/chemistry.md#commercial-ph-reducers)): with the typical rule
+above, 1.91 meq/mL, between five and six times weaker than hydrochloric acid
+at 33 %. Once the pool has shown how much product it really needs, that
+[learned ratio](#dose-ratio) wins over the rule.
+
+**Changing the type of product** loads the typical values of the new type
+and shows the form again before saving. Values you had edited by hand are
+not replaced without asking: a confirmation step offers to keep them.
 
 **Total alkalinity and cyanuric acid** come from your water tests: enter them
 with `number.poolwise_reference_total_alkalinity` and
@@ -179,7 +198,44 @@ The last values are kept with their date. Until you enter them, a TA of
 **Example.** The 43 m³ pool above at pH 8.47 and 13 °C, with hydrochloric acid
 at 33 % and a setpoint of 7.4: **0.80 L** with a TA of 100 ppm (0.64 L at 80,
 0.96 L at 120, and 0.98 L at 100 with 50 ppm of cyanuric acid). Add half
-(0.4 L), let it mix with the pump running and measure again.
+(0.4 L), let it mix with the pump running and measure again. With the
+commercial pH reducer of the typical rule the same correction takes
+**4.4 L**; near the setpoint that product needs about 0.7 L per 0.1 pH in
+this pool, as its label says.
+
+## Suggested chlorine dose
+
+`sensor.poolwise_chlorine_suggested_dose` says how much chlorine product
+takes the free chlorine of the pool to its target, in mL (grams for a dry
+product). It needs the volume of the pool and a recent free chlorine figure:
+a reference reading entered with `number.poolwise_reference_free_chlorine`
+or `poolwise.reference_reading`, not older than the configured age, or a
+free chlorine probe when one is configured. The ORP alone does not tell it.
+Without one it is unknown and the attribute `reason` says what is missing
+(`no_volume`, `no_free_chlorine`).
+
+It only informs, like the acid one. Its attributes give what it was worked
+out from (`free_chlorine`, when and where it was measured,
+`free_chlorine_target`, `volume_m3`, the product and its concentration),
+`add_now` (half of it) and `warnings` (`ph_high` when the pH is above the
+limit for chlorine, `aged_product` for an old bottle).
+
+| Option (section) | Default | Meaning |
+| --- | --- | --- |
+| Chlorine product (Products and bottles) | Liquid sodium hypochlorite | Or a dry one dosed by hand in grams: calcium hypochlorite, trichlor, dichlor |
+| Available chlorine (Products and bottles) | 13 % / 65 % / 90 % / 56 % | % of available chlorine, from the label |
+| Density of the chlorine product (Products and bottles) | 1.20 g/mL | For sodium hypochlorite at 13 % |
+| Free chlorine target (Dose ratio and learning) | 1.5 ppm | What the suggested dose aims for |
+| Longest age of a free chlorine reading (Dose ratio and learning) | 24 h | An older reference reading is not used |
+
+**Example.** 43 m³ from 0.5 to 1.5 ppm with sodium hypochlorite at 13 %
+(1.20 g/mL): 43 g of chlorine, **0.28 L** of product.
+
+**Ageing.** Sodium hypochlorite loses strength in the bottle. If you give the
+date of manufacture with a new bottle (`poolwise.new_bottle`, field
+`manufactured`), the dose is corrected with an approximate decay
+([chemistry](docs/chemistry.md#chlorine-dose)) and the sensor shows the
+strength it assumes now (`concentration_now`).
 
 ## Environment
 
@@ -283,16 +339,102 @@ because the ORP depends on the pH. The two are never dosed at once and there
 are 15 minutes between them. After a dose PoolWise waits for the water to mix
 (45 minutes of flow), measures again and works out the **real response** of the pool:
 pH per mL of acid, mV per mL of chlorine (normalised by pH and temperature,
-as chlorine acts less at a high pH). The next dose is sized from that response
-and the distance to the setpoint, between the minimum and the maximum dose
+as chlorine acts less at a high pH). The chlorine dose is sized from that response
+and the distance to the setpoint; the acid dose, when the volume of the pool
+is known, from the carbonate model and the [dose ratio](#dose-ratio), of
+which each correction gives a share (60 % by default) and leaves the rest
+for the next one. Every dose stays between the minimum and the maximum dose
 (50–300 mL) and within the daily limit (1000 mL per product, counting
-everything the controller dosed). Until a response is learned the dose is
-fixed (150 mL). The response is also learned in shadow mode, from the doses
-of your current automations.
+everything the controller dosed). Until a chlorine response is learned (and
+for the acid without a pool volume) the dose is fixed (150 mL). The response
+is also learned in shadow mode, from the doses of your current automations.
 
-**When a dose does not work.** Two doses in a row without effect, or with the
-opposite effect, block the product and send a warning (probe, empty bottle or
-peristaltic pump that lost its prime). Press *Resume* when it is fixed.
+**When a dose does not work.** Two doses in a row without the smallest
+effect expected, whoever gave them (the loop, a manual dose or another
+automation), block the automatic dosing of that product and send a warning
+with the volume counted: *550 mL of acid were counted in 2 doses with no
+effect: check the suction tube and the priming of the bottle*. A peristaltic
+pump that turns without taking liquid looks exactly like this. Doses with
+the opposite effect block too. Press *Resume* when it is fixed.
+
+With a scale under the bottle PoolWise does not wait for the second dose:
+if the weight did not change, nothing left the bottle and the product is
+blocked at once; if it did change, the warning does not blame the suction
+(a leak before the injector, the product itself or the probe).
+
+The volume of those doses was counted by the pump but may never have left
+the bottle, so it is kept as **unconfirmed** in the attributes of
+`sensor.poolwise_<product>_remaining` (`unconfirmed_ml`,
+`unconfirmed_doses`). `poolwise.adjust_bottle` with `unconfirmed: refund`
+gives it back to the bottle, and with `unconfirmed: keep` leaves it counted;
+a new bottle clears it.
+
+### Dose ratio
+
+The data of a product are only a starting point: how much of it a pool needs
+also depends on its real volume and on its alkalinity, and the three cannot
+be told apart from the response to a dose. PoolWise learns the composite
+figure, **how many mL lower the pH by 0.1**, and shows it in
+`sensor.poolwise_acid_response` next to the configured one
+(`ml_per_tenth`, `configured_ml_per_tenth`, at the reference pH and
+temperature of `at_ph` and `at_temperature`; `ml_per_tenth_now` for the
+water as it is). The carbonate model keeps giving how the dose changes with
+the starting pH and the temperature. The formulas are in
+[chemistry](docs/chemistry.md#learned-dose-ratio).
+
+- **Two sources** that check each other: every dose whose effect could be
+  measured, and the balance of each day (all the acid of the day against the
+  pH change between two stable readings a day apart).
+- **What moves the pH by itself is taken out first:** its natural drift,
+  learned from the days without acid, and the alkaline push of the chlorine,
+  learned from the days with chlorine and no acid. Both start from a
+  configurable value and are attributes of the sensor.
+- **Recent doses count more** (a memory of 14 days by default), doses
+  without effect are left out, a dose or a day with rain or bathers counts
+  less, and no day balance is made while the pH probe is not trusted.
+- **Confidence** (`low`, `medium`, `high`) from how many samples there are
+  and how well they agree; `samples`, `uncertainty_percent` and
+  `deviation_percent` (learned against configured) are attributes too.
+
+`select.poolwise_dose_learning_mode` says what is done with it:
+
+- **Off**: nothing is learned.
+- **Shadow** (default): it is learned and shown, and the doses use the
+  configured ratio.
+- **Active**: the learned ratio is used, for the automatic doses and for the
+  suggested ones, once its confidence is high and while it is not further
+  from the configured one than the limit (±50 % by default). Beyond the
+  limit PoolWise raises a repair and keeps the configured ratio until you
+  accept the learned one.
+
+`button.poolwise_acid_accept_ratio` writes the learned ratio to the options
+(*Accepted strength factor*), where it becomes the configured one. It asks
+for confirmation: press it twice within a minute, or use the repair. It is
+logged. A sudden, sustained change of the ratio sends a warning with its
+likely causes (a new bottle of another product, the suction or the priming,
+the alkalinity), and *New bottle* lowers the confidence, since the new one
+may hold a different product.
+
+Whatever the ratio, an automatic acid dose never aims below the low end of
+the ideal band, allowing for the uncertainty of the ratio, and the maximum
+dose, the daily limit and the interlock stay as they were.
+
+For the chlorine, `sensor.poolwise_chlorine_response` learns the mV of ORP a
+mL gives (`ml_per_10mv`) and, when you enter reference readings of free
+chlorine before and after a dose (at most 12 hours apart), the ppm a mL
+really adds (`ppm_per_100ml`), which the suggested chlorine dose uses in
+active mode; `button.poolwise_chlorine_accept_ratio` accepts it.
+*Reset learning* erases all of it; the accepted factors are options and
+stay.
+
+| Option (Dose ratio and learning) | Default | Meaning |
+| --- | --- | --- |
+| Share of the calculated dose | 60 % | What each automatic acid correction gives of the dose worked out |
+| Memory of the learned ratio | 14 days | A dose this old weighs about a third of a new one |
+| Largest difference used without asking | 50 % | Beyond it the learned ratio must be accepted first |
+| Natural drift of the pH | 0.05 pH/day | Starting value of the drift |
+| pH rise per litre of chlorine | 0.02 pH/L | Starting value of the alkaline effect of liquid chlorine |
+| Accepted strength factor of the pH-minus product / of the chlorine | 1 | What *Accept the learned ratio* writes; 0.8 means the pool needs 25 % more product |
 
 **Measuring the effect of a dose.** With the probes upstream of the
 injectors (an injection chamber), a dose is only seen once the water has gone
@@ -556,7 +698,8 @@ type: custom:poolwise-card
   when there is environment data.
 - Arc gauges of pH and ORP with the ideal band, the setpoint, the value and
   the trend of the last hour, and a 24 hour sparkline of each.
-- Water and air temperature, the pump, and the boost with its button.
+- Water and air temperature, the pump, and the boost with its button. The
+  pump pill is a button too (see below).
 - The filtration of the day on a 24 hour line: hours done and, read from the
   SolarSplit plan when its sensor is set in the options, the hours planned
   with solar surplus and from the grid, and the deadline.
@@ -581,8 +724,10 @@ The default theme is dark glass, made for a dark tablet dashboard;
 | `language` | `auto` | `auto` (user profile, then server, then English), `es` or `en` |
 | `show_pool`, `show_gauges`, `show_sparklines`, `show_timeline`, `show_bottles`, `show_probes`, `show_explanation` | `true` | Blocks of the card |
 | `show_weather` | `true` | The line with the air temperature, the UV index and the weather |
+| `show_pump_button` | `true` | The pump pill is a button; `false` leaves a plain pill |
 | `dosing_animation` | `simple` | `off` (the pill only), `simple` (bubbles at the injector) or `full` (a doser per product as well) |
 | `force_animation` | `false` | Keep the animation on devices PoolWise would judge too slow for it |
+| `background_effects` | `auto` | `auto`, `full`, `light` or `off`: the waves and the blur (see below) |
 
 | | | |
 | --- | --- | --- |
@@ -595,6 +740,48 @@ while the card is off screen or no dose is in progress. A state update does
 not restart them. On a device that cannot keep up the card steps down by
 itself (full → simple → off) unless `force_animation` is set, and *reduce
 motion* switches them off.
+
+**The pump button.** Tapping the pump pill opens a confirmation inside the
+card, and nothing is sent before it is confirmed:
+
+- pump stopped: *Start a 2 h boost?*, with the configured boost duration;
+- a boost under way: *Cancel the boost?*, which ends it and hands the pump
+  back as described in [Boost](#boost);
+- pump running on the plan: why it runs. The pump is never switched off
+  from the card.
+
+No script or helper is needed any more to start the filtration from the
+dashboard. `show_pump_button: false` hides the button.
+
+<img src="docs/images/card-pump-button.png" alt="The pump button and its confirmation" width="340">
+
+**Background effects.** The moving waves and the blur behind the card cost
+nearly all of its CPU on a device that draws without a GPU, such as an old
+wall tablet. `background_effects` chooses how much of them to draw:
+
+- `full`: every wave layer moves and everything is blurred;
+- `light`: one wave layer moving slowly and in steps, and no blur;
+- `off`: still water and no blur;
+- `auto` (default): `off` with *reduce motion*, `light` on a device that
+  looks slow (four cores or fewer, slow frames, or an old Android WebView)
+  and `full` otherwise.
+
+| | | |
+| --- | --- | --- |
+| <img src="docs/images/card-effects-full.png" alt="Background effects: full" width="260"> | <img src="docs/images/card-effects-light.png" alt="Background effects: light" width="260"> | <img src="docs/images/card-effects-off.png" alt="Background effects: off" width="260"> |
+
+Measured with `npm run perf` (headless Chrome, 412 × 915 viewport, card at
+rest, CPU of every process of the browser over ten seconds):
+
+| `background_effects` | CPU slowed down 4× | No slow-down |
+| --- | --- | --- |
+| `full` | 103 % | 31 % |
+| `light` | 79 % | 5 % |
+| `off` | 77 % | 0.2 % |
+
+The slow-down itself keeps the renderer at about 77 % with nothing on the
+page, so the first column has that floor: over it, `full` costs about 26
+points, `light` 2 and `off` none.
 
 **Colours.** pH and acid are red, ORP and chlorine yellow, in both cards and
 in the icons of the entities. Alarm states keep their own look (an icon and a
@@ -623,7 +810,8 @@ range: 7d
 pH and ORP over their ideal bands with a mark at each dose (automatic,
 manual, external or logged by hand, with its volume) and stripes while
 the pump runs, the water against the air temperature, the product dosed and
-the hours filtered each day. Ranges of 24 hours, 7 days, 30 days and 1 year,
+the hours filtered each day, and how the learned response to the doses of
+each product has evolved. Ranges of 24 hours, 7 days, 30 days and 1 year,
 read from the history and the long-term statistics of Home Assistant.
 
 | Option | Default | Meaning |
@@ -634,6 +822,8 @@ read from the history and the long-term statistics of Home Assistant.
 | `language` | `auto` | `auto` (user profile, then server, then English), `es` or `en` |
 | `range` | `24h` | `24h`, `7d`, `30d` or `1y` |
 | `show_ph`, `show_orp`, `show_temperature`, `show_consumption`, `show_filtration` | `true` | Charts of the card |
+| `show_ratio` | `true` | Chart of the learned response to the doses |
+| `background_effects` | `auto` | As in the status card; here only the blur behind the card |
 
 ### A dashboard view
 
@@ -745,8 +935,17 @@ and the last ten are in the attribute `counter_jumps` of
 `sensor.poolwise_<product>_remaining`, next to the real flow rate of the pump
 learned from its doses (`flow_rate`, `flow_rate_max`), which bounds what a
 restarted counter can show. `poolwise.adjust_bottle` (`product` and either
-`consumed` or `remaining`, in mL) corrects what the bottle holds without
-touching the statistics or anything learned.
+`consumed` or `remaining`, in mL, L or kg with `unit`) corrects what the
+bottle holds without touching the statistics or anything learned.
+
+**Bottles sold by weight.** Carboys are usually labelled in kilograms, so
+the size of a bottle is entered in kg or in L (23 kg by default) and
+kilograms are converted with the density of the product: 23 kg are 19.2 L of
+sodium hypochlorite at 1.20 g/mL, 20.9 L of a pH reducer at 1.10 and 19.8 L
+of hydrochloric acid at 1.16. The sensors stay in litres and carry the
+weight in their attributes (`capacity_kg`, `remaining_kg`, `density`), and
+the card shows both. `poolwise.new_bottle` and `poolwise.adjust_bottle`
+take mL, L or kg.
 
 Each bottle has its remaining volume and level, its usual daily consumption
 (14 days), the days it will last and a *Bottle low* sensor (10 % or 7 days,
@@ -758,8 +957,9 @@ notification (*about 6 days left at the current rate*). A warning is sent
 once when a bottle gets low and once when it is empty. Press *New bottle*
 after replacing one.
 
-| Option (Bottles) | Default | Meaning |
+| Option (Products and bottles) | Default | Meaning |
 | --- | --- | --- |
+| Size of the pH-minus / chlorine bottle, and its unit | 23 kg | What a full bottle holds, in kg or L as on its label |
 | Highest flow of the acid / chlorine pump | 105 mL/min | The most the pump can deliver; bounds what the counter can have dosed |
 | History before warning by days | 7 days | Until then the bottle only warns by percentage |
 
@@ -788,7 +988,6 @@ translated.
 | `sensor.poolwise_<product>_status` | What the loop of the product is doing and why (attributes: mode, proposed dose, last dose check) |
 | `sensor.poolwise_<product>_proposed_dose` | Dose PoolWise would give or is giving |
 | `sensor.poolwise_<product>_dosed_today` | Volume dosed today |
-| `sensor.poolwise_acid_response`, `sensor.poolwise_chlorine_response` | Learned response per 100 mL (diagnostic) |
 | `select.poolwise_<product>_mode` | Off, shadow or automatic |
 | `switch.poolwise_automatic_management` | Master switch of the chemistry |
 | `binary_sensor.poolwise_interlock_alarm` | A peristaltic pump runs without flow and does not stop (attributes: `trips`, `last_trip`, `all_doses`) |
@@ -799,6 +998,10 @@ translated.
 | `sensor.poolwise_turnover_time`, `_turnovers_today` | With a pump flow |
 | `sensor.poolwise_air_temperature`, `_irradiance`, `_uv_index`, `_irradiation_today`, `_forecast_24h`, `_evaporation`, `select.poolwise_environment_mode` | See [Environment](#environment) |
 | `binary_sensor.poolwise_ph_alarm`, `binary_sensor.poolwise_orp_alarm` | Out of the alarm range |
+| `sensor.poolwise_chlorine_suggested_dose` | Chlorine that takes the free chlorine to its target; see [Suggested chlorine dose](#suggested-chlorine-dose) |
+| `sensor.poolwise_acid_response`, `sensor.poolwise_chlorine_response` | Learned response to the doses, with the learned and the configured ratio in its attributes; see [Dose ratio](#dose-ratio) |
+| `select.poolwise_dose_learning_mode` | Off, shadow or active |
+| `button.poolwise_<product>_accept_ratio` | Write the learned ratio to the options (press twice to confirm) |
 | `binary_sensor.poolwise_<product>_blocked` | Blocked after doses without effect |
 | `button.poolwise_<product>_resume` | Clear the block |
 | `sensor.poolwise_<product>_remaining`, `_remaining_percent` | What is left in the bottle (`acid` or `chlorine`) |
@@ -828,10 +1031,10 @@ under it. *Download diagnostics* on the integration gives the configuration
 |--------|-------------|
 | `poolwise.boost` | Start a boost (`duration` in hours, optional) |
 | `poolwise.cancel_boost` | End the boost in progress |
-| `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` in mL) |
+| `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` with its `unit`: `ml`, `l` or `kg`, optional `manufactured` date) |
 | `poolwise.dose` | Safe manual dose (`product`; `volume` in mL or `use_suggested`, optional `half` and `duration_min`): starts a boost if the pump is stopped, waits for flow, respects the limits |
 | `poolwise.log_manual_dose` | Log a dose poured by hand (`product`, `volume`, optional `time`) |
-| `poolwise.adjust_bottle` | Correct what a bottle holds (`product`, `consumed` or `remaining` in mL) |
+| `poolwise.adjust_bottle` | Correct what a bottle holds (`product`, `consumed` or `remaining` with its `unit`: `ml`, `l` or `kg`; `unconfirmed`: `refund` or `keep` the doses counted without effect) |
 | `poolwise.reference_reading` | Readings of a test kit or photometer (`ph`, `orp`, `free_chlorine`, `total_alkalinity`, `cyanuric_acid`) |
 | `poolwise.log_calibration` | A probe was calibrated (`probe`, optional `kind`) |
 | `poolwise.new_probe` | A new probe was fitted (`probe`) |

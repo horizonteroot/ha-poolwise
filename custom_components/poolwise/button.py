@@ -72,6 +72,16 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
         press_fn=lambda c: c.async_dose_suggested(PRODUCT_CHLORINE),
     ),
     PoolWiseButtonDescription(
+        key="acid_accept_ratio",
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.learning.async_press_accept(PRODUCT_ACID),
+    ),
+    PoolWiseButtonDescription(
+        key="chlorine_accept_ratio",
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.learning.async_press_accept(PRODUCT_CHLORINE),
+    ),
+    PoolWiseButtonDescription(
         key="ph_new_probe",
         device=DEVICE_PH_PROBE,
         entity_category=EntityCategory.CONFIG,

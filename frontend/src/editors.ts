@@ -17,14 +17,17 @@ const STATUS_SECTIONS = [
   "show_probes",
   "show_explanation",
   "show_weather",
+  "show_pump_button",
 ];
 const ANIMATIONS = ["off", "simple", "full"];
+const EFFECTS = ["auto", "full", "light", "off"];
 const CHART_SECTIONS = [
   "show_ph",
   "show_orp",
   "show_temperature",
   "show_consumption",
   "show_filtration",
+  "show_ratio",
 ];
 const RANGES = ["24h", "7d", "30d", "1y"];
 const LANGUAGES = ["auto", "es", "en"];
@@ -69,6 +72,7 @@ abstract class PoolWiseEditorBase extends LitElement {
     if (key.startsWith("show_") && value === true) delete config[key];
     if (key === "dosing_animation" && value === "simple") delete config[key];
     if (key === "force_animation" && value === false) delete config[key];
+    if (key === "background_effects" && value === "auto") delete config[key];
     this._config = config;
     this.dispatchEvent(
       new CustomEvent("config-changed", {
@@ -195,6 +199,22 @@ abstract class PoolWiseEditorBase extends LitElement {
               <span>${t(lang, "ed_force_animation")}</span>
             </label>`
         : nothing}
+      <label class="field">
+        <span>${t(lang, "ed_background_effects")}</span>
+        <select
+          @change=${(event: Event) => this._set("background_effects", (event.target as HTMLSelectElement).value)}
+        >
+          ${EFFECTS.map(
+            (level) =>
+              html`<option
+                value=${level}
+                ?selected=${(EFFECTS.includes(config.background_effects) ? config.background_effects : "auto") === level}
+              >
+                ${t(lang, `ed_effects_${level}` as TextKey)}
+              </option>`,
+          )}
+        </select>
+      </label>
       <fieldset>
         <legend>${t(lang, "ed_sections")}</legend>
         ${this.sections.map(

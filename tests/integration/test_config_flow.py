@@ -12,9 +12,12 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.poolwise.const import (
     CONF_ACID_CAPACITY,
+    CONF_ACID_CAPACITY_UNIT,
     CONF_ACID_COUNTER,
     CONF_ACID_INITIAL_CONSUMED,
     CONF_ACID_STOP_ACTION,
+    CONF_CHLORINE_CAPACITY,
+    CONF_CHLORINE_CAPACITY_UNIT,
     CONF_CHLORINE_COUNTER,
     CONF_CHLORINE_INITIAL_CONSUMED,
     CONF_DEADLINE,
@@ -111,6 +114,9 @@ async def test_full_flow_with_migrated_bottles(hass: HomeAssistant) -> None:
         result["flow_id"],
         {
             CONF_ACID_CAPACITY: 20,
+            CONF_ACID_CAPACITY_UNIT: "l",
+            CONF_CHLORINE_CAPACITY: 20,
+            CONF_CHLORINE_CAPACITY_UNIT: "l",
             CONF_ACID_INITIAL_CONSUMED: 5478,
             CONF_CHLORINE_INITIAL_CONSUMED: 18617,
         },

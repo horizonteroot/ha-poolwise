@@ -118,9 +118,7 @@ def build(language: str) -> dict[str, Any]:
             key: {"message": value[index]} for key, value in texts.EXCEPTIONS.items()
         },
     }
-    result["issues"] = {
-        key: _issue(spec, index) for key, spec in texts.ISSUES.items()
-    }
+    result["issues"] = {key: _issue(spec, index) for key, spec in texts.ISSUES.items()}
     if texts.OPTIONS_ABORT:
         result["options"]["abort"] = {
             key: value[index] for key, value in texts.OPTIONS_ABORT.items()

@@ -36,9 +36,22 @@ new_bottle:
         number:
           min: 0
           max: 1000000
-          step: 1
-          unit_of_measurement: mL
+          step: 0.01
           mode: box
+    unit: &unit
+      required: false
+      default: ml
+      selector:
+        select:
+          translation_key: amount_unit
+          options:
+            - ml
+            - l
+            - kg
+    manufactured:
+      required: false
+      selector:
+        date:
 
 dose:
   fields:
@@ -100,8 +113,7 @@ adjust_bottle:
         number:
           min: 0
           max: 1000000
-          step: 1
-          unit_of_measurement: mL
+          step: 0.01
           mode: box
     remaining:
       required: false
@@ -109,9 +121,17 @@ adjust_bottle:
         number:
           min: 0
           max: 1000000
-          step: 1
-          unit_of_measurement: mL
+          step: 0.01
           mode: box
+    unit: *unit
+    unconfirmed:
+      required: false
+      selector:
+        select:
+          translation_key: unconfirmed_doses
+          options:
+            - refund
+            - keep
 
 reference_reading:
   fields:

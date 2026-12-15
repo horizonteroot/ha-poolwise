@@ -138,25 +138,41 @@
         }
       },
       "bottles": {
-        "title": "Product bottles",
-        "description": "Capacity of each bottle. In \"already used\" enter what has been dosed from the bottles fitted now, to carry on from your current count.",
+        "title": "Products and bottles",
+        "description": "What is in each bottle and how big it is. Choosing a type of product fills its fields with typical values, which you can change: use the ones on the label or the data sheet of your product. Nothing here is fixed.",
         "data": {
-          "acid_capacity": "Acid bottle capacity",
-          "acid_initial_consumed": "Acid already used",
           "acid_type": "pH-minus product",
           "acid_concentration": "Acid concentration",
-          "chlorine_capacity": "Chlorine bottle capacity",
-          "chlorine_initial_consumed": "Chlorine already used",
-          "chlorine_concentration": "Chlorine concentration"
+          "acid_density": "Density of the pH-minus product",
+          "acid_rule_volume": "Dosing rule: litres of product",
+          "acid_rule_ph": "Dosing rule: pH it lowers",
+          "acid_rule_water": "Dosing rule: volume of water",
+          "acid_capacity": "Size of the pH-minus bottle",
+          "acid_capacity_unit": "Unit of that size",
+          "acid_initial_consumed": "pH-minus product already used",
+          "chlorine_type": "Chlorine product",
+          "chlorine_concentration": "Available chlorine",
+          "chlorine_density": "Density of the chlorine product",
+          "chlorine_capacity": "Size of the chlorine bottle",
+          "chlorine_capacity_unit": "Unit of that size",
+          "chlorine_initial_consumed": "Chlorine already used"
         },
         "data_description": {
-          "acid_capacity": "Volume of a full bottle.",
-          "acid_initial_consumed": "What has already been dosed from the bottle fitted now.",
-          "acid_type": "Hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (dosed in grams, by hand).",
-          "acid_concentration": "% by weight. Empty: the usual one for the product (33 % hydrochloric, 38 % sulfuric, 93 % bisulfate).",
-          "chlorine_capacity": "Volume of a full bottle.",
-          "chlorine_initial_consumed": "What has already been dosed from the bottle fitted now.",
-          "chlorine_concentration": "Optional, for your records."
+          "acid_type": "Commercial pH reducer (a liquid sold as «pH minus», described by the dosing rule on its label), hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (dosed in grams, by hand). Changing it loads the typical values of the type in the fields below.",
+          "acid_concentration": "% by weight, from the label or the safety data sheet (typical: 33 % hydrochloric, 38 % sulfuric, 93 % bisulfate). Not used for a commercial pH reducer, which goes by its dosing rule.",
+          "acid_density": "In g/mL, from the technical or safety data sheet (typical: 1.10 a commercial pH reducer, 1.16 hydrochloric acid at 33 %, 1.29 sulfuric at 38 %). It converts a bottle sold by weight into litres. Empty: the typical one.",
+          "acid_rule_volume": "Only for a commercial pH reducer. The label or the data sheet gives a rule like «X L lower the pH by Y in Z m³»: this is X (typical: 3.25 L).",
+          "acid_rule_ph": "The Y of the rule: the pH units that amount lowers (typical: 0.2).",
+          "acid_rule_water": "The Z of the rule: the m³ of water it is given for (typical: 100 m³).",
+          "acid_capacity": "What a full bottle holds, as its label says: carboys are usually sold by weight (23 kg). Choose the unit below.",
+          "acid_capacity_unit": "kg or L, as on the label. Kilograms are converted to litres with the density of the product (23 kg at 1.10 g/mL are 20.9 L).",
+          "acid_initial_consumed": "What has already been dosed from the bottle fitted now, in mL.",
+          "chlorine_type": "Liquid sodium hypochlorite (the usual one for a dosing pump), or a dry one dosed by hand in grams: calcium hypochlorite, trichlor or dichlor. Changing it loads the typical values of the type in the fields below.",
+          "chlorine_concentration": "% of available (active) chlorine, from the label or the data sheet (typical: 13 % liquid hypochlorite, 65 % calcium hypochlorite, 90 % trichlor, 56 % dichlor). Empty: the typical one.",
+          "chlorine_density": "In g/mL, from the technical or safety data sheet (typical: 1.20 for sodium hypochlorite at 13 %). It converts a bottle sold by weight into litres. Not used for a dry product.",
+          "chlorine_capacity": "What a full bottle holds, as its label says: carboys are usually sold by weight (23 kg). Choose the unit below.",
+          "chlorine_capacity_unit": "kg or L, as on the label. Kilograms are converted to litres with the density of the product (23 kg at 1.20 g/mL are 19.2 L).",
+          "chlorine_initial_consumed": "What has already been dosed from the bottle fitted now, in mL."
         }
       }
     },
@@ -168,7 +184,8 @@
       "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
       "pool_depth_required": "Enter at least one depth (or the volume by hand).",
       "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
-      "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part."
+      "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
+      "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
     }
   },
   "options": {
@@ -184,8 +201,9 @@
           "chemistry": "Chemistry: common rules",
           "ph": "pH and acid",
           "orp": "ORP and chlorine",
+          "learning": "Dose ratio and learning",
           "probes": "Probes",
-          "bottles": "Product bottles",
+          "bottles": "Products and bottles",
           "verify_probe": "Check a probe in a standard solution"
         }
       },
@@ -460,6 +478,32 @@
           "chlorine_flow_rate": "Used to give each dose a bounded duration, so the pump stops by itself even if Home Assistant goes down."
         }
       },
+      "learning": {
+        "title": "Dose ratio and learning",
+        "description": "How PoolWise learns the product this pool really needs, how carefully it uses it, and the free chlorine target of the suggested chlorine dose. See docs/chemistry.md.",
+        "data": {
+          "dose_fraction": "Share of the calculated dose",
+          "response_memory_days": "Memory of the learned ratio",
+          "response_max_deviation": "Largest difference used without asking",
+          "ph_natural_drift": "Natural drift of the pH",
+          "chlorine_ph_effect": "pH rise per litre of chlorine",
+          "acid_dose_factor": "Accepted strength factor of the pH-minus product",
+          "chlorine_dose_factor": "Accepted strength factor of the chlorine",
+          "free_chlorine_target": "Free chlorine target",
+          "free_chlorine_max_age": "Longest age of a free chlorine reading"
+        },
+        "data_description": {
+          "dose_fraction": "In automatic, each correction gives this share of the dose worked out and leaves the rest for the next one, once the effect has been measured. Lower is slower and safer. The maximum dose, the daily limit and the interlock always apply.",
+          "response_memory_days": "A dose this many days old weighs about a third of a new one. The alkalinity falls as acid is added, so recent doses must count more. Shorter follows changes faster; longer is steadier.",
+          "response_max_deviation": "If the product needed that was learned is further than this from what the configuration says, PoolWise warns (a repair) and keeps the configured ratio in automatic until you accept the learned one.",
+          "ph_natural_drift": "What the pH rises in a day by itself (carbon dioxide leaving the water, a salt cell, fill water). It is the starting value: PoolWise learns the real one from the days without acid and shows it in the acid response sensor.",
+          "chlorine_ph_effect": "Liquid chlorine is alkaline: it is taken out before learning from an acid dose. Starting value (0.02 pH per litre in a mid-size pool); PoolWise learns the real one from the days with chlorine and no acid.",
+          "acid_dose_factor": "1 means the product acts in this pool exactly as its data say. «Accept the learned ratio» writes here what the pool taught (0.8: the pool needs 25 % more product). Set it back to 1 to go by the data of the product alone.",
+          "chlorine_dose_factor": "The same for the chlorine: learned from reference readings of free chlorine before and after a dose. 1: as the label says.",
+          "free_chlorine_target": "What the suggested chlorine dose aims for, in ppm (mg/L).",
+          "free_chlorine_max_age": "A reference reading of free chlorine older than this is not used for the suggested chlorine dose."
+        }
+      },
       "probes": {
         "title": "Probes",
         "description": "Type and dates of each probe, and when a reading stops being trusted. Life and recalibration are filled in from the type when left empty (Atlas Scientific: pH consumer 15 and 12 months, lab 30 and 12, industrial 48 and 12; ORP consumer 15 and 3, lab 24 and 12, industrial 48 and 12).",
@@ -501,15 +545,22 @@
         }
       },
       "bottles": {
-        "title": "Product bottles",
-        "description": "Capacity of each bottle. In \"already used\" enter what has been dosed from the bottles fitted now, to carry on from your current count.",
+        "title": "Products and bottles",
+        "description": "What is in each bottle and how big it is. Choosing a type of product fills its fields with typical values, which you can change: use the ones on the label or the data sheet of your product. Nothing here is fixed.",
         "data": {
-          "acid_capacity": "Acid bottle capacity",
           "acid_type": "pH-minus product",
           "acid_concentration": "Acid concentration",
-          "acid_density": "Acid density",
-          "chlorine_capacity": "Chlorine bottle capacity",
-          "chlorine_concentration": "Chlorine concentration",
+          "acid_density": "Density of the pH-minus product",
+          "acid_rule_volume": "Dosing rule: litres of product",
+          "acid_rule_ph": "Dosing rule: pH it lowers",
+          "acid_rule_water": "Dosing rule: volume of water",
+          "acid_capacity": "Size of the pH-minus bottle",
+          "acid_capacity_unit": "Unit of that size",
+          "chlorine_type": "Chlorine product",
+          "chlorine_concentration": "Available chlorine",
+          "chlorine_density": "Density of the chlorine product",
+          "chlorine_capacity": "Size of the chlorine bottle",
+          "chlorine_capacity_unit": "Unit of that size",
           "bottle_low_percent": "Bottle low below",
           "bottle_low_days": "Bottle low with days left",
           "bottle_low_min_history": "History before warning by days",
@@ -517,12 +568,19 @@
           "chlorine_max_flow_rate": "Highest flow of the chlorine pump"
         },
         "data_description": {
-          "acid_capacity": "Volume of a full bottle.",
-          "acid_type": "Hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (dosed in grams, by hand).",
-          "acid_concentration": "% by weight. Empty: the usual one for the product (33 % hydrochloric, 38 % sulfuric, 93 % bisulfate).",
-          "acid_density": "In g/mL. Empty: the usual one for the concentration (1.16 for hydrochloric acid at 33 %).",
-          "chlorine_capacity": "Volume of a full bottle.",
-          "chlorine_concentration": "Optional, for your records.",
+          "acid_type": "Commercial pH reducer (a liquid sold as «pH minus», described by the dosing rule on its label), hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (dosed in grams, by hand). Changing it loads the typical values of the type in the fields below.",
+          "acid_concentration": "% by weight, from the label or the safety data sheet (typical: 33 % hydrochloric, 38 % sulfuric, 93 % bisulfate). Not used for a commercial pH reducer, which goes by its dosing rule.",
+          "acid_density": "In g/mL, from the technical or safety data sheet (typical: 1.10 a commercial pH reducer, 1.16 hydrochloric acid at 33 %, 1.29 sulfuric at 38 %). It converts a bottle sold by weight into litres. Empty: the typical one.",
+          "acid_rule_volume": "Only for a commercial pH reducer. The label or the data sheet gives a rule like «X L lower the pH by Y in Z m³»: this is X (typical: 3.25 L).",
+          "acid_rule_ph": "The Y of the rule: the pH units that amount lowers (typical: 0.2).",
+          "acid_rule_water": "The Z of the rule: the m³ of water it is given for (typical: 100 m³).",
+          "acid_capacity": "What a full bottle holds, as its label says: carboys are usually sold by weight (23 kg). Choose the unit below.",
+          "acid_capacity_unit": "kg or L, as on the label. Kilograms are converted to litres with the density of the product (23 kg at 1.10 g/mL are 20.9 L).",
+          "chlorine_type": "Liquid sodium hypochlorite (the usual one for a dosing pump), or a dry one dosed by hand in grams: calcium hypochlorite, trichlor or dichlor. Changing it loads the typical values of the type in the fields below.",
+          "chlorine_concentration": "% of available (active) chlorine, from the label or the data sheet (typical: 13 % liquid hypochlorite, 65 % calcium hypochlorite, 90 % trichlor, 56 % dichlor). Empty: the typical one.",
+          "chlorine_density": "In g/mL, from the technical or safety data sheet (typical: 1.20 for sodium hypochlorite at 13 %). It converts a bottle sold by weight into litres. Not used for a dry product.",
+          "chlorine_capacity": "What a full bottle holds, as its label says: carboys are usually sold by weight (23 kg). Choose the unit below.",
+          "chlorine_capacity_unit": "kg or L, as on the label. Kilograms are converted to litres with the density of the product (23 kg at 1.20 g/mL are 19.2 L).",
           "bottle_low_percent": "A bottle is low when this share or less is left.",
           "bottle_low_days": "A bottle is also low when it will last this many days or fewer at the average rate.",
           "bottle_low_min_history": "Days of consumption history needed before the bottle can warn by days left; until then it only warns by percentage.",
@@ -549,6 +607,16 @@
       "verify_unstable": {
         "title": "The reading did not settle",
         "description": "The reading was not stable within five minutes. A probe that cannot settle in a standard solution is worn or dirty: clean it and try again, or replace it. Rinse the probe and put it back in the pipe."
+      },
+      "product_defaults": {
+        "title": "Replace the values you edited?",
+        "description": "You have chosen another type of product, and some of its fields hold values you had changed by hand. The fields you had not touched are filled with the typical values of the new type either way; you will see everything before it is saved.",
+        "data": {
+          "load_defaults": "Replace my values too"
+        },
+        "data_description": {
+          "load_defaults": "On: every field of the product takes the typical value of the new type. Off: the values you edited stay."
+        }
       }
     },
     "error": {
@@ -559,7 +627,8 @@
       "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
       "pool_depth_required": "Enter at least one depth (or the volume by hand).",
       "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
-      "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part."
+      "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
+      "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
     },
     "progress": {
       "verify_wait": "Waiting for a stable reading in the {standard} solution…"
@@ -1331,21 +1400,212 @@
       "acid_response": {
         "name": "Acid response",
         "state_attributes": {
+          "ml_per_tenth": {
+            "name": "Learned: mL per 0.1 pH"
+          },
+          "configured_ml_per_tenth": {
+            "name": "Configured: mL per 0.1 pH"
+          },
+          "ml_per_tenth_now": {
+            "name": "In use now: mL per 0.1 pH"
+          },
+          "at_ph": {
+            "name": "At pH"
+          },
+          "at_temperature": {
+            "name": "At water temperature"
+          },
+          "effectiveness": {
+            "name": "Learned effectiveness"
+          },
+          "configured_effectiveness": {
+            "name": "Configured effectiveness"
+          },
+          "uncertainty_percent": {
+            "name": "Uncertainty"
+          },
+          "confidence": {
+            "name": "Confidence",
+            "state": {
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
           "samples": {
             "name": "Samples"
+          },
+          "effective_samples": {
+            "name": "Samples by weight"
+          },
+          "deviation_percent": {
+            "name": "Difference from the configured"
+          },
+          "max_deviation_percent": {
+            "name": "Largest difference allowed"
+          },
+          "in_use": {
+            "name": "Ratio in use",
+            "state": {
+              "learned": "Learned",
+              "configured": "Configured"
+            }
+          },
+          "reason": {
+            "name": "Reason"
+          },
+          "learning_mode": {
+            "name": "Learning",
+            "state": {
+              "off": "Off",
+              "shadow": "Shadow",
+              "active": "Active"
+            }
+          },
+          "per_dose_effectiveness": {
+            "name": "From single doses"
+          },
+          "daily_effectiveness": {
+            "name": "From daily balances"
+          },
+          "natural_drift": {
+            "name": "Natural pH drift per day"
+          },
+          "natural_drift_samples": {
+            "name": "Drift samples"
+          },
+          "chlorine_ph_effect": {
+            "name": "pH rise per litre of chlorine"
+          },
+          "chlorine_ph_effect_samples": {
+            "name": "Chlorine effect samples"
+          },
+          "sudden_change": {
+            "name": "Sudden change"
+          },
+          "implied_volume": {
+            "name": "Volume it would imply"
+          },
+          "implied_total_alkalinity": {
+            "name": "Alkalinity it would imply"
+          },
+          "implied_strength": {
+            "name": "Strength it would imply"
           }
         }
       },
       "chlorine_response": {
         "name": "Chlorine response",
         "state_attributes": {
+          "ml_per_10mv": {
+            "name": "Learned: mL per 10 mV"
+          },
+          "configured_ml_per_10mv": {
+            "name": "Configured: mL per 10 mV"
+          },
+          "at_ph": {
+            "name": "At pH"
+          },
+          "confidence": {
+            "name": "Confidence",
+            "state": {
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
           "samples": {
             "name": "Samples"
+          },
+          "effective_samples": {
+            "name": "Samples by weight"
+          },
+          "sudden_change": {
+            "name": "Sudden change"
+          },
+          "ppm_per_100ml": {
+            "name": "Learned: ppm per 100 mL"
+          },
+          "configured_ppm_per_100ml": {
+            "name": "Configured: ppm per 100 mL"
+          },
+          "ppm_confidence": {
+            "name": "Confidence of the ppm",
+            "state": {
+              "low": "Low",
+              "medium": "Medium",
+              "high": "High"
+            }
+          },
+          "ppm_samples": {
+            "name": "Free chlorine samples"
+          },
+          "deviation_percent": {
+            "name": "Difference from the configured"
+          },
+          "in_use": {
+            "name": "Ratio in use",
+            "state": {
+              "learned": "Learned",
+              "configured": "Configured"
+            }
+          },
+          "reason": {
+            "name": "Reason"
+          },
+          "learning_mode": {
+            "name": "Learning",
+            "state": {
+              "off": "Off",
+              "shadow": "Shadow",
+              "active": "Active"
+            }
           }
         }
       },
       "acid_remaining": {
-        "name": "Remaining"
+        "name": "Remaining",
+        "state_attributes": {
+          "capacity_ml": {
+            "name": "Capacity (mL)"
+          },
+          "capacity_kg": {
+            "name": "Capacity (kg)"
+          },
+          "remaining_kg": {
+            "name": "Remaining (kg)"
+          },
+          "density": {
+            "name": "Density"
+          },
+          "unconfirmed_ml": {
+            "name": "Counted without effect"
+          },
+          "unconfirmed_doses": {
+            "name": "Unconfirmed doses"
+          },
+          "manufactured_on": {
+            "name": "Manufactured on"
+          },
+          "concentration": {
+            "name": "Available chlorine on the label"
+          },
+          "concentration_now": {
+            "name": "Available chlorine estimated now"
+          },
+          "flow_rate": {
+            "name": "Usual flow rate"
+          },
+          "flow_rate_max": {
+            "name": "Highest flow rate"
+          },
+          "counter_jumps": {
+            "name": "Counter jumps"
+          },
+          "replaced_on": {
+            "name": "Replaced on"
+          }
+        }
       },
       "acid_remaining_percent": {
         "name": "Remaining level"
@@ -1360,7 +1620,48 @@
         "name": "Days remaining"
       },
       "chlorine_remaining": {
-        "name": "Remaining"
+        "name": "Remaining",
+        "state_attributes": {
+          "capacity_ml": {
+            "name": "Capacity (mL)"
+          },
+          "capacity_kg": {
+            "name": "Capacity (kg)"
+          },
+          "remaining_kg": {
+            "name": "Remaining (kg)"
+          },
+          "density": {
+            "name": "Density"
+          },
+          "unconfirmed_ml": {
+            "name": "Counted without effect"
+          },
+          "unconfirmed_doses": {
+            "name": "Unconfirmed doses"
+          },
+          "manufactured_on": {
+            "name": "Manufactured on"
+          },
+          "concentration": {
+            "name": "Available chlorine on the label"
+          },
+          "concentration_now": {
+            "name": "Available chlorine estimated now"
+          },
+          "flow_rate": {
+            "name": "Usual flow rate"
+          },
+          "flow_rate_max": {
+            "name": "Highest flow rate"
+          },
+          "counter_jumps": {
+            "name": "Counter jumps"
+          },
+          "replaced_on": {
+            "name": "Replaced on"
+          }
+        }
       },
       "chlorine_remaining_percent": {
         "name": "Remaining level"
@@ -1693,6 +1994,71 @@
       },
       "evaporation": {
         "name": "Estimated evaporation"
+      },
+      "chlorine_suggested_dose": {
+        "name": "Suggested chlorine dose",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "no_volume": "The pool volume is not known",
+              "no_free_chlorine": "No recent free chlorine reading"
+            }
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "add_now": {
+            "name": "Add now (half)"
+          },
+          "free_chlorine": {
+            "name": "Free chlorine"
+          },
+          "free_chlorine_target": {
+            "name": "Free chlorine target"
+          },
+          "free_chlorine_measured_at": {
+            "name": "Measured at"
+          },
+          "free_chlorine_source": {
+            "name": "Source of the free chlorine",
+            "state": {
+              "reference": "Reference reading",
+              "probe": "Chlorine probe"
+            }
+          },
+          "volume_m3": {
+            "name": "Pool volume"
+          },
+          "volume_source": {
+            "name": "Source of the volume"
+          },
+          "chlorine_type": {
+            "name": "Product"
+          },
+          "concentration": {
+            "name": "Available chlorine on the label"
+          },
+          "concentration_now": {
+            "name": "Available chlorine estimated now"
+          },
+          "manufactured_on": {
+            "name": "Manufactured on"
+          },
+          "ratio": {
+            "name": "Ratio in use",
+            "state": {
+              "learned": "Learned",
+              "configured": "Configured"
+            }
+          },
+          "warnings": {
+            "name": "Warnings"
+          },
+          "safety_note": {
+            "name": "Safety note"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -1798,6 +2164,12 @@
       },
       "chlorine_dose_suggested": {
         "name": "Dose suggested chlorine"
+      },
+      "acid_accept_ratio": {
+        "name": "Accept the learned acid ratio"
+      },
+      "chlorine_accept_ratio": {
+        "name": "Accept the learned chlorine ratio"
       }
     },
     "number": {
@@ -1867,6 +2239,14 @@
           "shadow": "Shadow",
           "active": "Active"
         }
+      },
+      "dose_learning_mode": {
+        "name": "Dose ratio learning",
+        "state": {
+          "off": "Off",
+          "shadow": "Shadow",
+          "active": "Active"
+        }
       }
     },
     "switch": {
@@ -1930,6 +2310,7 @@
     },
     "acid_type": {
       "options": {
+        "ph_reducer": "Commercial pH reducer (liquid)",
         "hydrochloric": "Hydrochloric (muriatic) acid",
         "sulfuric": "Sulfuric acid",
         "sodium_bisulfate": "Sodium bisulfate (dry)"
@@ -1939,6 +2320,39 @@
       "options": {
         "accept": "Use the learned volume",
         "ignore": "Keep the configured volume"
+      }
+    },
+    "chlorine_type": {
+      "options": {
+        "sodium_hypochlorite": "Sodium hypochlorite (liquid)",
+        "calcium_hypochlorite": "Calcium hypochlorite (dry)",
+        "trichlor": "Trichlor (dry)",
+        "dichlor": "Dichlor (dry)"
+      }
+    },
+    "capacity_unit": {
+      "options": {
+        "kg": "kg",
+        "l": "L"
+      }
+    },
+    "amount_unit": {
+      "options": {
+        "ml": "mL",
+        "l": "L",
+        "kg": "kg"
+      }
+    },
+    "unconfirmed_doses": {
+      "options": {
+        "refund": "Give them back to the bottle",
+        "keep": "Keep them counted"
+      }
+    },
+    "learned_ratio_action": {
+      "options": {
+        "accept": "Use the learned ratio",
+        "ignore": "Keep the configured ratio"
       }
     }
   },
@@ -1981,7 +2395,15 @@
         },
         "consumed": {
           "name": "Already used",
-          "description": "Volume already used of the bottle, in mL (0 for a full one)."
+          "description": "Amount already used of the bottle (0 for a full one), in the unit below."
+        },
+        "unit": {
+          "name": "Unit",
+          "description": "Unit of the amounts: mL (default), L or kg. Kilograms are converted with the density of the product."
+        },
+        "manufactured": {
+          "name": "Date of manufacture",
+          "description": "Optional, from the label. Sodium hypochlorite loses strength with age: with this date PoolWise estimates what is left of it for the suggested chlorine dose (an approximation)."
         }
       }
     },
@@ -2115,7 +2537,7 @@
     },
     "adjust_bottle": {
       "name": "Adjust a bottle",
-      "description": "Corrects what a bottle holds without touching the statistics or the learning. Give what has been used or what is left. To fit a new bottle use New bottle.",
+      "description": "Corrects what a bottle holds without touching the statistics or the learning. Give what has been used or what is left, in mL, L or kg. It also settles the doses that were counted but had no effect (maybe the pump turned without taking liquid): give them back to the bottle or keep them counted. To fit a new bottle use New bottle.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -2127,11 +2549,19 @@
         },
         "consumed": {
           "name": "Used",
-          "description": "Volume used of the bottle, in mL."
+          "description": "Amount used of the bottle, in the unit below."
         },
         "remaining": {
           "name": "Left",
-          "description": "Volume left in the bottle, in mL."
+          "description": "Amount left in the bottle, in the unit below."
+        },
+        "unit": {
+          "name": "Unit",
+          "description": "Unit of the amounts: mL (default), L or kg. Kilograms are converted with the density of the product."
+        },
+        "unconfirmed": {
+          "name": "Doses without effect",
+          "description": "What to do with the doses marked as unconfirmed (see the attributes of the Remaining sensor): give their volume back to the bottle, or keep it counted. Empty: they stay unconfirmed."
         }
       }
     }
@@ -2195,7 +2625,13 @@
       "message": "The time of the dose cannot be in the future."
     },
     "adjust_empty": {
-      "message": "Give what has been used or what is left."
+      "message": "Give what has been used, what is left, or what to do with the unconfirmed doses."
+    },
+    "accept_ratio_nothing": {
+      "message": "Nothing has been learned yet: there is no ratio to accept."
+    },
+    "accept_ratio_confirm": {
+      "message": "The learned ratio means {percent} % product per correction compared with the configuration. Press again within a minute to write it to the options."
     }
   },
   "issues": {
@@ -2252,7 +2688,8 @@
           "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
           "pool_depth_required": "Enter at least one depth (or the volume by hand).",
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
-          "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part."
+          "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
+          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -2282,7 +2719,70 @@
           "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
           "pool_depth_required": "Enter at least one depth (or the volume by hand).",
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
-          "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part."
+          "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
+          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
+        },
+        "abort": {
+          "entry_missing": "The PoolWise entry is not loaded."
+        }
+      }
+    },
+    "acid_product_unconfirmed": {
+      "title": "{name}: confirm the pH-minus product",
+      "fix_flow": {
+        "step": {
+          "product": {
+            "title": "Which product lowers the pH here?",
+            "description": "PoolWise is working with hydrochloric acid at 33 %, the product it came with, and nobody has confirmed it. A commercial liquid pH reducer is about five times weaker: with the wrong product the suggested acid dose comes out far too small. Choose what is in the bottle. The typical values of the type are loaded, and you can enter the ones on your label (density, dosing rule, bottle size in kg) in Options, Products and bottles.",
+            "data": {
+              "acid_type": "pH-minus product"
+            },
+            "data_description": {
+              "acid_type": "Nothing else is changed."
+            }
+          }
+        },
+        "error": {
+          "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
+          "setpoint_outside_band": "The setpoint must be inside the ideal band.",
+          "min_above_max": "The maximum must not be below the minimum.",
+          "pool_shape_required": "Choose the shape of the pool.",
+          "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
+          "pool_depth_required": "Enter at least one depth (or the volume by hand).",
+          "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
+          "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
+          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
+        },
+        "abort": {
+          "entry_missing": "The PoolWise entry is not loaded."
+        }
+      }
+    },
+    "learned_ratio_differs": {
+      "title": "{name}: the learned {product} ratio is far from the configured one",
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "Which ratio is right?",
+            "description": "From the response of the water to the doses, this pool needs a different amount of product per correction than the configuration says, and the difference is beyond the limit you set. Until you decide, the automatic dosing keeps the configured ratio. Possible causes: a bottle of another product, a wrong volume or alkalinity, or a pump that does not take all the liquid. Accepting writes the learned ratio to the options as the new configured value.",
+            "data": {
+              "action": "What to do"
+            },
+            "data_description": {
+              "action": "If you keep the configured one, PoolWise only asks again if the learned ratio moves a good deal."
+            }
+          }
+        },
+        "error": {
+          "invalid_action": "Write the action as domain.name, for example esphome.pool_controller_ph_stop_dosing.",
+          "setpoint_outside_band": "The setpoint must be inside the ideal band.",
+          "min_above_max": "The maximum must not be below the minimum.",
+          "pool_shape_required": "Choose the shape of the pool.",
+          "pool_measure_required": "This shape needs this measure (or enter the volume by hand).",
+          "pool_depth_required": "Enter at least one depth (or the volume by hand).",
+          "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
+          "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
+          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."

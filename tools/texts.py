@@ -1670,7 +1670,10 @@ FIELDS.update(
             ("Cloud cover in %.", "Nubosidad en %."),
         ),
         "environment_max_age": (
-            ("Longest age of a weather reading", "Antigüedad máxima de un dato meteorológico"),
+            (
+                "Longest age of a weather reading",
+                "Antigüedad máxima de un dato meteorológico",
+            ),
             (
                 "A sensor that has not reported for longer is left aside and the weather entity is used instead.",
                 "Un sensor que lleva más tiempo sin informar se deja de lado y se usa la entidad del tiempo.",
@@ -1803,7 +1806,10 @@ SELECTORS.update(
             "uniform": ("Uniform depth", "Profundidad uniforme"),
         },
         "acid_type": {
-            "hydrochloric": ("Hydrochloric (muriatic) acid", "Ácido clorhídrico (salfumán)"),
+            "hydrochloric": (
+                "Hydrochloric (muriatic) acid",
+                "Ácido clorhídrico (salfumán)",
+            ),
             "sulfuric": ("Sulfuric acid", "Ácido sulfúrico"),
             "sodium_bisulfate": ("Sodium bisulfate (dry)", "Bisulfato sódico (seco)"),
         },
@@ -1925,7 +1931,10 @@ ENTITIES["sensor"].update(
                 "ph_measured_at": ("pH measured at", "pH medido a las"),
                 "volume_m3": ("Volume used", "Volumen usado"),
                 "volume_source": ("Volume source", "Origen del volumen"),
-                "total_alkalinity": ("Total alkalinity used", "Alcalinidad total usada"),
+                "total_alkalinity": (
+                    "Total alkalinity used",
+                    "Alcalinidad total usada",
+                ),
                 "total_alkalinity_assumed": (
                     "Alkalinity assumed",
                     "Alcalinidad supuesta",
@@ -2101,11 +2110,17 @@ SERVICES["adjust_bottle"] = {
         "product": PRODUCT_FIELD,
         "consumed": (
             ("Used", "Consumido"),
-            ("Volume used of the bottle, in mL.", "Volumen consumido de la garrafa, en mL."),
+            (
+                "Volume used of the bottle, in mL.",
+                "Volumen consumido de la garrafa, en mL.",
+            ),
         ),
         "remaining": (
             ("Left", "Restante"),
-            ("Volume left in the bottle, in mL.", "Volumen que queda en la garrafa, en mL."),
+            (
+                "Volume left in the bottle, in mL.",
+                "Volumen que queda en la garrafa, en mL.",
+            ),
         ),
     },
 }
@@ -2215,5 +2230,608 @@ ISSUES: dict[str, dict[str, Any]] = {
                 "La entrada de PoolWise no está cargada.",
             ),
         },
+    },
+}
+
+# --- 0.7.1: products by their data, bottles in kg, the learned dose ratio ----
+STEPS["bottles"] = (
+    ("Products and bottles", "Productos y garrafas"),
+    (
+        "What is in each bottle and how big it is. Choosing a type of product fills its fields with typical values, which you can change: use the ones on the label or the data sheet of your product. Nothing here is fixed.",
+        "Qué hay en cada garrafa y de qué tamaño es. Al elegir un tipo de producto se rellenan sus campos con valores típicos, que puedes cambiar: pon los de la etiqueta o la ficha técnica de tu producto. Nada de esto es fijo.",
+    ),
+)
+STEPS["learning"] = (
+    ("Dose ratio and learning", "Ratio de dosis y aprendizaje"),
+    (
+        "How PoolWise learns the product this pool really needs, how carefully it uses it, and the free chlorine target of the suggested chlorine dose. See docs/chemistry.md.",
+        "Cómo aprende PoolWise el producto que de verdad necesita esta piscina, con cuánta prudencia lo usa, y el objetivo de cloro libre de la dosis de cloro sugerida. Consulta docs/chemistry.md.",
+    ),
+)
+MENU_STEPS = (
+    *MENU_STEPS[: MENU_STEPS.index("probes")],
+    "learning",
+    *MENU_STEPS[MENU_STEPS.index("probes") :],
+)
+EXTRA_OPTIONS_STEPS["product_defaults"] = {
+    "title": ("Replace the values you edited?", "¿Sustituir los valores que editaste?"),
+    "description": (
+        "You have chosen another type of product, and some of its fields hold values you had changed by hand. The fields you had not touched are filled with the typical values of the new type either way; you will see everything before it is saved.",
+        "Has elegido otro tipo de producto, y algunos de sus campos tienen valores que habías cambiado a mano. Los campos que no habías tocado se rellenan en cualquier caso con los valores típicos del tipo nuevo; lo verás todo antes de guardar.",
+    ),
+    "data": {
+        "load_defaults": (
+            ("Replace my values too", "Sustituir también mis valores"),
+            (
+                "On: every field of the product takes the typical value of the new type. Off: the values you edited stay.",
+                "Activado: todos los campos del producto toman el valor típico del tipo nuevo. Desactivado: se conservan los valores que editaste.",
+            ),
+        ),
+    },
+}
+ERRORS["product_defaults_loaded"] = (
+    "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
+    "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
+)
+FIELDS.update(
+    {
+        "acid_type": (
+            ("pH-minus product", "Producto para bajar el pH"),
+            (
+                "Commercial pH reducer (a liquid sold as «pH minus», described by the dosing rule on its label), hydrochloric (muriatic) acid, sulfuric acid, or dry sodium bisulfate (dosed in grams, by hand). Changing it loads the typical values of the type in the fields below.",
+                "Reductor de pH comercial (un líquido vendido como «pH minus», descrito por la regla de dosis de su etiqueta), ácido clorhídrico (salfumán), ácido sulfúrico o bisulfato sódico seco (se dosifica en gramos, a mano). Al cambiarlo se cargan los valores típicos del tipo en los campos de abajo.",
+            ),
+        ),
+        "acid_concentration": (
+            ("Acid concentration", "Concentración del ácido"),
+            (
+                "% by weight, from the label or the safety data sheet (typical: 33 % hydrochloric, 38 % sulfuric, 93 % bisulfate). Not used for a commercial pH reducer, which goes by its dosing rule.",
+                "% en peso, de la etiqueta o de la ficha de seguridad (típico: 33 % clorhídrico, 38 % sulfúrico, 93 % bisulfato). No se usa con un reductor de pH comercial, que va por su regla de dosis.",
+            ),
+        ),
+        "acid_density": (
+            (
+                "Density of the pH-minus product",
+                "Densidad del producto para bajar el pH",
+            ),
+            (
+                "In g/mL, from the technical or safety data sheet (typical: 1.10 a commercial pH reducer, 1.16 hydrochloric acid at 33 %, 1.29 sulfuric at 38 %). It converts a bottle sold by weight into litres. Empty: the typical one.",
+                "En g/mL, de la ficha técnica o de seguridad (típico: 1,10 un reductor de pH comercial, 1,16 clorhídrico al 33 %, 1,29 sulfúrico al 38 %). Convierte una garrafa vendida por peso en litros. Vacío: la típica.",
+            ),
+        ),
+        "acid_rule_volume": (
+            ("Dosing rule: litres of product", "Regla de dosis: litros de producto"),
+            (
+                "Only for a commercial pH reducer. The label or the data sheet gives a rule like «X L lower the pH by Y in Z m³»: this is X (typical: 3.25 L).",
+                "Solo para un reductor de pH comercial. La etiqueta o la ficha técnica da una regla del tipo «X L bajan el pH Y unidades en Z m³»: esto es X (típico: 3,25 L).",
+            ),
+        ),
+        "acid_rule_ph": (
+            ("Dosing rule: pH it lowers", "Regla de dosis: pH que baja"),
+            (
+                "The Y of the rule: the pH units that amount lowers (typical: 0.2).",
+                "La Y de la regla: las unidades de pH que baja esa cantidad (típico: 0,2).",
+            ),
+        ),
+        "acid_rule_water": (
+            ("Dosing rule: volume of water", "Regla de dosis: volumen de agua"),
+            (
+                "The Z of the rule: the m³ of water it is given for (typical: 100 m³).",
+                "La Z de la regla: los m³ de agua para los que se da (típico: 100 m³).",
+            ),
+        ),
+        "acid_capacity": (
+            ("Size of the pH-minus bottle", "Tamaño de la garrafa de reductor de pH"),
+            (
+                "What a full bottle holds, as its label says: carboys are usually sold by weight (23 kg). Choose the unit below.",
+                "Lo que contiene una garrafa llena, según su etiqueta: las garrafas suelen venderse por peso (23 kg). Elige la unidad debajo.",
+            ),
+        ),
+        "acid_capacity_unit": (
+            ("Unit of that size", "Unidad de ese tamaño"),
+            (
+                "kg or L, as on the label. Kilograms are converted to litres with the density of the product (23 kg at 1.10 g/mL are 20.9 L).",
+                "kg o L, como en la etiqueta. Los kilos se pasan a litros con la densidad del producto (23 kg a 1,10 g/mL son 20,9 L).",
+            ),
+        ),
+        "chlorine_type": (
+            ("Chlorine product", "Producto de cloro"),
+            (
+                "Liquid sodium hypochlorite (the usual one for a dosing pump), or a dry one dosed by hand in grams: calcium hypochlorite, trichlor or dichlor. Changing it loads the typical values of the type in the fields below.",
+                "Hipoclorito sódico líquido (el habitual con bomba dosificadora), o uno seco que se dosifica a mano en gramos: hipoclorito cálcico, tricloro o dicloro. Al cambiarlo se cargan los valores típicos del tipo en los campos de abajo.",
+            ),
+        ),
+        "chlorine_concentration": (
+            ("Available chlorine", "Cloro activo"),
+            (
+                "% of available (active) chlorine, from the label or the data sheet (typical: 13 % liquid hypochlorite, 65 % calcium hypochlorite, 90 % trichlor, 56 % dichlor). Empty: the typical one.",
+                "% de cloro activo (disponible), de la etiqueta o de la ficha técnica (típico: 13 % hipoclorito líquido, 65 % hipoclorito cálcico, 90 % tricloro, 56 % dicloro). Vacío: el típico.",
+            ),
+        ),
+        "chlorine_density": (
+            ("Density of the chlorine product", "Densidad del producto de cloro"),
+            (
+                "In g/mL, from the technical or safety data sheet (typical: 1.20 for sodium hypochlorite at 13 %). It converts a bottle sold by weight into litres. Not used for a dry product.",
+                "En g/mL, de la ficha técnica o de seguridad (típico: 1,20 para hipoclorito sódico al 13 %). Convierte una garrafa vendida por peso en litros. No se usa con un producto seco.",
+            ),
+        ),
+        "chlorine_capacity": (
+            ("Size of the chlorine bottle", "Tamaño de la garrafa de cloro"),
+            (
+                "What a full bottle holds, as its label says: carboys are usually sold by weight (23 kg). Choose the unit below.",
+                "Lo que contiene una garrafa llena, según su etiqueta: las garrafas suelen venderse por peso (23 kg). Elige la unidad debajo.",
+            ),
+        ),
+        "chlorine_capacity_unit": (
+            ("Unit of that size", "Unidad de ese tamaño"),
+            (
+                "kg or L, as on the label. Kilograms are converted to litres with the density of the product (23 kg at 1.20 g/mL are 19.2 L).",
+                "kg o L, como en la etiqueta. Los kilos se pasan a litros con la densidad del producto (23 kg a 1,20 g/mL son 19,2 L).",
+            ),
+        ),
+        "acid_initial_consumed": (
+            ("pH-minus product already used", "Reductor de pH ya consumido"),
+            (
+                "What has already been dosed from the bottle fitted now, in mL.",
+                "Lo que ya se ha dosificado de la garrafa puesta ahora, en mL.",
+            ),
+        ),
+        "chlorine_initial_consumed": (
+            ("Chlorine already used", "Cloro ya consumido"),
+            (
+                "What has already been dosed from the bottle fitted now, in mL.",
+                "Lo que ya se ha dosificado de la garrafa puesta ahora, en mL.",
+            ),
+        ),
+        "dose_fraction": (
+            ("Share of the calculated dose", "Fracción de la dosis calculada"),
+            (
+                "In automatic, each correction gives this share of the dose worked out and leaves the rest for the next one, once the effect has been measured. Lower is slower and safer. The maximum dose, the daily limit and the interlock always apply.",
+                "En automático, cada corrección da esta fracción de la dosis calculada y deja el resto para la siguiente, una vez medido el efecto. Más baja es más lenta y más segura. La dosis máxima, el tope diario y el enclavamiento se aplican siempre.",
+            ),
+        ),
+        "response_memory_days": (
+            ("Memory of the learned ratio", "Memoria del ratio aprendido"),
+            (
+                "A dose this many days old weighs about a third of a new one. The alkalinity falls as acid is added, so recent doses must count more. Shorter follows changes faster; longer is steadier.",
+                "Una dosis de esta antigüedad pesa más o menos un tercio que una nueva. La alcalinidad baja al añadir ácido, así que las dosis recientes deben contar más. Más corto sigue antes los cambios; más largo es más estable.",
+            ),
+        ),
+        "response_max_deviation": (
+            (
+                "Largest difference used without asking",
+                "Mayor diferencia que se usa sin preguntar",
+            ),
+            (
+                "If the product needed that was learned is further than this from what the configuration says, PoolWise warns (a repair) and keeps the configured ratio in automatic until you accept the learned one.",
+                "Si el producto necesario aprendido se aleja más que esto de lo que dice la configuración, PoolWise avisa (una reparación) y sigue con el ratio configurado en automático hasta que aceptes el aprendido.",
+            ),
+        ),
+        "ph_natural_drift": (
+            ("Natural drift of the pH", "Deriva natural del pH"),
+            (
+                "What the pH rises in a day by itself (carbon dioxide leaving the water, a salt cell, fill water). It is the starting value: PoolWise learns the real one from the days without acid and shows it in the acid response sensor.",
+                "Lo que sube el pH en un día por sí solo (dióxido de carbono que sale del agua, clorador salino, agua de relleno). Es el valor de partida: PoolWise aprende el real en los días sin ácido y lo muestra en el sensor de respuesta al ácido.",
+            ),
+        ),
+        "chlorine_ph_effect": (
+            ("pH rise per litre of chlorine", "Subida de pH por litro de cloro"),
+            (
+                "Liquid chlorine is alkaline: it is taken out before learning from an acid dose. Starting value (0.02 pH per litre in a mid-size pool); PoolWise learns the real one from the days with chlorine and no acid.",
+                "El cloro líquido es alcalino: se descuenta antes de aprender de una dosis de ácido. Valor de partida (0,02 de pH por litro en una piscina mediana); PoolWise aprende el real en los días con cloro y sin ácido.",
+            ),
+        ),
+        "acid_dose_factor": (
+            (
+                "Accepted strength factor of the pH-minus product",
+                "Factor de fuerza aceptado del reductor de pH",
+            ),
+            (
+                "1 means the product acts in this pool exactly as its data say. «Accept the learned ratio» writes here what the pool taught (0.8: the pool needs 25 % more product). Set it back to 1 to go by the data of the product alone.",
+                "1 significa que el producto actúa en esta piscina tal como dicen sus datos. «Aceptar el ratio aprendido» escribe aquí lo que ha enseñado la piscina (0,8: la piscina necesita un 25 % más de producto). Vuelve a 1 para guiarte solo por los datos del producto.",
+            ),
+        ),
+        "chlorine_dose_factor": (
+            (
+                "Accepted strength factor of the chlorine",
+                "Factor de fuerza aceptado del cloro",
+            ),
+            (
+                "The same for the chlorine: learned from reference readings of free chlorine before and after a dose. 1: as the label says.",
+                "Lo mismo para el cloro: se aprende con lecturas de referencia de cloro libre antes y después de una dosis. 1: como dice la etiqueta.",
+            ),
+        ),
+        "free_chlorine_target": (
+            ("Free chlorine target", "Objetivo de cloro libre"),
+            (
+                "What the suggested chlorine dose aims for, in ppm (mg/L).",
+                "A lo que apunta la dosis de cloro sugerida, en ppm (mg/L).",
+            ),
+        ),
+        "free_chlorine_max_age": (
+            (
+                "Longest age of a free chlorine reading",
+                "Antigüedad máxima de una medida de cloro libre",
+            ),
+            (
+                "A reference reading of free chlorine older than this is not used for the suggested chlorine dose.",
+                "Una medida de referencia de cloro libre más antigua que esto no se usa para la dosis de cloro sugerida.",
+            ),
+        ),
+    }
+)
+SELECTORS["acid_type"] = {
+    "ph_reducer": (
+        "Commercial pH reducer (liquid)",
+        "Reductor de pH comercial (líquido)",
+    ),
+    "hydrochloric": ("Hydrochloric (muriatic) acid", "Ácido clorhídrico (salfumán)"),
+    "sulfuric": ("Sulfuric acid", "Ácido sulfúrico"),
+    "sodium_bisulfate": ("Sodium bisulfate (dry)", "Bisulfato sódico (seco)"),
+}
+SELECTORS.update(
+    {
+        "chlorine_type": {
+            "sodium_hypochlorite": (
+                "Sodium hypochlorite (liquid)",
+                "Hipoclorito sódico (líquido)",
+            ),
+            "calcium_hypochlorite": (
+                "Calcium hypochlorite (dry)",
+                "Hipoclorito cálcico (seco)",
+            ),
+            "trichlor": ("Trichlor (dry)", "Tricloro (seco)"),
+            "dichlor": ("Dichlor (dry)", "Dicloro (seco)"),
+        },
+        "capacity_unit": {"kg": ("kg", "kg"), "l": ("L", "L")},
+        "amount_unit": {"ml": ("mL", "mL"), "l": ("L", "L"), "kg": ("kg", "kg")},
+        "unconfirmed_doses": {
+            "refund": ("Give them back to the bottle", "Devolverlas a la garrafa"),
+            "keep": ("Keep them counted", "Dejarlas contadas"),
+        },
+        "learned_ratio_action": {
+            "accept": ("Use the learned ratio", "Usar el ratio aprendido"),
+            "ignore": ("Keep the configured ratio", "Mantener el ratio configurado"),
+        },
+    }
+)
+
+LEARNING_STATES: dict[str, Pair] = {
+    "off": ("Off", "Apagado"),
+    "shadow": ("Shadow", "Sombra"),
+    "active": ("Active", "Activo"),
+}
+CONFIDENCE_ATTRIBUTE: dict[str, Any] = {
+    "name": ("Confidence", "Confianza"),
+    "state": {
+        "low": ("Low", "Baja"),
+        "medium": ("Medium", "Media"),
+        "high": ("High", "Alta"),
+    },
+}
+IN_USE_ATTRIBUTE: dict[str, Any] = {
+    "name": ("Ratio in use", "Ratio en uso"),
+    "state": {
+        "learned": ("Learned", "Aprendido"),
+        "configured": ("Configured", "Configurado"),
+    },
+}
+ENTITIES["select"]["dose_learning_mode"] = {
+    "name": ("Dose ratio learning", "Aprendizaje del ratio de dosis"),
+    "state": LEARNING_STATES,
+}
+ENTITIES["button"].update(
+    {
+        "acid_accept_ratio": {
+            "name": (
+                "Accept the learned acid ratio",
+                "Aceptar el ratio de ácido aprendido",
+            )
+        },
+        "chlorine_accept_ratio": {
+            "name": (
+                "Accept the learned chlorine ratio",
+                "Aceptar el ratio de cloro aprendido",
+            )
+        },
+    }
+)
+ENTITIES["sensor"]["acid_response"] = {
+    "name": ("Acid response", "Respuesta al ácido"),
+    "attributes": {
+        "ml_per_tenth": ("Learned: mL per 0.1 pH", "Aprendido: mL por 0,1 de pH"),
+        "configured_ml_per_tenth": (
+            "Configured: mL per 0.1 pH",
+            "Configurado: mL por 0,1 de pH",
+        ),
+        "ml_per_tenth_now": (
+            "In use now: mL per 0.1 pH",
+            "En uso ahora: mL por 0,1 de pH",
+        ),
+        "at_ph": ("At pH", "Con pH"),
+        "at_temperature": ("At water temperature", "Con el agua a"),
+        "effectiveness": ("Learned effectiveness", "Efectividad aprendida"),
+        "configured_effectiveness": (
+            "Configured effectiveness",
+            "Efectividad configurada",
+        ),
+        "uncertainty_percent": ("Uncertainty", "Incertidumbre"),
+        "confidence": CONFIDENCE_ATTRIBUTE,
+        "samples": ("Samples", "Muestras"),
+        "effective_samples": ("Samples by weight", "Muestras por peso"),
+        "deviation_percent": (
+            "Difference from the configured",
+            "Diferencia con el configurado",
+        ),
+        "max_deviation_percent": ("Largest difference allowed", "Diferencia máxima"),
+        "in_use": IN_USE_ATTRIBUTE,
+        "reason": ("Reason", "Motivo"),
+        "learning_mode": {
+            "name": ("Learning", "Aprendizaje"),
+            "state": LEARNING_STATES,
+        },
+        "per_dose_effectiveness": ("From single doses", "Por dosis sueltas"),
+        "daily_effectiveness": ("From daily balances", "Por balances diarios"),
+        "natural_drift": ("Natural pH drift per day", "Deriva natural del pH al día"),
+        "natural_drift_samples": ("Drift samples", "Muestras de deriva"),
+        "chlorine_ph_effect": (
+            "pH rise per litre of chlorine",
+            "Subida de pH por litro de cloro",
+        ),
+        "chlorine_ph_effect_samples": (
+            "Chlorine effect samples",
+            "Muestras del efecto del cloro",
+        ),
+        "sudden_change": ("Sudden change", "Cambio brusco"),
+        "implied_volume": (
+            "Volume it would imply",
+            "Volumen que implicaría",
+        ),
+        "implied_total_alkalinity": (
+            "Alkalinity it would imply",
+            "Alcalinidad que implicaría",
+        ),
+        "implied_strength": (
+            "Strength it would imply",
+            "Fuerza que implicaría",
+        ),
+    },
+}
+ENTITIES["sensor"]["chlorine_response"] = {
+    "name": ("Chlorine response", "Respuesta al cloro"),
+    "attributes": {
+        "ml_per_10mv": ("Learned: mL per 10 mV", "Aprendido: mL por 10 mV"),
+        "configured_ml_per_10mv": (
+            "Configured: mL per 10 mV",
+            "Configurado: mL por 10 mV",
+        ),
+        "at_ph": ("At pH", "Con pH"),
+        "confidence": CONFIDENCE_ATTRIBUTE,
+        "samples": ("Samples", "Muestras"),
+        "effective_samples": ("Samples by weight", "Muestras por peso"),
+        "sudden_change": ("Sudden change", "Cambio brusco"),
+        "ppm_per_100ml": ("Learned: ppm per 100 mL", "Aprendido: ppm por 100 mL"),
+        "configured_ppm_per_100ml": (
+            "Configured: ppm per 100 mL",
+            "Configurado: ppm por 100 mL",
+        ),
+        "ppm_confidence": {
+            "name": ("Confidence of the ppm", "Confianza de los ppm"),
+            "state": CONFIDENCE_ATTRIBUTE["state"],
+        },
+        "ppm_samples": ("Free chlorine samples", "Muestras de cloro libre"),
+        "deviation_percent": (
+            "Difference from the configured",
+            "Diferencia con el configurado",
+        ),
+        "in_use": IN_USE_ATTRIBUTE,
+        "reason": ("Reason", "Motivo"),
+        "learning_mode": {
+            "name": ("Learning", "Aprendizaje"),
+            "state": LEARNING_STATES,
+        },
+    },
+}
+ENTITIES["sensor"]["chlorine_suggested_dose"] = {
+    "name": ("Suggested chlorine dose", "Dosis de cloro sugerida"),
+    "attributes": {
+        "reason": {
+            "name": ("Reason", "Motivo"),
+            "state": {
+                "no_volume": (
+                    "The pool volume is not known",
+                    "No se conoce el volumen",
+                ),
+                "no_free_chlorine": (
+                    "No recent free chlorine reading",
+                    "Sin medida reciente de cloro libre",
+                ),
+            },
+        },
+        "unit": ("Unit", "Unidad"),
+        "add_now": ("Add now (half)", "Añadir ahora (la mitad)"),
+        "free_chlorine": ("Free chlorine", "Cloro libre"),
+        "free_chlorine_target": ("Free chlorine target", "Objetivo de cloro libre"),
+        "free_chlorine_measured_at": ("Measured at", "Medido a las"),
+        "free_chlorine_source": {
+            "name": ("Source of the free chlorine", "Origen del cloro libre"),
+            "state": {
+                "reference": ("Reference reading", "Medida de referencia"),
+                "probe": ("Chlorine probe", "Sonda de cloro"),
+            },
+        },
+        "volume_m3": ("Pool volume", "Volumen de la piscina"),
+        "volume_source": ("Source of the volume", "Origen del volumen"),
+        "chlorine_type": ("Product", "Producto"),
+        "concentration": (
+            "Available chlorine on the label",
+            "Cloro activo de la etiqueta",
+        ),
+        "concentration_now": (
+            "Available chlorine estimated now",
+            "Cloro activo estimado ahora",
+        ),
+        "manufactured_on": ("Manufactured on", "Fabricado el"),
+        "ratio": IN_USE_ATTRIBUTE,
+        "warnings": ("Warnings", "Avisos"),
+        "safety_note": ("Safety note", "Nota de seguridad"),
+    },
+}
+for _product in ("acid", "chlorine"):
+    ENTITIES["sensor"][f"{_product}_remaining"]["attributes"] = {
+        "capacity_ml": ("Capacity (mL)", "Capacidad (mL)"),
+        "capacity_kg": ("Capacity (kg)", "Capacidad (kg)"),
+        "remaining_kg": ("Remaining (kg)", "Restante (kg)"),
+        "density": ("Density", "Densidad"),
+        "unconfirmed_ml": ("Counted without effect", "Contado sin efecto"),
+        "unconfirmed_doses": ("Unconfirmed doses", "Dosis sin confirmar"),
+        "manufactured_on": ("Manufactured on", "Fabricado el"),
+        "concentration": (
+            "Available chlorine on the label",
+            "Cloro activo de la etiqueta",
+        ),
+        "concentration_now": (
+            "Available chlorine estimated now",
+            "Cloro activo estimado ahora",
+        ),
+        "flow_rate": ("Usual flow rate", "Caudal habitual"),
+        "flow_rate_max": ("Highest flow rate", "Caudal máximo"),
+        "counter_jumps": ("Counter jumps", "Saltos del contador"),
+        "replaced_on": ("Replaced on", "Cambiada el"),
+    }
+
+UNIT_FIELD: tuple[Pair, Pair] = (
+    ("Unit", "Unidad"),
+    (
+        "Unit of the amounts: mL (default), L or kg. Kilograms are converted with the density of the product.",
+        "Unidad de las cantidades: mL (por defecto), L o kg. Los kilos se convierten con la densidad del producto.",
+    ),
+)
+SERVICES["new_bottle"]["fields"].update(
+    {
+        "consumed": (
+            ("Already used", "Ya consumido"),
+            (
+                "Amount already used of the bottle (0 for a full one), in the unit below.",
+                "Cantidad ya consumida de la garrafa (0 si está llena), en la unidad de abajo.",
+            ),
+        ),
+        "unit": UNIT_FIELD,
+        "manufactured": (
+            ("Date of manufacture", "Fecha de fabricación"),
+            (
+                "Optional, from the label. Sodium hypochlorite loses strength with age: with this date PoolWise estimates what is left of it for the suggested chlorine dose (an approximation).",
+                "Opcional, de la etiqueta. El hipoclorito sódico pierde fuerza con el tiempo: con esta fecha PoolWise estima cuánta le queda para la dosis de cloro sugerida (una aproximación).",
+            ),
+        ),
+    }
+)
+SERVICES["adjust_bottle"]["description"] = (
+    "Corrects what a bottle holds without touching the statistics or the learning. Give what has been used or what is left, in mL, L or kg. It also settles the doses that were counted but had no effect (maybe the pump turned without taking liquid): give them back to the bottle or keep them counted. To fit a new bottle use New bottle.",
+    "Corrige lo que queda en una garrafa sin tocar las estadísticas ni el aprendizaje. Indica lo consumido o lo que queda, en mL, L o kg. También resuelve las dosis contadas que no hicieron efecto (quizá la bomba giró sin aspirar líquido): devuélvelas a la garrafa o déjalas contadas. Para poner una garrafa nueva usa Garrafa nueva.",
+)
+SERVICES["adjust_bottle"]["fields"].update(
+    {
+        "consumed": (
+            ("Used", "Consumido"),
+            (
+                "Amount used of the bottle, in the unit below.",
+                "Cantidad consumida de la garrafa, en la unidad de abajo.",
+            ),
+        ),
+        "remaining": (
+            ("Left", "Restante"),
+            (
+                "Amount left in the bottle, in the unit below.",
+                "Cantidad que queda en la garrafa, en la unidad de abajo.",
+            ),
+        ),
+        "unit": UNIT_FIELD,
+        "unconfirmed": (
+            ("Doses without effect", "Dosis sin efecto"),
+            (
+                "What to do with the doses marked as unconfirmed (see the attributes of the Remaining sensor): give their volume back to the bottle, or keep it counted. Empty: they stay unconfirmed.",
+                "Qué hacer con las dosis marcadas como sin confirmar (mira los atributos del sensor Restante): devolver su volumen a la garrafa, o dejarlo contado. Vacío: siguen sin confirmar.",
+            ),
+        ),
+    }
+)
+EXCEPTIONS.update(
+    {
+        "adjust_empty": (
+            "Give what has been used, what is left, or what to do with the unconfirmed doses.",
+            "Indica lo consumido, lo que queda, o qué hacer con las dosis sin confirmar.",
+        ),
+        "accept_ratio_nothing": (
+            "Nothing has been learned yet: there is no ratio to accept.",
+            "Todavía no se ha aprendido nada: no hay ratio que aceptar.",
+        ),
+        "accept_ratio_confirm": (
+            "The learned ratio means {percent} % product per correction compared with the configuration. Press again within a minute to write it to the options.",
+            "El ratio aprendido supone un {percent} % de producto por corrección respecto a la configuración. Pulsa otra vez antes de un minuto para escribirlo en las opciones.",
+        ),
+    }
+)
+ISSUES["acid_product_unconfirmed"] = {
+    "title": (
+        "{name}: confirm the pH-minus product",
+        "{name}: confirma el producto para bajar el pH",
+    ),
+    "steps": {
+        "product": {
+            "title": (
+                "Which product lowers the pH here?",
+                "¿Qué producto baja el pH aquí?",
+            ),
+            "description": (
+                "PoolWise is working with hydrochloric acid at 33 %, the product it came with, and nobody has confirmed it. A commercial liquid pH reducer is about five times weaker: with the wrong product the suggested acid dose comes out far too small. Choose what is in the bottle. The typical values of the type are loaded, and you can enter the ones on your label (density, dosing rule, bottle size in kg) in Options, Products and bottles.",
+                "PoolWise está trabajando con ácido clorhídrico al 33 %, el producto con el que venía, y nadie lo ha confirmado. Un reductor de pH líquido comercial es unas cinco veces más débil: con el producto equivocado la dosis de ácido sugerida sale demasiado corta. Elige lo que hay en la garrafa. Se cargan los valores típicos del tipo, y puedes poner los de tu etiqueta (densidad, regla de dosis, tamaño de la garrafa en kg) en Opciones, Productos y garrafas.",
+            ),
+            "data": {
+                "acid_type": (
+                    ("pH-minus product", "Producto para bajar el pH"),
+                    (
+                        "Nothing else is changed.",
+                        "No se cambia nada más.",
+                    ),
+                ),
+            },
+        },
+    },
+    "abort": {
+        "entry_missing": (
+            "The PoolWise entry is not loaded.",
+            "La entrada de PoolWise no está cargada.",
+        ),
+    },
+}
+ISSUES["learned_ratio_differs"] = {
+    "title": (
+        "{name}: the learned {product} ratio is far from the configured one",
+        "{name}: el ratio de {product} aprendido se aleja del configurado",
+    ),
+    "steps": {
+        "choose": {
+            "title": ("Which ratio is right?", "¿Qué ratio es el correcto?"),
+            "description": (
+                "From the response of the water to the doses, this pool needs a different amount of product per correction than the configuration says, and the difference is beyond the limit you set. Until you decide, the automatic dosing keeps the configured ratio. Possible causes: a bottle of another product, a wrong volume or alkalinity, or a pump that does not take all the liquid. Accepting writes the learned ratio to the options as the new configured value.",
+                "Por la respuesta del agua a las dosis, esta piscina necesita una cantidad de producto por corrección distinta de la que dice la configuración, y la diferencia supera el límite que pusiste. Hasta que decidas, la dosificación automática sigue con el ratio configurado. Causas posibles: una garrafa de otro producto, un volumen o una alcalinidad equivocados, o una bomba que no aspira todo el líquido. Al aceptar, el ratio aprendido se escribe en las opciones como nuevo valor configurado.",
+            ),
+            "data": {
+                "action": (
+                    ("What to do", "Qué hacer"),
+                    (
+                        "If you keep the configured one, PoolWise only asks again if the learned ratio moves a good deal.",
+                        "Si mantienes el configurado, PoolWise solo vuelve a preguntar si el ratio aprendido cambia bastante.",
+                    ),
+                ),
+            },
+        },
+    },
+    "abort": {
+        "entry_missing": (
+            "The PoolWise entry is not loaded.",
+            "La entrada de PoolWise no está cargada.",
+        ),
     },
 }

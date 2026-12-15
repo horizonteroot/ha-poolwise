@@ -18,10 +18,14 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.poolwise.const import (
+    CONF_ACID_CAPACITY,
+    CONF_ACID_CAPACITY_UNIT,
     CONF_ACID_COUNTER,
     CONF_ACID_DOSE_ACTION,
     CONF_ACID_PUMP_STATE,
     CONF_ACID_STOP_ACTION,
+    CONF_CHLORINE_CAPACITY,
+    CONF_CHLORINE_CAPACITY_UNIT,
     CONF_CHLORINE_COUNTER,
     CONF_CHLORINE_DOSE_ACTION,
     CONF_CHLORINE_PUMP_STATE,
@@ -136,10 +140,20 @@ def set_sources(
     hass.states.async_set(OCCUPANCY, occupancy)
 
 
+# Bottles of 20 L, as every installation had before bottles could be sized by
+# weight: the tests that are not about the size of a bottle count in litres.
+BOTTLES = {
+    CONF_ACID_CAPACITY: 20.0,
+    CONF_ACID_CAPACITY_UNIT: "l",
+    CONF_CHLORINE_CAPACITY: 20.0,
+    CONF_CHLORINE_CAPACITY_UNIT: "l",
+}
+
+
 @pytest.fixture
 def entry_options() -> dict[str, Any]:
     """Options of the config entry of the tests."""
-    return {**DEFAULT_PARAMETERS, **SOURCES}
+    return {**DEFAULT_PARAMETERS, **SOURCES, **BOTTLES}
 
 
 @pytest.fixture

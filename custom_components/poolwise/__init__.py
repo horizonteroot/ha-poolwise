@@ -15,11 +15,18 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .const import (
+    CAPACITY_KEYS,
+    CAPACITY_UNIT_KEYS,
+    CONF_ACID_CONCENTRATION,
+    CONF_ACID_DENSITY,
+    CONF_ACID_PRODUCT_CONFIRMED,
+    CONF_ACID_TYPE,
     CONF_IRRADIANCE_SENSOR,
     CONF_UV_SENSOR,
     CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     DOMAIN,
+    PRODUCTS,
 )
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import unwanted_keys
@@ -29,9 +36,13 @@ from .frontend import (
     async_serve_bundle,
     async_unregister_frontend,
 )
+from .model.acid import ACID_HYDROCHLORIC
+from .model.products import UNIT_L
 from .services import async_setup_services
 from .storage import PoolWiseStore
 from .websocket_api import async_register_commands
+
+LEGACY_CAPACITY_LITRES = 20.0  # the default until 0.7.0
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -84,8 +95,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -
     """Bring the options of an older version up to date."""
     if entry.version > CONFIG_ENTRY_VERSION:
         return False
+    options = dict(entry.options)
     if entry.minor_version < 2:
-        options = dict(entry.options)
         # 0.7.0: the irradiance has its own input. A sensor in W/m2 (or
         # lux) that was set as the "UV index" is a pyranometer: move it.
         uv_entity = options.get(CONF_UV_SENSOR)
@@ -101,6 +112,23 @@ async def async_migrate_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -
                     uv_entity,
                     unit,
                 )
+    if entry.minor_version < 3:
+        # 0.7.1: a bottle can be sized in kg, and new installations are.
+        # The ones that exist keep theirs as it was: in litres.
+        for product in PRODUCTS:
+            if options.get(CAPACITY_KEYS[product]) is None:
+                options[CAPACITY_KEYS[product]] = LEGACY_CAPACITY_LITRES
+            options.setdefault(CAPACITY_UNIT_KEYS[product], UNIT_L)
+        # Nobody's product is changed. Where it is still the one PoolWise
+        # came with (hydrochloric acid, nothing edited), the user is asked
+        # to confirm it: a commercial pH reducer is several times weaker.
+        untouched = (
+            (options.get(CONF_ACID_TYPE) or ACID_HYDROCHLORIC) == ACID_HYDROCHLORIC
+            and options.get(CONF_ACID_CONCENTRATION) is None
+            and options.get(CONF_ACID_DENSITY) is None
+        )
+        options[CONF_ACID_PRODUCT_CONFIRMED] = not untouched
+    if entry.minor_version < CONFIG_ENTRY_MINOR_VERSION:
         hass.config_entries.async_update_entry(
             entry, options=options, minor_version=CONFIG_ENTRY_MINOR_VERSION
         )

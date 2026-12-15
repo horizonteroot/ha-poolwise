@@ -48,6 +48,16 @@ const hasPump = (product) => pumps === "both" || pumps === product;
 // sky: condition of the weather entity, or none (no weather data at all), or
 // legacy (only the air temperature of an older integration).
 const sky = params.get("sky") || "sunny";
+// boost: 1 (a boost under way, 80 minutes left).
+const boost = params.get("boost") === "1";
+// bottles: full (default: volume and weight) | unconfirmed (chlorine doses
+// counted without effect) | legacy (an older integration: volume only).
+const bottles = params.get("bottles") || "full";
+// suggest: on (default) | unknown | absent. The suggested chlorine dose of a
+// pool whose chlorine is dosed by hand.
+const suggest = params.get("suggest") || "on";
+// ratio: on (default) | none (an integration without the response sensors).
+const ratio = params.get("ratio") || "on";
 
 const KEYS = {
   sensor: [
@@ -62,6 +72,8 @@ const KEYS = {
     "orp_calibration_due", "ph_probe_life", "orp_probe_life",
     "model_confidence", "smart_hours", "acid_suggested_dose", "irradiance",
     "irradiation_today", "forecast_24h",
+    ...(suggest === "absent" ? [] : ["chlorine_suggested_dose"]),
+    ...(ratio === "none" ? [] : ["acid_response", "chlorine_response"]),
     ...(sky === "none" || sky === "legacy" ? [] : ["air_temperature", "uv_index"]),
     ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose`),
   ],
@@ -94,7 +106,7 @@ const SOURCES = {
 const config = {
   entry_id: "demo",
   title: "PoolWise",
-  version: "0.7.0",
+  version: "0.7.1",
   entities,
   sources: SOURCES,
   settings: {
@@ -136,8 +148,13 @@ const STATES = {
   chlorine_dosed_today: ["220", {}],
   acid_proposed_dose: ["60", {}],
   chlorine_proposed_dose: ["0", {}],
-  acid_remaining: ["16400", {}],
-  chlorine_remaining: ["5200", {}],
+  acid_remaining: ["16400", bottles === "legacy" ? {} : {
+    capacity_ml: 25000, capacity_kg: 28.8, remaining_kg: 18.9, density: 1.15, unconfirmed_ml: 0,
+  }],
+  chlorine_remaining: ["5200", bottles === "legacy" ? {} : {
+    capacity_ml: 25000, capacity_kg: 30, remaining_kg: 6.2, density: 1.2,
+    unconfirmed_ml: bottles === "unconfirmed" ? 1300 : 0,
+  }],
   acid_remaining_percent: ["66", {}],
   chlorine_remaining_percent: ["21", {}],
   acid_consumed: ["8600", {}],
@@ -172,6 +189,17 @@ const STATES = {
       ? "Echa el ácido con la bomba en marcha, cerca de la impulsión y repartido."
       : "Pour the acid with the pump running, near a return, spread out.",
     reason: null,
+  }],
+  chlorine_suggested_dose: suggest === "unknown"
+    ? ["unknown", { reason: "no_free_chlorine", add_now: null, free_chlorine: null, free_chlorine_target: 1.5 }]
+    : ["800", { unit_of_measurement: "mL", add_now: 400, free_chlorine: 0.6, free_chlorine_target: 1.5, reason: null }],
+  acid_response: ["0.0145", {
+    unit_of_measurement: "pH/100 mL", samples: 14, ml_per_tenth: 690, configured_ml_per_tenth: 700,
+    confidence: "high", deviation_percent: -1.4,
+  }],
+  chlorine_response: ["11.8", {
+    unit_of_measurement: "mV/100 mL", samples: 6, ml_per_10mv: 85, configured_ml_per_10mv: 80,
+    confidence: "medium", deviation_percent: 6.3,
   }],
   air_temperature: ["29.1", { source: "sensor", source_entity: "sensor.outdoor_temperature", unit_of_measurement: "°C" }],
   uv_index: ["7", { source: "weather", source_entity: "weather.home" }],
@@ -276,6 +304,13 @@ if (flow === "on") {
     states[SOURCES.acid_pump_state].state = "off";
   }
 }
+if (boost) {
+  patch("boost_active", "on");
+  patch("boost_end", new Date(now + 80 * 60000).toISOString());
+  patch("filtration_status", "boost");
+  patch("pump_running", "on", { since: minutesAgo(40) });
+  states[SOURCES.pump_running].state = "on";
+}
 if (sky !== "none" && sky !== "legacy") {
   states["weather.home"] = { entity_id: "weather.home", state: sky, attributes: { temperature: 29 } };
 }
@@ -327,6 +362,20 @@ const DOSES = { acid: [11.2, 13.4], chlorine: [10.8, 12.1, 14.6] };
 const doseSize = (product, time, index) =>
   Math.round((product === "acid" ? 55 : 60) + noise(dayOf(time) * 7 + index) * 40);
 
+// The learned response to the doses: it settles as the doses add up, and
+// only changes a while after each dose, once its effect has been measured.
+const RESPONSE_DELAY = 1.5;
+function learned(product, time) {
+  const daysAgo = Math.max((now - time) / DAY, 0);
+  const hour = ((hourOf(time) % 24) + 24) % 24;
+  const measured = DOSES[product].filter((dose) => hour >= dose + RESPONSE_DELAY).length;
+  const jitter = noise(dayOf(time) * 5 + measured + (product === "acid" ? 31 : 47)) - 0.5;
+  const settling = 1 - Math.exp(-daysAgo / 45);
+  return product === "acid"
+    ? 0.0145 + 0.003 * settling + 0.0012 * jitter
+    : 11.8 - 3 * settling + 0.5 * jitter;
+}
+
 function sample(key, time) {
   const hour = ((hourOf(time) % 24) + 24) % 24;
   const day = dayOf(time);
@@ -340,6 +389,10 @@ function sample(key, time) {
       return 716 - 26 * Math.sin(((hour - 6) / 24) * 2 * Math.PI) + 18 * (noise(day + 5) - 0.5) + 4 * wobble;
     case "water_temperature":
       return 22.3 + 4 * season + 0.7 * Math.sin(((hour - 10) / 24) * 2 * Math.PI) + 0.05 * wobble;
+    case "acid_response":
+      return learned("acid", time);
+    case "chlorine_response":
+      return learned("chlorine", time);
     case "air":
       return 19 + 6 * season + 5 * Math.sin(((hour - 9) / 24) * 2 * Math.PI) + 2 * (noise(day + 9) - 0.5) + 0.3 * wobble;
     default:
@@ -377,6 +430,18 @@ function history(entityId, start, end) {
       });
     }
     if (items.length && items[0].lu * 1000 > start) items.unshift({ s: items[0].s === "0" ? "200" : "0", lu: start / 1000 });
+    return items;
+  }
+  if (key === "acid_response" || key === "chlorine_response") {
+    const product = key.startsWith("acid") ? "acid" : "chlorine";
+    const text = (time) => learned(product, time).toFixed(product === "acid" ? 4 : 1);
+    items.push({ s: text(start), lu: start / 1000 });
+    for (let day = Math.floor((start - today) / DAY); today + day * DAY <= end; day++) {
+      for (const dose of DOSES[product]) {
+        const time = today + day * DAY + (dose + RESPONSE_DELAY) * HOUR;
+        if (time > start && time <= end && time <= now) items.push({ s: text(time), lu: time / 1000 });
+      }
+    }
     return items;
   }
   for (let time = start; time <= end; time += 5 * 60000) {
@@ -452,6 +517,10 @@ function doseLog(start, end) {
   return doses;
 }
 
+// The services the cards call, for the smoke test to read.
+const serviceCalls = [];
+window.poolwiseServiceCalls = serviceCalls;
+
 export const hass = {
   states,
   language,
@@ -489,6 +558,7 @@ export const hass = {
     }
   },
   async callService(domain, service, data) {
+    serviceCalls.push({ domain, service, data });
     console.info("callService", domain, service, data);
   },
 };

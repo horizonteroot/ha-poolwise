@@ -39,6 +39,7 @@ def unwanted_keys(coordinator: PoolWiseCoordinator) -> set[str]:
                     "resume",
                     "mode",
                     "dose_suggested",
+                    "accept_ratio",
                 )
             )
         if not dosing.has_bottle(product):

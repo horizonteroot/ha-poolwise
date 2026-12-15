@@ -322,6 +322,98 @@ for _language, _texts in _DOSES.items():
     MESSAGES[_language].update(_texts)
 
 
+# --- 0.7.1: doses without effect, the learned ratio, the chlorine dose ------
+_TEXTS_0_7_1: dict[str, dict[str, str]] = {
+    "en": {
+        "blocked_no_effect": (
+            "{volume} mL of {product} were counted in {doses} doses with no effect: "
+            "check the suction tube and the priming of the bottle (the pump may "
+            "turn without taking any liquid), and the probe. Automatic dosing of "
+            "{product} is blocked until you press Resume. Those doses are marked "
+            "as unconfirmed in the bottle: with Adjust a bottle you can give them "
+            "back or keep them counted."
+        ),
+        "blocked_no_effect_none_title": "PoolWise: {product} blocked",
+        "blocked_no_effect_none": (
+            "{volume} mL of {product} were counted with no effect, and the scale "
+            "says nothing left the bottle: check the suction tube and the priming "
+            "of the bottle. Automatic dosing of {product} is blocked until you "
+            "press Resume. The volume is marked as unconfirmed in the bottle: "
+            "with Adjust a bottle you can give it back."
+        ),
+        "blocked_no_effect_left_title": "PoolWise: {product} blocked",
+        "blocked_no_effect_left": (
+            "{volume} mL of {product} were dosed in {doses} doses with no effect, "
+            "although the scale says the liquid left the bottle: the suction "
+            "works. Check for a leak before the injector, the product in the "
+            "bottle and the probe, then press Resume."
+        ),
+        "ratio_shift_title": "PoolWise: the {product} dose ratio changed suddenly",
+        "ratio_shift_more": (
+            "The last doses of {product} did about {percent} % less than the ones "
+            "before, and it holds. A new bottle of another product? A problem "
+            "with the suction or the priming? Has the alkalinity changed?"
+        ),
+        "ratio_shift_less": (
+            "The last doses of {product} did about {percent} % more than the ones "
+            "before, and it holds. A new bottle of another product? Has the "
+            "alkalinity changed? Has the pool lost water?"
+        ),
+        "chlorine_safety_note": (
+            "Add half now with the pump running, wait for it to mix and measure "
+            "the free chlorine again before adding the rest. Wear gloves and "
+            "goggles and never mix chlorine with acid."
+        ),
+    },
+    "es": {
+        "blocked_no_effect": (
+            "Se han contado {volume} mL de {product} en {doses} dosis sin efecto: "
+            "revisa la aspiración y el cebado de la garrafa (la bomba puede girar "
+            "sin aspirar líquido), y la sonda. La dosificación automática de "
+            "{product} queda bloqueada hasta que pulses Reanudar. Esas dosis "
+            "quedan marcadas como sin confirmar en la garrafa: con Ajustar una "
+            "garrafa puedes devolverlas o dejarlas contadas."
+        ),
+        "blocked_no_effect_none_title": "PoolWise: {product} bloqueado",
+        "blocked_no_effect_none": (
+            "Se han contado {volume} mL de {product} sin efecto, y la báscula dice "
+            "que no ha salido nada de la garrafa: revisa la aspiración y el cebado "
+            "de la garrafa. La dosificación automática de {product} queda "
+            "bloqueada hasta que pulses Reanudar. El volumen queda marcado como "
+            "sin confirmar en la garrafa: con Ajustar una garrafa puedes "
+            "devolverlo."
+        ),
+        "blocked_no_effect_left_title": "PoolWise: {product} bloqueado",
+        "blocked_no_effect_left": (
+            "Se han dosificado {volume} mL de {product} en {doses} dosis sin "
+            "efecto, aunque la báscula dice que el líquido ha salido de la "
+            "garrafa: la aspiración funciona. Revisa si hay una fuga antes del "
+            "inyector, el producto de la garrafa y la sonda, y pulsa Reanudar."
+        ),
+        "ratio_shift_title": (
+            "PoolWise: el ratio de dosis de {product} ha cambiado de golpe"
+        ),
+        "ratio_shift_more": (
+            "Las últimas dosis de {product} han hecho alrededor de un {percent} % "
+            "menos que las anteriores, y se mantiene. ¿Garrafa nueva de otro "
+            "producto? ¿Aspiración o cebado? ¿Ha cambiado la alcalinidad?"
+        ),
+        "ratio_shift_less": (
+            "Las últimas dosis de {product} han hecho alrededor de un {percent} % "
+            "más que las anteriores, y se mantiene. ¿Garrafa nueva de otro "
+            "producto? ¿Ha cambiado la alcalinidad? ¿Ha perdido agua la piscina?"
+        ),
+        "chlorine_safety_note": (
+            "Añade la mitad ahora con la bomba en marcha, espera a que se mezcle y "
+            "vuelve a medir el cloro libre antes de añadir el resto. Usa guantes "
+            "y gafas y no mezcles nunca cloro con ácido."
+        ),
+    },
+}
+for _language, _texts in _TEXTS_0_7_1.items():
+    MESSAGES[_language].update(_texts)
+
+
 def language(hass: HomeAssistant) -> str:
     """Return the language of the messages for this Home Assistant."""
     code = (hass.config.language or "en").split("-")[0].lower()

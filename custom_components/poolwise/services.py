@@ -19,6 +19,7 @@ from .const import (
     ATTR_HALF,
     ATTR_IMPORT_HISTORY,
     ATTR_KIND,
+    ATTR_MANUFACTURED,
     ATTR_ORP,
     ATTR_PH,
     ATTR_PROBE,
@@ -26,6 +27,8 @@ from .const import (
     ATTR_REMAINING,
     ATTR_TIME,
     ATTR_TOTAL_ALKALINITY,
+    ATTR_UNCONFIRMED,
+    ATTR_UNIT,
     ATTR_USE_SUGGESTED,
     ATTR_VOLUME,
     DOMAIN,
@@ -42,9 +45,12 @@ from .const import (
     SERVICE_REFERENCE_READING,
     SERVICE_RESET_LEARNING,
     SETTING_BOOST_DURATION,
+    UNCONFIRMED_KEEP,
+    UNCONFIRMED_REFUND,
 )
 from .coordinator import PoolWiseCoordinator
 from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL
+from .model.products import AMOUNT_ML, AMOUNT_UNITS
 
 ENTRY_SCHEMA = {vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string}
 
@@ -64,6 +70,8 @@ NEW_BOTTLE_SCHEMA = vol.Schema(
         vol.Optional(ATTR_CONSUMED, default=0): vol.All(
             vol.Coerce(float), vol.Range(min=0)
         ),
+        vol.Optional(ATTR_UNIT, default=AMOUNT_ML): vol.In(AMOUNT_UNITS),
+        vol.Optional(ATTR_MANUFACTURED): cv.date,
     }
 )
 
@@ -94,6 +102,8 @@ ADJUST_BOTTLE_SCHEMA = vol.Schema(
     {
         **ENTRY_SCHEMA,
         vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
+        vol.Optional(ATTR_UNIT, default=AMOUNT_ML): vol.In(AMOUNT_UNITS),
+        vol.Optional(ATTR_UNCONFIRMED): vol.In([UNCONFIRMED_REFUND, UNCONFIRMED_KEEP]),
         vol.Exclusive(ATTR_CONSUMED, "amount"): vol.All(
             vol.Coerce(float), vol.Range(min=0)
         ),
@@ -174,8 +184,19 @@ def async_setup_services(hass: HomeAssistant) -> None:
         await async_get_coordinator(hass, call).boost.async_finish()
 
     async def _new_bottle(call: ServiceCall) -> None:
-        await async_get_coordinator(hass, call).async_new_bottle(
-            call.data[ATTR_PRODUCT], float(call.data[ATTR_CONSUMED])
+        coordinator = async_get_coordinator(hass, call)
+        product = call.data[ATTR_PRODUCT]
+        manufactured = call.data.get(ATTR_MANUFACTURED)
+        if manufactured is not None and manufactured > dt_util.now().date():
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="time_in_future"
+            )
+        await coordinator.async_new_bottle(
+            product,
+            coordinator.amount_ml(
+                product, float(call.data[ATTR_CONSUMED]), call.data[ATTR_UNIT]
+            ),
+            manufactured,
         )
 
     async def _dose(call: ServiceCall) -> None:
@@ -205,12 +226,28 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def _adjust_bottle(call: ServiceCall) -> None:
         consumed = call.data.get(ATTR_CONSUMED)
         remaining = call.data.get(ATTR_REMAINING)
-        if consumed is None and remaining is None:
+        unconfirmed = call.data.get(ATTR_UNCONFIRMED)
+        if consumed is None and remaining is None and unconfirmed is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="adjust_empty"
             )
-        await async_get_coordinator(hass, call).async_adjust_bottle(
-            call.data[ATTR_PRODUCT], consumed_ml=consumed, remaining_ml=remaining
+        coordinator = async_get_coordinator(hass, call)
+        product, unit = call.data[ATTR_PRODUCT], call.data[ATTR_UNIT]
+        await coordinator.async_adjust_bottle(
+            product,
+            consumed_ml=(
+                None
+                if consumed is None
+                else coordinator.amount_ml(product, float(consumed), unit)
+            ),
+            remaining_ml=(
+                None
+                if remaining is None
+                else coordinator.amount_ml(product, float(remaining), unit)
+            ),
+            refund_unconfirmed=(
+                None if unconfirmed is None else unconfirmed == UNCONFIRMED_REFUND
+            ),
         )
 
     async def _reference(call: ServiceCall) -> None:

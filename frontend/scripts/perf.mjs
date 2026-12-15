@@ -1,4 +1,4 @@
-// What the dose animations cost, on a slow phone.
+// What the dose animations and the background effects cost, on a slow phone.
 //
 // Loads the status card of the demo in a headless Chrome with a phone
 // viewport and the CPU slowed down four times (Emulation.setCPUThrottlingRate),
@@ -10,10 +10,19 @@
 //     frames, so it is not running while the CPU is measured);
 //   - the CSS animations running on the dose elements (bubbles, rotor, drops,
 //     trail), which must be zero when no dose is under way and when the card
-//     is off screen.
-// The cases with a dose force the level (force_animation), so that the
-// detection of slow devices does not step it down while it is measured;
-// the last case shows what that detection decides on its own.
+//     is off screen;
+//   - the CSS animations running on the water (wave layers and shimmer).
+// "all %" is the CPU of every process of the browser (renderer, GPU process,
+// browser) over wall time: what the device pays in the end. The renderer
+// figure includes the slow-down itself, which keeps about three quarters of
+// a core busy at 4× even with nothing moving (see the "effects off" row):
+// compare the rows with each other, and look at the GPU process, which is
+// where a browser without a GPU draws and blurs.
+// The cases with a dose force the level (force_animation) and every case
+// names its background effects, so that the detection of slow devices does
+// not step them down while they are measured; the last line shows what that
+// detection decides on its own. The "effects" cases compare the three levels
+// of background_effects with no dose under way.
 //
 // Usage: npm run build && npm run perf
 //        CHROME_BIN=/path/to/chrome npm run perf
@@ -26,11 +35,14 @@ const FPS_MS = 5000;
 
 const BASE = "view=status&width=380&now=13:40";
 const CASES = [
-  { name: "full, dosing", query: `${BASE}&dose=both&anim=full&force=1` },
-  { name: "simple, dosing", query: `${BASE}&dose=both&anim=simple&force=1` },
-  { name: "off, dosing", query: `${BASE}&dose=both&anim=off` },
-  { name: "full, at rest", query: `${BASE}&dose=none&anim=full&force=1` },
-  { name: "off, at rest", query: `${BASE}&dose=none&anim=off` },
+  { name: "full, dosing", query: `${BASE}&dose=both&anim=full&force=1&effects=full` },
+  { name: "simple, dosing", query: `${BASE}&dose=both&anim=simple&force=1&effects=full` },
+  { name: "off, dosing", query: `${BASE}&dose=both&anim=off&effects=full` },
+  { name: "full, at rest", query: `${BASE}&dose=none&anim=full&force=1&effects=full` },
+  { name: "off, at rest", query: `${BASE}&dose=none&anim=off&effects=full` },
+  { name: "effects full, at rest", query: `${BASE}&dose=none&effects=full`, waves: 4 },
+  { name: "effects light, at rest", query: `${BASE}&dose=none&effects=light`, waves: 1 },
+  { name: "effects off, at rest", query: `${BASE}&dose=none&effects=off`, waves: 0 },
 ];
 
 const DOSE_ANIMATIONS = `(function () {
@@ -42,7 +54,19 @@ const DOSE_ANIMATIONS = `(function () {
       else if (animation.playState === "paused") paused++;
     });
   });
-  return { running: running, paused: paused, cardClass: root.querySelector("ha-card").className.trim() };
+  var water = 0;
+  root.querySelectorAll(".wave, .caustics").forEach(function (node) {
+    node.getAnimations().forEach(function (animation) {
+      if (animation.playState === "running") water++;
+    });
+  });
+  return {
+    running: running,
+    paused: paused,
+    water: water,
+    effects: document.querySelector("poolwise-card").getAttribute("effects"),
+    cardClass: root.querySelector("ha-card").className.trim(),
+  };
 })()`;
 
 const COUNT_FRAMES = `new Promise(function (resolve) {
@@ -99,6 +123,9 @@ async function measure(chrome, item) {
       total,
       fps,
       running: animations.running,
+      water: animations.water,
+      expectedWater: item.waves,
+      effects: offScreen.effects,
       offScreen: offScreen.running,
       offScreenPaused: offScreen.paused,
       cardClass: offScreen.cardClass,
@@ -120,11 +147,11 @@ async function pass(title, flags) {
     const rows = [];
     for (const item of CASES) rows.push(await measure(chrome, item));
     console.log(
-      `${pad("case", 16)}${pad("main %", 8)}${pad("style %", 9)}${pad("renderer %", 12)}${pad("GPU %", 8)}${pad("all %", 8)}${pad("fps", 6)}${pad("dose anim.", 12)}off screen`,
+      `${pad("case", 24)}${pad("main %", 8)}${pad("style %", 9)}${pad("renderer %", 12)}${pad("GPU %", 8)}${pad("all %", 8)}${pad("fps", 6)}${pad("water anim.", 13)}${pad("dose anim.", 12)}off screen`,
     );
     for (const row of rows) {
       console.log(
-        `${pad(row.name, 16)}${pad(row.main.toFixed(1), 8)}${pad(row.style.toFixed(1), 9)}${pad(row.renderer.toFixed(1), 12)}${pad(row.gpu.toFixed(1), 8)}${pad(row.total.toFixed(1), 8)}${pad(row.fps.toFixed(0), 6)}${pad(row.running, 12)}${row.offScreen} running, ${row.offScreenPaused} paused`,
+        `${pad(row.name, 24)}${pad(row.main.toFixed(1), 8)}${pad(row.style.toFixed(1), 9)}${pad(row.renderer.toFixed(1), 12)}${pad(row.gpu.toFixed(1), 8)}${pad(row.total.toFixed(1), 8)}${pad(row.fps.toFixed(0), 6)}${pad(row.water, 13)}${pad(row.running, 12)}${row.offScreen} running, ${row.offScreenPaused} paused`,
       );
     }
     console.log("");
@@ -138,9 +165,16 @@ async function pass(title, flags) {
       failed = failed || !ok;
       console.log(`${ok ? "ok  " : "FAIL"} ${row.name}: ${row.offScreen} dose animations running off screen`);
     }
+    for (const row of rows.filter((item) => item.expectedWater !== undefined)) {
+      const ok = row.water === row.expectedWater;
+      failed = failed || !ok;
+      console.log(`${ok ? "ok  " : "FAIL"} ${row.name}: ${row.water} water animations running`);
+    }
     // What the detection of slow devices decides on its own.
     const detected = await measure(chrome, { name: "full, detected", query: `${BASE}&dose=both&anim=full` });
-    console.log(`full without force_animation, after its frame sample: "${detected.cardClass.replace(/\s+/g, " ")}"`);
+    console.log(
+      `full without force_animation and effects auto, after the frame sample: "${detected.cardClass.replace(/\s+/g, " ")}", effects "${detected.effects}"`,
+    );
   } finally {
     await chrome.stop();
   }

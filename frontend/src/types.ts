@@ -67,6 +67,8 @@ export interface PoolWiseConfig {
 
 export type Product = "acid" | "chlorine";
 export type DosingAnimation = "off" | "simple" | "full";
+/** Waves and blur: all of them, a cheap version, none, or what the device can take. */
+export type BackgroundEffects = "auto" | "full" | "light" | "off";
 export type DoseOrigin = "poolwise_auto" | "poolwise_manual" | "external" | "manual_log";
 
 /** One dose of the log of the integration (`poolwise/doses`). */
@@ -103,6 +105,9 @@ export interface StatusCardConfig {
   show_probes?: boolean;
   show_explanation?: boolean;
   show_weather?: boolean;
+  /** The pump pill as a button: boost, cancel the boost, or why it runs. */
+  show_pump_button?: boolean;
+  background_effects?: BackgroundEffects;
   /** Dose animations: off, simple (bubbles) or full (dosers too). */
   dosing_animation?: DosingAnimation;
   /** Keep the level asked for even on a device that looks slow. */
@@ -121,6 +126,9 @@ export interface ChartCardConfig {
   show_temperature?: boolean;
   show_consumption?: boolean;
   show_filtration?: boolean;
+  /** Evolution of the learned response to the doses. */
+  show_ratio?: boolean;
+  background_effects?: BackgroundEffects;
 }
 
 /** One point of a series: time in ms and value. */

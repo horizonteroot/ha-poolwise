@@ -31,7 +31,10 @@ import math
 ACID_HYDROCHLORIC = "hydrochloric"
 ACID_SULFURIC = "sulfuric"
 ACID_BISULFATE = "sodium_bisulfate"
-ACID_TYPES = [ACID_HYDROCHLORIC, ACID_SULFURIC, ACID_BISULFATE]
+# A commercial "pH minus" liquid of undeclared composition: its strength is
+# worked out from the dosing rule on its label or data sheet.
+ACID_COMMERCIAL = "ph_reducer"
+ACID_TYPES = [ACID_COMMERCIAL, ACID_HYDROCHLORIC, ACID_SULFURIC, ACID_BISULFATE]
 
 # Molar mass (g/mol) and equivalents of acid per mole.
 MOLAR_MASS = {
@@ -77,6 +80,14 @@ PK_CYA = 6.88  # first dissociation of cyanuric acid at 25 °C
 DEFAULT_TOTAL_ALKALINITY = 100.0  # ppm as CaCO3, assumed until it is measured
 DEFAULT_CYANURIC_ACID = 0.0  # ppm
 DEFAULT_TEMPERATURE = 25.0  # °C
+
+# Conditions a manufacturer's dosing rule ("X L lower the pH by Y in Z m3") is
+# read at. Labels do not state them: the rule is taken to describe the usual
+# correction, down to the ideal pH, in water with the alkalinity pools are
+# told to keep (80 to 120 ppm).
+RULE_TARGET_PH = 7.4
+RULE_TOTAL_ALKALINITY = 100.0
+RULE_TEMPERATURE = 25.0
 
 
 def _kelvin(temperature: float) -> float:
@@ -164,6 +175,31 @@ def acid_demand(
     return max(alkalinity - after, 0.0)
 
 
+# Dosing rule of a usual commercial liquid pH reducer: 3.25 L lower the pH
+# by 0.2 in 100 m3.
+TYPICAL_RULE = (3.25, 0.2, 100.0)
+TYPICAL_RULE_DENSITY = 1.10  # g/mL
+
+
+def rule_equivalents(volume_l: float, delta_ph: float, water_m3: float) -> float:
+    """Equivalents of acid per mL of a product, from its dosing rule.
+
+    The rule says how much product lowers the pH of a volume of water by a
+    given amount. The acid that does that, in water at the reference
+    alkalinity and down to the reference pH, is what that volume of product
+    must hold.
+    """
+    if volume_l <= 0 or delta_ph <= 0 or water_m3 <= 0:
+        return 0.0
+    demand = acid_demand(
+        RULE_TARGET_PH + delta_ph,
+        RULE_TARGET_PH,
+        RULE_TOTAL_ALKALINITY,
+        RULE_TEMPERATURE,
+    )
+    return demand * water_m3 * 1000.0 / (volume_l * 1000.0)
+
+
 def typical_density(acid_type: str, concentration: float) -> float | None:
     """Density of a liquid acid from its concentration, None for a dry one."""
     table = _DENSITY_TABLES.get(acid_type)
@@ -184,6 +220,12 @@ class AcidProduct:
     acid_type: str = ACID_HYDROCHLORIC
     concentration: float | None = None  # % by weight; None: typical
     density: float | None = None  # g/mL; None: from the concentration
+    # The dosing rule of a commercial product: litres, pH units, m3 of water.
+    rule_volume: float | None = None
+    rule_ph: float | None = None
+    rule_water: float | None = None
+    # Correction of the strength accepted from what the pool taught (1: none).
+    factor: float = 1.0
 
     @property
     def dry(self) -> bool:
@@ -196,22 +238,47 @@ class AcidProduct:
         return "g" if self.dry else "mL"
 
     @property
-    def strength(self) -> float:
+    def by_rule(self) -> bool:
+        """Whether the strength comes from a dosing rule, not a concentration."""
+        return self.acid_type == ACID_COMMERCIAL
+
+    @property
+    def strength(self) -> float | None:
         """Concentration in % by weight, the typical one when not set."""
+        if self.by_rule:
+            return None
         if self.concentration:
             return float(self.concentration)
         return TYPICAL_CONCENTRATION[self.acid_type]
 
     @property
-    def equivalents_per_unit(self) -> float:
-        """Equivalents of acid in one mL (liquid) or one gram (dry)."""
-        per_gram = (self.strength / 100.0 * EQUIVALENTS[self.acid_type]) / MOLAR_MASS[
+    def rule(self) -> tuple[float, float, float]:
+        """The dosing rule in use: litres, pH units and m3 of water."""
+        return (
+            float(self.rule_volume or TYPICAL_RULE[0]),
+            float(self.rule_ph or TYPICAL_RULE[1]),
+            float(self.rule_water or TYPICAL_RULE[2]),
+        )
+
+    @property
+    def nominal_equivalents(self) -> float:
+        """Equivalents per mL or gram from the product data alone."""
+        if self.by_rule:
+            return rule_equivalents(*self.rule)
+        strength = self.strength
+        assert strength is not None
+        per_gram = (strength / 100.0 * EQUIVALENTS[self.acid_type]) / MOLAR_MASS[
             self.acid_type
         ]
         if self.dry:
             return per_gram
-        density = self.density or typical_density(self.acid_type, self.strength) or 1.0
+        density = self.density or typical_density(self.acid_type, strength) or 1.0
         return per_gram * density
+
+    @property
+    def equivalents_per_unit(self) -> float:
+        """Equivalents of acid in one mL (liquid) or one gram (dry)."""
+        return self.nominal_equivalents * (self.factor or 1.0)
 
 
 def dose_for(

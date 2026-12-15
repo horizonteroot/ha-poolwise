@@ -57,6 +57,7 @@ from .const import (
     CONF_CHLORINE_MIN_EFFECT,
     CONF_CHLORINE_MIXING_MINUTES,
     CONF_DOSE_DURATION_FIELD,
+    CONF_DOSE_FRACTION,
     CONF_DOSE_VOLUME_FIELD,
     CONF_INTERLOCK_ALL_DOSES,
     CONF_LOW_CONFIDENCE_POLICY,
@@ -101,6 +102,8 @@ from .model.alerts import Alerts
 from .model.chemistry import (
     ASSESSMENT_EFFECTIVE,
     ASSESSMENT_INCONCLUSIVE,
+    ASSESSMENT_NO_EFFECT,
+    BLOCK_NO_EFFECT,
     CONFIDENCE_LOW,
     MODE_AUTO,
     MODE_OFF,
@@ -168,6 +171,7 @@ def product_settings(options: dict[str, Any]) -> dict[str, ProductSettings]:
             daily_limit=float(options[CONF_ACID_DAILY_LIMIT]),
             mixing_minutes=float(options[CONF_ACID_MIXING_MINUTES]),
             min_effect=float(options[CONF_ACID_MIN_EFFECT]),
+            dose_fraction=float(options[CONF_DOSE_FRACTION]) / 100.0,
         ),
         PRODUCT_CHLORINE: ProductSettings(
             setpoint=float(options[CONF_ORP_SETPOINT]),
@@ -183,6 +187,7 @@ def product_settings(options: dict[str, Any]) -> dict[str, ProductSettings]:
             daily_limit=float(options[CONF_CHLORINE_DAILY_LIMIT]),
             mixing_minutes=float(options[CONF_CHLORINE_MIXING_MINUTES]),
             min_effect=float(options[CONF_CHLORINE_MIN_EFFECT]),
+            dose_fraction=float(options[CONF_DOSE_FRACTION]) / 100.0,
         ),
     }
 
@@ -501,7 +506,24 @@ class DosingManager:
         return None
 
     @callback
+    def _weigh(self, product: str) -> None:
+        """Note what the bottle weighs as a dose starts (if it has a scale)."""
+        state = self.controller.states[product]
+        if state.active is None and state.pending is None:
+            # A dose given while another one mixes is checked with it, and
+            # so against the weight the first one started from.
+            self._scale_before[product] = self.scale(product)
+
+    def _left_bottle(self, product: str, expected: float) -> bool | None:
+        """Whether the scale says the liquid of a dose left the bottle."""
+        before = self._scale_before.get(product)
+        after = self.scale(product)
+        if before is None or after is None:
+            return None
+        return before - after >= max(SCALE_MIN_DROP, 0.3 * expected)
+
     def _seen_running(self, product: str, now: datetime) -> None:
+        self._weigh(product)
         self.controller.start_dose(
             product,
             now,
@@ -602,6 +624,10 @@ class DosingManager:
                 ):
                     self._trip(product, now, "dosing_without_flow")
         self._reconcile(now)
+        for product in PRODUCTS:
+            pending = self.controller.states[product].pending
+            if pending is not None:
+                pending.left_bottle = self._left_bottle(product, pending.volume_ml)
 
         ctx = Context(
             pump_running=flowing,
@@ -643,7 +669,7 @@ class DosingManager:
         product = command.product
         if minutes is None:
             minutes = self.duration_minutes(product, command.volume_ml)
-        self._scale_before[product] = self.scale(product)
+        self._weigh(product)
         self.controller.start_dose(
             product,
             now,
@@ -1024,8 +1050,18 @@ class DosingManager:
         if event["kind"] == "assessment":
             self._on_assessment(product, event)
         elif event["kind"] == "blocked":
+            message = f"blocked_{event['reason']}"
+            if event["reason"] == BLOCK_NO_EFFECT:
+                # With a scale the warning says where to look.
+                left = event.get("left_bottle")
+                if left is not None:
+                    message += "_left" if left else "_none"
             self._notify(
-                f"blocked_{product}", f"blocked_{event['reason']}", product=product
+                f"blocked_{product}",
+                message,
+                product=product,
+                doses=str(event.get("doses") or ""),
+                volume=number(self._hass, float(event.get("volume_ml") or 0.0), 0),
             )
         elif event["kind"] == "daily_limit":
             limit = self.controller.settings[product].daily_limit
@@ -1046,24 +1082,31 @@ class DosingManager:
         if result == ASSESSMENT_EFFECTIVE:
             self.last_warning[product] = None
             return
-        if origin != ORIGIN_MANUAL or result == ASSESSMENT_INCONCLUSIVE:
+        if result == ASSESSMENT_INCONCLUSIVE:
             return
         # The pump turned but the reading did not move: is liquid coming out?
-        before = self._scale_before.get(product)
-        after = self.scale(product)
+        left: bool | None = event.get("left_bottle")
         expected = float(event.get("dose_ml") or event.get("volume_ml") or 0.0)
-        message = "manual_no_response"
-        left: bool | None = None
-        if before is not None and after is not None:
-            dropped = before - after
-            left = dropped >= max(SCALE_MIN_DROP, 0.3 * expected)
-            message = "manual_no_response_left" if left else "manual_no_response_none"
+        counted = float(event.get("volume_ml") or expected)
         self.last_warning[product] = {
             "at": event.get("at"),
             "kind": "no_response",
             "volume_ml": expected,
             "left_the_bottle": left,
         }
+        if (
+            result == ASSESSMENT_NO_EFFECT
+            and left is not True
+            and coordinator.dosing.has_bottle(product)
+        ):
+            # Counted, but maybe never taken from the bottle: kept apart so
+            # the user can give it back with "Adjust a bottle".
+            coordinator.bottles[product].add_unconfirmed(dt_util.utcnow(), counted)
+        if origin != ORIGIN_MANUAL:
+            return
+        message = "manual_no_response"
+        if left is not None:
+            message = "manual_no_response_left" if left else "manual_no_response_none"
         _LOGGER.warning(
             "The manual %s dose of %.0f mL did not move the reading", product, expected
         )

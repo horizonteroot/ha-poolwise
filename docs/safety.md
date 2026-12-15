@@ -167,8 +167,12 @@ These are fixed by your options and nothing learned can go past them:
 | Filtration hours | 2 h to 12 h | *Filtration*; the smart mode stays between them |
 | Smart mode lower limit | 50 % of the basic rule | *Filtration*; the learned hours never go below it |
 
-The learned response only sizes a dose **between the minimum and the maximum
-dose**. A learned mixing time only changes how long PoolWise waits between
+The learned response and the learned dose ratio only size a dose **between
+the minimum and the maximum dose**. The learned ratio is used only in active
+learning mode, with a high confidence and within the configured distance
+from the configured ratio (50 % by default); an automatic acid dose gives a
+share of the dose worked out (60 % by default) and never aims below the low
+end of the ideal band, allowing for the uncertainty of the ratio. A learned mixing time only changes how long PoolWise waits between
 doses, between 20 and 180 minutes. The smart mode works out the filtration
 hours inside the limits above, and its winter, away and fallback hours are
 never learned; its predictions are clamped as well (see
@@ -178,11 +182,16 @@ that was learned.
 ## When a dose does not work
 
 After each dose PoolWise waits for the water to mix and measures again. If a
-dose it asked for moves the reading less than the *smallest change that counts
-as effect*, or moves it the wrong way, **twice in a row**, the product is
-blocked and you get a warning: the probe may be wrong, the bottle may be empty
-or the peristaltic pump may have lost its prime. More product would not fix
-any of those. Three doses in a row that never start (the controller does not
+dose, whoever gave it (the loop, a manual dose or another automation), moves
+the reading less than the *smallest change that counts as effect*, or moves
+it the wrong way, **twice in a row**, the automatic dosing of the product is
+blocked and you get a warning with the volume counted: the suction tube may
+not reach the liquid, the peristaltic pump may have lost its prime, the
+bottle may be empty or the probe may be wrong. More product would not fix
+any of those. With a scale under the bottle one dose is enough when the
+weight says nothing left the bottle. The volume counted without effect is
+kept as unconfirmed in the bottle, to be given back or kept with
+`poolwise.adjust_bottle`. Three doses in a row that never start (the controller does not
 answer) block the product too.
 
 A blocked product stays blocked until you press its *Resume* button, press

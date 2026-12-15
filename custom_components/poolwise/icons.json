@@ -196,6 +196,9 @@
       },
       "evaporation": {
         "default": "mdi:waves-arrow-up"
+      },
+      "chlorine_suggested_dose": {
+        "default": "mdi:beaker-plus-outline"
       }
     },
     "binary_sensor": {
@@ -275,6 +278,12 @@
       },
       "chlorine_dose_suggested": {
         "default": "mdi:beaker-plus-outline"
+      },
+      "acid_accept_ratio": {
+        "default": "mdi:check-decagram-outline"
+      },
+      "chlorine_accept_ratio": {
+        "default": "mdi:check-decagram-outline"
       }
     },
     "number": {
@@ -313,6 +322,9 @@
       },
       "environment_mode": {
         "default": "mdi:weather-sunny-alert"
+      },
+      "dose_learning_mode": {
+        "default": "mdi:school-outline"
       }
     },
     "switch": {

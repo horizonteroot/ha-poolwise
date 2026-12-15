@@ -26,6 +26,7 @@ from custom_components.poolwise.model.chemistry import (
     Evaluation,
     LoopSettings,
     Reading,
+    Sizing,
     chlorine_factor,
     hocl_fraction,
 )
@@ -270,18 +271,87 @@ def test_an_effective_dose_resets_the_count() -> None:
     assert pool.controller.states[ACID].blocked is None
 
 
-def test_doses_by_others_never_block() -> None:
+def _external_dose(pool: Pool, volume: float = 100.0) -> list[dict]:
+    """A dose started outside PoolWise, and the events of its check."""
+    pool.controller.start_dose(ACID, pool.now, pool.ph, own=False, seen_running=True)
+    pool.controller.add_volume(ACID, pool.now, DAY, volume)
+    pool.controller.end_dose(ACID, pool.now)
+    return pool.step(61).events
+
+
+def test_doses_by_others_without_effect_block_too() -> None:
+    # Whoever gives the dose, what fails is the same: the pump turns and
+    # the counter counts, but nothing reaches the water.
     pool = Pool(MODE_SHADOW)
     pool.ph = 7.9
-    for _ in range(3):
-        pool.controller.start_dose(
-            ACID, pool.now, pool.ph, own=False, seen_running=True
-        )
-        pool.controller.add_volume(ACID, pool.now, DAY, 100)
-        pool.controller.end_dose(ACID, pool.now)
-        pool.step(61)
+    assert not [e for e in _external_dose(pool) if e["kind"] == "blocked"]
     assert pool.controller.states[ACID].blocked is None
+    events = _external_dose(pool, 150.0)
+    assert pool.controller.states[ACID].blocked == "no_effect"
     assert pool.controller.states[ACID].last_assessment["result"] == "no_effect"
+    blocked = next(e for e in events if e["kind"] == "blocked")
+    # The warning tells how much was counted for nothing.
+    assert blocked["doses"] == 2
+    assert blocked["volume_ml"] == 250.0
+    assert blocked["left_bottle"] is None
+
+
+def test_an_effective_dose_in_between_clears_the_count() -> None:
+    pool = Pool(MODE_SHADOW)
+    pool.ph = 7.9
+    _external_dose(pool)
+    assert pool.controller.states[ACID].no_effect_count == 1
+    # This one works.
+    pool.controller.start_dose(ACID, pool.now, pool.ph, own=False, seen_running=True)
+    pool.controller.add_volume(ACID, pool.now, DAY, 100)
+    pool.controller.end_dose(ACID, pool.now)
+    pool.ph = 7.8
+    pool.step(61)
+    assert pool.controller.states[ACID].last_assessment["result"] == "effective"
+    assert pool.controller.states[ACID].no_effect_count == 0
+    assert pool.controller.states[ACID].no_effect_ml == 0.0
+    _external_dose(pool)
+    assert pool.controller.states[ACID].blocked is None
+
+
+def test_resume_clears_the_block_and_the_count() -> None:
+    pool = Pool(MODE_SHADOW)
+    pool.ph = 7.9
+    _external_dose(pool)
+    _external_dose(pool)
+    assert pool.controller.states[ACID].blocked == "no_effect"
+    pool.controller.resume(ACID, pool.now)
+    state = pool.controller.states[ACID]
+    assert (state.blocked, state.no_effect_count, state.no_effect_ml) == (None, 0, 0.0)
+
+
+def _weighed_dose(pool: Pool, left: bool) -> list[dict]:
+    """An external dose whose bottle sits on a scale."""
+    pool.controller.start_dose(ACID, pool.now, pool.ph, own=False, seen_running=True)
+    pool.controller.add_volume(ACID, pool.now, DAY, 100)
+    pool.controller.end_dose(ACID, pool.now)
+    pool.controller.states[ACID].pending.left_bottle = left
+    return pool.step(61).events
+
+
+def test_a_scale_that_saw_nothing_leave_blocks_at_the_first_dose() -> None:
+    pool = Pool(MODE_SHADOW)
+    pool.ph = 7.9
+    events = _weighed_dose(pool, left=False)
+    assert pool.controller.states[ACID].blocked == "no_effect"
+    blocked = next(e for e in events if e["kind"] == "blocked")
+    assert blocked["left_bottle"] is False and blocked["doses"] == 1
+
+
+def test_a_scale_that_saw_the_liquid_leave_does_not_blame_the_suction() -> None:
+    pool = Pool(MODE_SHADOW)
+    pool.ph = 7.9
+    assert not [e for e in _weighed_dose(pool, left=True) if e["kind"] == "blocked"]
+    assert pool.controller.states[ACID].blocked is None
+    events = _weighed_dose(pool, left=True)
+    blocked = next(e for e in events if e["kind"] == "blocked")
+    # Still two doses without effect, but the liquid did leave the bottle.
+    assert blocked["left_bottle"] is True
 
 
 def test_shadow_mode_proposes_without_commands() -> None:
@@ -437,3 +507,43 @@ def test_chlorine_acts_less_at_a_high_ph() -> None:
     pool.controller.states[CHLORINE].responses = [0.4, 0.4]
     assert pool.controller.dose_for(CHLORINE, 650, 7.4, 25) == 125
     assert pool.controller.dose_for(CHLORINE, 650, 7.7, 25) > 160
+
+
+# --- the size of a correction from the dose ratio (0.7.1) -------------------
+def _sized(pool: Pool, sizing: Sizing | None, **settings: float) -> float:
+    """Dose the loop gives when something else sizes the corrections."""
+    controller = pool.controller
+    controller.settings[ACID] = replace(controller.settings[ACID], **settings)
+    controller.sizer = lambda product, *_: sizing if product == ACID else None
+    return controller.dose_for(ACID, 7.8)
+
+
+def test_each_correction_gives_a_fraction_of_the_dose_worked_out() -> None:
+    sizing = Sizing(to_setpoint=250.0, to_band=400.0)
+    assert _sized(Pool(), sizing) == 250
+    assert _sized(Pool(), sizing, dose_fraction=0.6) == 150
+
+
+def test_the_fraction_respects_the_dose_limits() -> None:
+    assert _sized(Pool(), Sizing(2000.0, 3000.0), dose_fraction=0.6) == 300
+    assert _sized(Pool(), Sizing(40.0, 300.0), dose_fraction=0.6) == 50
+
+
+def test_a_dose_never_reaches_the_far_edge_of_the_band() -> None:
+    # 200 mL would reach the setpoint and 220 the low edge of the band, but
+    # the ratio is only known within 50 %: the pool may answer half as much
+    # again, so no more than 220 / 1.5 is given.
+    unsure = Sizing(to_setpoint=200.0, to_band=220.0, uncertainty=0.5)
+    assert _sized(Pool(), unsure) == 147
+    # Sure of the ratio, the whole dose goes.
+    assert _sized(Pool(), Sizing(200.0, 220.0, 0.05)) == 200
+    # Even the minimum dose gives way to the band.
+    assert _sized(Pool(), Sizing(30.0, 40.0, 1.0)) == 20
+
+
+def test_without_a_sizing_the_loop_falls_back_on_its_own_response() -> None:
+    pool = Pool()
+    pool.controller.sizer = lambda *_: None
+    assert pool.controller.dose_for(ACID, 7.8) == 150  # the fixed dose
+    pool.controller.states[ACID].responses = [0.002, 0.002]
+    assert pool.controller.dose_for(ACID, 7.8) == 200

@@ -357,11 +357,16 @@ async def _acid_dose_with_response(
     doser: FakeDoser,
     after: float,
 ) -> None:
-    """An automatic 150 mL dose at pH 7.7 that leaves the pH at ``after``."""
+    """An automatic dose at pH 7.7 that leaves the pH at ``after``.
+
+    With the volume of the pool known the loop sizes it with the carbonate
+    model and gives 60 % of it: 209 of the 348 mL of hydrochloric acid that
+    take 43 m3 from 7.7 to 7.4.
+    """
     await run(hass, freezer, 16, ph=7.7, orp=700)
-    assert doser.doses()[-1] == ("acid_dose", {"my_volume": 150.0, "my_duration": 3})
-    await run(hass, freezer, 3, ph=7.7, orp=700)
-    await doser.finish("acid", 150)
+    assert doser.doses()[-1] == ("acid_dose", {"my_volume": 209.0, "my_duration": 5})
+    await run(hass, freezer, 5, ph=7.7, orp=700)
+    await doser.finish("acid", 209)
     await run(hass, freezer, 50, ph=after, orp=700)
 
 

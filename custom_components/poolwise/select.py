@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import (
     SETTING_ACID_MODE,
     SETTING_CHLORINE_MODE,
+    SETTING_DOSE_LEARNING_MODE,
     SETTING_ENVIRONMENT_MODE,
     SETTING_FILTRATION_MODE,
 )
@@ -19,6 +20,7 @@ from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, PoolWiseEntity, unwanted_keys
 from .model.chemistry import MODES
 from .model.pool import FILTRATION_MODES
+from .model.response import LEARNING_MODES
 from .smart import ENVIRONMENT_MODES
 
 PARALLEL_UPDATES = 0
@@ -43,6 +45,12 @@ SELECTS: tuple[PoolWiseSelectDescription, ...] = (
         key="environment_mode",
         setting=SETTING_ENVIRONMENT_MODE,
         options=ENVIRONMENT_MODES,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseSelectDescription(
+        key="dose_learning_mode",
+        setting=SETTING_DOSE_LEARNING_MODE,
+        options=LEARNING_MODES,
         entity_category=EntityCategory.CONFIG,
     ),
     PoolWiseSelectDescription(

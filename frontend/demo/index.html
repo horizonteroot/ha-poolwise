@@ -68,6 +68,21 @@
         },
       );
 
+      // device: slow (two cores), fast (eight) or webview (the user agent of
+      // an old Android WebView, eight cores). Set before the bundle loads:
+      // the cards read both when they start.
+      const device = params.get("device");
+      const pretend = (name, value) =>
+        Object.defineProperty(navigator, name, { get: () => value, configurable: true });
+      if (device === "slow") pretend("hardwareConcurrency", 2);
+      if (device === "fast" || device === "webview") pretend("hardwareConcurrency", 8);
+      if (device === "webview") {
+        pretend(
+          "userAgent",
+          "Mozilla/5.0 (Linux; Android 9; Tablet Build/PPR1.180610.011; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/80.0.3987.99 Safari/537.36",
+        );
+      }
+
       const bundle = params.get("bundle") || "../../custom_components/poolwise/frontend/poolwise-card.js";
       let cards = [];
 
@@ -87,9 +102,11 @@
         stage.style.width = "fit-content";
 
         const language = params.get("language");
+        const effects = params.get("effects");
         const add = (tag, config) => {
           const card = document.createElement(tag);
           if (language) config.language = language;
+          if (effects) config.background_effects = effects;
           card.setConfig(config);
           card.hass = hass;
           stage.appendChild(card);
@@ -100,18 +117,19 @@
         if (params.get("anim")) status.dosing_animation = params.get("anim");
         if (params.get("force") === "1") status.force_animation = true;
         if (params.get("show_weather") === "false") status.show_weather = false;
+        if (params.get("pump_button") === "false") status.show_pump_button = false;
         if (view !== "charts" && view !== "editor") add("poolwise-card", status);
         if (view !== "status" && view !== "editor") {
-          add("poolwise-chart-card", {
-            type: "custom:poolwise-chart-card",
-            theme,
-            range: params.get("range") || "24h",
-          });
+          const chart = { type: "custom:poolwise-chart-card", theme, range: params.get("range") || "24h" };
+          if (params.get("show_ratio") === "false") chart.show_ratio = false;
+          add("poolwise-chart-card", chart);
         }
         if (view === "editor") {
-          const editor = document.createElement("poolwise-card-editor");
+          // card: status (default) or charts, the card whose editor is shown.
+          const edited = params.get("card") === "charts" ? "poolwise-chart-card" : "poolwise-card";
+          const editor = document.createElement(`${edited}-editor`);
           editor.hass = hass;
-          editor.setConfig(language ? { type: "custom:poolwise-card", language } : { type: "custom:poolwise-card" });
+          editor.setConfig(language ? { type: `custom:${edited}`, language } : { type: `custom:${edited}` });
           stage.appendChild(editor);
           cards.push(editor);
         }
@@ -130,6 +148,33 @@
         return count;
       }
 
+      // What moves in the water and what is blurred, read from the computed
+      // styles: every browser knows those, Element.getAnimations is newer.
+      function effects(card, root) {
+        const animated = (selector) =>
+          Array.from(root.querySelectorAll(selector)).filter((node) => {
+            const style = getComputedStyle(node);
+            return style.animationName !== "none" && style.animationPlayState === "running";
+          }).length;
+        const blurred = ["ha-card", ".pool-actions .chip", ".boost"].filter((selector) => {
+          const node = root.querySelector(selector);
+          if (!node) return false;
+          const style = getComputedStyle(node);
+          const value = style.backdropFilter || style.webkitBackdropFilter;
+          return Boolean(value) && value !== "none";
+        });
+        return {
+          level: card.getAttribute("effects"),
+          waves: animated(".wave"),
+          caustics: animated(".caustics"),
+          waveTiming: Array.from(root.querySelectorAll(".wave"))
+            .map((node) => getComputedStyle(node))
+            .filter((style) => style.animationName !== "none")
+            .map((style) => style.animationTimingFunction),
+          blurred,
+        };
+      }
+
       function report(failure) {
         const texts = (root, selector) =>
           Array.from(root.querySelectorAll(selector)).map((node) => node.textContent.replace(/\s+/g, " ").trim());
@@ -139,6 +184,11 @@
         };
         const summary = {
           userAgent: navigator.userAgent,
+          blurSupported:
+            typeof CSS !== "undefined" &&
+            typeof CSS.supports === "function" &&
+            (CSS.supports("backdrop-filter", "blur(1px)") || CSS.supports("-webkit-backdrop-filter", "blur(1px)")),
+          reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
           failure: failure ? String(failure) : null,
           errors,
           defined: ["poolwise-card", "poolwise-chart-card", "poolwise-card-editor", "poolwise-chart-card-editor"].filter(
@@ -162,6 +212,16 @@
               status: texts(root, ".gauge-status"),
               charts: root.querySelectorAll(".chart svg").length,
               labels: texts(root, ".field > span"),
+              sections: texts(root, ".check > span"),
+              effects: effects(card, root),
+              pumpChip: (root.querySelector(".pump-chip") || {}).localName || null,
+              bottleTexts: texts(root, ".bottle-text"),
+              unconfirmed: texts(root, ".unconfirmed"),
+              ratio: {
+                panels: root.querySelectorAll(".chart.ratio").length,
+                lines: root.querySelectorAll(".ratio-line").length,
+                legend: texts(root, ".ratio-legend"),
+              },
               poolColumn: column(root, ".pool"),
               gaugesColumn: column(root, ".gauges"),
               cardClass: (root.querySelector("ha-card") || {}).className || "",

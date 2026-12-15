@@ -3,8 +3,9 @@
 import { LitElement, html, type PropertyValues, type TemplateResult } from "lit";
 
 import { fetchConfig, isOn, numeric, usable } from "./data";
+import { oldWebView, onSlowDevice, reducedMotion, slowDevice } from "./device";
 import { profileLanguage, resolveLanguage, sameLanguage, stateLabel, t } from "./i18n";
-import type { HassEntity, HomeAssistant, PoolWiseConfig, Theme } from "./types";
+import type { BackgroundEffects, HassEntity, HomeAssistant, PoolWiseConfig, Theme } from "./types";
 
 const RETRY_MS = 30000;
 
@@ -12,6 +13,7 @@ interface BaseConfig {
   entry_id?: string;
   theme?: Theme;
   language?: string;
+  background_effects?: BackgroundEffects;
 }
 
 const CONTAINER_QUERIES =
@@ -43,18 +45,22 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
     _config: { state: true },
     _pool: { state: true },
     _failed: { state: true },
+    _slow: { state: true },
   };
 
   hass?: HomeAssistant;
   protected _config?: C;
   protected _pool?: PoolWiseConfig;
   protected _failed = false;
+  /** The device turned out to be slow: effects and animations step down. */
+  protected _slow = slowDevice() === true;
 
   private _loading = false;
   private _loadedEntry?: string | null;
   private _retryAt = 0;
   private _sizer?: ResizeObserver;
   private _lastError?: string;
+  private _stopListening?: () => void;
 
   /** Card widths, in pixels, from which it is wide and up to which it is narrow. */
   protected abstract breakpoints: { wide: number; narrow: number };
@@ -69,6 +75,10 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    if (slowDevice() === true) this._slow = true;
+    this._stopListening = onSlowDevice(() => {
+      this._slow = true;
+    });
     if (!supportsFlexGap()) this.classList.add("pw-no-gap");
     // Without container queries the card measures itself and says so with
     // classes that the styles understand.
@@ -85,6 +95,8 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._stopListening?.();
+    this._stopListening = undefined;
     if (this._sizer) {
       this._sizer.disconnect();
       this._sizer = undefined;
@@ -133,7 +145,22 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
       const theme = this._config?.theme === "auto" ? "auto" : "glass";
       if (this.getAttribute("theme") !== theme) this.setAttribute("theme", theme);
     }
+    const effects = this.effects();
+    if (this.getAttribute("effects") !== effects) this.setAttribute("effects", effects);
     this._maybeLoad();
+  }
+
+  /**
+   * Waves and blur in use. The option of the card or, with `auto`, what the
+   * device can take: nothing with reduced motion, the light version on a
+   * slow device or an old Android WebView, everything otherwise.
+   */
+  protected effects(): Exclude<BackgroundEffects, "auto"> {
+    const option = this._config?.background_effects;
+    if (option === "full" || option === "light" || option === "off") return option;
+    if (reducedMotion()) return "off";
+    if (this._slow || slowDevice() === true || oldWebView()) return "light";
+    return "full";
   }
 
   /** Tell the styles whether the Home Assistant theme is dark. */

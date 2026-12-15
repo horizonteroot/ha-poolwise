@@ -147,6 +147,202 @@ add half, let it mix with the pump running and measure again: a pH probe at
 8.5 is near the end of its range, the TA is rarely exact and the model
 ignores aeration, which raises the pH back over the following days.
 
+## Commercial pH reducers
+
+A liquid sold as «pH minus» or «pH reducer» is a diluted acid (often sulfuric
+acid, sometimes a blend) whose label does not give a concentration. It gives
+a dosing rule: *X litres lower the pH by Y in Z m³ of water*. PoolWise takes
+the rule and turns it into the same figure it uses for any acid, the
+equivalents of acid per mL (`model/acid.py`, `rule_equivalents`).
+
+A rule cannot be exact: the acid that lowers the pH by 0.2 depends on the
+alkalinity of the water and on where the pH starts, and the label says
+neither. So the rule is read at a **reference water**:
+
+- total alkalinity **100 ppm**: the middle of the 80–120 ppm that every
+  pool guide recommends, and so the water a manufacturer has in mind when it
+  writes one rule for every pool; it is also what PoolWise assumes until a
+  TA is entered;
+- the pH change ending at **7.4** (from 7.4 + Y), where a dose normally
+  ends;
+- **25 °C** and no cyanuric acid.
+
+```
+equivalents per mL = demand(7.4 + Y → 7.4, TA 100, 25 °C) (eq/L) × Z (L) / X (mL)
+```
+
+For the typical rule *3.25 L lower the pH by 0.2 in 100 m³*, the demand is
+0.062 meq/L, 6.2 eq in 100 m³, and the product holds **1.91 meq/mL**:
+hydrochloric acid at 33 % holds 10.5, about 5.5 times more. From there the
+dose follows the carbonate model as for any acid, so it changes with the
+starting pH, the temperature and the measured TA as it should, while near
+the setpoint and at the reference water it gives back the rule of the label
+(0.70 L per 0.1 pH in 43 m³).
+
+| 43 m³, TA 100, setpoint 7.4 | Hydrochloric acid 33 % | pH reducer, typical rule |
+| --- | --- | --- |
+| from pH 7.6, 25 °C | 0.25 L | 1.40 L |
+| from pH 8.47, 13 °C | 0.80 L | 4.4 L |
+
+The reference alkalinity is the weak point of this figure: had the
+manufacturer written the rule for water at 80 ppm, the product would be
+20 % weaker than estimated, and 20 % stronger at 120 ppm. That is why the
+rule is only the starting point of the [learned dose ratio](#learned-dose-ratio),
+which replaces it once the pool has shown what it needs. The density of the
+product is not used for its strength, only to convert a bottle sold by
+weight into litres.
+
+## Learned dose ratio
+
+What a pool answers to a dose depends on three things that the answer cannot
+tell apart: the real strength of the product, the real volume of the pool
+and its alkalinity. PoolWise does not try to separate them. It learns one
+composite figure, the **effectiveness** `k` (`model/response.py`,
+`dose_learning.py`):
+
+```
+k = demand(pH before → pH after) (eq/L) × volume (L) / (mL dosed × configured eq/mL)
+```
+
+that is, the share of the acid dosed, taken at its configured strength, that
+the observed pH change accounts for. The demand comes from the carbonate
+model above at the measured or assumed TA and at the temperature of the
+water, so `k` does not change with the starting pH or with the temperature:
+the model already gives that shape. With `k = 0.8` the pool needs
+`1 / 0.8 = 1.25` times the product the configuration says. What the sensor
+shows is the same figure in practical units, the **mL that lower the pH by
+0.1** from 0.1 above the setpoint at 25 °C, learned and configured.
+
+**Two sources.**
+
+- *Each dose.* The pH before is the stable plateau before the dose and the
+  pH after the plateau once the water has mixed, as measured for the block
+  rule. Weight 1.
+- *The balance of a day.* Between two stable plateaus 23 to 27 hours apart,
+  all the acid dosed in between against the pH change. It sees what single
+  doses miss (several small doses, slow mixing) and is noisier. Weight 0.5.
+
+**Corrections before learning.** The starting pH is moved by what would have
+happened without the acid:
+
+```
+pH before, corrected = pH before + drift × days + chlorine effect × litres of chlorine
+```
+
+- *Natural drift* (pH per day): carbon dioxide leaves the water and the pH
+  rises. It starts at the configured value (0.05) and is learned from the
+  day balances with neither acid nor chlorine: `drift = ΔpH / days`.
+- *Alkaline effect of the chlorine* (pH per litre): sodium hypochlorite
+  carries sodium hydroxide. It starts at the configured value (0.02) and is
+  learned from the day balances with chlorine and no acid:
+  `effect = (ΔpH − drift × days) / litres`.
+
+A dose assessed as without effect is not a sample (it says something about
+the suction, not about the ratio). Rain since the dose and bathers each
+multiply the weight of a sample by 0.4. No day balance is made while the pH
+probe is not trusted. There is no input for refilled water: a large refill
+shows up as a sudden change, below.
+
+**The estimate.** Every learned figure is a prior corrected by weighted
+samples:
+
+```
+weight of a sample  w = source weight × disturbances × exp(−age / memory)
+estimate            = (prior / σp² + Σ w·x / σ²) / (1 / σp² + Σ w / σ²)
+uncertainty (1 σ)   = 1 / sqrt(1 / σp² + Σ w / σ²)
+```
+
+- The prior is the configured ratio (`k = 1`, or the accepted factor) with
+  `σp` = 30 % of it; `σ`, the error of one sample, is 30 % or the observed
+  scatter when that is larger.
+- The memory is 14 days by default: a sample that old weighs 1/e, about a
+  third. The TA falls as acid is added and products change, so old doses
+  must fade.
+- Samples are clipped at three robust scatters (1.4826 × the weighted
+  median absolute deviation) around the weighted median, so one bad reading
+  cannot drag the estimate.
+- Confidence: *high* with an effective weight (`Σ w`) of at least 6 and a
+  relative scatter of at most 25 %; *medium* from 3 and 40 %; *low*
+  otherwise.
+
+So the estimate moves away from the configured ratio only as far as the
+samples justify, and it is **used** only in active mode, with a high
+confidence, and while the product needed (`1 / k`) is not further from the
+configured one than the limit (50 % by default). Beyond it a repair asks to
+accept or ignore it; accepting writes `k` to the options as the *accepted
+strength factor*, which becomes the new prior.
+
+**In the loop.** With a pool volume, an automatic acid correction is
+
+```
+dose = share × dose(pH → setpoint, at the ratio in use)        share: 60 % by default
+dose ≤ dose(pH → low end of the ideal band) / (1 + uncertainty)
+```
+
+then clamped between the minimum and the maximum dose and by the daily
+limit, as before. The second line is what keeps a wrong ratio from pushing
+the pH below the band: the dose that would reach the low end is cut by the
+uncertainty of the ratio.
+
+**Sudden changes.** When the last three samples all sit more than 35 % on
+the same side of the median of the ones before them (at least five), the
+ratio has changed and stays changed: a warning lists the likely causes (a
+new bottle of another product, the suction or the priming of the bottle,
+the alkalinity, a refill). *New bottle* halves the weight of what was
+learned, so the new bottle is believed sooner.
+
+**Chlorine.** The ORP answers to chlorine in a way no label predicts, so the
+mV per mL (normalised to the reference pH, as the loop does) are learned
+with the same estimate and no prior. The free chlorine a mL adds does have a
+nominal value (below); two reference readings of free chlorine at most 12
+hours apart with a dose in between give a sample of
+`rise measured / rise expected`, weighted less the further apart they are,
+since the chlorine spent in between is not known.
+
+## Chlorine dose
+
+One mL of a liquid chlorine product holds
+`available chlorine / 100 × density` grams of chlorine (one gram of a dry
+product, `available chlorine / 100`), and one gram in one m³ is 1 ppm
+(`model/products.py`):
+
+```
+dose = (target − free chlorine) (ppm) × volume (m³) / grams of chlorine per mL (or per gram)
+```
+
+The percentage is taken as available chlorine by weight, as European labels
+give it. Sodium hypochlorite at 13 % and 1.20 g/mL holds 0.156 g/mL: taking
+43 m³ from 0.5 to 1.5 ppm needs 43 g, **276 mL** (the sensor rounds to
+10 mL: 280).
+
+| Product | Typical available chlorine | Density |
+| --- | --- | --- |
+| Sodium hypochlorite (liquid) | 13 % | 1.20 g/mL |
+| Calcium hypochlorite | 65 % | dosed in grams |
+| Trichlor | 90 % | dosed in grams |
+| Dichlor | 56 % | dosed in grams |
+
+**Ageing.** Sodium hypochlorite decomposes in the bottle, faster the more
+concentrated and the warmer it is. When the date of manufacture is given,
+the strength is corrected with a second-order decay:
+
+```
+1 / C(t) = 1 / C0 + k(T) × t        k(T) = k25 × 3.5^((T − 25) / 10)
+```
+
+with `k25` set so that a 13 % solution halves in 180 days at 25 °C, and `T`
+the air temperature (20 °C when it is not known). A 13 % bottle is at about
+9.6 % after 120 days at 20 °C. This is an approximation of the right order
+of magnitude, not a measurement: light, the pH of the product and metal
+traces change it, and the air temperature now is not the temperature the
+bottle had all along. A drop test of the product, or the learned ppm per
+mL, is better when available.
+
+## Bottles by weight
+
+`litres = kg / density (g/mL)`: 23 kg are 19.2 L at 1.20 g/mL, 20.9 L at
+1.10 and 19.8 L at 1.16.
+
 ## Learned volume
 
 Every acid dose whose response could be measured gives one estimate of the

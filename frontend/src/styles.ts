@@ -39,6 +39,37 @@ export function gapFallback(
   );
 }
 
+const NO_BLUR =
+  "@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))";
+
+/**
+ * Rules for where nothing is blurred, which needs more body behind the
+ * texts: a browser without `backdrop-filter`, and the light and off levels
+ * of the background effects, which also switch the blur off.
+ */
+export function unblurred(
+  rules: Array<[selector: string, declarations: string]>,
+): CSSResult {
+  const scoped = (selector: string): string =>
+    selector
+      .split(",")
+      .map((part) => `:host([effects="light"]) ${part.trim()},:host([effects="off"]) ${part.trim()}`)
+      .join(",");
+  const inner = rules.map(([selector, body]) => `${selector}{${body}}`).join("");
+  const levels = rules
+    .map(
+      ([selector, body]) =>
+        `${scoped(selector)}{${body};-webkit-backdrop-filter:none;backdrop-filter:none}`,
+    )
+    .join("");
+  return unsafeCSS(`${NO_BLUR}{${inner}}${levels}`);
+}
+
+/** The glass without a blur behind it: more opaque. */
+const SOLID_GLASS = unsafeCSS(
+  "--pw-bg:linear-gradient(150deg,rgba(16,34,54,0.95) 0%,rgba(8,20,36,0.93) 55%,rgba(6,26,40,0.94) 100%)",
+);
+
 export const themeStyles = css`
   :host {
     display: block;
@@ -165,13 +196,17 @@ export const themeStyles = css`
   /* Without the blur behind the card, the glass needs to be more opaque. */
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     :host(:not([theme="auto"])) {
-      --pw-bg: linear-gradient(
-        150deg,
-        rgba(16, 34, 54, 0.95) 0%,
-        rgba(8, 20, 36, 0.93) 55%,
-        rgba(6, 26, 40, 0.94) 100%
-      );
+      ${SOLID_GLASS};
     }
+  }
+  /* Background effects light and off: no blur anywhere. */
+  :host([effects="light"]),
+  :host([effects="off"]) {
+    --pw-blur: none;
+  }
+  :host([effects="light"]:not([theme="auto"])),
+  :host([effects="off"]:not([theme="auto"])) {
+    ${SOLID_GLASS};
   }
   ha-card {
     display: block;

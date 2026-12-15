@@ -167,6 +167,13 @@ def _suggested_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
     return suggestion
 
 
+def _suggested_chlorine_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    suggestion = dict(c.suggested_chlorine())
+    suggestion.pop("value")
+    suggestion["safety_note"] = text(c.hass, "chlorine_safety_note")
+    return suggestion
+
+
 def _turnovers_today(c: PoolWiseCoordinator) -> float | None:
     hours = c.geometry.turnover_hours(c.learned_volume.accepted)
     if not hours or c.target.day is None:
@@ -260,6 +267,14 @@ POOL_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         value_fn=lambda c: c.suggested_acid()["value"],
         unit_fn=lambda c: c.acid_product.unit,
         attributes_fn=_suggested_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="chlorine_suggested_dose",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda c: c.suggested_chlorine()["value"],
+        unit_fn=lambda c: c.chlorine_product.unit,
+        attributes_fn=_suggested_chlorine_attributes,
     ),
 )
 
@@ -465,7 +480,7 @@ def _bottle_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
             suggested_display_precision=0,
             value_fn=lambda c: round(c.bottles[product].remaining_ml, 1),
             attributes_fn=lambda c: {
-                "capacity_ml": c.bottles[product].capacity_ml,
+                **c.bottle_attributes(product),
                 "flow_rate": _rounded(c.flow_rates[product].typical, 1),
                 "flow_rate_max": _rounded(c.flow_rates[product].maximum, 1),
                 "counter_jumps": list(c.bottles[product].jumps),
@@ -560,14 +575,6 @@ def _status_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
     return _attributes
 
 
-def _response(product: str, per: float) -> Callable[[PoolWiseCoordinator], Value]:
-    def _value(c: PoolWiseCoordinator) -> Value:
-        response = c.dosing.controller.states[product].response
-        return None if response is None else round(response * per, 4)
-
-    return _value
-
-
 def _chemistry_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
     return (
         PoolWiseSensorDescription(
@@ -630,10 +637,8 @@ CHEMISTRY_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=3,
-        value_fn=_response(PRODUCT_ACID, 100.0),
-        attributes_fn=lambda c: {
-            "samples": len(c.dosing.controller.states[PRODUCT_ACID].responses)
-        },
+        value_fn=lambda c: c.learning.acid_response(),
+        attributes_fn=lambda c: c.learning.acid_attributes(),
     ),
     PoolWiseSensorDescription(
         key="chlorine_response",
@@ -641,10 +646,8 @@ CHEMISTRY_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=1,
-        value_fn=_response(PRODUCT_CHLORINE, 100.0),
-        attributes_fn=lambda c: {
-            "samples": len(c.dosing.controller.states[PRODUCT_CHLORINE].responses)
-        },
+        value_fn=lambda c: c.learning.chlorine_response(),
+        attributes_fn=lambda c: c.learning.chlorine_attributes(),
     ),
 )
 

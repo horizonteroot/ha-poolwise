@@ -14,6 +14,7 @@ from it and from the distance to the setpoint.
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
@@ -116,6 +117,7 @@ MAX_EVALUATION_GAP = 600.0  # s; a longer gap is Home Assistant stopped
 RESPONSES_KEPT = 12
 MIN_RESPONSES = 2  # samples before the learned response sizes the doses
 NO_EFFECT_LIMIT = 2  # doses in a row without effect that block the product
+NO_EFFECT_LIMIT_SCALE = 1  # the same when a scale says nothing left the bottle
 FAILED_START_LIMIT = 3  # doses in a row that never started
 RETRY_MINUTES = 10.0  # wait after a dose that did not start
 
@@ -163,6 +165,14 @@ class ProductSettings:
     daily_limit: float = 1000.0
     mixing_minutes: float = 45.0
     min_effect: float = 0.02
+    # Share of the dose worked out that each correction gives: the rest is
+    # left for the next one, once the effect of this one has been measured.
+    dose_fraction: float = 1.0
+
+    @property
+    def far_band(self) -> float:
+        """Edge of the band a dose that is too large would cross."""
+        return self.band_low if self.direction > 0 else self.band_high
 
     def error(self, value: float) -> float:
         """Distance to the setpoint on the side this product can correct."""
@@ -203,6 +213,19 @@ class LoopSettings:
 
 
 @dataclass(frozen=True)
+class Sizing:
+    """How much product a correction takes, and how sure that is."""
+
+    to_setpoint: float  # mL (or g) that take the reading to the setpoint
+    to_band: float | None = None  # the same, to the far edge of the band
+    uncertainty: float = 0.0  # relative, one sigma
+
+
+# Works out the size of a correction: product, reading, pH and temperature.
+Sizer = Callable[[str, float, float | None, float | None], Sizing | None]
+
+
+@dataclass(frozen=True)
 class Reading:
     """A probe reading and when it was last reported."""
 
@@ -229,6 +252,8 @@ class Dose:
     flow_seconds: float = 0.0  # time with flow since it ended (mixing)
     merged_ml: float = 0.0  # part of volume_ml that belongs to earlier doses
     temperature: float | None = None  # water temperature when it started
+    # What a scale under the bottle says: whether the liquid left it.
+    left_bottle: bool | None = None
 
     @property
     def own_volume_ml(self) -> float:
@@ -243,6 +268,7 @@ class Dose:
             "flow_seconds": self.flow_seconds,
             "merged_ml": self.merged_ml,
             "temperature": self.temperature,
+            "left_bottle": self.left_bottle,
             "started_at": self.started_at.isoformat(),
             "before": self.before,
             "own": self.own,
@@ -269,6 +295,7 @@ class Dose:
             flow_seconds=float(data.get("flow_seconds", 86400.0)),
             merged_ml=float(data.get("merged_ml", 0.0)),
             temperature=data.get("temperature"),
+            left_bottle=data.get("left_bottle"),
             started_at=datetime.fromisoformat(data["started_at"]),
             before=data.get("before"),
             own=own,
@@ -292,6 +319,7 @@ class ProductState:
     pending: Dose | None = None  # ended, waiting for the water to mix
     last_end: datetime | None = None
     no_effect_count: int = 0
+    no_effect_ml: float = 0.0  # volume counted by those doses
     blocked: str | None = None
     responses: list[float] = field(default_factory=list)  # per mL, normalised
     last_assessment: dict[str, Any] | None = None
@@ -317,6 +345,7 @@ class ProductState:
             "pending": self.pending.as_dict() if self.pending else None,
             "last_end": self.last_end.isoformat() if self.last_end else None,
             "no_effect_count": self.no_effect_count,
+            "no_effect_ml": self.no_effect_ml,
             "blocked": self.blocked,
             "responses": list(self.responses),
             "last_assessment": self.last_assessment,
@@ -345,6 +374,7 @@ class ProductState:
             pending=Dose.from_dict(data.get("pending")),
             last_end=datetime.fromisoformat(last_end) if last_end else None,
             no_effect_count=int(data.get("no_effect_count", 0)),
+            no_effect_ml=float(data.get("no_effect_ml", 0.0)),
             blocked=data.get("blocked"),
             responses=[float(r) for r in data.get("responses", [])],
             last_assessment=data.get("last_assessment"),
@@ -414,6 +444,10 @@ class ChemistryController:
         # taken out of the response of a dose. None: not known.
         self.drift_per_hour: dict[str, float | None] = dict.fromkeys(PRODUCTS)
         self.doses: deque[dict[str, Any]] = deque(maxlen=DOSES_KEPT)
+        # Sizes the corrections from the product and the pool when it can
+        # (the learned dose ratio); None, or an answer of None: from the
+        # response per mL learned here.
+        self.sizer: Sizer | None = None
         # Recent valid readings of each product, to tell its plateaus.
         self._recent: dict[str, deque[tuple[datetime, float]]] = {
             p: deque() for p in PRODUCTS
@@ -487,6 +521,12 @@ class ChemistryController:
             self.doses.append(entry)
         self.states[product].last_dose = entry
 
+    def log_decision(
+        self, now: datetime, product: str, kind: str, **detail: Any
+    ) -> dict[str, Any]:
+        """Keep something that was decided outside the loop in its log."""
+        return self._log(now, product, kind, **detail)
+
     def _log(self, now: datetime, product: str, kind: str, **detail: Any) -> dict:
         decision = {"at": now.isoformat(), "product": product, "kind": kind, **detail}
         self.decisions.append(decision)
@@ -526,12 +566,38 @@ class ChemistryController:
     ) -> float:
         """Dose that should take ``value`` to the setpoint, within the limits."""
         settings = self.settings[product]
+        sizing = self.sizing(product, value, ph, temperature)
+        if sizing is None:
+            return float(
+                round(
+                    min(max(settings.fixed_dose, settings.min_dose), settings.max_dose)
+                )
+            )
+        wanted = sizing.to_setpoint * settings.dose_fraction
+        volume = min(max(wanted, settings.min_dose), settings.max_dose)
+        if sizing.to_band is not None:
+            # Never across the band, even if the pool answers more than
+            # expected: the less sure the ratio, the further from the edge.
+            volume = min(volume, sizing.to_band / (1.0 + max(sizing.uncertainty, 0.0)))
+        return float(round(max(volume, 0.0)))
+
+    def sizing(
+        self,
+        product: str,
+        value: float,
+        ph: float | None = None,
+        temperature: float | None = None,
+    ) -> Sizing | None:
+        """Product a correction takes; None when nothing tells."""
+        if self.sizer is not None:
+            sizing = self.sizer(product, value, ph, temperature)
+            if sizing is not None:
+                return sizing
+        settings = self.settings[product]
         response = self.response_now(product, ph, temperature)
         if response is None or response <= 0:
-            wanted = settings.fixed_dose
-        else:
-            wanted = settings.error(value) / response
-        return float(round(min(max(wanted, settings.min_dose), settings.max_dose)))
+            return None
+        return Sizing(to_setpoint=settings.error(value) / response)
 
     # --- what the peristaltic pumps do --------------------------------------
     def add_volume(
@@ -715,6 +781,7 @@ class ChemistryController:
             self._log(now, product, "resume")
         state.blocked = None
         state.no_effect_count = 0
+        state.no_effect_ml = 0.0
         state.failed_starts = 0
         state.retry_after = None
 
@@ -824,6 +891,7 @@ class ChemistryController:
         if change >= settings.min_effect:
             result = ASSESSMENT_EFFECTIVE
             state.no_effect_count = 0
+            state.no_effect_ml = 0.0
             state.responses.append(change / volume / (dose.factor or 1.0))
             del state.responses[:-RESPONSES_KEPT]
         elif change <= -settings.min_effect:
@@ -840,6 +908,8 @@ class ChemistryController:
             "own": dose.own,
             "origin": dose.origin,
             "temperature": dose.temperature,
+            "left_bottle": dose.left_bottle,
+            "factor": dose.factor,
             **self._dose_facts(dose),
         }
         self._log(now, product, "assessment", **state.last_assessment)
@@ -848,14 +918,31 @@ class ChemistryController:
         )
         if dose.ended_at is not None:
             self._record(product, dose, round(value - dose.before, 4))
-        # Only the doses PoolWise asked for can block the product.
-        if result != ASSESSMENT_EFFECTIVE and dose.own:
-            state.no_effect_count += 1
-            if state.no_effect_count >= NO_EFFECT_LIMIT and state.blocked is None:
-                state.blocked = (
-                    BLOCK_REVERSED if result == ASSESSMENT_REVERSED else BLOCK_NO_EFFECT
+        if result == ASSESSMENT_EFFECTIVE:
+            return
+        # A dose without effect counts whoever gave it (the loop, a manual
+        # dose, the controller by itself): what fails is the same, and it
+        # is the automatic dosing that must not go on blind.
+        state.no_effect_count += 1
+        state.no_effect_ml += volume
+        limit = NO_EFFECT_LIMIT
+        if dose.left_bottle is False and result == ASSESSMENT_NO_EFFECT:
+            limit = NO_EFFECT_LIMIT_SCALE  # the scale settles it at once
+        if state.no_effect_count >= limit and state.blocked is None:
+            state.blocked = (
+                BLOCK_REVERSED if result == ASSESSMENT_REVERSED else BLOCK_NO_EFFECT
+            )
+            events.append(
+                self._log(
+                    now,
+                    product,
+                    "blocked",
+                    reason=state.blocked,
+                    doses=state.no_effect_count,
+                    volume_ml=round(state.no_effect_ml, 1),
+                    left_bottle=dose.left_bottle,
                 )
-                events.append(self._log(now, product, "blocked", reason=state.blocked))
+            )
 
     def evaluate(self, now: datetime, ctx: Context) -> Evaluation:
         """Work out the status of each product and the doses to give."""

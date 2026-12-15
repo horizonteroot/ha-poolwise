@@ -11,7 +11,9 @@ const PORT = Number(process.env.PORT || 8141);
 const OUT = fileURLToPath(new URL("../../docs/images/", import.meta.url));
 
 // clip: "card" (the whole card), "top" (header and pool) or "both" (the stage).
-// tap: a pill to tap first, to show the detail of its dose.
+// tap: a pill to tap first, to show the detail of its dose or the dialog of
+// the pump. The background effects are full unless the shot says otherwise:
+// what the card would pick by itself depends on the machine taking the shot.
 const SHOTS = [
   { name: "card-status", query: "view=status" },
   { name: "card-status-light", query: "view=status&theme=auto&mode=light" },
@@ -27,6 +29,10 @@ const SHOTS = [
   { name: "card-single-pump", query: "view=status&pumps=chlorine&dose=both&anim=full&force=1" },
   { name: "card-colours-dark", query: "view=status&theme=auto&mode=dark" },
   { name: "card-colours-light", query: "view=status&theme=auto&mode=light&dose=both" },
+  { name: "card-effects-full", query: "view=status&dose=none&effects=full", clip: "top" },
+  { name: "card-effects-light", query: "view=status&dose=none&effects=light", clip: "top" },
+  { name: "card-effects-off", query: "view=status&dose=none&effects=off", clip: "top" },
+  { name: "card-pump-button", query: "view=status&flow=off&dose=none", clip: "top", tap: ".pump-chip" },
   {
     name: "card-css-variables",
     query: "view=status&dose=both&ph_color=%23fb923c&chlorine_color=%2384cc16",
@@ -50,7 +56,7 @@ async function shoot(tab, shot) {
     deviceScaleFactor: 2,
     mobile: false,
   });
-  await tab.open(shot.query);
+  await tab.open(/(^|&)effects=/.test(shot.query) ? shot.query : `${shot.query}&effects=full`);
   if (shot.tap) {
     await tab.evaluate(
       `document.querySelector("${tag}").shadowRoot.querySelector("${shot.tap}").click()`,

@@ -41,11 +41,13 @@ import voluptuous as vol
 
 from .const import (
     CONF_ACID_CAPACITY,
+    CONF_ACID_CAPACITY_UNIT,
     CONF_ACID_CONCENTRATION,
     CONF_ACID_COUNTER,
     CONF_ACID_DAILY_LIMIT,
     CONF_ACID_DENSITY,
     CONF_ACID_DOSE_ACTION,
+    CONF_ACID_DOSE_FACTOR,
     CONF_ACID_FIXED_DOSE,
     CONF_ACID_FLOW_RATE,
     CONF_ACID_INITIAL_CONSUMED,
@@ -54,7 +56,11 @@ from .const import (
     CONF_ACID_MIN_DOSE,
     CONF_ACID_MIN_EFFECT,
     CONF_ACID_MIXING_MINUTES,
+    CONF_ACID_PRODUCT_CONFIRMED,
     CONF_ACID_PUMP_STATE,
+    CONF_ACID_RULE_PH,
+    CONF_ACID_RULE_VOLUME,
+    CONF_ACID_RULE_WATER,
     CONF_ACID_SCALE,
     CONF_ACID_STOP_ACTION,
     CONF_ACID_TYPE,
@@ -66,10 +72,13 @@ from .const import (
     CONF_BOTTLE_LOW_MIN_HISTORY,
     CONF_BOTTLE_LOW_PERCENT,
     CONF_CHLORINE_CAPACITY,
+    CONF_CHLORINE_CAPACITY_UNIT,
     CONF_CHLORINE_CONCENTRATION,
     CONF_CHLORINE_COUNTER,
     CONF_CHLORINE_DAILY_LIMIT,
+    CONF_CHLORINE_DENSITY,
     CONF_CHLORINE_DOSE_ACTION,
+    CONF_CHLORINE_DOSE_FACTOR,
     CONF_CHLORINE_FIXED_DOSE,
     CONF_CHLORINE_FLOW_RATE,
     CONF_CHLORINE_INITIAL_CONSUMED,
@@ -79,18 +88,23 @@ from .const import (
     CONF_CHLORINE_MIN_DOSE,
     CONF_CHLORINE_MIN_EFFECT,
     CONF_CHLORINE_MIXING_MINUTES,
+    CONF_CHLORINE_PH_EFFECT,
     CONF_CHLORINE_PUMP_STATE,
     CONF_CHLORINE_SCALE,
     CONF_CHLORINE_STOP_ACTION,
+    CONF_CHLORINE_TYPE,
     CONF_CLOUD_SENSOR,
     CONF_DAY_START,
     CONF_DEADLINE,
     CONF_DIVISOR,
     CONF_DOSE_DURATION_FIELD,
+    CONF_DOSE_FRACTION,
     CONF_DOSE_VOLUME_FIELD,
     CONF_ENVIRONMENT_MAX_AGE,
     CONF_FALLBACK_HOURS,
     CONF_FLAT_HOURS,
+    CONF_FREE_CHLORINE_MAX_AGE,
+    CONF_FREE_CHLORINE_TARGET,
     CONF_IMPORT_HISTORY,
     CONF_INTERLOCK_ALL_DOSES,
     CONF_IRRADIANCE_SENSOR,
@@ -124,6 +138,7 @@ from .const import (
     CONF_PH_BAND_LOW,
     CONF_PH_CALIBRATION_BUTTONS,
     CONF_PH_HYSTERESIS,
+    CONF_PH_NATURAL_DRIFT,
     CONF_PH_PROBE_INSTALLED,
     CONF_PH_PROBE_LIFE,
     CONF_PH_PROBE_RECALIBRATION,
@@ -159,6 +174,8 @@ from .const import (
     CONF_RAIN_SENSOR,
     CONF_READING_MAX_AGE,
     CONF_RECALC_DELTA,
+    CONF_RESPONSE_MAX_DEVIATION,
+    CONF_RESPONSE_MEMORY_DAYS,
     CONF_SECONDARY_CHLORINE_SENSOR,
     CONF_SECONDARY_HOURS,
     CONF_SECONDARY_ORP_SENSOR,
@@ -180,6 +197,10 @@ from .const import (
     DOMAIN,
     PROBE_PH,
     PROBES,
+    PRODUCT_ACID,
+    PRODUCT_CHLORINE,
+    PRODUCT_TYPE_KEYS,
+    PRODUCTS,
     SUGGESTED_ACTIONS,
     SUGGESTED_ENTITIES,
 )
@@ -196,6 +217,12 @@ from .model.geometry import (
     SHAPES,
 )
 from .model.probes import PROBE_TYPES
+from .model.products import (
+    ACID_DEFAULTS,
+    CAPACITY_UNITS,
+    CHLORINE_DEFAULTS,
+    CHLORINE_TYPES,
+)
 
 ON_OFF_DOMAINS = ["binary_sensor", "input_boolean", "switch"]
 
@@ -308,8 +335,25 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_DAY_START: TimeSelector,
     CONF_DEADLINE: TimeSelector,
     # Bottles
-    CONF_ACID_CAPACITY: lambda: _number(0.5, 1000, 0.5, UnitOfVolume.LITERS),
-    CONF_CHLORINE_CAPACITY: lambda: _number(0.5, 1000, 0.5, UnitOfVolume.LITERS),
+    CONF_ACID_CAPACITY: lambda: _number(0.5, 1000, 0.1),
+    CONF_CHLORINE_CAPACITY: lambda: _number(0.5, 1000, 0.1),
+    CONF_ACID_CAPACITY_UNIT: lambda: _select(CAPACITY_UNITS, "capacity_unit"),
+    CONF_CHLORINE_CAPACITY_UNIT: lambda: _select(CAPACITY_UNITS, "capacity_unit"),
+    CONF_ACID_RULE_VOLUME: lambda: _number(0.01, 100, 0.01, UnitOfVolume.LITERS),
+    CONF_ACID_RULE_PH: lambda: _number(0.05, 2, 0.05, "pH"),
+    CONF_ACID_RULE_WATER: lambda: _number(1, 1000, 1, "m³"),
+    CONF_CHLORINE_TYPE: lambda: _select(CHLORINE_TYPES, "chlorine_type"),
+    CONF_CHLORINE_DENSITY: lambda: _number(0.5, 2.5, 0.001, "g/mL"),
+    # Dose ratio
+    CONF_FREE_CHLORINE_TARGET: lambda: _number(0.2, 10, 0.1, "ppm"),
+    CONF_FREE_CHLORINE_MAX_AGE: lambda: _number(1, 168, 1, HOURS),
+    CONF_DOSE_FRACTION: lambda: _number(10, 100, 5, PERCENTAGE),
+    CONF_RESPONSE_MEMORY_DAYS: lambda: _number(3, 90, 1, UnitOfTime.DAYS),
+    CONF_RESPONSE_MAX_DEVIATION: lambda: _number(10, 200, 5, PERCENTAGE),
+    CONF_CHLORINE_PH_EFFECT: lambda: _number(0, 0.5, 0.005, "pH/L"),
+    CONF_PH_NATURAL_DRIFT: lambda: _number(-0.5, 0.5, 0.01, "pH/d"),
+    CONF_ACID_DOSE_FACTOR: lambda: _number(0.05, 20, 0.001),
+    CONF_CHLORINE_DOSE_FACTOR: lambda: _number(0.05, 20, 0.001),
     CONF_ACID_CONCENTRATION: lambda: _number(0, 100, 0.1, PERCENTAGE),
     CONF_CHLORINE_CONCENTRATION: lambda: _number(0, 100, 0.1, PERCENTAGE),
     CONF_ACID_INITIAL_CONSUMED: lambda: _number(0, 1000000, 1, MILLILITERS),
@@ -460,12 +504,19 @@ STEP_FILTRATION = (
     CONF_DEADLINE,
 )
 STEP_BOTTLES = (
-    CONF_ACID_CAPACITY,
     CONF_ACID_TYPE,
     CONF_ACID_CONCENTRATION,
     CONF_ACID_DENSITY,
-    CONF_CHLORINE_CAPACITY,
+    CONF_ACID_RULE_VOLUME,
+    CONF_ACID_RULE_PH,
+    CONF_ACID_RULE_WATER,
+    CONF_ACID_CAPACITY,
+    CONF_ACID_CAPACITY_UNIT,
+    CONF_CHLORINE_TYPE,
     CONF_CHLORINE_CONCENTRATION,
+    CONF_CHLORINE_DENSITY,
+    CONF_CHLORINE_CAPACITY,
+    CONF_CHLORINE_CAPACITY_UNIT,
     CONF_BOTTLE_LOW_PERCENT,
     CONF_BOTTLE_LOW_DAYS,
     CONF_BOTTLE_LOW_MIN_HISTORY,
@@ -473,14 +524,123 @@ STEP_BOTTLES = (
     CONF_CHLORINE_MAX_FLOW_RATE,
 )
 STEP_BOTTLES_INITIAL = (
-    CONF_ACID_CAPACITY,
-    CONF_ACID_INITIAL_CONSUMED,
     CONF_ACID_TYPE,
     CONF_ACID_CONCENTRATION,
-    CONF_CHLORINE_CAPACITY,
-    CONF_CHLORINE_INITIAL_CONSUMED,
+    CONF_ACID_DENSITY,
+    CONF_ACID_RULE_VOLUME,
+    CONF_ACID_RULE_PH,
+    CONF_ACID_RULE_WATER,
+    CONF_ACID_CAPACITY,
+    CONF_ACID_CAPACITY_UNIT,
+    CONF_ACID_INITIAL_CONSUMED,
+    CONF_CHLORINE_TYPE,
     CONF_CHLORINE_CONCENTRATION,
+    CONF_CHLORINE_DENSITY,
+    CONF_CHLORINE_CAPACITY,
+    CONF_CHLORINE_CAPACITY_UNIT,
+    CONF_CHLORINE_INITIAL_CONSUMED,
 )
+# The data of each product: what a type of product fills with its typical
+# values. The size of the bottle is not among them: it is the user's.
+PRODUCT_FIELDS: dict[str, tuple[str, ...]] = {
+    PRODUCT_ACID: (
+        CONF_ACID_CONCENTRATION,
+        CONF_ACID_DENSITY,
+        CONF_ACID_RULE_VOLUME,
+        CONF_ACID_RULE_PH,
+        CONF_ACID_RULE_WATER,
+    ),
+    PRODUCT_CHLORINE: (CONF_CHLORINE_CONCENTRATION, CONF_CHLORINE_DENSITY),
+}
+CONF_LOAD_DEFAULTS = "load_defaults"
+STEP_LEARNING = (
+    CONF_DOSE_FRACTION,
+    CONF_RESPONSE_MEMORY_DAYS,
+    CONF_RESPONSE_MAX_DEVIATION,
+    CONF_PH_NATURAL_DRIFT,
+    CONF_CHLORINE_PH_EFFECT,
+    CONF_ACID_DOSE_FACTOR,
+    CONF_CHLORINE_DOSE_FACTOR,
+    CONF_FREE_CHLORINE_TARGET,
+    CONF_FREE_CHLORINE_MAX_AGE,
+)
+
+
+def product_defaults(product: str, product_type: str | None) -> dict[str, Any]:
+    """Typical values of the fields of a product for one of its types."""
+    if product == PRODUCT_ACID:
+        typical = ACID_DEFAULTS.get(product_type or "", {})
+        rule = typical.get("rule") or (None, None, None)
+        return {
+            CONF_ACID_CONCENTRATION: typical.get("concentration"),
+            CONF_ACID_DENSITY: typical.get("density"),
+            CONF_ACID_RULE_VOLUME: rule[0],
+            CONF_ACID_RULE_PH: rule[1],
+            CONF_ACID_RULE_WATER: rule[2],
+        }
+    typical = CHLORINE_DEFAULTS.get(product_type or "", {})
+    return {
+        CONF_CHLORINE_CONCENTRATION: typical.get("concentration"),
+        CONF_CHLORINE_DENSITY: typical.get("density"),
+    }
+
+
+def _same(value: Any, default: Any) -> bool:
+    if value is None or default is None:
+        return value is None
+    return abs(float(value) - float(default)) < 1e-6
+
+
+def with_product_defaults(values: dict[str, Any]) -> dict[str, Any]:
+    """Fill the product fields left empty with the typical ones of its type."""
+    filled = dict(values)
+    for product in PRODUCTS:
+        defaults = product_defaults(product, values.get(PRODUCT_TYPE_KEYS[product]))
+        for key, default in defaults.items():
+            if filled.get(key) is None:
+                filled[key] = default
+    return filled
+
+
+def edited_fields(product: str, product_type: str | None, values: dict) -> list[str]:
+    """Fields of a product the user changed from the typical ones of a type."""
+    defaults = product_defaults(product, product_type)
+    return [
+        key
+        for key, default in defaults.items()
+        if values.get(key) is not None and not _same(values[key], default)
+    ]
+
+
+def change_product_type(
+    values: dict[str, Any], product: str, old_type: str | None, overwrite: bool
+) -> dict[str, Any]:
+    """Load the typical values of the type now chosen for a product.
+
+    A field the user had edited is only replaced with ``overwrite``.
+    """
+    changed = dict(values)
+    edited = set(edited_fields(product, old_type, values))
+    new = product_defaults(product, values.get(PRODUCT_TYPE_KEYS[product]))
+    for key, default in new.items():
+        if overwrite or key not in edited:
+            changed[key] = default
+    return changed
+
+
+def products_changed(shown: dict[str, Any], values: dict[str, Any]) -> list[str]:
+    """Products whose type is not the one the form was shown with."""
+    return [
+        product
+        for product in PRODUCTS
+        if values.get(PRODUCT_TYPE_KEYS[product]) != shown.get(product)
+    ]
+
+
+def shown_types(values: dict[str, Any]) -> dict[str, Any]:
+    """Type of each product in a set of values."""
+    return {product: values.get(PRODUCT_TYPE_KEYS[product]) for product in PRODUCTS}
+
 
 STEP_CHEMISTRY = (
     CONF_MIN_FLOW_MINUTES,
@@ -557,6 +717,7 @@ OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "chemistry": STEP_CHEMISTRY,
     "ph": STEP_PH,
     "orp": STEP_ORP,
+    "learning": STEP_LEARNING,
     "probes": STEP_PROBES,
     "bottles": STEP_BOTTLES,
 }
@@ -702,6 +863,7 @@ class PoolWiseConfigFlow(ConfigFlow, domain=DOMAIN):
         """Initialise."""
         self._name = DEFAULT_NAME
         self._options: dict[str, Any] = {}
+        self._bottles: dict[str, Any] = {}
 
     async def _async_step(
         self,
@@ -785,13 +947,31 @@ class PoolWiseConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_bottles(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Bottles, with what has already been used of the current ones."""
-        form, values = await self._async_step(
-            "bottles", STEP_BOTTLES_INITIAL, user_input, dict(DEFAULT_PARAMETERS)
-        )
-        if values is None:
-            assert form is not None
-            return form
+        """Products and bottles, with what has been used of the current ones."""
+        keys = STEP_BOTTLES_INITIAL
+        current = with_product_defaults({**DEFAULT_PARAMETERS, **self._bottles})
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            values = step_values(keys, user_input)
+            errors = validate(keys, values)
+            shown = shown_types(current)
+            changed = products_changed(shown, values)
+            if not errors and changed:
+                # Another type of product: load its typical values (what the
+                # user has just typed stays) and show them for review.
+                for product in changed:
+                    values = change_product_type(values, product, shown[product], False)
+                self._bottles = values
+                current = with_product_defaults({**DEFAULT_PARAMETERS, **values})
+                errors = {"base": "product_defaults_loaded"}
+            elif errors:
+                current = {**current, **user_input}
+        if user_input is None or errors:
+            return self.async_show_form(
+                step_id="bottles",
+                data_schema=build_schema(keys, current),
+                errors=errors,
+            )
         self._options.update(values)
         return self.async_create_entry(
             title=self._name,
@@ -901,9 +1081,84 @@ class PoolWiseOptionsFlow(OptionsFlowWithReload):
             step_id="verify_unstable", data_schema=vol.Schema({})
         )
 
+    # --- products: a change of type loads its typical values ----------------
+    _bottles: dict[str, Any] | None = None  # values under review
+    _bottles_changed: tuple[str, ...] = ()
+    _bottles_shown: dict[str, Any] | None = None
+
+    def _review_products(self, overwrite: bool) -> ConfigFlowResult:
+        """Load the typical values of the new types and show them for review."""
+        assert self._bottles is not None and self._bottles_shown is not None
+        values = self._bottles
+        for product in self._bottles_changed:
+            values = change_product_type(
+                values, product, self._bottles_shown[product], overwrite
+            )
+        self._bottles = values
+        current = with_product_defaults(
+            {**DEFAULT_PARAMETERS, **self.config_entry.options, **values}
+        )
+        return self.async_show_form(
+            step_id="bottles",
+            data_schema=build_schema(STEP_BOTTLES, current),
+            errors={"base": "product_defaults_loaded"},
+        )
+
+    async def async_step_product_defaults(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Values were edited by hand: ask before replacing them."""
+        if user_input is not None:
+            return self._review_products(bool(user_input.get(CONF_LOAD_DEFAULTS)))
+        return self.async_show_form(
+            step_id="product_defaults",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_LOAD_DEFAULTS, default=False): BooleanSelector()}
+            ),
+        )
+
+    async def _async_products(
+        self, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """The products and bottles section."""
+        keys = STEP_BOTTLES
+        current = with_product_defaults(
+            {
+                **DEFAULT_PARAMETERS,
+                **self.config_entry.options,
+                **(self._bottles or {}),
+            }
+        )
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            values = step_values(keys, user_input)
+            errors = validate(keys, values)
+            if not errors:
+                shown = shown_types(current)
+                changed = products_changed(shown, values)
+                if not changed:
+                    return self.async_create_entry(
+                        data={
+                            **self.config_entry.options,
+                            **values,
+                            CONF_ACID_PRODUCT_CONFIRMED: True,
+                        }
+                    )
+                self._bottles, self._bottles_shown = values, shown
+                self._bottles_changed = tuple(changed)
+                if any(edited_fields(p, shown[p], values) for p in changed):
+                    return await self.async_step_product_defaults()
+                return self._review_products(True)
+            current = {**current, **user_input}
+        return self.async_show_form(
+            step_id="bottles", data_schema=build_schema(keys, current), errors=errors
+        )
+
     async def _async_section(
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
+        if step_id == "bottles":
+            return await self._async_products(user_input)
         keys = OPTIONS_STEPS[step_id]
         current = {**DEFAULT_PARAMETERS, **self.config_entry.options}
         errors: dict[str, str] = {}

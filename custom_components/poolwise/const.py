@@ -11,7 +11,7 @@ CONFIGURATION_URL = "https://github.com/horizonteroot/ha-poolwise"
 DEFAULT_NAME = "PoolWise"
 
 CONFIG_ENTRY_VERSION = 1
-CONFIG_ENTRY_MINOR_VERSION = 2
+CONFIG_ENTRY_MINOR_VERSION = 3
 
 STORAGE_VERSION = 1
 STORAGE_MINOR_VERSION = 1
@@ -142,6 +142,17 @@ CONF_BOTTLE_LOW_DAYS = "bottle_low_days"
 CONF_BOTTLE_LOW_MIN_HISTORY = "bottle_low_min_history"  # days
 CONF_ACID_TYPE = "acid_type"
 CONF_ACID_DENSITY = "acid_density"  # g/mL
+# The dosing rule of a commercial pH reducer: L that lower the pH by so many
+# units in so many m3 of water.
+CONF_ACID_RULE_VOLUME = "acid_rule_volume"  # L
+CONF_ACID_RULE_PH = "acid_rule_ph"
+CONF_ACID_RULE_WATER = "acid_rule_water"  # m3
+CONF_ACID_CAPACITY_UNIT = "acid_capacity_unit"  # kg or l
+CONF_CHLORINE_CAPACITY_UNIT = "chlorine_capacity_unit"
+CONF_CHLORINE_TYPE = "chlorine_type"
+CONF_CHLORINE_DENSITY = "chlorine_density"  # g/mL
+# Whether the user has seen and confirmed the pH-minus product.
+CONF_ACID_PRODUCT_CONFIRMED = "acid_product_confirmed"
 CONF_ACID_MAX_FLOW_RATE = "acid_max_flow_rate"  # mL/min
 CONF_CHLORINE_MAX_FLOW_RATE = "chlorine_max_flow_rate"
 
@@ -152,6 +163,15 @@ CAPACITY_KEYS = {
 CONCENTRATION_KEYS = {
     PRODUCT_ACID: CONF_ACID_CONCENTRATION,
     PRODUCT_CHLORINE: CONF_CHLORINE_CONCENTRATION,
+}
+CAPACITY_UNIT_KEYS = {
+    PRODUCT_ACID: CONF_ACID_CAPACITY_UNIT,
+    PRODUCT_CHLORINE: CONF_CHLORINE_CAPACITY_UNIT,
+}
+PRODUCT_TYPE_KEYS = {PRODUCT_ACID: CONF_ACID_TYPE, PRODUCT_CHLORINE: CONF_CHLORINE_TYPE}
+DENSITY_KEYS = {
+    PRODUCT_ACID: CONF_ACID_DENSITY,
+    PRODUCT_CHLORINE: CONF_CHLORINE_DENSITY,
 }
 MAX_FLOW_RATE_KEYS = {
     PRODUCT_ACID: CONF_ACID_MAX_FLOW_RATE,
@@ -173,6 +193,21 @@ CONF_DOSE_DURATION_FIELD = "dose_duration_field"
 CONF_INTERLOCK_ALL_DOSES = "interlock_all_doses"
 CONF_MANUAL_DOSE_FLOW_WAIT = "manual_dose_flow_wait"  # min
 
+# --- Dose ratio and suggested chlorine dose ----------------------------------
+CONF_FREE_CHLORINE_TARGET = "free_chlorine_target"  # ppm
+CONF_FREE_CHLORINE_MAX_AGE = "free_chlorine_max_age"  # h
+CONF_DOSE_FRACTION = "dose_fraction"  # % of the dose worked out
+CONF_RESPONSE_MEMORY_DAYS = "response_memory_days"
+CONF_RESPONSE_MAX_DEVIATION = "response_max_deviation"  # %
+CONF_CHLORINE_PH_EFFECT = "chlorine_ph_effect"  # pH per L of chlorine
+CONF_PH_NATURAL_DRIFT = "ph_natural_drift"  # pH per day
+# Corrections of the strength of each product accepted from what was learned.
+CONF_ACID_DOSE_FACTOR = "acid_dose_factor"
+CONF_CHLORINE_DOSE_FACTOR = "chlorine_dose_factor"
+DOSE_FACTOR_KEYS = {
+    PRODUCT_ACID: CONF_ACID_DOSE_FACTOR,
+    PRODUCT_CHLORINE: CONF_CHLORINE_DOSE_FACTOR,
+}
 CONF_PH_SETPOINT = "ph_setpoint"
 CONF_PH_HYSTERESIS = "ph_hysteresis"
 CONF_PH_BAND_LOW = "ph_band_low"
@@ -322,8 +357,12 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_SMART_MIN_SHARE: 50.0,
     CONF_DAY_START: "00:00:00",
     CONF_DEADLINE: "17:00:00",
-    CONF_ACID_CAPACITY: 20.0,
-    CONF_CHLORINE_CAPACITY: 20.0,
+    # The usual carboy, by weight. Installations older than 0.7.1 keep their
+    # capacity in litres: the migration writes it down.
+    CONF_ACID_CAPACITY: 23.0,
+    CONF_CHLORINE_CAPACITY: 23.0,
+    CONF_ACID_CAPACITY_UNIT: "kg",
+    CONF_CHLORINE_CAPACITY_UNIT: "kg",
     CONF_ACID_CONCENTRATION: None,
     CONF_CHLORINE_CONCENTRATION: None,
     CONF_ACID_INITIAL_CONSUMED: 0.0,
@@ -333,6 +372,21 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_BOTTLE_LOW_MIN_HISTORY: 7.0,
     CONF_ACID_TYPE: "hydrochloric",
     CONF_ACID_DENSITY: None,
+    CONF_ACID_RULE_VOLUME: None,
+    CONF_ACID_RULE_PH: None,
+    CONF_ACID_RULE_WATER: None,
+    CONF_CHLORINE_TYPE: "sodium_hypochlorite",
+    CONF_CHLORINE_DENSITY: None,
+    CONF_ACID_PRODUCT_CONFIRMED: True,
+    CONF_FREE_CHLORINE_TARGET: 1.5,
+    CONF_FREE_CHLORINE_MAX_AGE: 24.0,
+    CONF_DOSE_FRACTION: 60.0,
+    CONF_RESPONSE_MEMORY_DAYS: 14.0,
+    CONF_RESPONSE_MAX_DEVIATION: 50.0,
+    CONF_CHLORINE_PH_EFFECT: 0.02,
+    CONF_PH_NATURAL_DRIFT: 0.05,
+    CONF_ACID_DOSE_FACTOR: 1.0,
+    CONF_CHLORINE_DOSE_FACTOR: 1.0,
     CONF_ACID_MAX_FLOW_RATE: 105.0,
     CONF_CHLORINE_MAX_FLOW_RATE: 105.0,
     CONF_POOL_SHAPE: None,
@@ -417,6 +471,7 @@ SETTING_ACID_MODE = "acid_mode"
 SETTING_CHLORINE_MODE = "chlorine_mode"
 SETTING_FILTRATION_MODE = "filtration_mode"  # basic, smart_shadow or smart
 SETTING_ENVIRONMENT_MODE = "environment_mode"  # off, shadow or active
+SETTING_DOSE_LEARNING_MODE = "dose_learning_mode"  # off, shadow or active
 MODE_SETTINGS = {
     PRODUCT_ACID: SETTING_ACID_MODE,
     PRODUCT_CHLORINE: SETTING_CHLORINE_MODE,
@@ -428,6 +483,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_CHLORINE_MODE: "shadow",
     SETTING_FILTRATION_MODE: "smart_shadow",
     SETTING_ENVIRONMENT_MODE: "shadow",
+    SETTING_DOSE_LEARNING_MODE: "shadow",
 }
 
 # --- Services --------------------------------------------------------------
@@ -448,6 +504,13 @@ ATTR_TIME = "time"
 ATTR_REMAINING = "remaining"
 ATTR_TOTAL_ALKALINITY = "total_alkalinity"
 ATTR_CYANURIC_ACID = "cyanuric_acid"
+ATTR_UNIT = "unit"
+ATTR_MANUFACTURED = "manufactured"
+ATTR_UNCONFIRMED = "unconfirmed"
+UNCONFIRMED_REFUND = "refund"
+UNCONFIRMED_KEEP = "keep"
+ISSUE_ACID_PRODUCT = "acid_product_unconfirmed"
+ISSUE_LEARNED_RATIO = "learned_ratio_differs"
 ISSUE_GEOMETRY = "pool_geometry_missing"
 ISSUE_LEARNED_VOLUME = "learned_volume_differs"
 ATTR_IMPORT_HISTORY = "import_history"

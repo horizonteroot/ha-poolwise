@@ -52,6 +52,12 @@ async def async_get_config_entry_diagnostics(
                 "confidence": coordinator.learned_volume.confidence,
             },
             "suggested_acid": coordinator.suggested_acid(),
+            "suggested_chlorine": coordinator.suggested_chlorine(),
+        },
+        "dose_learning": {
+            **coordinator.learning.as_dict(),
+            "acid": coordinator.learning.acid_attributes(),
+            "chlorine": coordinator.learning.chlorine_attributes(),
         },
         "environment": {
             "values": {

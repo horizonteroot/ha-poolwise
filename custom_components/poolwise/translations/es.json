@@ -138,25 +138,41 @@
         }
       },
       "bottles": {
-        "title": "Garrafas de producto",
-        "description": "Capacidad de cada garrafa. En «ya consumido» indica lo dosificado de las garrafas puestas ahora, para seguir con tu cuenta actual.",
+        "title": "Productos y garrafas",
+        "description": "Qué hay en cada garrafa y de qué tamaño es. Al elegir un tipo de producto se rellenan sus campos con valores típicos, que puedes cambiar: pon los de la etiqueta o la ficha técnica de tu producto. Nada de esto es fijo.",
         "data": {
-          "acid_capacity": "Capacidad de la garrafa de ácido",
-          "acid_initial_consumed": "Ácido ya consumido",
           "acid_type": "Producto para bajar el pH",
           "acid_concentration": "Concentración del ácido",
-          "chlorine_capacity": "Capacidad de la garrafa de cloro",
-          "chlorine_initial_consumed": "Cloro ya consumido",
-          "chlorine_concentration": "Concentración del cloro"
+          "acid_density": "Densidad del producto para bajar el pH",
+          "acid_rule_volume": "Regla de dosis: litros de producto",
+          "acid_rule_ph": "Regla de dosis: pH que baja",
+          "acid_rule_water": "Regla de dosis: volumen de agua",
+          "acid_capacity": "Tamaño de la garrafa de reductor de pH",
+          "acid_capacity_unit": "Unidad de ese tamaño",
+          "acid_initial_consumed": "Reductor de pH ya consumido",
+          "chlorine_type": "Producto de cloro",
+          "chlorine_concentration": "Cloro activo",
+          "chlorine_density": "Densidad del producto de cloro",
+          "chlorine_capacity": "Tamaño de la garrafa de cloro",
+          "chlorine_capacity_unit": "Unidad de ese tamaño",
+          "chlorine_initial_consumed": "Cloro ya consumido"
         },
         "data_description": {
-          "acid_capacity": "Volumen de una garrafa llena.",
-          "acid_initial_consumed": "Lo que ya se ha dosificado de la garrafa puesta ahora.",
-          "acid_type": "Ácido clorhídrico (salfumán), ácido sulfúrico o bisulfato sódico seco (se dosifica en gramos, a mano).",
-          "acid_concentration": "% en peso. Vacío: la habitual del producto (33 % clorhídrico, 38 % sulfúrico, 93 % bisulfato).",
-          "chlorine_capacity": "Volumen de una garrafa llena.",
-          "chlorine_initial_consumed": "Lo que ya se ha dosificado de la garrafa puesta ahora.",
-          "chlorine_concentration": "Opcional, para tu referencia."
+          "acid_type": "Reductor de pH comercial (un líquido vendido como «pH minus», descrito por la regla de dosis de su etiqueta), ácido clorhídrico (salfumán), ácido sulfúrico o bisulfato sódico seco (se dosifica en gramos, a mano). Al cambiarlo se cargan los valores típicos del tipo en los campos de abajo.",
+          "acid_concentration": "% en peso, de la etiqueta o de la ficha de seguridad (típico: 33 % clorhídrico, 38 % sulfúrico, 93 % bisulfato). No se usa con un reductor de pH comercial, que va por su regla de dosis.",
+          "acid_density": "En g/mL, de la ficha técnica o de seguridad (típico: 1,10 un reductor de pH comercial, 1,16 clorhídrico al 33 %, 1,29 sulfúrico al 38 %). Convierte una garrafa vendida por peso en litros. Vacío: la típica.",
+          "acid_rule_volume": "Solo para un reductor de pH comercial. La etiqueta o la ficha técnica da una regla del tipo «X L bajan el pH Y unidades en Z m³»: esto es X (típico: 3,25 L).",
+          "acid_rule_ph": "La Y de la regla: las unidades de pH que baja esa cantidad (típico: 0,2).",
+          "acid_rule_water": "La Z de la regla: los m³ de agua para los que se da (típico: 100 m³).",
+          "acid_capacity": "Lo que contiene una garrafa llena, según su etiqueta: las garrafas suelen venderse por peso (23 kg). Elige la unidad debajo.",
+          "acid_capacity_unit": "kg o L, como en la etiqueta. Los kilos se pasan a litros con la densidad del producto (23 kg a 1,10 g/mL son 20,9 L).",
+          "acid_initial_consumed": "Lo que ya se ha dosificado de la garrafa puesta ahora, en mL.",
+          "chlorine_type": "Hipoclorito sódico líquido (el habitual con bomba dosificadora), o uno seco que se dosifica a mano en gramos: hipoclorito cálcico, tricloro o dicloro. Al cambiarlo se cargan los valores típicos del tipo en los campos de abajo.",
+          "chlorine_concentration": "% de cloro activo (disponible), de la etiqueta o de la ficha técnica (típico: 13 % hipoclorito líquido, 65 % hipoclorito cálcico, 90 % tricloro, 56 % dicloro). Vacío: el típico.",
+          "chlorine_density": "En g/mL, de la ficha técnica o de seguridad (típico: 1,20 para hipoclorito sódico al 13 %). Convierte una garrafa vendida por peso en litros. No se usa con un producto seco.",
+          "chlorine_capacity": "Lo que contiene una garrafa llena, según su etiqueta: las garrafas suelen venderse por peso (23 kg). Elige la unidad debajo.",
+          "chlorine_capacity_unit": "kg o L, como en la etiqueta. Los kilos se pasan a litros con la densidad del producto (23 kg a 1,20 g/mL son 19,2 L).",
+          "chlorine_initial_consumed": "Lo que ya se ha dosificado de la garrafa puesta ahora, en mL."
         }
       }
     },
@@ -168,7 +184,8 @@
       "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
       "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
       "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
-      "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano."
+      "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
+      "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
     }
   },
   "options": {
@@ -184,8 +201,9 @@
           "chemistry": "Química: reglas comunes",
           "ph": "pH y ácido",
           "orp": "ORP y cloro",
+          "learning": "Ratio de dosis y aprendizaje",
           "probes": "Sondas",
-          "bottles": "Garrafas de producto",
+          "bottles": "Productos y garrafas",
           "verify_probe": "Verificar una sonda con solución patrón"
         }
       },
@@ -460,6 +478,32 @@
           "chlorine_flow_rate": "Se usa para dar a cada dosis una duración acotada, de modo que la peristáltica pare sola aunque Home Assistant caiga."
         }
       },
+      "learning": {
+        "title": "Ratio de dosis y aprendizaje",
+        "description": "Cómo aprende PoolWise el producto que de verdad necesita esta piscina, con cuánta prudencia lo usa, y el objetivo de cloro libre de la dosis de cloro sugerida. Consulta docs/chemistry.md.",
+        "data": {
+          "dose_fraction": "Fracción de la dosis calculada",
+          "response_memory_days": "Memoria del ratio aprendido",
+          "response_max_deviation": "Mayor diferencia que se usa sin preguntar",
+          "ph_natural_drift": "Deriva natural del pH",
+          "chlorine_ph_effect": "Subida de pH por litro de cloro",
+          "acid_dose_factor": "Factor de fuerza aceptado del reductor de pH",
+          "chlorine_dose_factor": "Factor de fuerza aceptado del cloro",
+          "free_chlorine_target": "Objetivo de cloro libre",
+          "free_chlorine_max_age": "Antigüedad máxima de una medida de cloro libre"
+        },
+        "data_description": {
+          "dose_fraction": "En automático, cada corrección da esta fracción de la dosis calculada y deja el resto para la siguiente, una vez medido el efecto. Más baja es más lenta y más segura. La dosis máxima, el tope diario y el enclavamiento se aplican siempre.",
+          "response_memory_days": "Una dosis de esta antigüedad pesa más o menos un tercio que una nueva. La alcalinidad baja al añadir ácido, así que las dosis recientes deben contar más. Más corto sigue antes los cambios; más largo es más estable.",
+          "response_max_deviation": "Si el producto necesario aprendido se aleja más que esto de lo que dice la configuración, PoolWise avisa (una reparación) y sigue con el ratio configurado en automático hasta que aceptes el aprendido.",
+          "ph_natural_drift": "Lo que sube el pH en un día por sí solo (dióxido de carbono que sale del agua, clorador salino, agua de relleno). Es el valor de partida: PoolWise aprende el real en los días sin ácido y lo muestra en el sensor de respuesta al ácido.",
+          "chlorine_ph_effect": "El cloro líquido es alcalino: se descuenta antes de aprender de una dosis de ácido. Valor de partida (0,02 de pH por litro en una piscina mediana); PoolWise aprende el real en los días con cloro y sin ácido.",
+          "acid_dose_factor": "1 significa que el producto actúa en esta piscina tal como dicen sus datos. «Aceptar el ratio aprendido» escribe aquí lo que ha enseñado la piscina (0,8: la piscina necesita un 25 % más de producto). Vuelve a 1 para guiarte solo por los datos del producto.",
+          "chlorine_dose_factor": "Lo mismo para el cloro: se aprende con lecturas de referencia de cloro libre antes y después de una dosis. 1: como dice la etiqueta.",
+          "free_chlorine_target": "A lo que apunta la dosis de cloro sugerida, en ppm (mg/L).",
+          "free_chlorine_max_age": "Una medida de referencia de cloro libre más antigua que esto no se usa para la dosis de cloro sugerida."
+        }
+      },
       "probes": {
         "title": "Sondas",
         "description": "Tipo y fechas de cada sonda, y cuándo deja de ser fiable una lectura. La vida y la recalibración se rellenan según el tipo si se dejan vacías (Atlas Scientific: pH consumer 15 y 12 meses, lab 30 y 12, industrial 48 y 12; ORP consumer 15 y 3, lab 24 y 12, industrial 48 y 12).",
@@ -501,15 +545,22 @@
         }
       },
       "bottles": {
-        "title": "Garrafas de producto",
-        "description": "Capacidad de cada garrafa. En «ya consumido» indica lo dosificado de las garrafas puestas ahora, para seguir con tu cuenta actual.",
+        "title": "Productos y garrafas",
+        "description": "Qué hay en cada garrafa y de qué tamaño es. Al elegir un tipo de producto se rellenan sus campos con valores típicos, que puedes cambiar: pon los de la etiqueta o la ficha técnica de tu producto. Nada de esto es fijo.",
         "data": {
-          "acid_capacity": "Capacidad de la garrafa de ácido",
           "acid_type": "Producto para bajar el pH",
           "acid_concentration": "Concentración del ácido",
-          "acid_density": "Densidad del ácido",
-          "chlorine_capacity": "Capacidad de la garrafa de cloro",
-          "chlorine_concentration": "Concentración del cloro",
+          "acid_density": "Densidad del producto para bajar el pH",
+          "acid_rule_volume": "Regla de dosis: litros de producto",
+          "acid_rule_ph": "Regla de dosis: pH que baja",
+          "acid_rule_water": "Regla de dosis: volumen de agua",
+          "acid_capacity": "Tamaño de la garrafa de reductor de pH",
+          "acid_capacity_unit": "Unidad de ese tamaño",
+          "chlorine_type": "Producto de cloro",
+          "chlorine_concentration": "Cloro activo",
+          "chlorine_density": "Densidad del producto de cloro",
+          "chlorine_capacity": "Tamaño de la garrafa de cloro",
+          "chlorine_capacity_unit": "Unidad de ese tamaño",
           "bottle_low_percent": "Garrafa baja por debajo de",
           "bottle_low_days": "Garrafa baja con días restantes",
           "bottle_low_min_history": "Historial antes de avisar por días",
@@ -517,12 +568,19 @@
           "chlorine_max_flow_rate": "Caudal máximo de la bomba de cloro"
         },
         "data_description": {
-          "acid_capacity": "Volumen de una garrafa llena.",
-          "acid_type": "Ácido clorhídrico (salfumán), ácido sulfúrico o bisulfato sódico seco (se dosifica en gramos, a mano).",
-          "acid_concentration": "% en peso. Vacío: la habitual del producto (33 % clorhídrico, 38 % sulfúrico, 93 % bisulfato).",
-          "acid_density": "En g/mL. Vacío: la habitual para la concentración (1,16 para clorhídrico al 33 %).",
-          "chlorine_capacity": "Volumen de una garrafa llena.",
-          "chlorine_concentration": "Opcional, para tu referencia.",
+          "acid_type": "Reductor de pH comercial (un líquido vendido como «pH minus», descrito por la regla de dosis de su etiqueta), ácido clorhídrico (salfumán), ácido sulfúrico o bisulfato sódico seco (se dosifica en gramos, a mano). Al cambiarlo se cargan los valores típicos del tipo en los campos de abajo.",
+          "acid_concentration": "% en peso, de la etiqueta o de la ficha de seguridad (típico: 33 % clorhídrico, 38 % sulfúrico, 93 % bisulfato). No se usa con un reductor de pH comercial, que va por su regla de dosis.",
+          "acid_density": "En g/mL, de la ficha técnica o de seguridad (típico: 1,10 un reductor de pH comercial, 1,16 clorhídrico al 33 %, 1,29 sulfúrico al 38 %). Convierte una garrafa vendida por peso en litros. Vacío: la típica.",
+          "acid_rule_volume": "Solo para un reductor de pH comercial. La etiqueta o la ficha técnica da una regla del tipo «X L bajan el pH Y unidades en Z m³»: esto es X (típico: 3,25 L).",
+          "acid_rule_ph": "La Y de la regla: las unidades de pH que baja esa cantidad (típico: 0,2).",
+          "acid_rule_water": "La Z de la regla: los m³ de agua para los que se da (típico: 100 m³).",
+          "acid_capacity": "Lo que contiene una garrafa llena, según su etiqueta: las garrafas suelen venderse por peso (23 kg). Elige la unidad debajo.",
+          "acid_capacity_unit": "kg o L, como en la etiqueta. Los kilos se pasan a litros con la densidad del producto (23 kg a 1,10 g/mL son 20,9 L).",
+          "chlorine_type": "Hipoclorito sódico líquido (el habitual con bomba dosificadora), o uno seco que se dosifica a mano en gramos: hipoclorito cálcico, tricloro o dicloro. Al cambiarlo se cargan los valores típicos del tipo en los campos de abajo.",
+          "chlorine_concentration": "% de cloro activo (disponible), de la etiqueta o de la ficha técnica (típico: 13 % hipoclorito líquido, 65 % hipoclorito cálcico, 90 % tricloro, 56 % dicloro). Vacío: el típico.",
+          "chlorine_density": "En g/mL, de la ficha técnica o de seguridad (típico: 1,20 para hipoclorito sódico al 13 %). Convierte una garrafa vendida por peso en litros. No se usa con un producto seco.",
+          "chlorine_capacity": "Lo que contiene una garrafa llena, según su etiqueta: las garrafas suelen venderse por peso (23 kg). Elige la unidad debajo.",
+          "chlorine_capacity_unit": "kg o L, como en la etiqueta. Los kilos se pasan a litros con la densidad del producto (23 kg a 1,20 g/mL son 19,2 L).",
           "bottle_low_percent": "Una garrafa está baja cuando queda este porcentaje o menos.",
           "bottle_low_days": "Una garrafa también está baja cuando, al ritmo medio, durará estos días o menos.",
           "bottle_low_min_history": "Días de historial de consumo necesarios para que la garrafa avise por días restantes; hasta entonces solo avisa por porcentaje.",
@@ -549,6 +607,16 @@
       "verify_unstable": {
         "title": "La lectura no se estabilizó",
         "description": "La lectura no fue estable en cinco minutos. Una sonda que no se estabiliza en una solución patrón está gastada o sucia: límpiala y repite, o cámbiala. Enjuaga la sonda y vuelve a ponerla en la tubería."
+      },
+      "product_defaults": {
+        "title": "¿Sustituir los valores que editaste?",
+        "description": "Has elegido otro tipo de producto, y algunos de sus campos tienen valores que habías cambiado a mano. Los campos que no habías tocado se rellenan en cualquier caso con los valores típicos del tipo nuevo; lo verás todo antes de guardar.",
+        "data": {
+          "load_defaults": "Sustituir también mis valores"
+        },
+        "data_description": {
+          "load_defaults": "Activado: todos los campos del producto toman el valor típico del tipo nuevo. Desactivado: se conservan los valores que editaste."
+        }
       }
     },
     "error": {
@@ -559,7 +627,8 @@
       "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
       "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
       "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
-      "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano."
+      "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
+      "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
     },
     "progress": {
       "verify_wait": "Esperando una lectura estable en la solución de {standard}…"
@@ -1331,21 +1400,212 @@
       "acid_response": {
         "name": "Respuesta al ácido",
         "state_attributes": {
+          "ml_per_tenth": {
+            "name": "Aprendido: mL por 0,1 de pH"
+          },
+          "configured_ml_per_tenth": {
+            "name": "Configurado: mL por 0,1 de pH"
+          },
+          "ml_per_tenth_now": {
+            "name": "En uso ahora: mL por 0,1 de pH"
+          },
+          "at_ph": {
+            "name": "Con pH"
+          },
+          "at_temperature": {
+            "name": "Con el agua a"
+          },
+          "effectiveness": {
+            "name": "Efectividad aprendida"
+          },
+          "configured_effectiveness": {
+            "name": "Efectividad configurada"
+          },
+          "uncertainty_percent": {
+            "name": "Incertidumbre"
+          },
+          "confidence": {
+            "name": "Confianza",
+            "state": {
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta"
+            }
+          },
           "samples": {
             "name": "Muestras"
+          },
+          "effective_samples": {
+            "name": "Muestras por peso"
+          },
+          "deviation_percent": {
+            "name": "Diferencia con el configurado"
+          },
+          "max_deviation_percent": {
+            "name": "Diferencia máxima"
+          },
+          "in_use": {
+            "name": "Ratio en uso",
+            "state": {
+              "learned": "Aprendido",
+              "configured": "Configurado"
+            }
+          },
+          "reason": {
+            "name": "Motivo"
+          },
+          "learning_mode": {
+            "name": "Aprendizaje",
+            "state": {
+              "off": "Apagado",
+              "shadow": "Sombra",
+              "active": "Activo"
+            }
+          },
+          "per_dose_effectiveness": {
+            "name": "Por dosis sueltas"
+          },
+          "daily_effectiveness": {
+            "name": "Por balances diarios"
+          },
+          "natural_drift": {
+            "name": "Deriva natural del pH al día"
+          },
+          "natural_drift_samples": {
+            "name": "Muestras de deriva"
+          },
+          "chlorine_ph_effect": {
+            "name": "Subida de pH por litro de cloro"
+          },
+          "chlorine_ph_effect_samples": {
+            "name": "Muestras del efecto del cloro"
+          },
+          "sudden_change": {
+            "name": "Cambio brusco"
+          },
+          "implied_volume": {
+            "name": "Volumen que implicaría"
+          },
+          "implied_total_alkalinity": {
+            "name": "Alcalinidad que implicaría"
+          },
+          "implied_strength": {
+            "name": "Fuerza que implicaría"
           }
         }
       },
       "chlorine_response": {
         "name": "Respuesta al cloro",
         "state_attributes": {
+          "ml_per_10mv": {
+            "name": "Aprendido: mL por 10 mV"
+          },
+          "configured_ml_per_10mv": {
+            "name": "Configurado: mL por 10 mV"
+          },
+          "at_ph": {
+            "name": "Con pH"
+          },
+          "confidence": {
+            "name": "Confianza",
+            "state": {
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta"
+            }
+          },
           "samples": {
             "name": "Muestras"
+          },
+          "effective_samples": {
+            "name": "Muestras por peso"
+          },
+          "sudden_change": {
+            "name": "Cambio brusco"
+          },
+          "ppm_per_100ml": {
+            "name": "Aprendido: ppm por 100 mL"
+          },
+          "configured_ppm_per_100ml": {
+            "name": "Configurado: ppm por 100 mL"
+          },
+          "ppm_confidence": {
+            "name": "Confianza de los ppm",
+            "state": {
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta"
+            }
+          },
+          "ppm_samples": {
+            "name": "Muestras de cloro libre"
+          },
+          "deviation_percent": {
+            "name": "Diferencia con el configurado"
+          },
+          "in_use": {
+            "name": "Ratio en uso",
+            "state": {
+              "learned": "Aprendido",
+              "configured": "Configurado"
+            }
+          },
+          "reason": {
+            "name": "Motivo"
+          },
+          "learning_mode": {
+            "name": "Aprendizaje",
+            "state": {
+              "off": "Apagado",
+              "shadow": "Sombra",
+              "active": "Activo"
+            }
           }
         }
       },
       "acid_remaining": {
-        "name": "Restante"
+        "name": "Restante",
+        "state_attributes": {
+          "capacity_ml": {
+            "name": "Capacidad (mL)"
+          },
+          "capacity_kg": {
+            "name": "Capacidad (kg)"
+          },
+          "remaining_kg": {
+            "name": "Restante (kg)"
+          },
+          "density": {
+            "name": "Densidad"
+          },
+          "unconfirmed_ml": {
+            "name": "Contado sin efecto"
+          },
+          "unconfirmed_doses": {
+            "name": "Dosis sin confirmar"
+          },
+          "manufactured_on": {
+            "name": "Fabricado el"
+          },
+          "concentration": {
+            "name": "Cloro activo de la etiqueta"
+          },
+          "concentration_now": {
+            "name": "Cloro activo estimado ahora"
+          },
+          "flow_rate": {
+            "name": "Caudal habitual"
+          },
+          "flow_rate_max": {
+            "name": "Caudal máximo"
+          },
+          "counter_jumps": {
+            "name": "Saltos del contador"
+          },
+          "replaced_on": {
+            "name": "Cambiada el"
+          }
+        }
       },
       "acid_remaining_percent": {
         "name": "Nivel restante"
@@ -1360,7 +1620,48 @@
         "name": "Días restantes"
       },
       "chlorine_remaining": {
-        "name": "Restante"
+        "name": "Restante",
+        "state_attributes": {
+          "capacity_ml": {
+            "name": "Capacidad (mL)"
+          },
+          "capacity_kg": {
+            "name": "Capacidad (kg)"
+          },
+          "remaining_kg": {
+            "name": "Restante (kg)"
+          },
+          "density": {
+            "name": "Densidad"
+          },
+          "unconfirmed_ml": {
+            "name": "Contado sin efecto"
+          },
+          "unconfirmed_doses": {
+            "name": "Dosis sin confirmar"
+          },
+          "manufactured_on": {
+            "name": "Fabricado el"
+          },
+          "concentration": {
+            "name": "Cloro activo de la etiqueta"
+          },
+          "concentration_now": {
+            "name": "Cloro activo estimado ahora"
+          },
+          "flow_rate": {
+            "name": "Caudal habitual"
+          },
+          "flow_rate_max": {
+            "name": "Caudal máximo"
+          },
+          "counter_jumps": {
+            "name": "Saltos del contador"
+          },
+          "replaced_on": {
+            "name": "Cambiada el"
+          }
+        }
       },
       "chlorine_remaining_percent": {
         "name": "Nivel restante"
@@ -1693,6 +1994,71 @@
       },
       "evaporation": {
         "name": "Evaporación estimada"
+      },
+      "chlorine_suggested_dose": {
+        "name": "Dosis de cloro sugerida",
+        "state_attributes": {
+          "reason": {
+            "name": "Motivo",
+            "state": {
+              "no_volume": "No se conoce el volumen",
+              "no_free_chlorine": "Sin medida reciente de cloro libre"
+            }
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "add_now": {
+            "name": "Añadir ahora (la mitad)"
+          },
+          "free_chlorine": {
+            "name": "Cloro libre"
+          },
+          "free_chlorine_target": {
+            "name": "Objetivo de cloro libre"
+          },
+          "free_chlorine_measured_at": {
+            "name": "Medido a las"
+          },
+          "free_chlorine_source": {
+            "name": "Origen del cloro libre",
+            "state": {
+              "reference": "Medida de referencia",
+              "probe": "Sonda de cloro"
+            }
+          },
+          "volume_m3": {
+            "name": "Volumen de la piscina"
+          },
+          "volume_source": {
+            "name": "Origen del volumen"
+          },
+          "chlorine_type": {
+            "name": "Producto"
+          },
+          "concentration": {
+            "name": "Cloro activo de la etiqueta"
+          },
+          "concentration_now": {
+            "name": "Cloro activo estimado ahora"
+          },
+          "manufactured_on": {
+            "name": "Fabricado el"
+          },
+          "ratio": {
+            "name": "Ratio en uso",
+            "state": {
+              "learned": "Aprendido",
+              "configured": "Configurado"
+            }
+          },
+          "warnings": {
+            "name": "Avisos"
+          },
+          "safety_note": {
+            "name": "Nota de seguridad"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -1798,6 +2164,12 @@
       },
       "chlorine_dose_suggested": {
         "name": "Echar cloro sugerido"
+      },
+      "acid_accept_ratio": {
+        "name": "Aceptar el ratio de ácido aprendido"
+      },
+      "chlorine_accept_ratio": {
+        "name": "Aceptar el ratio de cloro aprendido"
       }
     },
     "number": {
@@ -1867,6 +2239,14 @@
           "shadow": "Sombra",
           "active": "Activa"
         }
+      },
+      "dose_learning_mode": {
+        "name": "Aprendizaje del ratio de dosis",
+        "state": {
+          "off": "Apagado",
+          "shadow": "Sombra",
+          "active": "Activo"
+        }
       }
     },
     "switch": {
@@ -1930,6 +2310,7 @@
     },
     "acid_type": {
       "options": {
+        "ph_reducer": "Reductor de pH comercial (líquido)",
         "hydrochloric": "Ácido clorhídrico (salfumán)",
         "sulfuric": "Ácido sulfúrico",
         "sodium_bisulfate": "Bisulfato sódico (seco)"
@@ -1939,6 +2320,39 @@
       "options": {
         "accept": "Usar el volumen aprendido",
         "ignore": "Mantener el volumen configurado"
+      }
+    },
+    "chlorine_type": {
+      "options": {
+        "sodium_hypochlorite": "Hipoclorito sódico (líquido)",
+        "calcium_hypochlorite": "Hipoclorito cálcico (seco)",
+        "trichlor": "Tricloro (seco)",
+        "dichlor": "Dicloro (seco)"
+      }
+    },
+    "capacity_unit": {
+      "options": {
+        "kg": "kg",
+        "l": "L"
+      }
+    },
+    "amount_unit": {
+      "options": {
+        "ml": "mL",
+        "l": "L",
+        "kg": "kg"
+      }
+    },
+    "unconfirmed_doses": {
+      "options": {
+        "refund": "Devolverlas a la garrafa",
+        "keep": "Dejarlas contadas"
+      }
+    },
+    "learned_ratio_action": {
+      "options": {
+        "accept": "Usar el ratio aprendido",
+        "ignore": "Mantener el ratio configurado"
       }
     }
   },
@@ -1981,7 +2395,15 @@
         },
         "consumed": {
           "name": "Ya consumido",
-          "description": "Volumen ya consumido de la garrafa, en mL (0 si está llena)."
+          "description": "Cantidad ya consumida de la garrafa (0 si está llena), en la unidad de abajo."
+        },
+        "unit": {
+          "name": "Unidad",
+          "description": "Unidad de las cantidades: mL (por defecto), L o kg. Los kilos se convierten con la densidad del producto."
+        },
+        "manufactured": {
+          "name": "Fecha de fabricación",
+          "description": "Opcional, de la etiqueta. El hipoclorito sódico pierde fuerza con el tiempo: con esta fecha PoolWise estima cuánta le queda para la dosis de cloro sugerida (una aproximación)."
         }
       }
     },
@@ -2115,7 +2537,7 @@
     },
     "adjust_bottle": {
       "name": "Ajustar una garrafa",
-      "description": "Corrige lo que queda en una garrafa sin tocar las estadísticas ni el aprendizaje. Indica lo consumido o lo que queda. Para poner una garrafa nueva usa Garrafa nueva.",
+      "description": "Corrige lo que queda en una garrafa sin tocar las estadísticas ni el aprendizaje. Indica lo consumido o lo que queda, en mL, L o kg. También resuelve las dosis contadas que no hicieron efecto (quizá la bomba giró sin aspirar líquido): devuélvelas a la garrafa o déjalas contadas. Para poner una garrafa nueva usa Garrafa nueva.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -2127,11 +2549,19 @@
         },
         "consumed": {
           "name": "Consumido",
-          "description": "Volumen consumido de la garrafa, en mL."
+          "description": "Cantidad consumida de la garrafa, en la unidad de abajo."
         },
         "remaining": {
           "name": "Restante",
-          "description": "Volumen que queda en la garrafa, en mL."
+          "description": "Cantidad que queda en la garrafa, en la unidad de abajo."
+        },
+        "unit": {
+          "name": "Unidad",
+          "description": "Unidad de las cantidades: mL (por defecto), L o kg. Los kilos se convierten con la densidad del producto."
+        },
+        "unconfirmed": {
+          "name": "Dosis sin efecto",
+          "description": "Qué hacer con las dosis marcadas como sin confirmar (mira los atributos del sensor Restante): devolver su volumen a la garrafa, o dejarlo contado. Vacío: siguen sin confirmar."
         }
       }
     }
@@ -2195,7 +2625,13 @@
       "message": "La hora de la dosis no puede estar en el futuro."
     },
     "adjust_empty": {
-      "message": "Indica lo consumido o lo que queda."
+      "message": "Indica lo consumido, lo que queda, o qué hacer con las dosis sin confirmar."
+    },
+    "accept_ratio_nothing": {
+      "message": "Todavía no se ha aprendido nada: no hay ratio que aceptar."
+    },
+    "accept_ratio_confirm": {
+      "message": "El ratio aprendido supone un {percent} % de producto por corrección respecto a la configuración. Pulsa otra vez antes de un minuto para escribirlo en las opciones."
     }
   },
   "issues": {
@@ -2252,7 +2688,8 @@
           "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
           "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
-          "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano."
+          "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
+          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -2282,7 +2719,70 @@
           "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
           "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
-          "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano."
+          "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
+          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
+        },
+        "abort": {
+          "entry_missing": "La entrada de PoolWise no está cargada."
+        }
+      }
+    },
+    "acid_product_unconfirmed": {
+      "title": "{name}: confirma el producto para bajar el pH",
+      "fix_flow": {
+        "step": {
+          "product": {
+            "title": "¿Qué producto baja el pH aquí?",
+            "description": "PoolWise está trabajando con ácido clorhídrico al 33 %, el producto con el que venía, y nadie lo ha confirmado. Un reductor de pH líquido comercial es unas cinco veces más débil: con el producto equivocado la dosis de ácido sugerida sale demasiado corta. Elige lo que hay en la garrafa. Se cargan los valores típicos del tipo, y puedes poner los de tu etiqueta (densidad, regla de dosis, tamaño de la garrafa en kg) en Opciones, Productos y garrafas.",
+            "data": {
+              "acid_type": "Producto para bajar el pH"
+            },
+            "data_description": {
+              "acid_type": "No se cambia nada más."
+            }
+          }
+        },
+        "error": {
+          "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+          "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
+          "min_above_max": "El máximo no puede ser menor que el mínimo.",
+          "pool_shape_required": "Elige la forma de la piscina.",
+          "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
+          "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
+          "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
+          "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
+          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
+        },
+        "abort": {
+          "entry_missing": "La entrada de PoolWise no está cargada."
+        }
+      }
+    },
+    "learned_ratio_differs": {
+      "title": "{name}: el ratio de {product} aprendido se aleja del configurado",
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "¿Qué ratio es el correcto?",
+            "description": "Por la respuesta del agua a las dosis, esta piscina necesita una cantidad de producto por corrección distinta de la que dice la configuración, y la diferencia supera el límite que pusiste. Hasta que decidas, la dosificación automática sigue con el ratio configurado. Causas posibles: una garrafa de otro producto, un volumen o una alcalinidad equivocados, o una bomba que no aspira todo el líquido. Al aceptar, el ratio aprendido se escribe en las opciones como nuevo valor configurado.",
+            "data": {
+              "action": "Qué hacer"
+            },
+            "data_description": {
+              "action": "Si mantienes el configurado, PoolWise solo vuelve a preguntar si el ratio aprendido cambia bastante."
+            }
+          }
+        },
+        "error": {
+          "invalid_action": "Escribe la acción como dominio.nombre, por ejemplo esphome.pool_controller_ph_stop_dosing.",
+          "setpoint_outside_band": "La consigna debe estar dentro de la banda ideal.",
+          "min_above_max": "El máximo no puede ser menor que el mínimo.",
+          "pool_shape_required": "Elige la forma de la piscina.",
+          "pool_measure_required": "Esta forma necesita esta medida (o pon el volumen a mano).",
+          "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
+          "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
+          "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
+          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."

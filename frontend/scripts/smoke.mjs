@@ -140,6 +140,58 @@ const RESTART_PROBE = `(function () {
     });
 })()`;
 
+// Press the pump pill and then a button of its dialog (or Escape when the
+// dialog has no such button); says what was drawn and which services were
+// called, before and after.
+const pumpProbe = (press) => `(function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var calls = window.poolwiseServiceCalls;
+  var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
+  var pill = root.querySelector(".pump-chip");
+  var out = { tag: pill ? pill.localName : null };
+  if (!pill || pill.localName !== "button") return Promise.resolve(JSON.stringify(out));
+  out.expandedBefore = pill.getAttribute("aria-expanded");
+  pill.click();
+  return card.updateComplete
+    .then(function () {
+      var dialog = root.querySelector(".pump-dialog");
+      out.dialog = text(dialog);
+      out.role = dialog ? dialog.getAttribute("role") : null;
+      out.expanded = pill.getAttribute("aria-expanded");
+      out.buttons = Array.prototype.map.call(root.querySelectorAll(".dialog-button"), text);
+      out.focus = root.activeElement ? root.activeElement.className : null;
+      out.callsBefore = calls.length;
+      var button = root.querySelector("${press}");
+      out.pressed = Boolean(button);
+      if (button) button.click();
+      else if (dialog) dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      return new Promise(function (resolve) { setTimeout(resolve, 150); });
+    })
+    .then(function () { return card.updateComplete; })
+    .then(function () {
+      out.calls = calls.map(function (call) { return call.domain + "." + call.service + " " + call.data.entity_id; });
+      out.closed = !root.querySelector(".pump-dialog");
+      out.focusAfter = root.activeElement ? root.activeElement.className : null;
+      return JSON.stringify(out);
+    });
+})()`;
+
+// The separate boost button, pressed: it acts at once, as it always did.
+const BOOST_PROBE = `(function () {
+  var card = document.querySelector("poolwise-card");
+  var button = card.shadowRoot.querySelector(".boost");
+  var calls = window.poolwiseServiceCalls;
+  button.click();
+  return new Promise(function (resolve) { setTimeout(resolve, 100); }).then(function () {
+    return JSON.stringify({
+      label: button.textContent.replace(/\\s+/g, " ").trim(),
+      calls: calls.map(function (call) { return call.domain + "." + call.service + " " + call.data.entity_id; }),
+      dialog: Boolean(card.shadowRoot.querySelector(".pump-dialog")),
+    });
+  });
+})()`;
+
 async function probe(query, expression) {
   const extra = bundle ? `&bundle=${encodeURIComponent(bundle)}` : "";
   const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}${extra}`;
@@ -161,7 +213,7 @@ async function probe(query, expression) {
   }
 }
 
-async function load(query) {
+async function load(query, media) {
   const extra = bundle ? `&bundle=${encodeURIComponent(bundle)}` : "";
   const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}${extra}`;
   const tab = await openTab();
@@ -172,6 +224,8 @@ async function load(query) {
       deviceScaleFactor: 1,
       mobile: false,
     });
+    // A media feature to emulate; a browser too old for it leaves it alone.
+    if (media) await tab.send("Emulation.setEmulatedMedia", { features: [media] });
     await tab.send("Runtime.enable");
     await tab.send("Log.enable");
     await tab.send("Page.navigate", { url });
@@ -281,7 +335,7 @@ async function main() {
   check("dose marks from the dose log on the curves", charts.doseDrops > 0, charts.doseDrops);
   summary = await load("view=status&lang=es");
   check("in Spanish", card(summary, "poolwise-card").pills.join() === "Ácido 120/300 mL · 6 min", card(summary, "poolwise-card").pills);
-  const restart = await probe("view=status&force=1", RESTART_PROBE);
+  const restart = await probe("view=status&force=1&effects=full", RESTART_PROBE);
   if (restart.skipped) console.log("  skip  state updates keep the animations (no running animations to compare here)");
   else {
     check(
@@ -338,6 +392,115 @@ async function main() {
   summary = await load("view=editor");
   check("the editor offers the dose animations", card(summary, "poolwise-card-editor").labels.includes("Dose animations"), card(summary, "poolwise-card-editor").labels);
 
+  console.log("Pump button");
+  let pump = await probe("view=status&flow=off", pumpProbe(".dialog-button.confirm"));
+  check("pump stopped: a button that asks before starting a boost", pump.tag === "button" && pump.expandedBefore === "false" && pump.expanded === "true" && pump.role === "dialog" && /Start a 2 h boost\?/.test(pump.dialog) && pump.buttons.join() === "Back,Start boost", pump);
+  check("nothing is called before confirming", pump.callsBefore === 0, pump.callsBefore);
+  check("the focus goes to the button that changes nothing", /back/.test(pump.focus || ""), pump.focus);
+  check("confirmed: the boost button of PoolWise is pressed", pump.pressed && pump.calls.join() === "button.press button.poolwise_boost" && pump.closed, pump);
+  pump = await probe("view=status&flow=off", pumpProbe(".dialog-button.back"));
+  check("not confirmed: nothing is called", pump.pressed && pump.calls.length === 0 && pump.closed && /pump-chip/.test(pump.focusAfter || ""), pump);
+  pump = await probe("view=status&flow=off&lang=es", pumpProbe(".dialog-button.back"));
+  check("the question in Spanish", /¿Iniciar un Boost de 2 h\?/.test(pump.dialog) && pump.buttons.join() === "Volver,Iniciar Boost", pump);
+  pump = await probe("view=status&boost=1&dose=none", pumpProbe(".dialog-button.confirm"));
+  check("boost under way: asks before cancelling it", /Cancel the boost\?/.test(pump.dialog) && /1 h (19|20) min left/.test(pump.dialog) && pump.callsBefore === 0, pump);
+  check("confirmed: the cancel button of PoolWise is pressed", pump.pressed && pump.calls.join() === "button.press button.poolwise_cancel_boost" && pump.closed, pump);
+  pump = await probe("view=status&dose=none", pumpProbe(".dialog-button.confirm"));
+  check("running on the plan: the reason, and no way to switch it off", /Pump running · Filtering/.test(pump.dialog) && /Filtering on solar surplus/.test(pump.dialog) && /would block today's filtration/.test(pump.dialog) && pump.buttons.join() === "Close" && !pump.pressed, pump);
+  check("Escape closes it and nothing is called", pump.closed && pump.calls.length === 0, pump);
+  summary = await load("view=status&flow=off");
+  check("a button by default", card(summary, "poolwise-card").pumpChip === "button", card(summary, "poolwise-card").pumpChip);
+  summary = await load("view=status&flow=off&pump_button=false");
+  status = card(summary, "poolwise-card");
+  check("show_pump_button false: a plain pill", clean(summary) && status.pumpChip === "span" && status.chips.includes("Pump stopped"), [status.pumpChip, status.chips]);
+  let boosted = await probe("view=status&flow=off", BOOST_PROBE);
+  check("the boost button still starts a boost at once", boosted.label === "Boost 2 h" && boosted.calls.join() === "button.press button.poolwise_boost" && !boosted.dialog, boosted);
+  boosted = await probe("view=status&boost=1&dose=none", BOOST_PROBE);
+  check("and still cancels it", /^Cancel boost/.test(boosted.label) && boosted.calls.join() === "button.press button.poolwise_cancel_boost", boosted);
+  summary = await load("view=editor");
+  check("the editor offers the pump button", card(summary, "poolwise-card-editor").sections.includes("Pump button (boost, with confirmation)"), card(summary, "poolwise-card-editor").sections);
+
+  console.log("Background effects");
+  // The computed styles say what moves and what is blurred; a browser
+  // without backdrop-filter blurs nothing at any level, and reduced motion
+  // stops the waves whatever the option says.
+  const moving = (count) => (summary.reducedMotion ? 0 : count);
+  summary = await load("view=status&dose=none&effects=full&device=slow");
+  let effects = card(summary, "poolwise-card").effects;
+  check("no errors", clean(summary), [summary.failure, summary.errors]);
+  check("full: three wave layers and the shimmer move", effects.level === "full" && effects.waves === moving(3) && effects.caustics === moving(1), effects);
+  check("full: card, pills and boost button blurred", effects.blurred.length === (summary.blurSupported ? 3 : 0), effects.blurred);
+  summary = await load("view=status&dose=none&effects=light&device=fast");
+  effects = card(summary, "poolwise-card").effects;
+  check("no errors", clean(summary), [summary.failure, summary.errors]);
+  check("light: one wave layer, in steps", effects.level === "light" && effects.waves === moving(1) && effects.caustics === 0 && (summary.reducedMotion || /^steps\(/.test(effects.waveTiming[0] || "")), effects);
+  check("light: no blur", effects.blurred.length === 0, effects.blurred);
+  summary = await load("view=status&dose=none&effects=off&device=fast");
+  effects = card(summary, "poolwise-card").effects;
+  check("no errors", clean(summary), [summary.failure, summary.errors]);
+  check("off: still water, no blur", effects.level === "off" && effects.waves === 0 && effects.caustics === 0 && effects.blurred.length === 0, effects);
+  summary = await load("view=status&dose=none&device=slow");
+  effects = card(summary, "poolwise-card").effects;
+  check("auto on a slow device: light", (effects.level === "light" || (summary.reducedMotion && effects.level === "off")) && effects.blurred.length === 0, effects);
+  summary = await load("view=status&dose=none&device=webview");
+  effects = card(summary, "poolwise-card").effects;
+  check("auto on an old Android WebView: light", /Android 9.*; wv\).*Chrome\/80\./.test(summary.userAgent) && (effects.level === "light" || (summary.reducedMotion && effects.level === "off")), [summary.userAgent, effects]);
+  summary = await load("view=status&dose=none&device=fast");
+  effects = card(summary, "poolwise-card").effects;
+  check("auto on a fast device: full, or light if its frames are slow", ["full", "light"].includes(effects.level) || summary.reducedMotion, effects);
+  summary = await load("view=status&dose=none&device=fast", { name: "prefers-reduced-motion", value: "reduce" });
+  effects = card(summary, "poolwise-card").effects;
+  if (!summary.reducedMotion) console.log("  skip  auto with reduced motion (this browser cannot emulate the preference)");
+  else check("auto with reduced motion: off", effects.level === "off" && effects.waves === 0 && effects.blurred.length === 0, effects);
+  summary = await load("view=charts&effects=light&device=fast");
+  effects = card(summary, "poolwise-chart-card").effects;
+  check("chart card: light has no blur either", clean(summary) && effects.level === "light" && effects.blurred.length === 0, effects);
+  summary = await load("view=editor");
+  check("the editor offers the background effects", card(summary, "poolwise-card-editor").labels.includes("Background effects (waves and blur)"), card(summary, "poolwise-card-editor").labels);
+
+  console.log("Bottles");
+  summary = await load("view=status&dose=none");
+  status = card(summary, "poolwise-card");
+  check("litres and kilograms", /16\.4 L · 18\.9 kg/.test(status.bottleTexts[0]) && /5\.2 L · 6\.2 kg/.test(status.bottleTexts[1]) && status.unconfirmed.length === 0, status.bottleTexts);
+  summary = await load("view=status&dose=none&bottles=unconfirmed");
+  status = card(summary, "poolwise-card");
+  check("doses counted without effect: a warning on that bottle", clean(summary) && status.unconfirmed.join() === "1.3 L counted without effect" && /counted without effect/.test(status.bottleTexts[1]), [status.unconfirmed, status.bottleTexts]);
+  summary = await load("view=status&dose=none&bottles=unconfirmed&lang=es");
+  check("in Spanish", card(summary, "poolwise-card").unconfirmed.join() === "1,3 L contados sin efecto", card(summary, "poolwise-card").unconfirmed);
+  summary = await load("view=status&dose=none&bottles=legacy");
+  status = card(summary, "poolwise-card");
+  check("older integration: litres only", clean(summary) && status.bottles === 2 && /16\.4 L/.test(status.bottleTexts[0]) && !/kg/.test(status.bottleTexts.join()) && status.unconfirmed.length === 0, status.bottleTexts);
+
+  console.log("Suggested chlorine dose");
+  summary = await load("view=status&pumps=none&dose=none");
+  status = card(summary, "poolwise-card");
+  check("chlorine by hand: what to add", /Add ~0\.8 L of chlorine half now: 400 mL/.test(status.manual[1]), status.manual);
+  summary = await load("view=status&pumps=none&dose=none&suggest=unknown");
+  status = card(summary, "poolwise-card");
+  check("unknown: nothing, the log button stays", clean(summary) && status.manual.length === 2 && status.manual[1] === "Log dose", status.manual);
+  summary = await load("view=status&pumps=none&dose=none&suggest=absent");
+  status = card(summary, "poolwise-card");
+  check("older integration: nothing either", clean(summary) && status.manual.length === 2 && status.manual[1] === "Log dose", status.manual);
+
+  console.log("Learned dose response");
+  summary = await load("view=charts");
+  charts = card(summary, "poolwise-chart-card");
+  check("no errors", clean(summary), [summary.failure, summary.errors]);
+  check("one chart, a curve per product", charts.ratio.panels === 1 && charts.ratio.lines === 2, charts.ratio);
+  check("learned, configured and confidence in the legend", charts.ratio.legend.join("|") === "Acid 690 mL per 0.1 pH · configured 700 · high confidence|Chlorine 85 mL per 10 mV · configured 80 · medium confidence", charts.ratio.legend);
+  const panels = charts.charts;
+  summary = await load("view=charts&range=30d");
+  charts = card(summary, "poolwise-chart-card");
+  check("from the statistics on the long ranges", clean(summary) && charts.ratio.panels === 1 && charts.ratio.lines === 2, charts.ratio);
+  summary = await load("view=charts&ratio=none");
+  charts = card(summary, "poolwise-chart-card");
+  check("no response sensors: no chart and no empty box", clean(summary) && charts.ratio.panels === 0 && charts.charts === panels - 1, [charts.ratio, charts.charts]);
+  summary = await load("view=charts&show_ratio=false");
+  charts = card(summary, "poolwise-chart-card");
+  check("hidden by its option", charts.ratio.panels === 0 && charts.charts === panels - 1, [charts.ratio, charts.charts]);
+  summary = await load("view=editor&card=charts");
+  check("the editor of the chart card offers it", card(summary, "poolwise-chart-card-editor").sections.includes("Learned dose response") && card(summary, "poolwise-chart-card-editor").labels.includes("Background effects (waves and blur)"), card(summary, "poolwise-chart-card-editor"));
+
   console.log("Failure while drawing");
   summary = await load("view=status&fail=1");
   status = card(summary, "poolwise-card");
@@ -371,7 +534,7 @@ const watchdog = setTimeout(() => {
   server.kill();
   browser.kill();
   process.exit(1);
-}, 480000);
+}, 900000);
 watchdog.unref();
 
 until(() => fetch(`${DEBUG}/json/version`).then((response) => response.ok), "the browser")

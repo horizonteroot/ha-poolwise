@@ -116,6 +116,9 @@ interface ChartData {
   acidUse: Point[];
   chlorineUse: Point[];
   filtration: Point[];
+  /** Learned response to the doses, as its sensors report it. */
+  acidRatio: Point[];
+  chlorineRatio: Point[];
   filtrationSpan: Span;
   barSpan: Span;
 }
@@ -209,6 +212,10 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
   setConfig(config: ChartCardConfig): void {
     if (!config) throw new Error("Invalid configuration");
     const previous = this._config?.range;
+    // The response curves are only asked for when they are shown.
+    if (this._config && (this._config.show_ratio !== false) !== (config.show_ratio !== false)) {
+      this._loadedAt = 0;
+    }
     this._config = { ...config };
     if (config.range && config.range !== previous && RANGES.includes(config.range)) {
       this._range = config.range;
@@ -285,7 +292,13 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
     const end = new Date(now);
     const e = pool.entities;
     const air = pool.sources.air_temperature || "";
-    const lineIds = [e.ph, e.orp, e.water_temperature, air].filter(Boolean);
+    const lineIds = [
+      e.ph,
+      e.orp,
+      e.water_temperature,
+      air,
+      ...(this._show("show_ratio") ? [e.acid_response, e.chlorine_response] : []),
+    ].filter(Boolean);
     this._busy = true;
     try {
       const historyIds = spec.history
@@ -362,6 +375,8 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
             const day = perDay === 1 ? (item.max ?? item.change) : (item.change ?? item.max * 7);
             return { t: item.start as number, v: Math.max(Number(day) || 0, 0) / perDay };
           }),
+        acidRatio: this._show("show_ratio") ? line(e.acid_response) : [],
+        chlorineRatio: this._show("show_ratio") ? line(e.chlorine_response) : [],
         filtrationSpan,
         barSpan,
       };
@@ -433,6 +448,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
                   { points: data.air, colour: "var(--pw-air)", label: t(lang, "air"), decimals: 1, unit: " °C" },
                 ])
               : nothing}
+            ${this._show("show_ratio") ? this._ratioPanel(data) : nothing}
             <div class="bars-row">
               ${this._show("show_consumption") ? this._consumptionPanel(data) : nothing}
               ${this._show("show_filtration") ? this._filtrationPanel(data) : nothing}
@@ -673,6 +689,156 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
                     ${num(lang, item.point!.v, item.series.decimals)}${item.series.unit}</span>`,
               )}
               ${doseNear && product ? this._doseTip(doseNear as DoseMark, product) : nothing}
+            </div>`
+          : nothing}
+      </div>
+    </div>`;
+  }
+
+  /** "Acid 690 mL per 0.1 pH · configured 700 · high confidence". */
+  private _ratioLegend(product: Product): string {
+    const lang = this._lang;
+    const attributes = this.entity(`${product}_response`)?.attributes ?? {};
+    const field = product === "acid" ? "ml_per_tenth" : "ml_per_10mv";
+    const amount = (value: unknown): string | null =>
+      typeof value === "number" && Number.isFinite(value) ? num(lang, value, value < 10 ? 1 : 0) : null;
+    const learned = amount(attributes[field]);
+    const configured = amount(attributes[`configured_${field}`]);
+    const confidence = attributes.confidence;
+    const parts = [
+      learned !== null
+        ? `${t(lang, product)} ${t(lang, product === "acid" ? "ratio_acid" : "ratio_chlorine", { amount: learned })}`
+        : t(lang, product),
+    ];
+    if (configured !== null) parts.push(t(lang, "ratio_configured", { amount: configured }));
+    if (confidence === "low" || confidence === "medium" || confidence === "high") {
+      parts.push(t(lang, `confidence_${confidence}` as TextKey).toLowerCase());
+    }
+    return parts.join(" · ");
+  }
+
+  /**
+   * How the learned response to the doses has moved: one curve per product,
+   * each on its own axis (they do not share a unit), with what is learned
+   * and what is configured in the legend. Nothing at all without data.
+   */
+  private _ratioPanel(data: ChartData): TemplateResult | typeof nothing {
+    const lang = this._lang;
+    const span = data.span;
+    // The raw history only has the changes: the value holds until the next.
+    const stepped = SPECS[data.range].lines === null;
+    const sides = (
+      [
+        { product: "acid", points: data.acidRatio, colour: "var(--pw-acid-text)", unit: "pH/100 mL" },
+        { product: "chlorine", points: data.chlorineRatio, colour: "var(--pw-chlorine-text)", unit: "mV/100 mL" },
+      ] as Array<{ product: Product; points: Point[]; colour: string; unit: string }>
+    )
+      .filter((side) => side.points.length > 0)
+      .map((side) => {
+        let lo = Math.min(...side.points.map((p) => p.v));
+        let hi = Math.max(...side.points.map((p) => p.v));
+        const margin = (hi - lo) * 0.2 || Math.abs(hi) * 0.1 || 0.5;
+        lo -= margin;
+        hi += margin;
+        const ticks = niceTicks(lo, hi, 3);
+        const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : Math.abs(hi) || 1;
+        const decimals = Math.min(Math.max(Math.ceil(-Math.log10(step) - 1e-9), 0), 5);
+        const unit = this.entity(`${side.product}_response`)?.attributes.unit_of_measurement;
+        return { ...side, lo, hi, ticks, decimals, unit: typeof unit === "string" && unit ? unit : side.unit };
+      });
+    if (!sides.length) return nothing;
+    const geometry: Geometry = {
+      width: Math.max(this._width - 34, 200),
+      height: 130,
+      left: 44,
+      right: sides.length > 1 ? 40 : 8,
+      top: 8,
+      bottom: 20,
+    };
+    const { width, height, left, right, top, bottom } = geometry;
+    const innerW = width - left - right;
+    const innerH = height - top - bottom;
+    const x = (time: number): number =>
+      left + (Math.min(Math.max((time - span.start) / (span.end - span.start), 0), 1)) * innerW;
+    const xTicks = this._timeTicks(span, data.range, innerW);
+    const hover = this._hover;
+    const drawn = sides.map((side, index) => {
+      const y = (v: number): number => top + innerH - ((v - side.lo) / (side.hi - side.lo)) * innerH;
+      let d = "";
+      side.points.forEach((p, i) => {
+        const px = x(p.t).toFixed(1);
+        const py = y(p.v).toFixed(1);
+        d += i ? (stepped ? `H${px} V${py} ` : `L${px} ${py} `) : `M${px} ${py} `;
+      });
+      const last = side.points[side.points.length - 1];
+      const endX = stepped ? x(span.end) : x(last.t);
+      if (stepped) d += `H${endX.toFixed(1)}`;
+      const at =
+        hover === null
+          ? null
+          : stepped
+            ? (valueAt(side.points, hover) ?? side.points[0])
+            : nearest(side.points, hover);
+      return { ...side, y, d, endX, endY: y(last.v), at, right: index > 0 };
+    });
+    return html`<div class="panel chart ratio">
+      <div class="chart-head">
+        <span class="label">${t(lang, "ratio")}</span>
+        <span class="chart-legend">
+          ${drawn.map(
+            (side) =>
+              html`<span class="ratio-legend ${side.product}"
+                ><i class="key" style="background:${side.colour}"></i>${this._ratioLegend(side.product)}</span
+              >`,
+          )}
+        </span>
+      </div>
+      <div class="chart-body">
+        <svg
+          width=${width}
+          height=${height}
+          viewBox="0 0 ${width} ${height}"
+          @pointermove=${(event: PointerEvent) => this._pointer(event, geometry, span)}
+          @pointerdown=${(event: PointerEvent) => this._pointer(event, geometry, span)}
+          @pointerleave=${() => (this._hover = null)}
+        >
+          ${drawn.map((side) =>
+            side.ticks.map(
+              (tick) =>
+                svg`${side.right
+                  ? nothing
+                  : svg`<line class="grid-line" x1=${left} x2=${left + innerW} y1=${side.y(tick)} y2=${side.y(tick)} />`}
+                  <text class="axis" style="fill:${side.colour}" x=${side.right ? left + innerW + 6 : left - 6} y=${side.y(tick) + 3.5} text-anchor=${side.right ? "start" : "end"}>${num(lang, tick, side.decimals)}</text>`,
+            ),
+          )}
+          ${xTicks.map(
+            (tick) =>
+              svg`<line class="grid-line x" x1=${x(tick.t)} x2=${x(tick.t)} y1=${top} y2=${top + innerH} />
+                <text class="axis" x=${x(tick.t)} y=${height - 5} text-anchor="middle">${tick.label}</text>`,
+          )}
+          ${drawn.map(
+            (side) =>
+              svg`<path class="line ratio-line ${side.product}" d=${side.d} stroke=${side.colour} />
+                <circle class="ratio-end" cx=${side.endX} cy=${side.endY} r="3" fill=${side.colour} />`,
+          )}
+          ${hover !== null
+            ? svg`<line class="cross" x1=${x(hover)} x2=${x(hover)} y1=${top} y2=${top + innerH} />
+                ${drawn.map((side) =>
+                  side.at
+                    ? svg`<circle class="cross-dot" cx=${stepped ? x(hover) : x(side.at.t)} cy=${side.y(side.at.v)} r="4" stroke=${side.colour} />`
+                    : nothing,
+                )}`
+            : nothing}
+        </svg>
+        ${hover !== null
+          ? html`<div class="tip ${x(hover) > width / 2 ? "left" : ""}" style="left:${x(hover)}px">
+              <b>${this._formatTime(hover, data.range)}</b>
+              ${drawn.map((side) =>
+                side.at
+                  ? html`<span><i class="key" style="background:${side.colour}"></i>${t(lang, side.product)}
+                      ${num(lang, side.at.v, side.decimals)} ${side.unit}</span>`
+                  : nothing,
+              )}
             </div>`
           : nothing}
       </div>
@@ -1021,6 +1187,9 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
       }
       :host([theme="auto"]) .dose-drop {
         --pw-bg-solid: var(--card-background-color, #fff);
+      }
+      .ratio-end {
+        stroke: none;
       }
       .bar {
         opacity: 0.9;

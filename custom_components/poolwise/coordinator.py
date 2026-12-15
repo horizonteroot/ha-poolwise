@@ -19,17 +19,28 @@ from homeassistant.util import dt as dt_util
 from .boost import BoostManager
 from .const import (
     CAPACITY_KEYS,
+    CAPACITY_UNIT_KEYS,
     CONF_ACID_CONCENTRATION,
     CONF_ACID_DENSITY,
+    CONF_ACID_PRODUCT_CONFIRMED,
+    CONF_ACID_RULE_PH,
+    CONF_ACID_RULE_VOLUME,
+    CONF_ACID_RULE_WATER,
     CONF_ACID_TYPE,
     CONF_AWAY_HOURS,
     CONF_BOTTLE_LOW_DAYS,
     CONF_BOTTLE_LOW_MIN_HISTORY,
     CONF_BOTTLE_LOW_PERCENT,
+    CONF_CHLORINE_CONCENTRATION,
+    CONF_CHLORINE_DENSITY,
+    CONF_CHLORINE_MAX_PH,
+    CONF_CHLORINE_TYPE,
     CONF_DAY_START,
     CONF_DEADLINE,
     CONF_DIVISOR,
     CONF_FALLBACK_HOURS,
+    CONF_FREE_CHLORINE_MAX_AGE,
+    CONF_FREE_CHLORINE_TARGET,
     CONF_MANAGE_SWITCH,
     CONF_MAX_HOURS,
     CONF_MIN_HOURS,
@@ -67,13 +78,17 @@ from .const import (
     DEFAULT_PARAMETERS,
     DEFAULT_SETTINGS,
     DOMAIN,
+    DOSE_FACTOR_KEYS,
     INITIAL_CONSUMED_KEYS,
+    ISSUE_ACID_PRODUCT,
     ISSUE_GEOMETRY,
+    ISSUE_LEARNED_RATIO,
     ISSUE_LEARNED_VOLUME,
     MAX_FLOW_RATE_KEYS,
     PROBE_PH,
     PROBES,
     PRODUCT_ACID,
+    PRODUCT_CHLORINE,
     PRODUCT_PROBE,
     PRODUCTS,
     PUMP_STATE_KEYS,
@@ -84,6 +99,7 @@ from .const import (
     STATUS_RUNNING,
     UPDATE_INTERVAL_SECONDS,
 )
+from .dose_learning import DoseLearning
 from .dosing import LAST_VALID_MAX_AGE, DosingManager
 from .environment import EnvironmentManager
 from .inputs import read_bool, read_running, read_temperature, read_volume_ml
@@ -115,6 +131,17 @@ from .model.filtration import (
 )
 from .model.geometry import PROFILE_SLOPE, PoolGeometry
 from .model.pool import MODE_SMART_SHADOW
+from .model.products import (
+    ACID_DEFAULTS,
+    CHLORINE_HYPOCHLORITE,
+    UNIT_L,
+    ChlorineProduct,
+    ageing_factor,
+    bottle_litres,
+    chlorine_dose,
+    to_kg,
+    to_ml,
+)
 from .model.volume import LearnedVolume
 from .notifier import Notifier
 from .probe_health import ProbeManager
@@ -136,10 +163,17 @@ REFERENCE_CYANURIC_ACID = "cyanuric_acid"
 
 REASON_NO_VOLUME = "no_volume"
 REASON_NO_PH = "no_ph"
+REASON_NO_FREE_CHLORINE = "no_free_chlorine"
+REFERENCE_FREE_CHLORINE = "free_chlorine"
+AGED_WARNING = 0.9  # a bottle below this share of its strength is "aged"
 
 
 def _optional(value: Any) -> float | None:
     return float(value) if value not in (None, "") else None
+
+
+def _rounded(value: float | None, digits: int) -> float | None:
+    return None if value is None else round(value, digits)
 
 
 def geometry_from_options(options: dict[str, Any]) -> PoolGeometry:
@@ -170,7 +204,44 @@ def acid_product_from_options(options: dict[str, Any]) -> AcidProduct:
         acid_type=options.get(CONF_ACID_TYPE) or "hydrochloric",
         concentration=_optional(options.get(CONF_ACID_CONCENTRATION)),
         density=_optional(options.get(CONF_ACID_DENSITY)),
+        rule_volume=_optional(options.get(CONF_ACID_RULE_VOLUME)),
+        rule_ph=_optional(options.get(CONF_ACID_RULE_PH)),
+        rule_water=_optional(options.get(CONF_ACID_RULE_WATER)),
+        factor=_optional(options.get(DOSE_FACTOR_KEYS[PRODUCT_ACID])) or 1.0,
     )
+
+
+def chlorine_product_from_options(options: dict[str, Any]) -> ChlorineProduct:
+    """The chlorine product set in the options."""
+    return ChlorineProduct(
+        chlorine_type=options.get(CONF_CHLORINE_TYPE) or CHLORINE_HYPOCHLORITE,
+        concentration=_optional(options.get(CONF_CHLORINE_CONCENTRATION)),
+        density=_optional(options.get(CONF_CHLORINE_DENSITY)),
+        factor=_optional(options.get(DOSE_FACTOR_KEYS[PRODUCT_CHLORINE])) or 1.0,
+    )
+
+
+def product_density(options: dict[str, Any], product: str) -> float | None:
+    """Density of a product in g/mL: the configured one, else the typical.
+
+    None for a dry product, which is counted in grams.
+    """
+    if product == PRODUCT_ACID:
+        acid = acid_product_from_options(options)
+        if acid.dry:
+            return None
+        return acid.density or ACID_DEFAULTS[acid.acid_type]["density"]
+    return chlorine_product_from_options(options).mass_density
+
+
+def capacity_ml(options: dict[str, Any], product: str) -> float:
+    """Capacity of a bottle in mL, from its size in kg or in L."""
+    litres = bottle_litres(
+        float(options[CAPACITY_KEYS[product]]),
+        str(options.get(CAPACITY_UNIT_KEYS[product]) or UNIT_L),
+        product_density(options, product),
+    )
+    return litres * 1000.0
 
 
 def _parse_time(value: Any, default: str) -> time:
@@ -232,6 +303,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self._pump_seen: dict[str, tuple[datetime, bool | None]] = {}
         self.geometry = geometry_from_options(self.options)
         self.acid_product = acid_product_from_options(self.options)
+        self.chlorine_product = chlorine_product_from_options(self.options)
         self.learned_volume = LearnedVolume()
         self.boost = BoostManager(
             hass,
@@ -244,6 +316,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.probes = ProbeManager(hass, self)
         self.environment = EnvironmentManager(hass, self)
         self.smart = SmartManager(hass, self)
+        self.learning = DoseLearning(hass, self)
+        self.dosing.controller.sizer = self.learning.sizer
 
         self.pump_running: bool | None = None
         self.pump_running_since: datetime | None = None
@@ -255,7 +329,15 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     # --- settings ----------------------------------------------------------
     def _capacity_ml(self, product: str) -> float:
-        return float(self.options[CAPACITY_KEYS[product]]) * 1000.0
+        return capacity_ml(self.options, product)
+
+    def density(self, product: str) -> float | None:
+        """Density of a product in g/mL (None: a dry one, counted in grams)."""
+        return product_density(self.options, product)
+
+    def amount_ml(self, product: str, amount: float, unit: str) -> float:
+        """An amount of a product given in mL, L or kg, as mL."""
+        return to_ml(amount, unit, self.density(product))
 
     @property
     def pump_running_entity(self) -> str | None:
@@ -313,6 +395,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.dosing.load(data.get("dosing"))
         self.probes.load(data.get("probes"))
         self.smart.load(data.get("smart"))
+        self.learning.load(data.get("dose_learning"))
 
     def _data_to_save(self) -> StoredData:
         return {
@@ -330,6 +413,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "dosing": self.dosing.as_dict(),
             "probes": self.probes.as_dict(),
             "smart": self.smart.as_dict(),
+            "dose_learning": self.learning.as_dict(),
         }
 
     def _target_settings(self) -> dict[str, Any]:
@@ -391,6 +475,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.dosing.evaluate(now, local.date())
         self.probes.evaluate(now, local.date())
         self.environment.evaluate(now, local.date())
+        self.learning.evaluate(now)
         self.smart.evaluate(now, day)
         self._update_target(now, day, local)
         self._update_urgency(now)
@@ -616,11 +701,15 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         cyanuric, cyanuric_assumed, _ = self.water_test(
             REFERENCE_CYANURIC_ACID, DEFAULT_CYANURIC_ACID
         )
-        product = self.acid_product
+        # With the learned ratio when it is in use; else as configured.
+        product = self.learning.acid_product(now)
+        ratio = self.learning.ratio(PRODUCT_ACID, now)
         result: dict[str, Any] = {
             "value": None,
             "reason": None,
             "unit": product.unit,
+            "ratio": "learned" if ratio.learned else "configured",
+            "equivalents_per_unit": round(product.equivalents_per_unit, 3),
             "add_now": None,
             "ph_from": ph,
             "ph_target": target,
@@ -652,9 +741,117 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         result["add_now"] = round(amount / 20.0) * 10.0
         return result
 
+    def chlorine_ageing(self, today: date | None = None) -> float:
+        """Share of its labelled strength the chlorine bottle still has.
+
+        An approximation, and only for sodium hypochlorite whose date of
+        manufacture was given with the new bottle; 1 otherwise.
+        """
+        return ageing_factor(
+            self.chlorine_product,
+            self.bottles[PRODUCT_CHLORINE].manufactured_on,
+            today or dt_util.now().date(),
+            self.environment.value("air_temperature"),
+        )
+
+    def free_chlorine(
+        self, now: datetime | None = None
+    ) -> tuple[float | None, str | None, str | None]:
+        """Free chlorine known now: value, when it was measured and its source.
+
+        A recent reference reading (a kit or a photometer), else a chlorine
+        probe. The ORP alone does not tell the free chlorine.
+        """
+        now = now or dt_util.utcnow()
+        reference = self.probes.references.get(REFERENCE_FREE_CHLORINE)
+        max_age = timedelta(hours=float(self.options[CONF_FREE_CHLORINE_MAX_AGE]))
+        if reference is not None:
+            at = datetime.fromisoformat(reference["at"])
+            if now - at <= max_age:
+                return float(reference["value"]), reference["at"], "reference"
+        probe = self.probes.secondary_chlorine()
+        if probe is not None:
+            return probe, now.isoformat(), "probe"
+        return None, None, None
+
+    def suggested_chlorine(self) -> dict[str, Any]:
+        """Chlorine that takes the pool to its free chlorine target.
+
+        ``value`` is in the unit of the product (mL, or grams for a dry
+        one); None with a ``reason`` when the volume of the pool or the free
+        chlorine is not known. It only informs: nothing is dosed from here.
+        """
+        now = dt_util.utcnow()
+        volume, source = self.pool_volume()
+        free, measured_at, free_source = self.free_chlorine(now)
+        target = float(self.options[CONF_FREE_CHLORINE_TARGET])
+        product = self.learning.chlorine_product(now)
+        ratio = self.learning.ratio(PRODUCT_CHLORINE, now)
+        ageing = self.chlorine_ageing()
+        manufactured = self.bottles[PRODUCT_CHLORINE].manufactured_on
+        ph = self.dosing.values.get(PRODUCT_ACID)
+        warnings: list[str] = []
+        if ageing < AGED_WARNING:
+            warnings.append("aged_product")
+        if ph is not None and ph >= float(self.options[CONF_CHLORINE_MAX_PH]):
+            warnings.append("ph_high")
+        result: dict[str, Any] = {
+            "value": None,
+            "reason": None,
+            "unit": product.unit,
+            "add_now": None,
+            "free_chlorine": free,
+            "free_chlorine_target": target,
+            "free_chlorine_measured_at": measured_at,
+            "free_chlorine_source": free_source,
+            "volume_m3": None if volume is None else round(volume, 1),
+            "volume_source": source,
+            "chlorine_type": product.chlorine_type,
+            "concentration": product.strength,
+            "concentration_now": round(product.strength * ageing, 1),
+            "manufactured_on": manufactured.isoformat() if manufactured else None,
+            "ratio": "learned" if ratio.learned else "configured",
+            "warnings": warnings,
+        }
+        if volume is None:
+            result["reason"] = REASON_NO_VOLUME
+            return result
+        if free is None:
+            result["reason"] = REASON_NO_FREE_CHLORINE
+            return result
+        amount = chlorine_dose(product, volume, free, target, ageing)
+        # Rounded to what can be measured out: 10 mL or 10 g.
+        result["value"] = round(amount / 10.0) * 10.0
+        result["add_now"] = round(amount / 20.0) * 10.0
+        return result
+
+    def bottle_attributes(self, product: str) -> dict[str, Any]:
+        """The bottle in litres and in kilos, and its unconfirmed doses."""
+        bottle = self.bottles[product]
+        density = self.density(product)
+        attributes: dict[str, Any] = {
+            "capacity_ml": round(bottle.capacity_ml),
+            "capacity_kg": _rounded(to_kg(bottle.capacity_ml, density), 2),
+            "remaining_kg": _rounded(to_kg(bottle.remaining_ml, density), 2),
+            "density": density,
+            "unconfirmed_ml": round(bottle.unconfirmed_ml, 1),
+            "unconfirmed_doses": list(bottle.unconfirmed),
+        }
+        if product == PRODUCT_CHLORINE:
+            ageing = self.chlorine_ageing()
+            attributes["manufactured_on"] = (
+                bottle.manufactured_on.isoformat() if bottle.manufactured_on else None
+            )
+            attributes["concentration"] = self.chlorine_product.strength
+            attributes["concentration_now"] = round(
+                self.chlorine_product.strength * ageing, 1
+            )
+        return attributes
+
     @callback
     def on_dose_assessed(self, product: str, event: dict[str, Any]) -> None:
         """A dose was checked: learn the flow of the pump and the volume."""
+        self.learning.on_assessment(product, event)
         seconds = event.get("dose_seconds")
         dosed = event.get("dose_ml")
         if seconds and dosed and self.dosing.has_bottle(product):
@@ -701,6 +898,44 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 translation_key=ISSUE_GEOMETRY,
                 translation_placeholders={"name": self.config_entry.title},
                 data={"entry_id": entry_id},
+            )
+        product_issue = f"{ISSUE_ACID_PRODUCT}_{entry_id}"
+        if self.options.get(CONF_ACID_PRODUCT_CONFIRMED, True):
+            ir.async_delete_issue(self.hass, DOMAIN, product_issue)
+        else:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                product_issue,
+                is_fixable=True,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_ACID_PRODUCT,
+                translation_placeholders={"name": self.config_entry.title},
+                data={"entry_id": entry_id},
+            )
+        now = dt_util.utcnow()
+        for product in PRODUCTS:
+            ratio_issue = f"{ISSUE_LEARNED_RATIO}_{product}_{entry_id}"
+            far = self.learning.differs(product, now)
+            if far is None:
+                ir.async_delete_issue(self.hass, DOMAIN, ratio_issue)
+                continue
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                ratio_issue,
+                is_fixable=True,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_LEARNED_RATIO,
+                translation_placeholders={
+                    "name": self.config_entry.title,
+                    "product": text(self.hass, f"product_{product}"),
+                    "percent": f"{far * 100.0:+.0f}",
+                    "limit": f"{self.learning.max_deviation * 100.0:.0f}",
+                },
+                data={"entry_id": entry_id, "product": product},
             )
         learned_issue = f"{ISSUE_LEARNED_VOLUME}_{entry_id}"
         configured, _ = self.geometry.volume()
@@ -766,10 +1001,19 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         )
 
     # --- actions -----------------------------------------------------------
-    async def async_new_bottle(self, product: str, consumed_ml: float = 0.0) -> None:
+    async def async_new_bottle(
+        self,
+        product: str,
+        consumed_ml: float = 0.0,
+        manufactured_on: date | None = None,
+    ) -> None:
         """A new bottle was fitted."""
-        self.bottles[product].replace(dt_util.now().date(), consumed_ml)
+        self.bottles[product].replace(
+            dt_util.now().date(), consumed_ml, manufactured_on
+        )
         self.dosing.resume(product)
+        # It may hold another product: what was learned is trusted less.
+        self.learning.on_new_bottle(product)
         await self.async_save_now()
         self.async_evaluate()
 
@@ -778,9 +1022,18 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         product: str,
         consumed_ml: float | None = None,
         remaining_ml: float | None = None,
+        refund_unconfirmed: bool | None = None,
     ) -> None:
-        """Correct what a bottle holds; statistics and learning stay."""
-        self.bottles[product].adjust(consumed_ml=consumed_ml, remaining_ml=remaining_ml)
+        """Correct what a bottle holds; statistics and learning stay.
+
+        ``refund_unconfirmed`` settles the doses that were counted but had
+        no effect: True gives them back to the bottle, False keeps them
+        counted; None leaves them as they are.
+        """
+        bottle = self.bottles[product]
+        if refund_unconfirmed is not None:
+            bottle.settle_unconfirmed(refund_unconfirmed)
+        bottle.adjust(consumed_ml=consumed_ml, remaining_ml=remaining_ml)
         await self.async_save_now()
         self.async_evaluate()
 
@@ -844,6 +1097,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """Manual readings from a test kit or a photometer."""
         for kind, value in readings.items():
             self.probes.reference(kind, value)
+            self.learning.on_reference(kind, value, dt_util.utcnow())
         await self.async_save_now()
         self.async_evaluate()
 
@@ -851,6 +1105,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """Forget everything learned: the pool model and the dose responses."""
         self.smart.reset()
         self.dosing.controller.reset_learning()
+        self.learning.reset()
         self.learned_volume.reset()
         for flow_rate in self.flow_rates.values():
             flow_rate.samples.clear()

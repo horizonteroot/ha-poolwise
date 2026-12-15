@@ -1,6 +1,6 @@
 /** poolwise-card: the state of the pool at a glance. */
 
-import { css, html, nothing, svg, type TemplateResult } from "lit";
+import { css, html, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 
 import { PoolWiseBase } from "./base";
 import {
@@ -15,8 +15,9 @@ import {
   usable,
   valueAt,
 } from "./data";
+import { reducedMotion, sampleFrames, slowDevice } from "./device";
 import { num, t, type TextKey } from "./i18n";
-import { gapFallback, sized, themeStyles } from "./styles";
+import { gapFallback, sized, themeStyles, unblurred } from "./styles";
 import type {
   DosingAnimation,
   HassEntity,
@@ -36,6 +37,8 @@ const HISTORY_EVERY = 5 * 60 * 1000;
 const DOSING_STATES = new Set(["dosing", "dose_requested"]);
 /** How long the pill of the last dose stays after it ends. */
 const LAST_DOSE_SHOWN = 30 * MINUTE;
+/** A dashboard that is still loading drops frames: the water is not judged before this. */
+const SETTLE_MS = 3000;
 const PRODUCTS: Product[] = ["acid", "chlorine"];
 /** Fixed pools of particles: never created or destroyed while dosing. */
 const BUBBLES = [0, 1, 2, 3, 4, 5, 6];
@@ -83,44 +86,8 @@ interface DoseView {
   last?: Record<string, any>;
 }
 
-const reducedMotion = (): boolean =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/**
- * Whether this device looks too slow for the animations: few cores, or slow
- * frames measured once, for two seconds, the first time a dose is animated.
- */
-let slowDevice: boolean | undefined =
-  typeof navigator !== "undefined" &&
-  typeof navigator.hardwareConcurrency === "number" &&
-  navigator.hardwareConcurrency <= 4
-    ? true
-    : undefined;
-let sampling = false;
-const SAMPLE_MS = 2000;
-const SLOW_FRAME_MS = 40;
-
-function sampleFrames(done: (slow: boolean) => void): void {
-  if (sampling || slowDevice !== undefined) return;
-  sampling = true;
-  let frames = 0;
-  let first = 0;
-  const step = (time: number): void => {
-    if (!first) first = time;
-    frames++;
-    if (time - first < SAMPLE_MS) {
-      window.requestAnimationFrame(step);
-      return;
-    }
-    sampling = false;
-    // A page in the background gets no frames: that says nothing.
-    if (document.hidden) return;
-    slowDevice = (time - first) / Math.max(frames - 1, 1) > SLOW_FRAME_MS;
-    done(slowDevice);
-  };
-  window.requestAnimationFrame(step);
-}
+/** What the pump pill offers when pressed. */
+type PumpAction = "start" | "cancel" | "reason";
 
 function clock(time: number): string {
   const date = new Date(time);
@@ -181,7 +148,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     _logging: { state: true },
     _logValue: { state: true },
     _logError: { state: true },
-    _slow: { state: true },
+    _pump: { state: true },
+    _pumpError: { state: true },
   };
 
   private _history: {
@@ -198,12 +166,16 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   private _logging: Product | null = null;
   private _logValue = "";
   private _logError = false;
-  private _slow = slowDevice === true;
+  /** What the open dialog of the pump pill is about. */
+  private _pump: PumpAction | null = null;
+  private _pumpError = false;
   /** Whether a dose is being animated: set while drawing, read after it. */
   private _animating = false;
   private _onVisibility = (): void => this._syncVisible();
   private _fetching = false;
   private _timer?: number;
+  private _settle?: number;
+  private _settled = false;
   private _observer?: IntersectionObserver;
 
   protected breakpoints = { wide: 620, narrow: 380 };
@@ -245,20 +217,37 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     }
     document.addEventListener("visibilitychange", this._onVisibility);
     this._syncVisible();
+    this._settled = false;
+    this._settle = window.setTimeout(() => {
+      this._settled = true;
+      this.requestUpdate();
+    }, SETTLE_MS);
   }
 
-  protected updated(): void {
-    // The first dose animated on this device: is it fast enough for it? A
-    // card told to keep its level does not ask.
-    if (
-      this._animating &&
-      this._visible &&
-      slowDevice === undefined &&
-      this._config?.force_animation !== true
-    ) {
-      sampleFrames((slow) => {
-        if (slow) this._slow = true;
-      });
+  protected willUpdate(changed: PropertyValues): void {
+    super.willUpdate(changed);
+    // The dialog of the pump pill does not outlive what it was asking.
+    if (this._pump && this._pumpAction() !== this._pump) this._pump = null;
+  }
+
+  protected updated(changed: PropertyValues): void {
+    // Is this device fast enough for what moves? Asked once the card has
+    // settled, while the water moves with the effects left to the card, and
+    // the first time a dose is animated; a card told to keep its levels does
+    // not ask.
+    const water =
+      this._settled &&
+      this._show("show_pool") &&
+      this.effects() === "full" &&
+      this._config?.background_effects !== "full";
+    const dose = this._animating && this._config?.force_animation !== true;
+    if (this._visible && this._pool && (water || dose)) sampleFrames(this._animating);
+    // The dialog takes the focus, on the button that changes nothing, and
+    // gives it back to the pill.
+    if (changed.has("_pump")) {
+      const target = this._pump ? ".pump-dialog .back" : changed.get("_pump") ? "button.pump-chip" : null;
+      const node = target ? this.renderRoot.querySelector<HTMLElement>(target) : null;
+      if (node) node.focus();
     }
   }
 
@@ -271,6 +260,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.clearInterval(this._timer);
+    window.clearTimeout(this._settle);
     this._observer?.disconnect();
     document.removeEventListener("visibilitychange", this._onVisibility);
   }
@@ -407,7 +397,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     if (reducedMotion()) {
       return { level: "simple", still: true };
     }
-    if ((this._slow || slowDevice === true) && this._config?.force_animation !== true) {
+    if ((this._slow || slowDevice() === true) && this._config?.force_animation !== true) {
       if (level === "full") level = "simple";
       else still = true;
     }
@@ -463,6 +453,120 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
 
   private _toggleDetail(product: Product): void {
     this._detail = this._detail === product ? null : product;
+    if (this._detail) this._pump = null;
+  }
+
+  /**
+   * What pressing the pump pill offers: a boost when the pump is stopped,
+   * cancelling the boost under way, or why the pump runs. The pump is never
+   * switched off from here: by hand, that would block the filtration of the
+   * day.
+   */
+  private _pumpAction(): PumpAction | null {
+    if (!this._show("show_pump_button")) return null;
+    if (this.on("boost_active") === true && this.eid("cancel_boost")) return "cancel";
+    const running = this.on("pump_running");
+    if (running === true) return "reason";
+    if (running === false && this.eid("boost")) return "start";
+    return null;
+  }
+
+  private _togglePump(): void {
+    this._pumpError = false;
+    this._pump = this._pump ? null : this._pumpAction();
+    if (this._pump) this._detail = null;
+  }
+
+  private _pumpKey(event: KeyboardEvent): void {
+    if (event.key === "Escape" || event.key === "Esc") {
+      event.stopPropagation();
+      this._pump = null;
+    }
+  }
+
+  /** The confirmed action of the pump dialog: the boost buttons of PoolWise. */
+  private _confirmPump(): void {
+    const action = this._pump;
+    if (!this.hass || !action || action === "reason" || action !== this._pumpAction()) return;
+    const entityId = this.eid(action === "cancel" ? "cancel_boost" : "boost");
+    if (!entityId) return;
+    this._pumpError = false;
+    Promise.resolve(this.hass.callService("button", "press", { entity_id: entityId }))
+      .then(() => {
+        if (this._pump === action) this._pump = null;
+      })
+      .catch(() => {
+        this._pumpError = true;
+      });
+  }
+
+  /** "2 h" for the boost duration, null when it is not known. */
+  private _boostHours(): string | null {
+    const duration = this.value("boost_duration");
+    return duration === null ? null : num(this._lang, duration, duration % 1 ? 1 : 0);
+  }
+
+  /** Time left of the boost under way: "1 h 20 min", or "" when not known. */
+  private _boostLeft(): string {
+    const end = this.entity("boost_end")?.state;
+    if (this.on("boost_active") !== true || !end) return "";
+    const minutes = Math.max(0, Math.round((Date.parse(end) - Date.now()) / 60000));
+    if (!Number.isFinite(minutes)) return "";
+    return minutes >= 60
+      ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`
+      : `${minutes} min`;
+  }
+
+  /** The confirmation of the pump pill, or why the pump is running. */
+  private _renderPumpDialog(pumpText: string): TemplateResult | typeof nothing {
+    const action = this._pump;
+    if (!action) return nothing;
+    const lang = this._lang;
+    let title: string;
+    let body: TemplateResult;
+    let confirm: string | null = null;
+    if (action === "start") {
+      const hours = this._boostHours();
+      title = hours !== null ? t(lang, "pump_start_question", { hours }) : t(lang, "pump_start_question_plain");
+      body = html`<p class="note">${t(lang, "pump_start_note")}</p>`;
+      confirm = t(lang, "pump_start");
+    } else if (action === "cancel") {
+      const left = this._boostLeft();
+      title = t(lang, "pump_cancel_question");
+      body = html`<p class="note">
+        ${left ? html`${t(lang, "boost_left", { time: left })}. ` : nothing}${t(lang, "pump_cancel_note")}
+      </p>`;
+      confirm = t(lang, "boost_cancel");
+    } else {
+      const status = this.stateText("filtration_status");
+      const explanation = this.entity("explanation");
+      const reason = explanation ? String(explanation.attributes.text || explanation.state) : "";
+      title = status ? `${pumpText} · ${status}` : pumpText;
+      body = html`${reason ? html`<p class="reason">${reason}</p>` : nothing}
+        <p class="note">${t(lang, "pump_reason_note")}</p>`;
+    }
+    return html`<div
+      class="pump-dialog ${action}"
+      role="dialog"
+      aria-label=${title}
+      @keydown=${this._pumpKey}
+    >
+      <div class="dialog-body">
+        <b>${title}</b>
+        ${body}
+        ${this._pumpError ? html`<p class="failed">${this._alarmIcon()}${t(lang, "pump_failed")}</p>` : nothing}
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="dialog-button back" @click=${() => (this._pump = null)}>
+          ${t(lang, confirm ? "pump_back" : "pump_close")}
+        </button>
+        ${confirm
+          ? html`<button type="button" class="dialog-button confirm" @click=${this._confirmPump}>
+              ${confirm}
+            </button>`
+          : nothing}
+      </div>
+    </div>`;
   }
 
   /** The pill of a product: progress, the last dose, or the no-flow alarm. */
@@ -600,22 +704,19 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       PRODUCTS.some((product) => doses[product].kind === "dosing" || doses[product].kind === "no_flow");
     const [light, mid, deep] = waterColours(water);
     const boostActive = this.on("boost_active") === true;
-    const boostEnd = this.entity("boost_end")?.state;
-    const duration = this.value("boost_duration");
-    let left = "";
-    if (boostActive && boostEnd) {
-      const minutes = Math.max(0, Math.round((Date.parse(boostEnd) - Date.now()) / 60000));
-      left =
-        minutes >= 60
-          ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`
-          : `${minutes} min`;
-    }
+    const hours = this._boostHours();
+    const left = this._boostLeft();
     const pumpText =
       running === true
         ? t(lang, "pump_on")
         : running === false
           ? t(lang, "pump_off")
           : t(lang, "pump_unknown");
+    const fan = html`<svg class="fan ${running ? "spin" : ""}" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm.500-9c4.500 0 4.600 3.600 2.200 4.800-1 .500-1.400 1.600-1.600 2.500.400.200.800.500 1.100.900 3.700-2 7.700-1.200 7.700 2.300 0 4.500-3.600 4.600-4.800 2.200-.500-1-1.600-1.400-2.500-1.600-.200.400-.500.800-.900 1.100 2 3.700 1.200 7.700-2.300 7.700-4.500 0-4.600-3.600-2.200-4.800 1-.500 1.400-1.600 1.600-2.500-.400-.200-.800-.500-1.100-.900-3.700 2-7.700 1.200-7.700-2.300 0-4.500 3.600-4.600 4.800-2.200.500 1 1.600 1.400 2.500 1.600.200-.400.500-.800.900-1.100-2-3.700-1.200-7.700 2.300-7.700z"
+      />
+    </svg>`;
     return html`<div
       class="pool ${running ? "running" : ""}"
       style="--pw-water-light:${light};--pw-water-mid:${mid};--pw-water-deep:${deep}"
@@ -669,14 +770,17 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         <div class="pool-bottom">
           ${PRODUCTS.map((product) => this._renderDetail(product, doses[product]))}
           <div class="pool-actions">
-            <span class="chip ${running ? "accent" : ""} pump-chip">
-              <svg class="fan ${running ? "spin" : ""}" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm.500-9c4.500 0 4.600 3.600 2.200 4.800-1 .500-1.400 1.600-1.600 2.500.400.200.800.500 1.100.900 3.700-2 7.700-1.200 7.700 2.300 0 4.500-3.600 4.600-4.800 2.200-.500-1-1.600-1.400-2.500-1.600-.200.400-.500.800-.900 1.100 2 3.700 1.200 7.700-2.300 7.700-4.500 0-4.600-3.600-2.200-4.800 1-.500 1.400-1.600 1.600-2.500-.400-.200-.800-.500-1.100-.900-3.700 2-7.700 1.200-7.700-2.300 0-4.500 3.600-4.600 4.800-2.200.500 1 1.600 1.400 2.500 1.600.200-.400.500-.800.900-1.100-2-3.700-1.200-7.700 2.300-7.700z"
-                />
-              </svg>
-              ${pumpText}
-            </span>
+            ${this._pumpAction()
+              ? html`<button
+                  type="button"
+                  class="chip ${running ? "accent" : ""} pump-chip"
+                  aria-haspopup="dialog"
+                  aria-expanded=${this._pump !== null}
+                  @click=${this._togglePump}
+                >
+                  ${fan}${pumpText}
+                </button>`
+              : html`<span class="chip ${running ? "accent" : ""} pump-chip">${fan}${pumpText}</span>`}
             ${PRODUCTS.map((product) => this._renderPill(product, doses[product]))}
             <button
               class="boost ${boostActive ? "active" : ""}"
@@ -689,8 +793,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
               <span>
                 ${boostActive
                   ? t(lang, "boost_cancel")
-                  : duration !== null
-                    ? t(lang, "boost_start", { hours: num(lang, duration, duration % 1 ? 1 : 0) })
+                  : hours !== null
+                    ? t(lang, "boost_start", { hours })
                     : t(lang, "boost")}
                 ${boostActive && left
                   ? html`<small>${t(lang, "boost_left", { time: left })}</small>`
@@ -699,6 +803,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             </button>
           </div>
         </div>
+        ${this._renderPumpDialog(pumpText)}
       </div>
     </div>`;
   }
@@ -889,16 +994,18 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
 
   /**
    * A product dosed by hand (no peristaltic pump): what to pour, from the
-   * suggestion of the integration (acid only), and a small form to log what
-   * was poured.
+   * suggestion of the integration (an older one has none for chlorine, and
+   * nothing is said while it is unknown), and a small form to log what was
+   * poured.
    */
   private _renderManual(product: Product): TemplateResult | typeof nothing {
     if (this._hasPump(product)) return nothing;
     const lang = this._lang;
     const name = t(lang, product).toLowerCase();
-    const suggestion = product === "acid" ? this.entity("acid_suggested_dose") : undefined;
-    const unit = suggestion?.attributes.unit === "g" ? "g" : "mL";
-    const amount = product === "acid" ? this.value("acid_suggested_dose") : null;
+    const suggestion = this.entity(`${product}_suggested_dose`);
+    const unit =
+      (suggestion?.attributes.unit ?? suggestion?.attributes.unit_of_measurement) === "g" ? "g" : "mL";
+    const amount = this.value(`${product}_suggested_dose`);
     const half = Number(suggestion?.attributes.add_now);
     let advice: TemplateResult | typeof nothing = nothing;
     if (amount !== null && amount > 0) {
@@ -1119,6 +1226,13 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     // transform, which the browser animates without laying anything out.
     const fill = (level / 100) * 40 + 4;
     const today = this.value(`${product}_dosed_today`);
+    // An older integration has neither the weight nor the unconfirmed doses.
+    const attributes = this.entity(`${product}_remaining`)?.attributes ?? {};
+    const weight =
+      typeof attributes.remaining_kg === "number" && Number.isFinite(attributes.remaining_kg)
+        ? attributes.remaining_kg
+        : null;
+    const unconfirmed = Number(attributes.unconfirmed_ml);
     return html`<div class="panel bottle ${product} ${low ? "low" : ""}">
       <svg viewBox="0 0 34 56" aria-hidden="true">
         <defs>
@@ -1142,10 +1256,18 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         </span>
         <span class="muted small">
           ${remaining !== null ? html`${num(lang, remaining / 1000, 1)} L` : "—"}
-          ${days !== null ? html` · ${t(lang, "days_left", { days: num(lang, days, 0) })}` : nothing}
+          ${weight !== null ? html` · ${num(lang, weight, 1)} kg` : nothing}
+          ${days !== null
+            ? html` · <span class="nowrap">${t(lang, "days_left", { days: num(lang, days, 0) })}</span>`
+            : nothing}
         </span>
         ${today !== null && today > 0
           ? html`<span class="muted small">+${num(lang, today, 0)} mL</span>`
+          : nothing}
+        ${Number.isFinite(unconfirmed) && unconfirmed > 0
+          ? html`<span class="unconfirmed bad-text small">
+              ${this._alarmIcon()}${t(lang, "bottle_unconfirmed", { amount: this._amount(unconfirmed) })}
+            </span>`
           : nothing}
       </div>
     </div>`;
@@ -1295,6 +1417,28 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       .caustics {
         animation: pw-shimmer 7s ease-in-out infinite alternate;
         mix-blend-mode: screen;
+      }
+      /* Light effects: one wave layer moves, slowly and a few steps a second,
+         so that most frames have nothing new to paint; the rest stands still. */
+      :host([effects="light"]) .wave,
+      :host([effects="light"]) .caustics,
+      :host([effects="off"]) .wave,
+      :host([effects="off"]) .caustics,
+      :host([effects="off"]) .running .streak,
+      :host([effects="off"]) .fan.spin {
+        animation-name: none;
+        will-change: auto;
+      }
+      :host([effects="light"]) .wave.w2 {
+        animation-name: pw-drift;
+        animation-duration: calc(var(--pw-wave) * 6);
+        animation-timing-function: steps(120);
+      }
+      :host([effects="light"]) .running .streak {
+        animation-timing-function: steps(5);
+      }
+      :host([effects="light"]) .fan.spin {
+        animation-timing-function: steps(8);
       }
       @keyframes pw-shimmer {
         from {
@@ -1583,6 +1727,83 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      button.pump-chip {
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.pump-chip:focus-visible,
+      .dialog-button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+      }
+      /* The dialog of the pump pill, over the whole pool. */
+      .pump-dialog {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        bottom: 8px;
+        left: 8px;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        box-sizing: border-box;
+        padding: 10px 12px;
+        border-radius: 12px;
+        font-size: 12.500px;
+        line-height: 1.350;
+        color: #fff;
+        background: rgba(4, 20, 36, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+      }
+      .dialog-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+      }
+      .dialog-body b {
+        display: block;
+        font-size: 14px;
+        font-weight: 650;
+      }
+      .dialog-body p {
+        margin: 4px 0 0;
+      }
+      .dialog-body .note {
+        opacity: 0.75;
+        font-size: 11.500px;
+      }
+      .dialog-body .failed {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        color: #fecdd3;
+      }
+      .dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        flex: none;
+      }
+      .dialog-button {
+        font: inherit;
+        font-size: 12.500px;
+        font-weight: 650;
+        padding: 6px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        cursor: pointer;
+      }
+      .dialog-button.confirm {
+        background: linear-gradient(135deg, rgba(40, 150, 190, 0.85), rgba(40, 96, 200, 0.85));
+      }
+      .pump-dialog.cancel .dialog-button.confirm {
+        background: linear-gradient(135deg, rgba(214, 150, 20, 0.9), rgba(214, 96, 20, 0.9));
       }
       .chip.dose.acid {
         color: var(--pw-acid-bright);
@@ -2172,6 +2393,20 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       .small {
         font-size: 12px;
       }
+      .nowrap {
+        white-space: nowrap;
+      }
+      /* Doses counted that had no effect on the water: said quietly. */
+      .unconfirmed {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .unconfirmed .alarm-icon {
+        width: 12px;
+        height: 12px;
+        animation: none;
+      }
       .chip.tiny {
         padding: 1px 7px;
         font-size: 10.500px;
@@ -2239,17 +2474,12 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         [".boost span small", "display:none"],
       ])}
       /* Without the blur behind them, the chips over the water need more body. */
-      @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-        .pool-actions .chip {
-          background: rgba(4, 20, 36, 0.78);
-        }
-        .boost {
-          background: linear-gradient(135deg, rgba(40, 150, 190, 0.85), rgba(40, 96, 200, 0.85));
-        }
-        .boost.active {
-          background: linear-gradient(135deg, rgba(214, 150, 20, 0.9), rgba(214, 96, 20, 0.9));
-        }
-      }
+      ${unblurred([
+        [".pool-actions .chip", "background:rgba(4,20,36,0.78)"],
+        [".pool-actions .chip.bad", "background:rgba(110,14,32,0.82)"],
+        [".boost", "background:linear-gradient(135deg,rgba(40,150,190,0.85),rgba(40,96,200,0.85))"],
+        [".boost.active", "background:linear-gradient(135deg,rgba(214,150,20,0.9),rgba(214,96,20,0.9))"],
+      ])}
       ${gapFallback([
         [".water-temp > * + *", "left", 4],
         [".pool-actions > * + *:not(.boost)", "left", 8],
@@ -2270,6 +2500,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         [".log label > * + *", "left", 6],
         [".small-button > svg", "right", 4],
         [".dose-detail > * + *", "left", 10],
+        [".pump-dialog > * + *", "top", 8],
+        [".dialog-actions > * + *", "left", 8],
+        [".dialog-body .failed > * + *", "left", 5],
+        [".unconfirmed > * + *", "left", 4],
       ])}
       @media (prefers-reduced-motion: reduce) {
         .wave,

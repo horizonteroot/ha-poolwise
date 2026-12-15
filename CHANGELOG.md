@@ -7,6 +7,100 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-15
+
+Products are described by their own data instead of by values fixed in the
+code, bottles are sized in kilograms, the pool teaches how much product it
+really needs, and the card gets a pump button and a cheap mode for slow
+tablets.
+
+### When updating
+
+- **Confirm your pH-minus product.** Nobody's product is changed by the
+  update. If yours was still the default (hydrochloric acid at 33 %) and you
+  never touched it, a repair asks you to confirm it or to choose the real
+  one: a commercial pH reducer is five to six times weaker, and the
+  suggested doses are wrong by that much with the wrong product.
+- **Check the size of your bottles.** Existing installations keep their
+  size in litres. New ones default to 23 kg. If your carboys are labelled in
+  kilograms, set the size and the unit in *Products and bottles*, with the
+  density of the data sheet.
+- The dose ratio learning starts in shadow: it shows what it learns and
+  changes no dose until you set `select.poolwise_dose_learning_mode` to
+  *Active*.
+- In automatic mode, with a pool volume configured, an acid correction now
+  gives 60 % of the dose worked out from the chemistry of the water (still
+  within the minimum, the maximum and the daily limit) instead of a dose
+  sized from the last responses.
+
+### Added
+
+- **Commercial pH reducer** as a type of pH-minus product, described by the
+  dosing rule of its label (*X L lower the pH by Y in Z m³*) and its
+  density. The rule is turned into equivalents of acid per mL at a reference
+  water (TA 100 ppm, down to pH 7.4, 25 °C): 1.91 meq/mL for the typical
+  rule of 3.25 L per 0.2 pH in 100 m³. See `docs/chemistry.md`.
+- **Chlorine product**: type (liquid sodium hypochlorite, calcium
+  hypochlorite, trichlor, dichlor), available chlorine and density.
+- **Suggested chlorine dose**, `sensor.poolwise_chlorine_suggested_dose`:
+  from the volume of the pool, the free chlorine target (1.5 ppm by default)
+  and a recent free chlorine reading; unknown, with its reason, without
+  one. Optional correction for the age of the bottle when the date of
+  manufacture is given with *New bottle*.
+- **Bottles in kilograms**: the size of a bottle in kg or L, converted with
+  the density of the product; the weight in the attributes of the bottle
+  sensors and on the card; `poolwise.new_bottle` and
+  `poolwise.adjust_bottle` take mL, L or kg (`unit`).
+- **Unconfirmed doses**: the volume of the doses counted without effect is
+  kept apart in the bottle, and `poolwise.adjust_bottle` can give it back
+  (`unconfirmed: refund`) or keep it counted.
+- **Learned dose ratio**: `sensor.poolwise_acid_response` now learns how
+  many mL lower the pH by 0.1, from each dose and from the balance of each
+  day, after taking out the natural drift of the pH and the alkaline effect
+  of the chlorine (both learned too), with forgetting, outlier clipping, a
+  confidence and the detection of sudden changes.
+  `select.poolwise_dose_learning_mode` (off, shadow, active),
+  `button.poolwise_<product>_accept_ratio`, a repair when the learned ratio
+  is far from the configured one, and a new *Dose ratio and learning*
+  section in the options. `sensor.poolwise_chlorine_response` learns the mV
+  of ORP per mL and, with reference readings of free chlorine, the ppm per
+  mL.
+- **Pump button on the status card**: the pump pill starts a boost, cancels
+  the one under way or explains why the pump runs, always after a
+  confirmation. Option `show_pump_button`.
+- **Background effects** on both cards, option `background_effects`
+  (`auto`, `full`, `light`, `off`), for devices that draw without a GPU.
+- The chart card shows how the learned response has evolved
+  (`show_ratio`).
+
+### Changed
+
+- No datum of a product is fixed in the code any more: choosing a type fills
+  its fields with typical values, all of them editable, and values edited by
+  hand are not replaced without a confirmation.
+- The default size of a bottle is 23 kg (it was 20 L); existing
+  installations keep theirs.
+- Two doses in a row without effect now block the automatic dosing of the
+  product whoever gave them: doses given by hand or by another automation
+  count too. The warning says the volume counted and points at the suction
+  tube and the priming of the bottle.
+- With a scale under the bottle, one dose is enough to block when the
+  weight says nothing left the bottle, and the warning does not blame the
+  suction when the weight says the liquid did leave.
+- An automatic acid dose is sized from the carbonate model and the dose
+  ratio, gives a share of it (60 % by default) and never aims below the low
+  end of the ideal band.
+- *New bottle* lowers the confidence in the learned ratio.
+
+### Fixed
+
+- Acid counted by the dosing pump while the suction tube took no liquid
+  (about 1.3 L in three doses that moved the pH from 8.47 to 8.43) is no
+  longer taken off the bottle for good, nor repeated without limit.
+- The waves and the blur of the status card kept a browser without a GPU
+  near 100 % CPU: on a slow device or an old Android WebView the card now
+  picks the light effects by itself.
+
 ## [0.7.0] - 2026-12-15
 
 The pool gets a shape and a volume, the acid a dose worked out from the
