@@ -116,6 +116,8 @@ const RESTART_PROBE = `(function () {
   if (!bubble || !wave || typeof bubble.getAnimations !== "function") return Promise.resolve(JSON.stringify({ skipped: true }));
   var a0 = bubble.getAnimations()[0];
   var w0 = wave.getAnimations()[0];
+  // Nothing is animated here (reduced motion, or a browser that lists none).
+  if (!a0 || !w0) return Promise.resolve(JSON.stringify({ skipped: true }));
   var t0 = a0.currentTime;
   var u0 = w0.currentTime;
   var id = "sensor.poolwise_acid_dose";
@@ -127,6 +129,8 @@ const RESTART_PROBE = `(function () {
     .then(function () {
       var a1 = bubble.getAnimations()[0];
       var w1 = wave.getAnimations()[0];
+      // The card stepped the animations down by itself (a slow machine).
+      if (!a1 || !w1) return JSON.stringify({ skipped: true });
       return JSON.stringify({
         sameNodes: root.querySelector(".dosing.flow .bubble") === bubble && root.querySelector(".wave") === wave,
         sameAnimations: a1 === a0 && w1 === w0,
@@ -137,7 +141,8 @@ const RESTART_PROBE = `(function () {
 })()`;
 
 async function probe(query, expression) {
-  const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}`;
+  const extra = bundle ? `&bundle=${encodeURIComponent(bundle)}` : "";
+  const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}${extra}`;
   const tab = await openTab();
   try {
     await tab.send("Runtime.enable");
@@ -147,6 +152,9 @@ async function probe(query, expression) {
       `the summary of ${query}`,
     );
     const answer = await tab.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (answer.result.exceptionDetails || typeof answer.result.result.value !== "string") {
+      throw new Error(`the probe of ${query} failed: ${JSON.stringify(answer.result.exceptionDetails || answer.result.result)}`);
+    }
     return JSON.parse(answer.result.result.value);
   } finally {
     await tab.close();
@@ -273,8 +281,8 @@ async function main() {
   check("dose marks from the dose log on the curves", charts.doseDrops > 0, charts.doseDrops);
   summary = await load("view=status&lang=es");
   check("in Spanish", card(summary, "poolwise-card").pills.join() === "Ácido 120/300 mL · 6 min", card(summary, "poolwise-card").pills);
-  const restart = await probe("view=status", RESTART_PROBE);
-  if (restart.skipped) console.log("  skip  state updates keep the animations (no Element.getAnimations here)");
+  const restart = await probe("view=status&force=1", RESTART_PROBE);
+  if (restart.skipped) console.log("  skip  state updates keep the animations (no running animations to compare here)");
   else {
     check(
       "a state update keeps the nodes and the running animations",
