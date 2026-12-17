@@ -35,6 +35,8 @@ const OLD_READING = 24 * HOUR;
 const HISTORY_EVERY = 5 * 60 * 1000;
 /** States of the chemistry sensors that mean a dose, for an integration without dose sensors. */
 const DOSING_STATES = new Set(["dosing", "dose_requested"]);
+/** States of a product in which a dose that ended may still be mixing. */
+const MIXING_STATES = new Set(["mixing", "pump_off", "waiting_flow"]);
 /** How long the pill of the last dose stays after it ends. */
 const LAST_DOSE_SHOWN = 30 * MINUTE;
 /** A dashboard that is still loading drops frames: the water is not judged before this. */
@@ -232,15 +234,15 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
 
   protected updated(changed: PropertyValues): void {
     // Is this device fast enough for what moves? Asked once the card has
-    // settled, while the water moves with the effects left to the card, and
-    // the first time a dose is animated; a card told to keep its levels does
-    // not ask.
+    // settled (never while the page is still loading), while the water moves
+    // with the effects left to the card, and the first time a dose is
+    // animated; a card told to keep its levels does not ask.
     const water =
       this._settled &&
       this._show("show_pool") &&
       this.effects() === "full" &&
       this._config?.background_effects !== "full";
-    const dose = this._animating && this._config?.force_animation !== true;
+    const dose = this._settled && this._animating && this._config?.force_animation !== true;
     if (this._visible && this._pool && (water || dose)) sampleFrames(this._animating);
     // The dialog takes the focus, on the button that changes nothing, and
     // gives it back to the pill.
@@ -569,14 +571,43 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     </div>`;
   }
 
+  /**
+   * The dose whose mixing a product is waiting for: when it ended, the
+   * minutes of flow left and whether they run (they do not with the pump
+   * stopped). Null when nothing is mixing, or on an older integration.
+   */
+  private _mixing(product: Product): { time: string; minutes: number; paused: boolean } | null {
+    const status = this.entity(`${product}_status`);
+    const dose = status?.attributes.mixing_dose;
+    if (!status || !dose || typeof dose !== "object") return null;
+    if (!MIXING_STATES.has(status.state)) return null;
+    const ended = Date.parse(dose.ended_at);
+    const minutes = Number(status.attributes.mixing_minutes_left);
+    if (!Number.isFinite(ended) || !Number.isFinite(minutes)) return null;
+    return {
+      time: clock(ended),
+      minutes: Math.max(Math.ceil(minutes), 0),
+      paused: status.attributes.mixing_paused === true,
+    };
+  }
+
   /** The pill of a product: progress, the last dose, or the no-flow alarm. */
   private _renderPill(product: Product, view: DoseView): TemplateResult | typeof nothing {
     const lang = this._lang;
-    if (view.kind === "idle") return nothing;
     const name = t(lang, product);
-    const attributes = view.sensor?.attributes ?? {};
     const open = this._detail === product;
     const click = (): void => this._toggleDetail(product);
+    // With no dose under way, a dose that is still mixing says so: which
+    // one, and how long is left, so that "mixing" is not read as "dosing".
+    const mixing = view.kind === "idle" || view.kind === "last" ? this._mixing(product) : null;
+    if (mixing) {
+      const key = mixing.paused ? "pill_paused" : mixing.minutes > 0 ? "pill_mixing" : "pill_settle";
+      return html`<button class="chip pill mixing ${product}" aria-expanded=${open} @click=${click}>
+        <span class="swatch ${product}"></span>${t(lang, key, { product: name, time: mixing.time, minutes: mixing.minutes })}
+      </button>`;
+    }
+    if (view.kind === "idle") return nothing;
+    const attributes = view.sensor?.attributes ?? {};
     if (view.kind === "no_flow") {
       return html`<button class="chip pill bad ${product}" aria-expanded=${open} @click=${click}>
         ${this._alarmIcon()}${t(lang, "dose_no_flow")} · ${name}
@@ -597,7 +628,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     const target = Number(attributes.target_ml);
     const minutes = Number(attributes.remaining_minutes);
     let text = name;
-    if (view.sensor && Number.isFinite(done)) {
+    // A volume that is not known yet (no counter, no flow rate) is not 0 mL.
+    if (view.sensor && attributes.volume_ml != null && Number.isFinite(done)) {
       text =
         attributes.target_ml != null && Number.isFinite(target) && target > 0
           ? t(lang, "dose_progress", { product: name, done: num(lang, done, 0), target: num(lang, target, 0) })
@@ -962,7 +994,12 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         </span>`;
       }
     }
-    const status = this.stateText(`${product}_status`);
+    let status = this.stateText(`${product}_status`);
+    const mixing = this._mixing(product);
+    if (mixing) {
+      const key = mixing.paused ? "mixing_paused" : mixing.minutes > 0 ? "mixing_wait" : "mixing_settle";
+      status = t(lang, key, { time: mixing.time, minutes: mixing.minutes });
+    }
     const blocked = this.on(`${product}_blocked`) === true;
     const alarm = this.on(`${probe}_alarm`) === true;
     // The pH is drawn in red: a reading out of its alarm limits says so with
@@ -986,7 +1023,9 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       ${this._show("show_sparklines") ? this._renderSparkline(points, settings) : nothing}
       <div class="gauge-status ${blocked || alarm ? "bad-text" : ""}">
         ${blocked || alarm ? this._alarmIcon() : html`<span class="swatch ${product}"></span>`}
-        <span class="ellipsis">${t(lang, product)}: ${blocked ? t(lang, "blocked") : (status ?? "—")}</span>
+        <span class=${mixing && !blocked ? "wrap" : "ellipsis"}
+          >${t(lang, product)}: ${blocked ? t(lang, "blocked") : (status ?? "—")}</span
+        >
       </div>
       ${this._renderManual(product)}
     </div>`;
@@ -1496,8 +1535,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         transform-origin: center;
         opacity: 0;
       }
+      /* Longhands on purpose, here and for the drops: the shorthand would
+         reset the delay of each bubble, set by a less specific rule below,
+         and they would all rise together in one clump. */
       .dosing.flow .bubble {
-        animation: pw-rise 2.600s ease-in infinite;
+        animation-name: pw-rise;
+        animation-duration: 2.600s;
+        animation-timing-function: ease-in;
+        animation-iteration-count: infinite;
       }
       .b1 {
         animation-delay: 0.350s;
@@ -1580,7 +1625,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         opacity: 0;
       }
       .dosing.on .drop {
-        animation: pw-drop 1.500s linear infinite;
+        animation-name: pw-drop;
+        animation-duration: 1.500s;
+        animation-timing-function: linear;
+        animation-iteration-count: infinite;
       }
       .drop.d1 {
         animation-delay: 0.300s;
@@ -1811,8 +1859,13 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       .chip.dose.chlorine {
         color: var(--pw-chlorine-bright);
       }
-      .pool-actions .chip.last {
+      .pool-actions .chip.last,
+      .pool-actions .chip.mixing {
         color: rgba(234, 247, 255, 0.78);
+      }
+      .chip.mixing .swatch {
+        display: inline-block;
+        margin-right: 6px;
       }
       .chip.last b {
         font-weight: 650;
@@ -2103,6 +2156,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      /* The sentence about the dose that is mixing is read whole. */
+      .gauge-status .wrap {
+        min-width: 0;
+        line-height: 1.300;
+      }
+      .gauge-status .swatch {
+        flex: none;
       }
       .swatch {
         width: 8px;

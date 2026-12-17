@@ -116,11 +116,11 @@ statistics), so no Home Assistant is needed. Query parameters:
 | `range` | `24h`, `7d`, `30d`, `1y` | `24h` |
 | `width` | width of the status card in pixels | `520` |
 | `now` | time of day shown, `HH:MM` | `13:40` |
-| `dose` | `progress` (acid 120/300 mL, 6 min left), `external` (started outside PoolWise, no target), `last` (last dose 15 min ago), `response` (the same, with its measured response), `no_flow` (dosing with the filtration pump stopped), `both` (acid in progress and an external chlorine dose), `none` | `progress` |
+| `dose` | `progress` (acid 120/300 mL, 6 min left), `external` (started outside PoolWise, no target), `unknown` (no volume reported yet), `mixing`, `mixing_paused` (pump stopped) and `mixing_settle` (a dose mixing), `last` (last dose 15 min ago), `response` (the same, with its measured response), `no_flow` (dosing with the filtration pump stopped), `both` (acid in progress and an external chlorine dose), `none` | `progress` |
 | `anim` | option `dosing_animation` of the status card: `off`, `simple`, `full` | `simple` |
 | `force` | `1`: option `force_animation` (no slow-device detection for the dose animations) | |
 | `effects` | option `background_effects` of both cards: `auto`, `full`, `light`, `off` | `auto` |
-| `device` | what the browser pretends to be, set before the bundle loads: `slow` (two cores), `fast` (eight cores), `webview` (eight cores and the user agent of an Android WebView with Chromium 80) | the real one |
+| `device` | what the browser pretends to be, set before the bundle loads: `slow` (two cores), `iphone` (four cores and the user agent of an iPhone), `fast` (eight cores), `webview` (eight cores and the user agent of an Android WebView with Chromium 80) | the real one |
 | `boost` | `1`: a boost under way, 80 minutes left | |
 | `pump_button` | `false`: option `show_pump_button` of the status card | |
 | `bottles` | `full` (volume and weight), `unconfirmed` (also 1.3 L of chlorine counted without effect), `legacy` (an older integration: volume only) | `full` |
@@ -164,8 +164,9 @@ trail where it enters the water). They animate only `transform` and
 class); with no dose under way they have no animation at all, and they are
 paused while the card is off screen or the tab is hidden. With
 `prefers-reduced-motion`, or on a device that looks slow (four cores or
-fewer, or slow frames in a two-second sample taken the first time a dose is
-animated), `full` drops to `simple` and `simple` keeps its bubbles still;
+fewer, except on iOS and iPadOS, where WebKit never reports more; or slow
+frames, by the median of a two-second sample taken the first time a dose is
+animated, once the card has settled), `full` drops to `simple` and `simple` keeps its bubbles still;
 `force_animation: true` skips the device detection, never the
 reduced-motion preference.
 

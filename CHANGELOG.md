@@ -7,6 +7,101 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-17
+
+A broken dose animation, a clearer text while a dose mixes, an urgency that
+looks ahead, and a way to take back doses that never reached the water.
+
+### When updating
+
+- Two new options in *Configure → Filtration*, both with a default that
+  needs no action: *Maximum extra hours for a chemical correction* (2 h) and
+  *Chemical correction hours from the grid* (on). With the second one off,
+  the extra hours are only added to the maximum hours, so SolarSplit gives
+  them on surplus alone.
+- `binary_sensor.poolwise_urgency` can now turn on earlier in the day: as
+  soon as the correction pending does not fit in the hours of today, not
+  only once those hours are done. Its new reason is `acid_capacity` or
+  `chlorine_capacity`.
+- The hours of today are worked out once more after the update, because the
+  filtration settings gained two fields.
+- Clear the cache of the browser or of the companion app if the dose
+  animation still looks as before: the card is one cached file.
+- If a dosing pump counted doses that never reached the water, see
+  `poolwise.discard_doses` below.
+
+### Fixed
+
+- **The bubbles of a dose rose in one clump.** Since 0.7.0 the rule that
+  switches the animation on (`.dosing.flow .bubble`) used the `animation`
+  shorthand, which also resets `animation-delay`; being more specific than
+  the rules that stagger the bubbles, it left all of them with no delay, so
+  they left the injector together, as one blob, and the return looked like a
+  couple of short strokes with nothing coming out. The drops of the `full`
+  level had the same fault. The staggering is back and a test in a real
+  browser checks that every bubble and every drop has its own delay. The
+  animation never depended on the target, the time left or the flow rate of
+  the dose: an external dose with no target animates like any other.
+- **Still bubbles on an iPhone or an iPad.** WebKit never reports more than
+  a few cores, so the card took every iPhone for a slow device and kept the
+  bubbles still. The number of cores is no longer used on iOS and iPadOS.
+- **A slow page load judged as a slow device.** The frames that decide it
+  are now sampled once the card has settled, and the median frame counts,
+  not the mean, so one long frame does not switch the animation off.
+- **"0 mL" in the pill of a dose with no volume yet.** A dose whose volume
+  the controller has not reported shows the product and the time only.
+- **Warnings at start-up with the controller offline.** A stop request that
+  failed because the controller was not connected logged a warning even with
+  no peristaltic pump running. It is now retried in silence, and warned once
+  if it still fails after two minutes; with a pump dosing or a stop under
+  way the warning is immediate, as before.
+
+### Added
+
+- **The dose that is mixing, and how long is left.** The status of a product
+  that waits for its dose to mix now names it: *Acid: waiting for the 12:19
+  dose to mix · ~50 min left*, in the pill over the water, under the gauge
+  and in `sensor.poolwise_explanation`. With the pump stopped it says that
+  *the mixing goes on when the pump starts*, because mixing time only counts
+  with flow. It works for doses started outside PoolWise too.
+  `sensor.poolwise_<product>_status` has the new attributes `mixing_dose`,
+  `mixing_minutes_left` and `mixing_paused`.
+- **Urgency when the correction does not fit in the day.** With a product in
+  automatic mode out of its band, PoolWise works out how many pump hours the
+  correction needs (one dose and its mixing time per cycle, the natural
+  drift on top, up to the daily limit) and compares them with the guaranteed
+  hours left. If they do not fit, the urgency turns on and the extra hours
+  are added to the day, up to the new maximum. The attributes of
+  `binary_sensor.poolwise_urgency` say how many: `extra_hours_needed`,
+  `extra_hours`, `extra_hours_maximum`, `extra_hours_from_grid` and
+  `corrections`, with the plan of each product.
+- **A hint when the loop alone would take days.** When the correction would
+  take more than three days at what fits in a day, the explanation says so
+  and suggests a manual dose: *At this rate the pH will take about 12 days
+  to reach 7.4 (1000 mL of acid a day fit in the filtration hours): consider
+  a manual dose of 2290 mL.*
+- **`poolwise.discard_doses`** (`product`, optional `start` and `end`):
+  marks the doses of a period as never given. They leave the dosed today
+  counter, the average consumption and the days left, the responses learned
+  from them are dropped and the pH or chlorine model is learned again from
+  the history without them. The bottle is not touched: use
+  `poolwise.adjust_bottle` for that. The action answers with what it did.
+- **`models` in `poolwise.reset_learning`**: `thermal`, `ph`, `chlorine`,
+  `filtration`, `acid_response`, `chlorine_response`. Empty resets
+  everything, as before.
+- **Possibly unprimed pump.** Doses in a row that do not move the reading at
+  all, with no scale saying that product left the bottle, are taken for a
+  peristaltic pump that lost its prime: the status gets the attribute
+  `possibly_unprimed`, the doses stay unconfirmed in the bottle and they
+  leave the consumption statistics and the model by themselves. They still
+  count against the daily limit.
+
+### Changed
+
+- The extra hour the chemistry could ask for once the guaranteed hours were
+  done is under the same maximum as the new extra hours.
+- The chart card does not draw discarded doses.
+
 ## [0.7.2] - 2026-12-17
 
 Three findings of a real test with the chlorine pump, two of them about the

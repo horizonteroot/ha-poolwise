@@ -21,14 +21,29 @@ export function oldWebView(userAgent: string = navigator.userAgent || ""): boole
 }
 
 /**
- * Whether this device looks too slow for the animations: few cores, or slow
- * frames measured for two seconds while something is animated. Undefined
- * until one of the two says so.
+ * WebKit on an iPhone or an iPad (every browser and the companion app there)
+ * reports a capped number of cores whatever the device: the count says
+ * nothing about it.
+ */
+export function cappedCores(
+  userAgent: string = navigator.userAgent || "",
+  touchPoints: number = navigator.maxTouchPoints || 0,
+): boolean {
+  if (/iPhone|iPad|iPod/i.test(userAgent)) return true;
+  // An iPad that asks for the desktop site says it is a Mac.
+  return /Macintosh/i.test(userAgent) && touchPoints > 1;
+}
+
+/**
+ * Whether this device looks too slow for the animations: few cores (where
+ * the count can be trusted), or slow frames measured for two seconds while
+ * something is animated. Undefined until one of the two says so.
  */
 let slow: boolean | undefined =
   typeof navigator !== "undefined" &&
   typeof navigator.hardwareConcurrency === "number" &&
-  navigator.hardwareConcurrency <= 4
+  navigator.hardwareConcurrency <= 4 &&
+  !cappedCores()
     ? true
     : undefined;
 /** Whether a sample was taken with a dose animated, the heaviest case. */
@@ -58,19 +73,24 @@ export function sampleFrames(dosing: boolean): void {
   if (sampling || slow === true) return;
   if (slow === false && (!dosing || sampledDosing)) return;
   sampling = true;
-  let frames = 0;
+  const frames: number[] = [];
   let first = 0;
+  let last = 0;
   const step = (time: number): void => {
     if (!first) first = time;
-    frames++;
+    else frames.push(time - last);
+    last = time;
     if (time - first < SAMPLE_MS) {
       window.requestAnimationFrame(step);
       return;
     }
     sampling = false;
     // A page in the background gets no frames: that says nothing.
-    if (document.hidden) return;
-    slow = (time - first) / Math.max(frames - 1, 1) > SLOW_FRAME_MS;
+    if (document.hidden || !frames.length) return;
+    // The typical frame, not the mean: a few long frames while the page is
+    // still loading or a state update is drawn do not make a device slow.
+    frames.sort((a, b) => a - b);
+    slow = frames[Math.floor(frames.length / 2)] > SLOW_FRAME_MS;
     if (dosing) sampledDosing = true;
     if (slow) listeners.forEach((listener) => listener());
   };

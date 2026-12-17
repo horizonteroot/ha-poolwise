@@ -31,6 +31,8 @@ from .const import (
     CONF_BOTTLE_LOW_DAYS,
     CONF_BOTTLE_LOW_MIN_HISTORY,
     CONF_BOTTLE_LOW_PERCENT,
+    CONF_CHEMISTRY_URGENCY_GRID,
+    CONF_CHEMISTRY_URGENCY_MAX_HOURS,
     CONF_CHLORINE_CONCENTRATION,
     CONF_CHLORINE_DENSITY,
     CONF_CHLORINE_MAX_PH,
@@ -84,6 +86,10 @@ from .const import (
     ISSUE_GEOMETRY,
     ISSUE_LEARNED_RATIO,
     ISSUE_LEARNED_VOLUME,
+    LEARNED_ACID_RESPONSE,
+    LEARNED_CHLORINE,
+    LEARNED_CHLORINE_RESPONSE,
+    LEARNED_PH,
     MAX_FLOW_RATE_KEYS,
     PROBE_PH,
     PROBES,
@@ -119,6 +125,7 @@ from .model.acid import (
 from .model.bottles import REASON_DAYS, Bottle, FlowRate
 from .model.chemistry import (
     ASSESSMENT_EFFECTIVE,
+    MIXING_STATUSES,
     MODE_AUTO,
     ORIGIN_AUTO,
     ORIGIN_LOGGED,
@@ -126,6 +133,7 @@ from .model.chemistry import (
     STATUS_DOSE_REQUESTED,
     STATUS_WOULD_DOSE,
 )
+from .model.correction import Correction
 from .model.filtration import (
     DailyTarget,
     FiltrationSettings,
@@ -135,7 +143,7 @@ from .model.filtration import (
     filtration_day,
 )
 from .model.geometry import PROFILE_SLOPE, PoolGeometry
-from .model.pool import MODE_SMART_SHADOW
+from .model.pool import MODE_SMART_SHADOW, MODELS as POOL_MODELS
 from .model.products import (
     ACID_DEFAULTS,
     CHLORINE_HYPOCHLORITE,
@@ -287,6 +295,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             away_hours=float(self.options[CONF_AWAY_HOURS]),
             recalc_delta=float(self.options[CONF_RECALC_DELTA]),
             smart_min_share=float(self.options[CONF_SMART_MIN_SHARE]) / 100.0,
+            chemistry_max_extra_hours=float(
+                self.options[CONF_CHEMISTRY_URGENCY_MAX_HOURS]
+            ),
+            chemistry_grid=bool(self.options[CONF_CHEMISTRY_URGENCY_GRID]),
         )
         self.day_start: time = _parse_time(
             self.options.get(CONF_DAY_START), DEFAULT_PARAMETERS[CONF_DAY_START]
@@ -330,6 +342,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.deadline: datetime | None = None
         self.urgency = False
         self.urgency_reasons: list[str] = []
+        self.corrections: dict[str, Correction] = {}
+        self.chemistry_hours_needed = 0.0
         self._loaded = False
 
     # --- settings ----------------------------------------------------------
@@ -516,13 +530,82 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def _update_urgency(self, now: datetime) -> None:
         reasons = self.dosing.circulation_reasons(now)
+        circulation = bool(reasons)
+        # A correction that does not fit in the hours of the day asks for
+        # more of them at once, so that whoever plans the pump knows in time.
+        self.corrections = self.dosing.corrections(now)
+        needed = 0.0
+        for product, correction in self.corrections.items():
+            if correction.fits:
+                continue
+            needed = max(needed, correction.extra_hours)
+            reasons.append(f"{product}_capacity")
+        self.chemistry_hours_needed = needed
         reasons.extend(self._forecast_urgency(now))
         self.urgency_reasons = reasons
         self.urgency = bool(reasons)
-        if any(not r.startswith("forecast") for r in reasons):
+        if needed > 0:
+            self.target.request_chemistry(needed, self.filtration_settings)
+        if circulation:
             self.target.request_circulation(
                 self.filtered_hours, self.filtration_settings
             )
+
+    def urgency_attributes(self) -> dict[str, Any]:
+        """Why the filtration is urgent and the extra hours it asks for."""
+        settings = self.filtration_settings
+        return {
+            "reasons": list(self.urgency_reasons),
+            "extra_hours_needed": self.chemistry_hours_needed,
+            "extra_hours": min(
+                self.target.chemistry_extra, settings.chemistry_max_extra_hours
+            ),
+            "extra_hours_maximum": settings.chemistry_max_extra_hours,
+            "extra_hours_from_grid": settings.chemistry_grid,
+            "corrections": {
+                product: {
+                    **correction.as_dict(),
+                    "slow": correction.slow,
+                    "manual_dose_ml": (
+                        self.manual_dose_for(product, correction)
+                        if correction.slow
+                        else None
+                    ),
+                }
+                for product, correction in self.corrections.items()
+            },
+        }
+
+    def manual_dose_for(self, product: str, correction: Correction) -> float:
+        """Manual dose worth giving when the loop alone would take too long.
+
+        Half of what is missing, as the suggested acid dose does: the rest
+        once the first half has mixed and the reading has been taken again.
+        """
+        if product == PRODUCT_ACID:
+            add_now = self.suggested_acid().get("add_now")
+            if add_now:
+                return float(add_now)
+        return float(round(correction.needed_ml / 2.0, -1))
+
+    def _explain_slow(self, product: str) -> str | None:
+        """Warn that a correction will take days at the rate of the loop."""
+        correction = self.corrections.get(product)
+        if correction is None or not correction.slow:
+            return None
+        hass = self.hass
+        probe = PRODUCT_PROBE[product]
+        settings = self.dosing.controller.settings[product]
+        return text(
+            hass,
+            "chem_slow" if correction.days is not None else "chem_slow_never",
+            probe=text(hass, f"probe_{probe}"),
+            product=text(hass, f"product_{product}"),
+            setpoint=number(hass, settings.setpoint, 2 if probe == PROBE_PH else 0),
+            days=number(hass, correction.days or 0.0, 0),
+            daily=number(hass, correction.daily_ml, 0),
+            volume=number(hass, self.manual_dose_for(product, correction), 0),
+        )
 
     def _forecast_urgency(self, now: datetime) -> list[str]:
         """Urgency because the model expects the chemistry to leave its range."""
@@ -1113,20 +1196,131 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         await self.async_save_now()
         self.async_evaluate()
 
-    async def async_reset_learning(self, import_history: bool = False) -> None:
-        """Forget everything learned: the pool model and the dose responses."""
-        self.smart.reset()
-        self.dosing.controller.reset_learning()
-        self.learning.reset()
-        self.learned_volume.reset()
-        for flow_rate in self.flow_rates.values():
-            flow_rate.samples.clear()
-        for health in self.probes.health.values():
-            health.settling = []
-        if import_history:
-            await self.smart.async_import_history()
+    async def async_reset_learning(
+        self, import_history: bool = False, models: list[str] | None = None
+    ) -> None:
+        """Forget what was learned: everything, or only some of the models.
+
+        ``models`` takes the names of ``LEARNED_MODELS``; empty or None is
+        everything, flow rates and settling times included.
+        """
+        if not models:
+            self.smart.reset()
+            self.dosing.controller.reset_learning()
+            self.learning.reset()
+            self.learned_volume.reset()
+            for flow_rate in self.flow_rates.values():
+                flow_rate.samples.clear()
+            for health in self.probes.health.values():
+                health.settling = []
+            if import_history:
+                await self.smart.async_import_history()
+            await self.async_save_now()
+            self.async_evaluate()
+            return
+        wanted = set(models)
+        pool_models = wanted & set(POOL_MODELS)
+        products = [
+            product
+            for product, name in (
+                (PRODUCT_ACID, LEARNED_ACID_RESPONSE),
+                (PRODUCT_CHLORINE, LEARNED_CHLORINE_RESPONSE),
+            )
+            if name in wanted
+        ]
+        if pool_models:
+            self.smart.reset(pool_models)
+        if products or LEARNED_PH in wanted:
+            self.dosing.controller.reset_learning(products)
+            self.learning.reset(products, drift=LEARNED_PH in wanted)
+        if PRODUCT_ACID in products:
+            # The learned volume of the pool comes from the acid response.
+            self.learned_volume.reset()
+        if import_history and pool_models:
+            await self.smart.async_import_history(models=pool_models)
+        _LOGGER.info("Learning reset: %s", ", ".join(sorted(wanted)))
         await self.async_save_now()
         self.async_evaluate()
+
+    async def async_discard_doses(
+        self,
+        product: str,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Mark the doses of a period as never given.
+
+        The controller counted them but the product never reached the water
+        (a pump that lost its prime). They leave PoolWise's own statistics
+        (dosed today, usual consumption, days left) and what was learned
+        from those days is worked out again without them. The bottle is not
+        touched: that is what "Adjust a bottle" is for.
+        """
+        now = dt_util.utcnow()
+        end = min(end, now) if end is not None else now
+        controller = self.dosing.controller
+        discarded = controller.discard_doses(product, start, end)
+        today = controller.states[product].day
+        by_day: dict[date, float] = {}
+        for dose in discarded:
+            started = datetime.fromisoformat(dose["started_at"])
+            day = dt_util.as_local(started).date()
+            by_day[day] = by_day.get(day, 0.0) + float(dose["volume_ml"] or 0.0)
+        volume = self._discard_volumes(product, by_day, today=today)
+        samples = self.learning.discard(product, start, end)
+        # The model that learned from those volumes starts again from the
+        # history, read without them.
+        model = LEARNED_PH if product == PRODUCT_ACID else LEARNED_CHLORINE
+        relearned = 0
+        if discarded:
+            self.smart.reset([model])
+            relearned = await self.smart.async_import_history(models=[model])
+        _LOGGER.info(
+            "Discarded %s %s doses (%.0f mL) as never dosed",
+            len(discarded),
+            product,
+            volume,
+        )
+        await self.async_save_now()
+        self.async_evaluate()
+        return {
+            "product": product,
+            "doses": len(discarded),
+            "volume_ml": round(volume, 1),
+            "days": sorted(day.isoformat() for day in by_day),
+            "response_samples_dropped": samples,
+            "model_relearned": model if discarded else None,
+            "days_relearned": relearned,
+        }
+
+    def _discard_volumes(
+        self, product: str, by_day: dict[date, float], today: date | None = None
+    ) -> float:
+        """Take volumes out of the statistics of PoolWise, never of the bottle.
+
+        ``today`` is the day of the daily counter, when it must come down
+        too: it does for doses discarded by hand, not for the ones PoolWise
+        only suspects, which still count against the daily limit.
+        """
+        total = 0.0
+        for day, volume in by_day.items():
+            if volume <= 0:
+                continue
+            total += volume
+            self.bottles[product].discard(day, volume)
+            self.smart.discard(product, day, volume)
+            if today is not None and day == today:
+                self.dosing.controller.discard_today(product, volume)
+        return total
+
+    @callback
+    def on_dry_doses(self, product: str, doses: dict[str, float]) -> None:
+        """Doses that seem never to have left the bottle: out of the statistics."""
+        by_day: dict[date, float] = {}
+        for started, volume in doses.items():
+            day = dt_util.as_local(datetime.fromisoformat(started)).date()
+            by_day[day] = by_day.get(day, 0.0) + volume
+        self._discard_volumes(product, by_day)
 
     # --- derived state -----------------------------------------------------
     @property
@@ -1183,7 +1377,11 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def _explain_extra(self) -> list[str]:
         """More sentences of the explanation (chemistry, probes, model)."""
-        sentences = [self._explain_product(product) for product in PRODUCTS]
+        sentences = []
+        for product in PRODUCTS:
+            sentences.append(self._explain_product(product))
+            if (slow := self._explain_slow(product)) is not None:
+                sentences.append(slow)
         if (sentence := self._explain_smart()) is not None:
             sentences.insert(0, sentence)
         sentences.extend(
@@ -1219,9 +1417,26 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         volume = dosing.proposals[product]
         if status in (STATUS_WOULD_DOSE, STATUS_DOSE_REQUESTED) and volume is None:
             volume = 0.0
+        key = f"chem_{status}"
+        time, minutes = "", ""
+        mixing = dosing.mixing_attributes(product)
+        if mixing["mixing_dose"] is not None and status in MIXING_STATUSES:
+            # Which dose is being waited for and for how long: "mixing" alone
+            # reads as if product were still going in.
+            ended = datetime.fromisoformat(mixing["mixing_dose"]["ended_at"])
+            time = dt_util.as_local(ended).strftime("%H:%M")
+            minutes = str(mixing["mixing_minutes_left"])
+            if mixing["mixing_paused"]:
+                key = "chem_mixing_paused"
+            elif mixing["mixing_minutes_left"] > 0:
+                key = "chem_mixing_dose"
+            else:
+                key = "chem_mixing_settling"
         return text(
             hass,
-            f"chem_{status}",
+            key,
+            time=time,
+            minutes=minutes,
             probe=text(hass, f"probe_{probe}"),
             value="?" if value is None else number(hass, value, decimals),
             product=text(hass, f"product_{product}"),

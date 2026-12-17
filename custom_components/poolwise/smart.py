@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
@@ -47,6 +48,7 @@ from .model.pool import (
     MODE_SMART_SHADOW,
     MODEL_CHLORINE,
     MODEL_PH,
+    MODEL_THERMAL,
     DayAccumulator,
     DaySample,
     PoolModel,
@@ -131,6 +133,9 @@ class SmartManager:
         # and the errors of each way of forecasting.
         self.predictions: dict[str, dict[str, float]] = {}
         self.scores: dict[str, list[float]] = {"model": [], "balance": []}
+        # Volumes the controller counted but that never reached the water,
+        # by product and ISO day: the history is read without them.
+        self.discarded: dict[str, dict[str, float]] = {p: {} for p in PRODUCTS}
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -143,6 +148,7 @@ class SmartManager:
             "last_learned": self.last_learned,
             "predictions": dict(self.predictions),
             "scores": {key: list(values) for key, values in self.scores.items()},
+            "discarded": {p: dict(days) for p, days in self.discarded.items()},
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -159,6 +165,14 @@ class SmartManager:
         self.scores = {
             key: [float(v) for v in scores.get(key, [])] for key in ("model", "balance")
         }
+        discarded = data.get("discarded") or {}
+        self.discarded = {
+            product: {
+                str(day): float(volume)
+                for day, volume in (discarded.get(product) or {}).items()
+            }
+            for product in PRODUCTS
+        }
 
     # --- mode --------------------------------------------------------------
     @property
@@ -171,8 +185,20 @@ class SmartManager:
         """Whether the model acts (not only shows what it would do)."""
         return self.mode == MODE_SMART
 
-    def reset(self) -> None:
-        """Forget everything learned; the history is not imported again."""
+    def reset(self, models: Iterable[str] | None = None) -> None:
+        """Forget everything learned; the history is not imported again.
+
+        With ``models`` only those of the pool model are forgotten: the day
+        being collected and the rest stay.
+        """
+        if models is not None:
+            models = set(models)
+            self.model.reset(models)
+            if MODEL_THERMAL in models:
+                self.predictions = {}
+                self.scores = {"model": [], "balance": []}
+            self._apply_to_chemistry()
+            return
         self.model.reset()
         day = self.accumulator.day
         self.accumulator = DayAccumulator()
@@ -189,6 +215,21 @@ class SmartManager:
     def on_dose(self, product: str, volume_ml: float) -> None:
         """Product dosed (counter of the controller)."""
         self.accumulator.add_dose(product, volume_ml)
+
+    @callback
+    def discard(self, product: str, day: date, volume_ml: float) -> None:
+        """A volume counted on a day never reached the water."""
+        if volume_ml <= 0:
+            return
+        iso = day.isoformat()
+        days = self.discarded[product]
+        days[iso] = days.get(iso, 0.0) + volume_ml
+        for old in sorted(days)[:-HISTORY_DAYS]:
+            del days[old]
+        accumulator = self.accumulator
+        if accumulator.day == iso:
+            key = f"{product}_ml"
+            setattr(accumulator, key, max(getattr(accumulator, key) - volume_ml, 0.0))
 
     def _responses(self, sample: DaySample) -> tuple[float | None, float | None]:
         states = self._coordinator.dosing.controller.states
@@ -553,8 +594,15 @@ class SmartManager:
             bool(self._options.get(CONF_IMPORT_HISTORY)) and not self.history_imported
         )
 
-    async def async_import_history(self, days: int = HISTORY_DAYS) -> int:
-        """Start the model from the long-term statistics of the recorder."""
+    async def async_import_history(
+        self, days: int = HISTORY_DAYS, models: Iterable[str] | None = None
+    ) -> int:
+        """Start the model from the long-term statistics of the recorder.
+
+        With ``models`` only those are taught again (after forgetting them),
+        and the days read do not count as new days of the model.
+        """
+        only = None if models is None else set(models)
         self.history_imported = True
         try:
             rows = await self._async_daily_statistics(days)
@@ -574,11 +622,13 @@ class SmartManager:
                 chlorine_response=chlorine,
                 settings=self._coordinator.filtration_settings,
                 filtration=False,
+                only=only,
             )
             imported += 1 if learned.models else 0
-        # The days imported are not days lived by the model.
-        self.model.imported_days += imported
-        self.model.last_day = None
+        if only is None:
+            # The days imported are not days lived by the model.
+            self.model.imported_days += imported
+            self.model.last_day = None
         if imported:
             _LOGGER.info("Imported %s days of history into the pool model", imported)
         await self._coordinator.async_save_now()
@@ -635,6 +685,13 @@ class SmartManager:
                     rows.setdefault(day.isoformat(), {})[key] = max(
                         float(value) * factor, 0.0 if kind == "change" else -1e9
                     )
+        # Without what was counted but never dosed.
+        for product in PRODUCTS:
+            key = f"{product}_ml"
+            for day, volume in self.discarded[product].items():
+                row = rows.get(day)
+                if row is not None and key in row:
+                    row[key] = max(row[key] - volume, 0.0)
         return rows
 
     def _volume_factor(self, entity_id: str | None) -> float:

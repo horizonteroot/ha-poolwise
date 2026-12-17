@@ -352,6 +352,8 @@
           "winter_temperature": "Temperatura de invierno",
           "winter_hours": "Horas de invierno",
           "solar_extra_hours": "Horas extra con excedente solar",
+          "chemistry_urgency_max_hours": "Horas extra máximas por urgencia química",
+          "chemistry_urgency_grid": "Horas de urgencia química con red",
           "fallback_hours": "Horas de reserva",
           "away_hours": "Horas de ausencia",
           "recalc_delta": "Cambio de temperatura que recalcula",
@@ -368,6 +370,8 @@
           "winter_temperature": "Por debajo de esta temperatura del agua se aplican las horas de invierno.",
           "winter_hours": "Horas garantizadas con el agua fría.",
           "solar_extra_hours": "Horas máximas = horas garantizadas + esto. SolarSplit solo las usa con excedente.",
+          "chemistry_urgency_max_hours": "Lo máximo que PoolWise añade al día cuando una corrección en modo automático no cabe en las horas del día, o necesita que el agua siga circulando. 0: no añadir nunca.",
+          "chemistry_urgency_grid": "Activado: las horas extra se suman a las garantizadas, así que SolarSplit las hace con red si no hay excedente. Desactivado: solo se suman a las horas máximas, que se usan con excedente solar.",
           "fallback_hours": "Horas garantizadas cuando no hay una temperatura válida del agua.",
           "away_hours": "Horas garantizadas mientras la casa no está habitada.",
           "recalc_delta": "Las horas se congelan al empezar el día y solo se recalculan si la temperatura del agua cambia esto.",
@@ -1012,6 +1016,18 @@
           "last_assessment": {
             "name": "Última comprobación de dosis"
           },
+          "possibly_unprimed": {
+            "name": "Posible peristáltica descebada"
+          },
+          "mixing_dose": {
+            "name": "Dosis que se está mezclando"
+          },
+          "mixing_minutes_left": {
+            "name": "Minutos de mezcla que faltan"
+          },
+          "mixing_paused": {
+            "name": "Mezcla en pausa (bomba parada)"
+          },
           "remaining_today": {
             "name": "Restante hoy"
           }
@@ -1075,6 +1091,18 @@
           },
           "last_assessment": {
             "name": "Última comprobación de dosis"
+          },
+          "possibly_unprimed": {
+            "name": "Posible peristáltica descebada"
+          },
+          "mixing_dose": {
+            "name": "Dosis que se está mezclando"
+          },
+          "mixing_minutes_left": {
+            "name": "Minutos de mezcla que faltan"
+          },
+          "mixing_paused": {
+            "name": "Mezcla en pausa (bomba parada)"
           },
           "remaining_today": {
             "name": "Restante hoy"
@@ -2075,6 +2103,21 @@
         "state_attributes": {
           "reasons": {
             "name": "Motivos"
+          },
+          "extra_hours_needed": {
+            "name": "Horas extra necesarias"
+          },
+          "extra_hours": {
+            "name": "Horas extra añadidas hoy"
+          },
+          "extra_hours_maximum": {
+            "name": "Horas extra máximas"
+          },
+          "extra_hours_from_grid": {
+            "name": "Horas extra con red"
+          },
+          "corrections": {
+            "name": "Correcciones pendientes"
           }
         }
       },
@@ -2262,6 +2305,16 @@
     }
   },
   "selector": {
+    "learned_model": {
+      "options": {
+        "thermal": "Modelo térmico del agua",
+        "ph": "Modelo de deriva del pH",
+        "chlorine": "Modelo de demanda de cloro",
+        "filtration": "Horas de filtrado aprendidas",
+        "acid_response": "Respuesta al ácido",
+        "chlorine_response": "Respuesta al cloro"
+      }
+    },
     "probe": {
       "options": {
         "ph": "pH",
@@ -2502,6 +2555,32 @@
         "import_history": {
           "name": "Importar el historial otra vez",
           "description": "Empezar de nuevo desde las estadísticas del recorder."
+        },
+        "models": {
+          "name": "Modelos",
+          "description": "Qué olvidar. Vacío: todo, como hasta ahora."
+        }
+      }
+    },
+    "discard_doses": {
+      "name": "Descartar dosis",
+      "description": "Marca como no dosificadas las dosis de un periodo: el controlador las contó pero el producto no llegó al agua (una peristáltica descebada). Salen de las estadísticas (dosificado hoy, consumo medio, días restantes) y se rehace lo aprendido de esos días. No toca la garrafa: para eso usa Ajustar una garrafa.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "product": {
+          "name": "Producto",
+          "description": "El producto cuyas dosis se descartan."
+        },
+        "start": {
+          "name": "Desde",
+          "description": "Dosis iniciadas a partir de este momento. Vacío: desde la primera dosis recordada."
+        },
+        "end": {
+          "name": "Hasta",
+          "description": "Dosis iniciadas hasta este momento. Vacío: hasta ahora."
         }
       }
     },
@@ -2629,6 +2708,9 @@
     },
     "time_in_future": {
       "message": "La hora de la dosis no puede estar en el futuro."
+    },
+    "period_reversed": {
+      "message": "El final del periodo es anterior a su inicio."
     },
     "adjust_empty": {
       "message": "Indica lo consumido, lo que queda, o qué hacer con las dosis sin confirmar."

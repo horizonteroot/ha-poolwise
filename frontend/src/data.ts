@@ -38,7 +38,14 @@ export function fetchDoses(
     end: end.toISOString(),
   };
   if (entryId) message.entry_id = entryId;
-  return hass.callWS<DoseRecord[]>(message).then((doses) => (Array.isArray(doses) ? doses : []));
+  // Doses marked as not dosed (poolwise.discard_doses) are not drawn.
+  return hass
+    .callWS<DoseRecord[]>(message)
+    .then((doses) =>
+      Array.isArray(doses)
+        ? doses.filter((dose) => !(dose as { discarded?: boolean }).discarded)
+        : [],
+    );
 }
 
 /** State object of an entity, undefined when it does not exist or is not usable. */

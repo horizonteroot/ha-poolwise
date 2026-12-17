@@ -23,6 +23,7 @@ below a fixed share of the basic rule.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 import math
@@ -431,9 +432,17 @@ class PoolModel:
         self.pump_hours = TYPICAL_PUMP_HOURS  # usual hours of pump, learned
         self.imported_days = 0
 
-    def reset(self) -> None:
-        """Forget everything learned."""
-        self.__init__()
+    def reset(self, models: Iterable[str] | None = None) -> None:
+        """Forget everything learned, or only some of the models."""
+        if models is None:
+            self.__init__()
+            return
+        fresh = PoolModel()
+        for model in models:
+            if model == MODEL_FILTRATION:
+                self.bins = {}
+            elif model in (MODEL_THERMAL, MODEL_PH, MODEL_CHLORINE):
+                setattr(self, model, getattr(fresh, model))
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -517,6 +526,7 @@ class PoolModel:
         chlorine_response: float | None,
         settings: FiltrationSettings,
         filtration: bool = True,
+        only: Iterable[str] | None = None,
     ) -> Learned:
         """Learn from one day.
 
@@ -526,15 +536,21 @@ class PoolModel:
         about the drift. Readings of a probe that is not trusted are dropped.
         """
         learned = Learned()
-        if sample.day == self.last_day:
-            return learned
-        self.last_day = sample.day
-        self.days += 1
-        if sample.pump_hours is not None:
-            self.pump_hours += 0.1 * (sample.pump_hours - self.pump_hours)
+        if only is not None:
+            # Days learned again by some models only: not new days.
+            wanted = set(only)
+        else:
+            wanted = set(MODELS)
+            if sample.day == self.last_day:
+                return learned
+            self.last_day = sample.day
+            self.days += 1
+            if sample.pump_hours is not None:
+                self.pump_hours += 0.1 * (sample.pump_hours - self.pump_hours)
 
         if (
-            sample.water is not None
+            MODEL_THERMAL in wanted
+            and sample.water is not None
             and sample.water_before is not None
             and sample.air is not None
         ):
@@ -549,7 +565,8 @@ class PoolModel:
                 learned.models.append(MODEL_THERMAL)
 
         if (
-            sample.ph_trusted
+            MODEL_PH in wanted
+            and sample.ph_trusted
             and sample.ph_start is not None
             and sample.ph_end is not None
             and (sample.acid_ml <= 0 or acid_response is not None)
@@ -561,7 +578,8 @@ class PoolModel:
                 learned.models.append(MODEL_PH)
 
         if (
-            sample.orp_trusted
+            MODEL_CHLORINE in wanted
+            and sample.orp_trusted
             and sample.orp_start is not None
             and sample.orp_end is not None
             and (sample.chlorine_ml <= 0 or chlorine_response is not None)
@@ -577,7 +595,11 @@ class PoolModel:
                 )
                 learned.models.append(MODEL_CHLORINE)
 
-        if filtration and self._learn_filtration(sample, settings):
+        if (
+            filtration
+            and MODEL_FILTRATION in wanted
+            and self._learn_filtration(sample, settings)
+        ):
             learned.models.append(MODEL_FILTRATION)
         return learned
 

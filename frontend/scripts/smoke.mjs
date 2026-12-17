@@ -360,11 +360,45 @@ async function main() {
   status = card(summary, "poolwise-card");
   check("dosing without flow: alarm pill, no bubbles", status.pills.join() === "Dosing without flow · Acid" && status.alarmIcons >= 2 && status.flowing === 0, [status.pills, status.alarmIcons, status.flowing]);
 
+  console.log("Dose mixing");
+  for (const [query, pill, gauge] of [
+    ["dose=mixing", "Acid: 12:19 dose mixing · ~50 min", "Acid: waiting for the 12:19 dose to mix · ~50 min left"],
+    ["dose=mixing_settle", "Acid: 12:19 dose mixed, measuring", "Acid: the 12:19 dose has mixed, waiting for a steady reading"],
+    ["dose=mixing_paused", "Acid: mixing paused, pump stopped", "Acid: 12:19 dose: the mixing goes on when the pump starts"],
+    ["dose=mixing&lang=es", "Ácido: mezcla de la dosis de las 12:19 · ~50 min", "Ácido: esperando la mezcla de la dosis de las 12:19 · faltan ~50 min"],
+    ["dose=mixing_paused&lang=es", "Ácido: mezcla en pausa, bomba parada", "Ácido: dosis de las 12:19: la mezcla sigue cuando arranque la depuradora"],
+  ]) {
+    summary = await load(`view=status&${query}`);
+    status = card(summary, "poolwise-card");
+    check(`${query}: the pill and the gauge name the dose and the wait`, clean(summary) && status.pills.join() === pill && status.gaugeStatus[0] === gauge && status.flowing === 0, [summary.errors, status.pills, status.gaugeStatus]);
+  }
+
   console.log("Animation levels");
   summary = await load("view=status&dose=both&anim=full&force=1");
   status = card(summary, "poolwise-card");
   check("full: a doser per product", /anim-full/.test(status.cardClass) && status.dosers === 2 && status.doserRunning === 2 && status.flowing === 2, status);
   check("two pills", status.pills.join() === "Acid 120/300 mL · 6 min,Chlorine 340 mL", status.pills);
+  // Each bubble and each drop starts at its own time: with one shared delay
+  // they would all move together in a clump next to the injector.
+  if (status.bubbleDelays === null) console.log("  skip  staggered bubbles and drops (nothing is animated here)");
+  else check("full: bubbles and drops are staggered", status.bubbleDelays === 7 && status.dropDelays === 5, [status.bubbleDelays, status.dropDelays]);
+  // An iPhone reports few cores whatever it is: that alone must not still
+  // the bubbles. A two-core device does step down.
+  summary = await load("view=status&dose=external&device=iphone");
+  status = card(summary, "poolwise-card");
+  check("iPhone: not taken for a slow device by its core count", summary.reducedMotion || !/anim-still/.test(status.cardClass), status.cardClass);
+  summary = await load("view=status&dose=external&device=slow");
+  status = card(summary, "poolwise-card");
+  check("two cores: still bubbles", /anim-still/.test(status.cardClass) && status.bubbleDelays === null, [status.cardClass, status.bubbleDelays]);
+  for (const [kind, pill] of [["progress", "Acid 120/300 mL · 6 min"], ["external", "Acid 120 mL"], ["unknown", "Acid"]]) {
+    summary = await load(`view=status&dose=${kind}&force=1`);
+    status = card(summary, "poolwise-card");
+    check(
+      `simple, ${kind} dose: pill and staggered bubbles`,
+      clean(summary) && status.pills.join() === pill && status.flowing === 1 && (status.bubbleDelays === null || status.bubbleDelays === 7),
+      [summary.errors, status.pills, status.flowing, status.bubbleDelays],
+    );
+  }
   summary = await load("view=status&anim=off");
   status = card(summary, "poolwise-card");
   check("off: no dose drawing, the pill stays", status.dosers === 0 && status.bubbleGroups === 0 && status.pills.length === 1, status);

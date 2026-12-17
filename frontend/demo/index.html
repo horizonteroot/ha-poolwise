@@ -68,14 +68,24 @@
         },
       );
 
-      // device: slow (two cores), fast (eight) or webview (the user agent of
-      // an old Android WebView, eight cores). Set before the bundle loads:
+      // device: slow (two cores), fast (eight), webview (the user agent of
+      // an old Android WebView, eight cores) or iphone (the user agent of
+      // an iPhone and the capped core count WebKit reports there). Set
+      // before the bundle loads:
       // the cards read both when they start.
       const device = params.get("device");
       const pretend = (name, value) =>
         Object.defineProperty(navigator, name, { get: () => value, configurable: true });
       if (device === "slow") pretend("hardwareConcurrency", 2);
       if (device === "fast" || device === "webview") pretend("hardwareConcurrency", 8);
+      if (device === "iphone") {
+        pretend("hardwareConcurrency", 4);
+        pretend("maxTouchPoints", 5);
+        pretend(
+          "userAgent",
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+        );
+      }
       if (device === "webview") {
         pretend(
           "userAgent",
@@ -138,6 +148,23 @@
       // ?test=1: leave a summary of what was drawn in the page, for the smoke
       // test (frontend/scripts/smoke.mjs), which cannot look into shadow DOM.
       // Running animations on the dose elements (Chromium 84 and later).
+      // How many different delays the animated nodes of the first group
+      // have: bubbles (or drops) that all start together rise in one clump.
+      // Null when nothing is animated (no dose, still bubbles).
+      function staggered(root, parent, child) {
+        const group = root.querySelector(parent);
+        if (!group) return null;
+        const delays = {};
+        let animated = 0;
+        group.querySelectorAll(child).forEach((node) => {
+          const style = getComputedStyle(node);
+          if (style.animationName === "none") return;
+          animated++;
+          delays[style.animationDelay] = true;
+        });
+        return animated ? Object.keys(delays).length : null;
+      }
+
       function doseAnimations(root) {
         const nodes = root.querySelectorAll(".bubble, .rotor, .drop, .trail");
         if (!nodes.length || typeof nodes[0].getAnimations !== "function") return null;
@@ -226,6 +253,7 @@
               gaugesColumn: column(root, ".gauges"),
               cardClass: (root.querySelector("ha-card") || {}).className || "",
               pills: texts(root, ".pill"),
+              gaugeStatus: texts(root, ".gauge-status"),
               weather: texts(root, ".weather").join(" | "),
               weatherIcon: root.querySelectorAll(".weather svg").length,
               dosers: root.querySelectorAll(".doser").length,
@@ -237,6 +265,8 @@
               alarmIcons: root.querySelectorAll(".alarm-icon").length,
               doseDrops: root.querySelectorAll(".dose-drop").length,
               doseAnimations: doseAnimations(root),
+              bubbleDelays: staggered(root, ".dosing.flow .bubbles", ".bubble"),
+              dropDelays: staggered(root, ".dosing.on .doser", ".drop"),
             };
           }),
         };

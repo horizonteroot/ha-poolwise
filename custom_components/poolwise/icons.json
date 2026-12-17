@@ -361,6 +361,9 @@
     "reset_learning": {
       "service": "mdi:restart"
     },
+    "discard_doses": {
+      "service": "mdi:water-off"
+    },
     "log_manual_dose": {
       "service": "mdi:notebook-edit-outline"
     },

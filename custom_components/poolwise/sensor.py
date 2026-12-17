@@ -568,8 +568,10 @@ def _status_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
             "proposed_dose": c.dosing.proposals[product],
             "blocked_reason": state.blocked,
             "doses_without_effect": state.no_effect_count,
+            "possibly_unprimed": state.possibly_unprimed,
             "last_assessment": state.last_assessment,
             "remaining_today": round(c.dosing.controller.remaining_today(product), 1),
+            **c.dosing.mixing_attributes(product),
         }
 
     return _attributes

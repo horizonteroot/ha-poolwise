@@ -309,6 +309,8 @@ without one, the fallback hours apply.
 | Temperature change that recalculates | 2 °C | The hours are frozen when the day starts |
 | Smart mode lower limit | 50 % | The smart mode never proposes less than this share of the basic rule |
 | Day start / deadline | 00:00 / 17:00 | Filtration day and when the guaranteed hours should be done |
+| Maximum extra hours for a chemical correction | 2 h | Most hours a pending correction can add to the day; 0 adds none |
+| Chemical correction hours from the grid | On | On: the extra hours are guaranteed hours. Off: they are only added to the maximum hours, for the surplus |
 
 The hours are frozen when the filtration day starts and only recalculated if
 the valid temperature moves 2 °C, the house becomes occupied or empty, or the
@@ -368,6 +370,54 @@ the bottle, so it is kept as **unconfirmed** in the attributes of
 `unconfirmed_doses`). `poolwise.adjust_bottle` with `unconfirmed: refund`
 gives it back to the bottle, and with `unconfirmed: keep` leaves it counted;
 a new bottle clears it.
+
+Those doses are also taken out of the consumption statistics and of the
+model by themselves, and `sensor.poolwise_<product>_status` gets the
+attribute `possibly_unprimed` until *Resume* is pressed. They still count
+against the daily limit. For doses PoolWise did not catch (the first ones of
+a pump that lost its prime, or a pump in shadow mode dosed by hand),
+`poolwise.discard_doses` does the same for a period:
+
+```yaml
+action: poolwise.discard_doses
+data:
+  product: chlorine
+  start: "2026-12-10 00:00:00"   # optional: without it, every dose in the log
+  end: "2026-12-17 23:59:59"     # optional: until now
+response_variable: result
+```
+
+The doses stay in the log, marked, and stop counting: dosed today, average
+consumption and days left are worked out again, the dose responses learned
+in the period are dropped and the pH or chlorine part of the model is
+learned again from the history without them. The bottle is not touched:
+`poolwise.adjust_bottle` corrects what it holds.
+
+**While a dose mixes.** After a dose the product waits for it to mix before
+it measures again, and says which dose and for how long: *Acid: waiting for
+the 12:19 dose to mix · ~50 min left*. Mixing only counts with flow, so with
+the pump stopped the text is *the mixing goes on when the pump starts*. The
+same is in the attributes `mixing_dose`, `mixing_minutes_left` and
+`mixing_paused` of `sensor.poolwise_<product>_status`.
+
+**A correction that does not fit in the day.** With few filtration hours
+(winter) and a reading far from its setpoint, the doses that fit in the day
+may not be enough. For each product in automatic mode that is out of its
+band PoolWise works out the pump hours the correction needs (a dose and its
+mixing time per cycle, the natural drift on top, up to the daily limit) and
+compares them with the guaranteed hours left. When they do not fit,
+`binary_sensor.poolwise_urgency` turns on (reason `acid_capacity` or
+`chlorine_capacity`) and the hours missing are added to the day, up to
+*Maximum extra hours for a chemical correction*. Its attributes
+`extra_hours_needed`, `extra_hours`, `extra_hours_maximum`,
+`extra_hours_from_grid` and `corrections` give the figures. A product in
+shadow mode, blocked or with an empty bottle asks for nothing.
+
+When even that would take more than three days, the explanation says so and
+suggests a manual dose (half of what is missing, as the suggested dose
+does): *At this rate the pH will take about 12 days to reach 7.4 (1000 mL of
+acid a day fit in the filtration hours): consider a manual dose of
+2290 mL.* `poolwise.dose` gives it safely.
 
 ### Dose ratio
 
@@ -653,6 +703,18 @@ statistics of your sensors from the recorder and starts the thermal, pH and
 chlorine parts from them. It is done once; `poolwise.reset_learning` with
 *Import the history again* repeats it.
 
+**Resetting one part.** `poolwise.reset_learning` takes an optional list
+`models`: `thermal`, `ph`, `chlorine`, `filtration` (the learned table of
+hours), `acid_response` and `chlorine_response` (the dose ratios and mixing
+times). Without it everything is forgotten, as the button does. After a
+chlorine pump that dosed nothing, for example:
+
+```yaml
+action: poolwise.reset_learning
+data:
+  models: [chlorine, chlorine_response]
+```
+
 ## Cards
 
 PoolWise brings its own two Lovelace cards. There is nothing to install: the
@@ -740,6 +802,7 @@ The default theme is dark glass, made for a dark tablet dashboard;
 | --- | --- | --- |
 | <img src="docs/images/card-dose-progress.png" alt="A dose in progress" width="260"> | <img src="docs/images/card-dose-last.png" alt="The last dose and its response" width="260"> | <img src="docs/images/card-dose-no-flow.png" alt="Dosing without flow" width="260"> |
 | <img src="docs/images/card-dose-full.png" alt="Full dosing animation" width="260"> | <img src="docs/images/card-single-pump.png" alt="One product with a dosing pump" width="260"> | <img src="docs/images/card-no-pumps.png" alt="A pool without dosing pumps" width="260"> |
+| <img src="docs/images/card-dose-external.png" alt="A dose started outside PoolWise, with no target" width="260"> | <img src="docs/images/card-dose-mixing.png" alt="A dose mixing" width="260"> | <img src="docs/images/card-dose-mixing-paused.png" alt="A dose mixing with the pump stopped" width="260"> |
 
 **Animations and slow devices.** The dose animations only move `transform`
 and `opacity`, with at most 8 bubbles and 6 drops, and nothing is animated
@@ -770,7 +833,8 @@ wall tablet. `background_effects` chooses how much of them to draw:
 - `light`: one wave layer moving slowly and in steps, and no blur;
 - `off`: still water and no blur;
 - `auto` (default): `off` with *reduce motion*, `light` on a device that
-  looks slow (four cores or fewer, slow frames, or an old Android WebView)
+  looks slow (four cores or fewer, except on an iPhone or an iPad, which
+  never report more; slow frames; or an old Android WebView)
   and `full` otherwise.
 
 | | | |
@@ -995,12 +1059,12 @@ translated.
 | `sensor.poolwise_explanation` | What PoolWise is doing and why, in the language of Home Assistant |
 | `sensor.poolwise_boost_end` | When the boost in progress ends |
 | `binary_sensor.poolwise_pump_running` | Whether water is flowing |
-| `binary_sensor.poolwise_urgency` | Filtration is urgent (for SolarSplit) |
+| `binary_sensor.poolwise_urgency` | Filtration is urgent (for SolarSplit) (attributes: `reasons`, `extra_hours_needed`, `extra_hours`, `extra_hours_maximum`, `extra_hours_from_grid`, `corrections`) |
 | `binary_sensor.poolwise_boost_active` | A boost is in progress |
 | `button.poolwise_boost`, `button.poolwise_cancel_boost` | Start and cancel a boost |
 | `number.poolwise_boost_duration` | Duration of a boost |
 | `sensor.poolwise_ph`, `sensor.poolwise_orp` | Last readings taken with flow (attributes: setpoint and ideal band) |
-| `sensor.poolwise_<product>_status` | What the loop of the product is doing and why (attributes: mode, proposed dose, last dose check) |
+| `sensor.poolwise_<product>_status` | What the loop of the product is doing and why (attributes: mode, proposed dose, last dose check, `mixing_dose`, `mixing_minutes_left`, `mixing_paused`, `possibly_unprimed`) |
 | `sensor.poolwise_<product>_proposed_dose` | Dose PoolWise would give or is giving |
 | `sensor.poolwise_<product>_dosed_today` | Volume dosed today |
 | `select.poolwise_<product>_mode` | Off, shadow or automatic |
@@ -1053,7 +1117,8 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.reference_reading` | Readings of a test kit or photometer (`ph`, `orp`, `free_chlorine`, `total_alkalinity`, `cyanuric_acid`) |
 | `poolwise.log_calibration` | A probe was calibrated (`probe`, optional `kind`) |
 | `poolwise.new_probe` | A new probe was fitted (`probe`) |
-| `poolwise.reset_learning` | Forget everything learned (optional `import_history`) |
+| `poolwise.reset_learning` | Forget what was learned (optional `models`: `thermal`, `ph`, `chlorine`, `filtration`, `acid_response`, `chlorine_response`, all of them when empty; optional `import_history`) |
+| `poolwise.discard_doses` | Mark the doses of a period as never given (`product`, optional `start` and `end`): out of the statistics and of the learning, not of the bottle |
 
 ## Documentation
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -151,11 +152,17 @@ def test_chemistry_asks_for_more_circulation() -> None:
     assert (target.guaranteed, target.reason) == (9.0, REASON_CHEMISTRY)
     assert not target.request_circulation(8.5, SETTINGS)
     assert target.request_circulation(9.2, SETTINGS)
-    assert target.guaranteed == 10.5
-    # Never above the maximum, and a new day starts clean.
-    for done in (10.5, 11.5, 12.0, 12.5):
-        target.request_circulation(done, SETTINGS)
+    # Never over the extra hours chemistry may add in a day (2 by default).
+    assert target.guaranteed == 10.0
+    for done in (10.0, 11.5, 12.0, 12.5):
+        assert not target.request_circulation(done, SETTINGS)
+    assert target.guaranteed == 10.0
+    # With a larger allowance, never above the maximum hours either.
+    generous = replace(SETTINGS, chemistry_max_extra_hours=12.0)
+    for done in (10.0, 11.5, 12.0, 12.5):
+        target.request_circulation(done, generous)
     assert target.guaranteed == SETTINGS.max_hours
+    # A new day starts clean.
     target.freeze(DAY + timedelta(days=1), 16.0, False, SETTINGS)
     assert (target.guaranteed, target.reason) == (8.0, REASON_TEMPERATURE)
 
@@ -193,3 +200,38 @@ def test_runtime_ignores_gaps_and_rolls_over() -> None:
     restored.update(T0 + timedelta(hours=2, minutes=12), DAY + timedelta(days=1), True)
     assert restored.hours == 0
     assert restored.history == {"2026-07-01": 0.2}
+
+
+def test_a_correction_that_does_not_fit_asks_for_hours_at_once() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, SETTINGS)
+    assert (target.guaranteed, target.maximum) == (2.0, 4.0)
+    # Nothing filtered yet: the hours are added now, not when the day is done.
+    assert target.request_chemistry(1.9, SETTINGS)
+    assert (target.guaranteed, target.reason) == (4.0, REASON_CHEMISTRY)
+    assert target.maximum == 6.0
+    # Never lowered during the day, never over the allowance.
+    assert not target.request_chemistry(0.5, SETTINGS)
+    assert not target.request_chemistry(9.0, SETTINGS)
+    assert target.guaranteed == 4.0
+    target.freeze(DAY + timedelta(days=1), 13.4, False, SETTINGS)
+    assert target.guaranteed == 2.0
+
+
+def test_chemistry_hours_only_with_surplus() -> None:
+    settings = replace(SETTINGS, chemistry_grid=False)
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, settings)
+    assert target.request_chemistry(1.5, settings)
+    # The guaranteed hours stay: the extra is only offered with surplus.
+    assert (target.guaranteed, target.reason) == (2.0, REASON_WINTER)
+    assert target.maximum == 5.5
+
+
+def test_no_chemistry_hours_when_the_allowance_is_zero() -> None:
+    settings = replace(SETTINGS, chemistry_max_extra_hours=0.0)
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, settings)
+    assert not target.request_chemistry(2.0, settings)
+    assert not target.request_circulation(2.0, settings)
+    assert (target.guaranteed, target.maximum) == (2.0, 4.0)

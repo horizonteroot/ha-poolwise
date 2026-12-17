@@ -218,3 +218,29 @@ reset_learning:
       default: false
       selector:
         boolean:
+    models:
+      required: false
+      selector:
+        select:
+          multiple: true
+          translation_key: learned_model
+          options:
+            - thermal
+            - ph
+            - chlorine
+            - filtration
+            - acid_response
+            - chlorine_response
+
+discard_doses:
+  fields:
+    config_entry_id: *entry
+    product: *product
+    start:
+      required: false
+      selector:
+        datetime:
+    end:
+      required: false
+      selector:
+        datetime:

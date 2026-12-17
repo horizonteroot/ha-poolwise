@@ -39,7 +39,9 @@ const spanish = shown.startsWith("es");
 // flow: on (default) | off | waiting | old. What the cards show while the
 // probes have no validated reading.
 const flow = params.get("flow") || "on";
-// dose: progress (default) | external | last | response | no_flow | both | none.
+// dose: progress (default) | external | unknown | last | response | no_flow |
+// both | none | mixing | mixing_paused | mixing_settle. external: started outside PoolWise, with no target; unknown:
+// the same with no volume either (no counter, flow rate not known).
 const dose = params.get("dose") || "progress";
 // pumps: both (default) | acid | chlorine | none. Which products have a
 // peristaltic pump; a product without one is dosed by hand and has no bottle.
@@ -286,6 +288,12 @@ if (flow === "on") {
       mode: "shadow", remaining_minutes: null,
     });
   }
+  if (dose === "unknown") {
+    setDose("acid", "dosing", {
+      volume_ml: null, target_ml: null, started_at: minutesAgo(1), origin: "external",
+      mode: "auto", remaining_minutes: null,
+    });
+  }
   if (dose === "last") setDose("acid", "idle", lastDose(null));
   if (dose === "response") setDose("acid", "idle", lastDose(-0.06));
   if (dose === "no_flow") {
@@ -296,12 +304,30 @@ if (flow === "on") {
     patch("interlock_alarm", "on");
     patch("filtration_status", "pending");
   }
-  if (dose !== "progress" && dose !== "both" && dose !== "external") {
+  if (!["progress", "both", "external", "unknown"].includes(dose)) {
     patch("acid_status", "in_range");
   }
   if (!hasPump("acid")) {
     patch("acid_status", "would_dose");
     states[SOURCES.acid_pump_state].state = "off";
+  }
+}
+// A dose that ended and is waiting for the water to mix: the status sensor
+// says which one and the minutes of flow left (none while the pump is
+// stopped, when the wait is paused).
+if (dose.startsWith("mixing")) {
+  const paused = dose === "mixing_paused";
+  const ended = new Date(now - 81 * 60000).toISOString();
+  patch("acid_status", paused ? "pump_off" : "mixing", {
+    mode: "auto",
+    mixing_dose: { started_at: ended, ended_at: ended, volume_ml: 100, origin: "external" },
+    mixing_minutes_left: dose === "mixing_settle" ? 0 : 50,
+    mixing_paused: paused,
+  });
+  if (paused) {
+    states[SOURCES.pump_running].state = "off";
+    patch("pump_running", "off", { since: null });
+    patch("filtration_status", "pending");
   }
 }
 if (boost) {

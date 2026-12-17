@@ -18,6 +18,7 @@ chlorine around a dose.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
 import logging
@@ -91,6 +92,10 @@ IGNORED_MOVE = 0.15  # an ignored ratio asks again when it moves this much
 
 REFERENCE_TOTAL_ALKALINITY = "total_alkalinity"
 REFERENCE_CYANURIC_ACID = "cyanuric_acid"
+
+
+# A dose is checked, and its sample dated, up to this long after it starts.
+DISCARD_MARGIN = timedelta(hours=24)
 
 
 def _rounded(value: float | None, digits: int) -> float | None:
@@ -186,14 +191,54 @@ class DoseLearning:
         self.shift_notified.update(data.get("shift_notified", {}))
         self.ignored.update(data.get("ignored", {}))
 
-    def reset(self) -> None:
-        """Forget everything learned (the accepted factors are options)."""
-        for estimate in self._estimates().values():
-            estimate.reset()
-        self.anchor = None
-        self.free_chlorine = None
-        self.shift_notified = dict.fromkeys(PRODUCTS, False)
-        self.ignored = dict.fromkeys(PRODUCTS)
+    def reset(self, products: Iterable[str] | None = None, drift: bool = True) -> None:
+        """Forget what was learned (the accepted factors are options).
+
+        Everything by default; else the response of some products and, with
+        ``drift``, the natural drift of the pH.
+        """
+        if products is None:
+            for estimate in self._estimates().values():
+                estimate.reset()
+            self.anchor = None
+            self.free_chlorine = None
+            self.shift_notified = dict.fromkeys(PRODUCTS, False)
+            self.ignored = dict.fromkeys(PRODUCTS)
+            return
+        for product in products:
+            for estimate in self._product_estimates(product):
+                estimate.reset()
+            self.shift_notified[product] = False
+            self.ignored[product] = None
+            if product == PRODUCT_CHLORINE:
+                self.free_chlorine = None
+        if drift:
+            self.drift.reset()
+            self.anchor = None
+
+    def _product_estimates(self, product: str) -> tuple[Estimate, ...]:
+        if product == PRODUCT_ACID:
+            return (self.acid,)
+        return (self.chlorine_orp, self.chlorine_ppm, self.chlorine_ph)
+
+    def discard(self, product: str, start: datetime | None, end: datetime) -> int:
+        """Forget what the doses of a period taught; returns the samples dropped.
+
+        A sample is dated when its dose was checked, some hours after it was
+        given: the period is stretched by that much.
+        """
+        until = end + DISCARD_MARGIN
+        dropped = 0
+        for estimate in self._product_estimates(product):
+            kept = []
+            for sample in estimate.samples:
+                at = datetime.fromisoformat(sample["at"])
+                if (start is None or at >= start) and at <= until:
+                    dropped += 1
+                else:
+                    kept.append(sample)
+            estimate.samples[:] = kept
+        return dropped
 
     # --- context -----------------------------------------------------------
     @property
@@ -220,6 +265,8 @@ class DoseLearning:
             if dose["product"] != product:
                 continue
             ended = datetime.fromisoformat(dose["ended_at"])
+            if dose.get("discarded"):
+                continue  # counted, but it never reached the water
             if start < ended <= end:
                 total += float(dose["volume_ml"] or 0.0)
         return total

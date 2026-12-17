@@ -352,6 +352,8 @@
           "winter_temperature": "Winter temperature",
           "winter_hours": "Winter hours",
           "solar_extra_hours": "Extra hours with solar surplus",
+          "chemistry_urgency_max_hours": "Maximum extra hours for a chemical correction",
+          "chemistry_urgency_grid": "Chemical correction hours from the grid",
           "fallback_hours": "Fallback hours",
           "away_hours": "Away hours",
           "recalc_delta": "Temperature change that recalculates",
@@ -368,6 +370,8 @@
           "winter_temperature": "Below this water temperature the winter hours apply.",
           "winter_hours": "Guaranteed hours with cold water.",
           "solar_extra_hours": "Maximum hours = guaranteed hours + this. SolarSplit only uses them with surplus.",
+          "chemistry_urgency_max_hours": "The most hours a day PoolWise adds when a correction in automatic mode does not fit in the hours of the day, or needs the water to keep flowing. 0: never add any.",
+          "chemistry_urgency_grid": "On: the extra hours are added to the guaranteed hours, so SolarSplit runs them from the grid if there is no surplus. Off: they are only added to the maximum hours, used with solar surplus.",
           "fallback_hours": "Guaranteed hours when there is no valid water temperature.",
           "away_hours": "Guaranteed hours while the house is not occupied.",
           "recalc_delta": "The hours are frozen when the day starts and only recalculated if the water temperature moves this much.",
@@ -1012,6 +1016,18 @@
           "last_assessment": {
             "name": "Last dose check"
           },
+          "possibly_unprimed": {
+            "name": "Pump possibly unprimed"
+          },
+          "mixing_dose": {
+            "name": "Dose that is mixing"
+          },
+          "mixing_minutes_left": {
+            "name": "Minutes of mixing left"
+          },
+          "mixing_paused": {
+            "name": "Mixing paused (pump stopped)"
+          },
           "remaining_today": {
             "name": "Remaining today"
           }
@@ -1075,6 +1091,18 @@
           },
           "last_assessment": {
             "name": "Last dose check"
+          },
+          "possibly_unprimed": {
+            "name": "Pump possibly unprimed"
+          },
+          "mixing_dose": {
+            "name": "Dose that is mixing"
+          },
+          "mixing_minutes_left": {
+            "name": "Minutes of mixing left"
+          },
+          "mixing_paused": {
+            "name": "Mixing paused (pump stopped)"
           },
           "remaining_today": {
             "name": "Remaining today"
@@ -2075,6 +2103,21 @@
         "state_attributes": {
           "reasons": {
             "name": "Reasons"
+          },
+          "extra_hours_needed": {
+            "name": "Extra hours needed"
+          },
+          "extra_hours": {
+            "name": "Extra hours added today"
+          },
+          "extra_hours_maximum": {
+            "name": "Maximum extra hours"
+          },
+          "extra_hours_from_grid": {
+            "name": "Extra hours from the grid"
+          },
+          "corrections": {
+            "name": "Pending corrections"
           }
         }
       },
@@ -2262,6 +2305,16 @@
     }
   },
   "selector": {
+    "learned_model": {
+      "options": {
+        "thermal": "Water temperature model",
+        "ph": "pH drift model",
+        "chlorine": "Chlorine demand model",
+        "filtration": "Learned filtration hours",
+        "acid_response": "Response to the acid",
+        "chlorine_response": "Response to the chlorine"
+      }
+    },
     "probe": {
       "options": {
         "ph": "pH",
@@ -2502,6 +2555,32 @@
         "import_history": {
           "name": "Import the history again",
           "description": "Start again from the statistics of the recorder."
+        },
+        "models": {
+          "name": "Models",
+          "description": "What to forget. Empty: everything, as before."
+        }
+      }
+    },
+    "discard_doses": {
+      "name": "Discard doses",
+      "description": "Marks the doses of a period as never given: the controller counted them but the product did not reach the water (a pump that lost its prime). They leave the statistics (dosed today, usual consumption, days left) and what was learned from those days is worked out again. The bottle is not touched: use Adjust a bottle for that.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "product": {
+          "name": "Product",
+          "description": "The product whose doses are discarded."
+        },
+        "start": {
+          "name": "From",
+          "description": "Doses started from this moment on. Empty: from the first dose remembered."
+        },
+        "end": {
+          "name": "Until",
+          "description": "Doses started up to this moment. Empty: until now."
         }
       }
     },
@@ -2629,6 +2708,9 @@
     },
     "time_in_future": {
       "message": "The time of the dose cannot be in the future."
+    },
+    "period_reversed": {
+      "message": "The end of the period is before its start."
     },
     "adjust_empty": {
       "message": "Give what has been used, what is left, or what to do with the unconfirmed doses."

@@ -414,6 +414,26 @@ FIELDS: dict[str, tuple[Pair, Pair]] = {
             "Horas máximas = horas garantizadas + esto. SolarSplit solo las usa con excedente.",
         ),
     ),
+    "chemistry_urgency_max_hours": (
+        (
+            "Maximum extra hours for a chemical correction",
+            "Horas extra máximas por urgencia química",
+        ),
+        (
+            "The most hours a day PoolWise adds when a correction in automatic mode does not fit in the hours of the day, or needs the water to keep flowing. 0: never add any.",
+            "Lo máximo que PoolWise añade al día cuando una corrección en modo automático no cabe en las horas del día, o necesita que el agua siga circulando. 0: no añadir nunca.",
+        ),
+    ),
+    "chemistry_urgency_grid": (
+        (
+            "Chemical correction hours from the grid",
+            "Horas de urgencia química con red",
+        ),
+        (
+            "On: the extra hours are added to the guaranteed hours, so SolarSplit runs them from the grid if there is no surplus. Off: they are only added to the maximum hours, used with solar surplus.",
+            "Activado: las horas extra se suman a las garantizadas, así que SolarSplit las hace con red si no hay excedente. Desactivado: solo se suman a las horas máximas, que se usan con excedente solar.",
+        ),
+    ),
     "fallback_hours": (
         ("Fallback hours", "Horas de reserva"),
         (
@@ -946,6 +966,19 @@ def _chemistry_sensors(product: str, en: str, es: str) -> dict[str, Any]:
                     "Dosis sin efecto",
                 ),
                 "last_assessment": ("Last dose check", "Última comprobación de dosis"),
+                "possibly_unprimed": (
+                    "Pump possibly unprimed",
+                    "Posible peristáltica descebada",
+                ),
+                "mixing_dose": ("Dose that is mixing", "Dosis que se está mezclando"),
+                "mixing_minutes_left": (
+                    "Minutes of mixing left",
+                    "Minutos de mezcla que faltan",
+                ),
+                "mixing_paused": (
+                    "Mixing paused (pump stopped)",
+                    "Mezcla en pausa (bomba parada)",
+                ),
                 "remaining_today": ("Remaining today", "Restante hoy"),
             },
         },
@@ -1252,7 +1285,23 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
         },
         "urgency": {
             "name": ("Filtration urgency", "Urgencia de filtrado"),
-            "attributes": {"reasons": ("Reasons", "Motivos")},
+            "attributes": {
+                "reasons": ("Reasons", "Motivos"),
+                "extra_hours_needed": (
+                    "Extra hours needed",
+                    "Horas extra necesarias",
+                ),
+                "extra_hours": ("Extra hours added today", "Horas extra añadidas hoy"),
+                "extra_hours_maximum": (
+                    "Maximum extra hours",
+                    "Horas extra máximas",
+                ),
+                "extra_hours_from_grid": (
+                    "Extra hours from the grid",
+                    "Horas extra con red",
+                ),
+                "corrections": ("Pending corrections", "Correcciones pendientes"),
+            },
         },
         "boost_active": {"name": ("Boost active", "Boost activo")},
         "interlock_alarm": {
@@ -1326,6 +1375,14 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
 }
 
 SELECTORS: dict[str, dict[str, Pair]] = {
+    "learned_model": {
+        "thermal": ("Water temperature model", "Modelo térmico del agua"),
+        "ph": ("pH drift model", "Modelo de deriva del pH"),
+        "chlorine": ("Chlorine demand model", "Modelo de demanda de cloro"),
+        "filtration": ("Learned filtration hours", "Horas de filtrado aprendidas"),
+        "acid_response": ("Response to the acid", "Respuesta al ácido"),
+        "chlorine_response": ("Response to the chlorine", "Respuesta al cloro"),
+    },
     "probe": {"ph": ("pH", "pH"), "orp": ("ORP", "ORP")},
     "probe_type": PROBE_TYPE_STATES,
     "calibration_kind": CALIBRATION_KIND_STATES,
@@ -1464,6 +1521,44 @@ SERVICES["reset_learning"] = {
             (
                 "Start again from the statistics of the recorder.",
                 "Empezar de nuevo desde las estadísticas del recorder.",
+            ),
+        ),
+    },
+}
+SERVICES["reset_learning"]["fields"]["models"] = (
+    ("Models", "Modelos"),
+    (
+        "What to forget. Empty: everything, as before.",
+        "Qué olvidar. Vacío: todo, como hasta ahora.",
+    ),
+)
+SERVICES["discard_doses"] = {
+    "name": ("Discard doses", "Descartar dosis"),
+    "description": (
+        "Marks the doses of a period as never given: the controller counted them but the product did not reach the water (a pump that lost its prime). They leave the statistics (dosed today, usual consumption, days left) and what was learned from those days is worked out again. The bottle is not touched: use Adjust a bottle for that.",
+        "Marca como no dosificadas las dosis de un periodo: el controlador las contó pero el producto no llegó al agua (una peristáltica descebada). Salen de las estadísticas (dosificado hoy, consumo medio, días restantes) y se rehace lo aprendido de esos días. No toca la garrafa: para eso usa Ajustar una garrafa.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "product": (
+            ("Product", "Producto"),
+            (
+                "The product whose doses are discarded.",
+                "El producto cuyas dosis se descartan.",
+            ),
+        ),
+        "start": (
+            ("From", "Desde"),
+            (
+                "Doses started from this moment on. Empty: from the first dose remembered.",
+                "Dosis iniciadas a partir de este momento. Vacío: desde la primera dosis recordada.",
+            ),
+        ),
+        "end": (
+            ("Until", "Hasta"),
+            (
+                "Doses started up to this moment. Empty: until now.",
+                "Dosis iniciadas hasta este momento. Vacío: hasta ahora.",
             ),
         ),
     },
@@ -2168,6 +2263,10 @@ EXCEPTIONS.update(
         "time_in_future": (
             "The time of the dose cannot be in the future.",
             "La hora de la dosis no puede estar en el futuro.",
+        ),
+        "period_reversed": (
+            "The end of the period is before its start.",
+            "El final del periodo es anterior a su inicio.",
         ),
         "adjust_empty": (
             "Give what has been used or what is left.",

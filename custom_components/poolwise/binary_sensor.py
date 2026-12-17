@@ -58,7 +58,7 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
     PoolWiseBinarySensorDescription(
         key="urgency",
         value_fn=lambda c: c.urgency,
-        attributes_fn=lambda c: {"reasons": list(c.urgency_reasons)},
+        attributes_fn=lambda c: c.urgency_attributes(),
     ),
     PoolWiseBinarySensorDescription(
         key="boost_active",

@@ -51,6 +51,10 @@ class FiltrationSettings:
     away_hours: float = 2.0
     recalc_delta: float = 2.0
     chemistry_extra_hours: float = 1.0
+    # The most hours a day that the chemistry may add, and whether they are
+    # guaranteed (from the grid if need be) or only offered with surplus.
+    chemistry_max_extra_hours: float = 2.0
+    chemistry_grid: bool = True
     # The smart mode never proposes less than this share of the basic rule.
     smart_min_share: float = 0.5
 
@@ -214,16 +218,21 @@ class DailyTarget:
     def _apply(self, settings: FiltrationSettings) -> None:
         """Derive the published hours from the base and the chemistry extra."""
         guaranteed, reason = self.base, self.base_reason
-        if self.chemistry_extra > 0:
-            raised = min(self.base + self.chemistry_extra, settings.max_hours)
+        extra = min(self.chemistry_extra, settings.chemistry_max_extra_hours)
+        surplus_extra = 0.0
+        if extra > 0 and settings.chemistry_grid:
+            raised = min(self.base + extra, settings.max_hours)
             if raised > guaranteed:
                 guaranteed, reason = raised, REASON_CHEMISTRY
+        elif extra > 0:
+            # Only with surplus: the guaranteed hours stay, the maximum grows.
+            surplus_extra = extra
         self.guaranteed = guaranteed
         self.reason = reason
         self.maximum = (
             guaranteed
             if self.away and reason == REASON_AWAY
-            else min(guaranteed + settings.solar_extra_hours, 24.0)
+            else min(guaranteed + settings.solar_extra_hours + surplus_extra, 24.0)
         )
 
     def request_circulation(
@@ -241,6 +250,27 @@ class DailyTarget:
         wanted = (
             math.ceil(done_over_base / HOURS_STEP) * HOURS_STEP
             + settings.chemistry_extra_hours
+        )
+        wanted = min(wanted, settings.chemistry_max_extra_hours)
+        if wanted <= self.chemistry_extra:
+            return False
+        self.chemistry_extra = wanted
+        self._apply(settings)
+        return True
+
+    def request_chemistry(self, extra: float, settings: FiltrationSettings) -> bool:
+        """A correction does not fit in the hours of the day: add some now.
+
+        Unlike ``request_circulation`` this does not wait for the guaranteed
+        hours to be done, so that whoever plans the pump knows in time. The
+        extra never goes down during the day and never over its maximum.
+        Returns whether the hours were raised.
+        """
+        if self.day is None or extra <= 0:
+            return False
+        wanted = min(
+            math.ceil(extra / HOURS_STEP - 1e-9) * HOURS_STEP,
+            settings.chemistry_max_extra_hours,
         )
         if wanted <= self.chemistry_extra:
             return False

@@ -116,7 +116,12 @@ from .model.chemistry import (
     ORIGIN_AUTO,
     ORIGIN_EXTERNAL,
     ORIGIN_MANUAL,
+    STATUS_LOW_CONFIDENCE,
     STATUS_OFF,
+    STATUS_PH_FIRST,
+    STATUS_PH_TOO_HIGH,
+    STATUS_VERIFYING,
+    UNPRIMED_DOSES,
     ChemistryController,
     Context,
     DoseCommand,
@@ -124,6 +129,7 @@ from .model.chemistry import (
     ProductSettings,
     Reading,
 )
+from .model.correction import Correction, plan
 
 if TYPE_CHECKING:
     from .coordinator import PoolWiseCoordinator
@@ -143,6 +149,13 @@ START_TIMEOUT = timedelta(seconds=90)  # a dose asked for must be seen running
 OVERRUN_MARGIN = timedelta(minutes=2)
 UNKNOWN_DOSE_MAX = timedelta(minutes=45)  # longest dose not asked for by PoolWise
 LAST_VALID_MAX_AGE = timedelta(hours=24)
+# Statuses in which more pump hours would not let a product be dosed.
+NO_CAPACITY_STATUSES = {
+    STATUS_PH_FIRST,
+    STATUS_PH_TOO_HIGH,
+    STATUS_LOW_CONFIDENCE,
+    STATUS_VERIFYING,
+}
 LOG_BEFORE_MAX_AGE = timedelta(minutes=5)  # a dose logged later has no "before"
 BOOST_MARGIN_MINUTES = 10.0  # added to a boost started for a manual dose
 FLOW_TIMEOUT = timedelta(minutes=5)  # longest wait for the pump to be seen on
@@ -238,7 +251,11 @@ class DosingManager:
         self._quiet_timers: dict[str, CALLBACK_TYPE] = {}
         self._quiet_attempts: dict[str, int] = {}
         self._missing: set[str] = set()
-        self._call_failed: set[str] = set()
+        # Stop actions whose last call failed, with the error; the ones the
+        # log has warned about since the start.
+        self._call_failed: dict[str, str] = {}
+        self._failed_warned: set[str] = set()
+        self._failed_timer: CALLBACK_TYPE | None = None
         self._was_flowing: bool | None = None  # at the last pump event
         self._missing_unsub: CALLBACK_TYPE | None = None
         self._missing_timer: CALLBACK_TYPE | None = None
@@ -404,7 +421,7 @@ class DosingManager:
             cancel()
         self._stop_timers.clear()
         self._quiet_timers.clear()
-        for name in ("_missing_unsub", "_missing_timer"):
+        for name in ("_missing_unsub", "_missing_timer", "_failed_timer"):
             if (cancel := getattr(self, name)) is not None:
                 cancel()
                 setattr(self, name, None)
@@ -602,13 +619,55 @@ class DosingManager:
         try:
             await self._hass.services.async_call(domain, name, {}, blocking=True)
         except Exception as err:  # the retry will call it again
-            # One warning until the action works again, not one per attempt.
-            level = logging.DEBUG if product in self._call_failed else logging.WARNING
-            _LOGGER.log(level, "Could not call %s: %s", action, err)
-            self._call_failed.add(product)
+            self._call_failed_now(product, action, err)
             return False
-        self._call_failed.discard(product)
+        self._call_failed.pop(product, None)
         return True
+
+    @callback
+    def _call_failed_now(self, product: str, action: str, err: Exception) -> None:
+        """A stop action exists but could not be called (controller offline).
+
+        Like an action that does not exist yet: at start-up the controller
+        connects after PoolWise, and with no pump dosing that is not worth a
+        warning. The log warns once, at once if a pump is seen dosing without
+        flow, else only if the calls still fail after the grace time.
+        """
+        first = product not in self._call_failed
+        self._call_failed[product] = f"{action}: {err}"
+        urgent = (
+            self.stopping[product]
+            or self.unconfirmed[product]
+            or self.peristaltic(product) is True
+        )
+        if urgent:
+            self._warn_call_failed(product)
+        elif (
+            first
+            and self._failed_timer is None
+            and not self._failed_warned.issuperset(self._call_failed)
+        ):
+            self._failed_timer = async_call_later(
+                self._hass, MISSING_ACTION_GRACE, self._failed_grace_over
+            )
+        _LOGGER.debug("Could not call %s: %s", action, err)
+
+    @callback
+    def _failed_grace_over(self, _now: datetime | None = None) -> None:
+        self._failed_timer = None
+        if self.flow():
+            return  # water flows: nothing needs stopping
+        for product in list(self._call_failed):
+            self._warn_call_failed(product)
+
+    @callback
+    def _warn_call_failed(self, product: str) -> None:
+        if product in self._failed_warned or product not in self._call_failed:
+            return
+        self._failed_warned.add(product)
+        _LOGGER.warning(
+            "Could not call %s. PoolWise keeps trying", self._call_failed[product]
+        )
 
     @callback
     def _quiet_stop(self, product: str) -> None:
@@ -1217,6 +1276,26 @@ class DosingManager:
         )
         return attributes
 
+    def mixing_attributes(self, product: str) -> dict[str, Any]:
+        """The dose that is mixing, the minutes left and whether they run.
+
+        The mixing time only runs with the filtration pump running: with it
+        stopped the wait is paused, however long ago the dose was given.
+        """
+        info = self.controller.mixing_info(product)
+        if info is None:
+            return {
+                "mixing_dose": None,
+                "mixing_minutes_left": None,
+                "mixing_paused": False,
+            }
+        minutes = info.pop("minutes_left")
+        return {
+            "mixing_dose": info,
+            "mixing_minutes_left": minutes,
+            "mixing_paused": not self.flow(),
+        }
+
     @callback
     def resume(self, product: str) -> None:
         """Clear the block of a product."""
@@ -1247,6 +1326,68 @@ class DosingManager:
             if settings.error(last[0]) > settings.hysteresis:
                 reasons.append(f"{product}_correction")
         return reasons
+
+    def corrections(self, now: datetime) -> dict[str, Correction]:
+        """What the corrections pending in automatic need, and what fits.
+
+        Only for a product that the loop would dose: automatic, configured,
+        not blocked, with product in its bottle, a recent valid reading out
+        of its hysteresis and a way to size the correction.
+        """
+        result: dict[str, Correction] = {}
+        if not self.master:
+            return result
+        coordinator = self._coordinator
+        target = coordinator.target
+        for product in PRODUCTS:
+            if self.mode(product) != MODE_AUTO or not self.configured(product):
+                continue
+            state = self.controller.states[product]
+            if state.blocked or coordinator.bottles[product].empty:
+                continue
+            if self.statuses.get(product) in NO_CAPACITY_STATUSES:
+                continue  # more hours would not let this product be dosed
+            last = self.last_valid.get(product)
+            if last is None or now - last[1] > LAST_VALID_MAX_AGE:
+                continue
+            settings = self.controller.settings[product]
+            value = last[0]
+            error = settings.error(value)
+            if error <= settings.hysteresis:
+                continue
+            ph: float | None = None
+            if product == PRODUCT_CHLORINE:
+                acid = self.last_valid.get(PRODUCT_ACID)
+                ph = acid[0] if acid else None
+            water = coordinator.water.value
+            sizing = self.controller.sizing(product, value, ph, water)
+            if sizing is None or sizing.to_setpoint <= 0:
+                continue
+            dose = min(
+                self.controller.dose_for(product, value, ph, water), settings.max_dose
+            )
+            model = coordinator.smart.model
+            if product == PRODUCT_ACID:
+                drift = model.ph_drift(water)
+            else:
+                drift = model.chlorine_demand(water, coordinator.smart.accumulator_uv())
+            correction = plan(
+                needed_ml=sizing.to_setpoint,
+                dose_ml=dose,
+                min_dose_ml=settings.min_dose,
+                remaining_today_ml=self.controller.remaining_today(product),
+                daily_limit_ml=settings.daily_limit,
+                dose_minutes=float(self.duration_minutes(product, dose)),
+                mixing_minutes=self.controller.mixing(product).total_seconds() / 60.0,
+                lead_minutes=self.controller.loop.min_flow_minutes,
+                base_hours=target.base,
+                filtered_hours=coordinator.filtered_hours,
+                day_hours=target.guaranteed,
+                drift_ml_per_day=max(drift, 0.0) * sizing.to_setpoint / error,
+            )
+            if correction is not None:
+                result[product] = correction
+        return result
 
     def waiting_for_flow(self, product: str) -> bool:
         """Whether a product is only waiting for water to flow."""
@@ -1336,6 +1477,7 @@ class DosingManager:
             # Counted, but maybe never taken from the bottle: kept apart so
             # the user can give it back with "Adjust a bottle".
             coordinator.bottles[product].add_unconfirmed(dt_util.utcnow(), counted)
+        self._check_unprimed(product, event)
         if origin != ORIGIN_MANUAL:
             return
         message = "manual_no_response"
@@ -1351,6 +1493,42 @@ class DosingManager:
             probe=text(self._hass, f"probe_{PRODUCT_PROBE[product]}"),
             volume=number(self._hass, expected, 0),
         )
+
+    @callback
+    def _check_unprimed(self, product: str, event: dict[str, Any]) -> None:
+        """Several doses in a row moved nothing: the pump may turn dry.
+
+        With no scale seeing the liquid leave the bottle, those doses are
+        taken for not given: they stay unconfirmed in the bottle (above) and
+        leave the usual consumption and what the pool model learns from the
+        day. They still count against the daily limit, which is a safety.
+        """
+        state = self.controller.states[product]
+        count = int(event.get("dry_count") or 0)
+        if not state.possibly_unprimed or not state.dry_doses:
+            return
+        first = count == UNPRIMED_DOSES
+        self._coordinator.on_dry_doses(product, dict(state.dry_doses))
+        volume = sum(state.dry_doses.values())
+        # Taken out once: only the count goes on from here.
+        state.dry_doses = {}
+        self.last_warning[product] = {
+            "at": event.get("at"),
+            "kind": "possibly_unprimed",
+            "doses": count,
+            "volume_ml": round(volume, 1),
+            "left_the_bottle": event.get("left_bottle"),
+        }
+        if first:
+            # The block of the product, raised by the same doses, tells the
+            # user; the log keeps what was done with them.
+            _LOGGER.warning(
+                "%s %s doses in a row did not move the reading: the pump may "
+                "have lost its prime. They are left unconfirmed and out of the "
+                "usual consumption",
+                count,
+                product,
+            )
 
     @callback
     def _notify(self, key: str, message: str, **placeholders: Any) -> None:

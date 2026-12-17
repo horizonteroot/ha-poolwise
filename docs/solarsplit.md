@@ -45,8 +45,14 @@ What each one does:
   agree on what is done whoever switched the pump.
 - **Urgency**: on while acid or chlorine in automatic mode needs flow to be
   dosed, mixed or measured, or, with the smart mode acting, when the model
-  expects an alarm before the pending hours are filtered. Its `reasons`
-  attribute says which.
+  expects an alarm before the pending hours are filtered. It is also on
+  when the correction pending does not fit in the guaranteed hours left
+  (`acid_capacity`, `chlorine_capacity`): the hours missing are then added
+  to the minimum, up to *Maximum extra hours for a chemical correction*
+  (2 by default), or only to the maximum when *Chemical correction hours
+  from the grid* is off, so that they run on surplus alone. Its `reasons`
+  attribute says which, and `extra_hours_needed` and `extra_hours` how
+  many hours.
 
 The fixed hours and deadline of the load in SolarSplit are no longer used
 once the entities are set.

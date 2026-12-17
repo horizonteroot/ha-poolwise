@@ -14,9 +14,10 @@ from it and from the distance to the setpoint.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+import math
 from statistics import median
 from typing import Any
 
@@ -87,6 +88,8 @@ STATUSES = [
 
 # Statuses in which the product is waiting for water to flow to go on.
 NEEDS_FLOW_STATUSES = {STATUS_PUMP_OFF, STATUS_WAITING_FLOW}
+# Statuses during which a dose that ended may be waiting to be checked.
+MIXING_STATUSES = {STATUS_MIXING, STATUS_PUMP_OFF, STATUS_WAITING_FLOW}
 
 BLOCK_NO_EFFECT = "no_effect"
 BLOCK_REVERSED = "reversed"
@@ -118,6 +121,9 @@ RESPONSES_KEPT = 12
 MIN_RESPONSES = 2  # samples before the learned response sizes the doses
 NO_EFFECT_LIMIT = 2  # doses in a row without effect that block the product
 NO_EFFECT_LIMIT_SCALE = 1  # the same when a scale says nothing left the bottle
+# Doses in a row that moved nothing, with no scale seeing the liquid leave
+# the bottle, from which the pump is taken for one that lost its prime.
+UNPRIMED_DOSES = 2
 FAILED_START_LIMIT = 3  # doses in a row that never started
 RETRY_MINUTES = 10.0  # wait after a dose that did not start
 
@@ -328,6 +334,10 @@ class ProductState:
     failed_starts: int = 0
     retry_after: datetime | None = None
     last_dose: dict[str, Any] | None = None  # the last one that ended
+    # Doses in a row that moved nothing and that no scale saw leave the
+    # bottle: when each started and the volume the controller counted.
+    dry_count: int = 0
+    dry_doses: dict[str, float] = field(default_factory=dict)
 
     @property
     def response(self) -> float | None:
@@ -354,7 +364,19 @@ class ProductState:
             "failed_starts": self.failed_starts,
             "retry_after": self.retry_after.isoformat() if self.retry_after else None,
             "last_dose": self.last_dose,
+            "dry_count": self.dry_count,
+            "dry_doses": dict(self.dry_doses),
         }
+
+    @property
+    def possibly_unprimed(self) -> bool:
+        """Whether the pump seems to turn without taking any liquid."""
+        return self.dry_count >= UNPRIMED_DOSES
+
+    def clear_dry(self) -> None:
+        """The pump is seen to dose again (or was primed)."""
+        self.dry_count = 0
+        self.dry_doses = {}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> ProductState:
@@ -383,6 +405,11 @@ class ProductState:
             failed_starts=int(data.get("failed_starts", 0)),
             retry_after=datetime.fromisoformat(retry_after) if retry_after else None,
             last_dose=data.get("last_dose"),
+            dry_count=int(data.get("dry_count", 0)),
+            dry_doses={
+                str(started): float(volume)
+                for started, volume in (data.get("dry_doses") or {}).items()
+            },
         )
 
 
@@ -479,6 +506,24 @@ class ChemistryController:
         learned = self.learned_mixing.get(product)
         minutes = learned if learned else self.settings[product].mixing_minutes
         return timedelta(minutes=minutes)
+
+    def mixing_info(self, product: str) -> dict[str, Any] | None:
+        """The dose whose mixing is waited for, and the minutes of flow left.
+
+        None when no dose is waiting to be checked. The minutes only run
+        while water flows; at zero the reading is still settling.
+        """
+        dose = self.states[product].pending
+        if dose is None:
+            return None
+        left = max(self.mixing(product).total_seconds() - dose.flow_seconds, 0.0)
+        return {
+            "started_at": dose.started_at.isoformat(),
+            "ended_at": (dose.ended_at or dose.started_at).isoformat(),
+            "volume_ml": round(dose.volume_ml, 1),
+            "origin": dose.origin,
+            "minutes_left": math.ceil(left / 60.0),
+        }
 
     def plateau(self, product: str, now: datetime) -> tuple[float | None, float | None]:
         """Median and spread of the valid readings of the last minutes."""
@@ -784,14 +829,63 @@ class ChemistryController:
         state.no_effect_ml = 0.0
         state.failed_starts = 0
         state.retry_after = None
+        state.clear_dry()
 
-    def reset_learning(self) -> None:
-        """Forget the learned responses."""
-        for state in self.states.values():
+    def reset_learning(self, products: Iterable[str] | None = None) -> None:
+        """Forget the learned responses (of some products, or of all)."""
+        for product in PRODUCTS if products is None else products:
+            state = self.states[product]
             state.responses.clear()
             state.last_assessment = None
-        for recent in self._recent.values():
-            recent.clear()
+            self._recent[product].clear()
+
+    def discard_doses(
+        self, product: str, start: datetime | None, end: datetime | None
+    ) -> list[dict[str, Any]]:
+        """Mark the doses of a period as never given; returns them.
+
+        The counter of the controller counted them but the product never
+        reached the water. They stay in the log, marked, and stop counting:
+        a dose still waiting to be checked is not checked, and if one of
+        them had taught a response, the responses of the product are
+        forgotten (nothing tells which sample came from which dose).
+        """
+        state = self.states[product]
+        discarded: list[dict[str, Any]] = []
+        taught = False
+        for dose in self.doses:
+            if dose["product"] != product or dose.get("discarded"):
+                continue
+            started = datetime.fromisoformat(dose["started_at"])
+            if (start is not None and started < start) or (
+                end is not None and started > end
+            ):
+                continue
+            dose["discarded"] = True
+            taught = taught or dose.get("response") is not None
+            discarded.append(dose)
+        pending = state.pending
+        if pending is not None and any(
+            dose["started_at"] == pending.started_at.isoformat() for dose in discarded
+        ):
+            state.pending = None
+        last = state.last_dose
+        if last is not None and any(
+            dose["started_at"] == last.get("started_at") for dose in discarded
+        ):
+            state.last_dose = {**last, "discarded": True}
+        if taught:
+            self.reset_learning([product])
+        if discarded:
+            state.no_effect_count = 0
+            state.no_effect_ml = 0.0
+            state.clear_dry()
+        return discarded
+
+    def discard_today(self, product: str, volume_ml: float) -> None:
+        """Take a volume that was never dosed out of today's total."""
+        state = self.states[product]
+        state.dosed_today = max(state.dosed_today - volume_ml, 0.0)
 
     # --- evaluation --------------------------------------------------------
     def _valid_value(
@@ -892,12 +986,20 @@ class ChemistryController:
             result = ASSESSMENT_EFFECTIVE
             state.no_effect_count = 0
             state.no_effect_ml = 0.0
+            state.clear_dry()
             state.responses.append(change / volume / (dose.factor or 1.0))
             del state.responses[:-RESPONSES_KEPT]
         elif change <= -settings.min_effect:
             result = ASSESSMENT_REVERSED
         else:
             result = ASSESSMENT_NO_EFFECT
+        if result == ASSESSMENT_NO_EFFECT and dose.left_bottle is not True:
+            # Nothing moved and no scale saw the liquid leave the bottle.
+            state.dry_count += 1
+            started = dose.started_at.isoformat()
+            state.dry_doses[started] = state.dry_doses.get(started, 0.0) + volume
+        elif result != ASSESSMENT_EFFECTIVE:
+            state.clear_dry()
         state.last_assessment = {
             "at": now.isoformat(),
             "result": result,
@@ -910,6 +1012,7 @@ class ChemistryController:
             "temperature": dose.temperature,
             "left_bottle": dose.left_bottle,
             "factor": dose.factor,
+            "dry_count": state.dry_count,
             **self._dose_facts(dose),
         }
         self._log(now, product, "assessment", **state.last_assessment)

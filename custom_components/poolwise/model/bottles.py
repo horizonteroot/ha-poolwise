@@ -228,6 +228,25 @@ class Bottle:
             for old in sorted(history)[:-DAILY_HISTORY_DAYS]:
                 del history[old]
 
+    def discard(self, day: date, volume_ml: float) -> float:
+        """Take a volume that was never dosed out of the daily history.
+
+        Only the statistics change (usual consumption, days left): what the
+        bottle holds is settled apart, with "Adjust a bottle". Returns what
+        was taken out.
+        """
+        key = day.isoformat()
+        known = self.daily.get(key, 0.0)
+        taken = min(max(volume_ml, 0.0), known)
+        if taken <= 0:
+            return 0.0
+        self.daily[key] = known - taken
+        manual = self.daily_manual.get(key, 0.0)
+        if manual > 0:
+            # What is left cannot hold more manual volume than it has.
+            self.daily_manual[key] = min(manual, self.daily[key])
+        return taken
+
     def add_unconfirmed(self, at: datetime, volume_ml: float) -> None:
         """A dose was counted but did nothing to the water."""
         if volume_ml <= 0:

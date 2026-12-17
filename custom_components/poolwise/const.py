@@ -123,6 +123,8 @@ CONF_MAX_HOURS = "max_hours"
 CONF_WINTER_TEMPERATURE = "winter_temperature"
 CONF_WINTER_HOURS = "winter_hours"
 CONF_SOLAR_EXTRA_HOURS = "solar_extra_hours"
+CONF_CHEMISTRY_URGENCY_MAX_HOURS = "chemistry_urgency_max_hours"
+CONF_CHEMISTRY_URGENCY_GRID = "chemistry_urgency_grid"
 CONF_FALLBACK_HOURS = "fallback_hours"
 CONF_AWAY_HOURS = "away_hours"
 CONF_RECALC_DELTA = "recalc_delta"
@@ -351,6 +353,8 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_WINTER_TEMPERATURE: 15.0,
     CONF_WINTER_HOURS: 2.0,
     CONF_SOLAR_EXTRA_HOURS: 2.0,
+    CONF_CHEMISTRY_URGENCY_MAX_HOURS: 2.0,
+    CONF_CHEMISTRY_URGENCY_GRID: True,
     CONF_FALLBACK_HOURS: 6.0,
     CONF_AWAY_HOURS: 2.0,
     CONF_RECALC_DELTA: 2.0,
@@ -495,6 +499,7 @@ SERVICE_REFERENCE_READING = "reference_reading"
 SERVICE_LOG_CALIBRATION = "log_calibration"
 SERVICE_NEW_PROBE = "new_probe"
 SERVICE_RESET_LEARNING = "reset_learning"
+SERVICE_DISCARD_DOSES = "discard_doses"
 SERVICE_LOG_MANUAL_DOSE = "log_manual_dose"
 SERVICE_ADJUST_BOTTLE = "adjust_bottle"
 ATTR_USE_SUGGESTED = "use_suggested"
@@ -514,6 +519,25 @@ ISSUE_LEARNED_RATIO = "learned_ratio_differs"
 ISSUE_GEOMETRY = "pool_geometry_missing"
 ISSUE_LEARNED_VOLUME = "learned_volume_differs"
 ATTR_IMPORT_HISTORY = "import_history"
+ATTR_MODELS = "models"
+ATTR_START = "start"
+ATTR_END = "end"
+
+# What "Reset learning" can forget on its own.
+LEARNED_THERMAL = "thermal"
+LEARNED_PH = "ph"
+LEARNED_CHLORINE = "chlorine"
+LEARNED_FILTRATION = "filtration"
+LEARNED_ACID_RESPONSE = "acid_response"
+LEARNED_CHLORINE_RESPONSE = "chlorine_response"
+LEARNED_MODELS = [
+    LEARNED_THERMAL,
+    LEARNED_PH,
+    LEARNED_CHLORINE,
+    LEARNED_FILTRATION,
+    LEARNED_ACID_RESPONSE,
+    LEARNED_CHLORINE_RESPONSE,
+]
 ATTR_VOLUME = "volume"
 ATTR_PROBE = "probe"
 ATTR_KIND = "kind"

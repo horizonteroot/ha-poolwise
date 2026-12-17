@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
@@ -15,16 +23,19 @@ from .const import (
     ATTR_CYANURIC_ACID,
     ATTR_DURATION,
     ATTR_DURATION_MIN,
+    ATTR_END,
     ATTR_FREE_CHLORINE,
     ATTR_HALF,
     ATTR_IMPORT_HISTORY,
     ATTR_KIND,
     ATTR_MANUFACTURED,
+    ATTR_MODELS,
     ATTR_ORP,
     ATTR_PH,
     ATTR_PROBE,
     ATTR_PRODUCT,
     ATTR_REMAINING,
+    ATTR_START,
     ATTR_TIME,
     ATTR_TOTAL_ALKALINITY,
     ATTR_UNCONFIRMED,
@@ -32,11 +43,13 @@ from .const import (
     ATTR_USE_SUGGESTED,
     ATTR_VOLUME,
     DOMAIN,
+    LEARNED_MODELS,
     PROBES,
     PRODUCTS,
     SERVICE_ADJUST_BOTTLE,
     SERVICE_BOOST,
     SERVICE_CANCEL_BOOST,
+    SERVICE_DISCARD_DOSES,
     SERVICE_DOSE,
     SERVICE_LOG_CALIBRATION,
     SERVICE_LOG_MANUAL_DOSE,
@@ -133,7 +146,21 @@ REFERENCE_SCHEMA = vol.Schema(
     }
 )
 RESET_LEARNING_SCHEMA = vol.Schema(
-    {**ENTRY_SCHEMA, vol.Optional(ATTR_IMPORT_HISTORY, default=False): cv.boolean}
+    {
+        **ENTRY_SCHEMA,
+        vol.Optional(ATTR_IMPORT_HISTORY, default=False): cv.boolean,
+        vol.Optional(ATTR_MODELS, default=list): vol.All(
+            cv.ensure_list, [vol.In(LEARNED_MODELS)]
+        ),
+    }
+)
+DISCARD_DOSES_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
+        vol.Optional(ATTR_START): cv.datetime,
+        vol.Optional(ATTR_END): cv.datetime,
+    }
 )
 PROBE_SCHEMA = vol.Schema({**ENTRY_SCHEMA, vol.Required(ATTR_PROBE): vol.In(PROBES)})
 LOG_CALIBRATION_SCHEMA = PROBE_SCHEMA.extend(
@@ -275,8 +302,31 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def _reset_learning(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).async_reset_learning(
-            bool(call.data[ATTR_IMPORT_HISTORY])
+            bool(call.data[ATTR_IMPORT_HISTORY]), list(call.data[ATTR_MODELS])
         )
+
+    def _moment(call: ServiceCall, key: str) -> datetime | None:
+        at = call.data.get(key)
+        if at is None:
+            return None
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+        return dt_util.as_utc(at)
+
+    async def _discard_doses(call: ServiceCall) -> ServiceResponse:
+        start, end = _moment(call, ATTR_START), _moment(call, ATTR_END)
+        if start is not None and start > dt_util.utcnow():
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="time_in_future"
+            )
+        if start is not None and end is not None and end < start:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="period_reversed"
+            )
+        result = await async_get_coordinator(hass, call).async_discard_doses(
+            call.data[ATTR_PRODUCT], start, end
+        )
+        return result if call.return_response else None
 
     async def _new_probe(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).async_new_probe(call.data[ATTR_PROBE])
@@ -290,6 +340,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_NEW_PROBE, _new_probe, PROBE_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_RESET_LEARNING, _reset_learning, RESET_LEARNING_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_DISCARD_DOSES,
+        _discard_doses,
+        DISCARD_DOSES_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_DOSE, _dose, DOSE_SCHEMA)
     hass.services.async_register(

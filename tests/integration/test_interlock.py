@@ -487,6 +487,95 @@ async def test_stop_actions_that_stay_away_are_warned_about_once(
     assert ACID_STOP in warnings[0] and CHLORINE_STOP in warnings[0]
 
 
+def _offline_controller(hass: HomeAssistant) -> list[str]:
+    """Stop actions that exist but fail: the controller is not connected."""
+    calls: list[str] = []
+
+    def _handler(name: str):
+        async def _handle(_call: Any) -> None:
+            calls.append(name)
+            raise HomeAssistantError("Not connected to pool-controller")
+
+        return _handle
+
+    for name, action in (("acid_stop", ACID_STOP), ("chlorine_stop", CHLORINE_STOP)):
+        hass.services.async_register(*action.split(".", 1), _handler(name))
+    return calls
+
+
+async def test_a_controller_offline_at_the_start_is_not_worth_a_warning(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The stop actions exist but answer "Not connected" for a few seconds."""
+    freezer.move_to(START)
+    calls = _offline_controller(hass)
+    set_sources(hass, pump="unavailable")
+    await setup_entry(hass, mock_entry)
+    hass.states.async_set(PUMP, "on")
+    await hass.async_block_till_done()
+    hass.states.async_set(PUMP, "off")
+    await hass.async_block_till_done()
+    await _seconds(hass, freezer, 5)
+    await _seconds(hass, freezer, 10)
+    assert sorted(set(calls)) == ["acid_stop", "chlorine_stop"]
+    assert _warnings(caplog) == []
+
+    doser = FakeDoser(hass)  # the controller connects: the calls go through
+    await _seconds(hass, freezer, 20)
+    assert sorted(doser.names()) == ["acid_stop", "chlorine_stop"]
+    for _ in range(10):
+        await _seconds(hass, freezer, 30)
+    assert _warnings(caplog) == []
+    assert sorted(doser.names()) == ["acid_stop", "chlorine_stop"]
+
+
+async def test_a_controller_that_stays_offline_is_warned_about_once(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    freezer.move_to(START)
+    _offline_controller(hass)
+    set_sources(hass, pump="on")
+    await setup_entry(hass, mock_entry)
+    hass.states.async_set(PUMP, "off")
+    await hass.async_block_till_done()
+    await _seconds(hass, freezer, 60)
+    assert _warnings(caplog) == []
+    for _ in range(30):
+        await _seconds(hass, freezer, 30)
+    warnings = _warnings(caplog)
+    assert len(warnings) == 2  # one per stop action, never again
+    assert any(ACID_STOP in warning for warning in warnings)
+    assert any(CHLORINE_STOP in warning for warning in warnings)
+    assert all("Not connected" in warning for warning in warnings)
+
+
+async def test_a_controller_offline_with_a_pump_dosing_is_warned_about_at_once(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    freezer.move_to(START)
+    _offline_controller(hass)
+    set_sources(hass, pump="off", chlorine_pump="on")
+    await setup_entry(hass, mock_entry)
+    await hass.async_block_till_done()
+    warnings = [w for w in _warnings(caplog) if "Could not call" in w]
+    assert len(warnings) == 1
+    assert CHLORINE_STOP in warnings[0]
+    assert hass.states.get(ALARM).state == "on"
+    for _ in range(4):
+        await _seconds(hass, freezer, 5)
+    warnings = [w for w in _warnings(caplog) if "Could not call" in w]
+    assert len(warnings) == 1
+
+
 async def test_start_with_a_peristaltic_pump_running_and_no_stop_action(
     hass: HomeAssistant,
     mock_entry: MockConfigEntry,
