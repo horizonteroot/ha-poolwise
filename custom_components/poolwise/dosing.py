@@ -1363,6 +1363,23 @@ class DosingManager:
             sizing = self.controller.sizing(product, value, ph, water)
             if sizing is None or sizing.to_setpoint <= 0:
                 continue
+            # A dose under way or still mixing is not in the reading yet:
+            # what it is expected to do is taken out of what is missing,
+            # until the reading after the mix says what it really did.
+            unmeasured = state.active or state.pending
+            mixing = unmeasured.volume_ml if unmeasured is not None else 0.0
+            needed = sizing.to_setpoint
+            if unmeasured is not None and mixing > 0:
+                before = unmeasured.before
+                asked = (
+                    self.controller.sizing(product, before, ph, water)
+                    if before is not None
+                    else None
+                )
+                # From the reading the dose started with when it is known;
+                # the reading of now may already show part of the dose.
+                reference = asked.to_setpoint if asked is not None else needed
+                needed = max(min(needed, reference - mixing), 0.0)
             dose = min(
                 self.controller.dose_for(product, value, ph, water), settings.max_dose
             )
@@ -1372,7 +1389,11 @@ class DosingManager:
             else:
                 drift = model.chlorine_demand(water, coordinator.smart.accumulator_uv())
             correction = plan(
-                needed_ml=sizing.to_setpoint,
+                needed_ml=needed,
+                reading_ml=sizing.to_setpoint,
+                mixing_ml=mixing,
+                dosed_today_ml=state.dosed_today,
+                doses_given=self._doses_given_today(product),
                 dose_ml=dose,
                 min_dose_ml=settings.min_dose,
                 remaining_today_ml=self.controller.remaining_today(product),
@@ -1388,6 +1409,20 @@ class DosingManager:
             if correction is not None:
                 result[product] = correction
         return result
+
+    def _doses_given_today(self, product: str) -> int:
+        """Doses of the day in the log, whoever gave them."""
+        day = self.controller.states[product].day
+        if day is None:
+            return 0
+        count = 0
+        for dose in self.controller.doses:
+            if dose["product"] != product or dose.get("discarded"):
+                continue
+            started = dt_util.as_local(datetime.fromisoformat(dose["started_at"]))
+            if started.date() == day and float(dose.get("volume_ml") or 0.0) > 0:
+                count += 1
+        return count
 
     def waiting_for_flow(self, product: str) -> bool:
         """Whether a product is only waiting for water to flow."""

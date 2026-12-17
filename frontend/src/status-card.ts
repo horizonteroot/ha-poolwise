@@ -15,7 +15,8 @@ import {
   usable,
   valueAt,
 } from "./data";
-import { reducedMotion, sampleFrames, slowDevice } from "./device";
+import { AnimationMeter } from "./animation";
+import { reducedMotion, sampleFrames } from "./device";
 import { num, t, type TextKey } from "./i18n";
 import { gapFallback, sized, themeStyles, unblurred } from "./styles";
 import type {
@@ -173,6 +174,12 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   private _pumpError = false;
   /** Whether a dose is being animated: set while drawing, read after it. */
   private _animating = false;
+  /** Whether the bubbles of a dose are drawn, moving or not. */
+  private _dosing = false;
+  private _wasDosing = false;
+  /** What the frames say this device can take of the dose animation. */
+  private _meter = new AnimationMeter(() => this.requestUpdate());
+  private _reported = "";
   private _onVisibility = (): void => this._syncVisible();
   private _fetching = false;
   private _timer?: number;
@@ -233,17 +240,29 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   }
 
   protected updated(changed: PropertyValues): void {
-    // Is this device fast enough for what moves? Asked once the card has
-    // settled (never while the page is still loading), while the water moves
-    // with the effects left to the card, and the first time a dose is
-    // animated; a card told to keep its levels does not ask.
+    // Is this device fast enough for the moving water? Asked once the card
+    // has settled (never while the page is still loading) and with the
+    // effects left to the card.
     const water =
       this._settled &&
       this._show("show_pool") &&
       this.effects() === "full" &&
       this._config?.background_effects !== "full";
-    const dose = this._settled && this._animating && this._config?.force_animation !== true;
-    if (this._visible && this._pool && (water || dose)) sampleFrames(this._animating);
+    if (this._visible && this._pool && water) sampleFrames(false);
+    // And for the dose animation? Asked for every dose, once it has been
+    // moving for a while with the card on screen; a card told to keep its
+    // level does not ask.
+    if (this._dosing && !this._wasDosing) {
+      const stepped = this._meter.step > 0;
+      this._meter.reset();
+      // This dose was drawn with the level the last one ended at.
+      if (stepped) this.requestUpdate();
+    }
+    this._wasDosing = this._dosing;
+    const steps = this._steps();
+    if (this._settled && this._visible && this._animating && steps > 0) this._meter.run(steps);
+    else this._meter.stop();
+    this._report();
     // The dialog takes the focus, on the button that changes nothing, and
     // gives it back to the pill.
     if (changed.has("_pump")) {
@@ -263,6 +282,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     super.disconnectedCallback();
     window.clearInterval(this._timer);
     window.clearTimeout(this._settle);
+    this._meter.stop();
     this._observer?.disconnect();
     document.removeEventListener("visibilitychange", this._onVisibility);
   }
@@ -320,7 +340,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     const showGauges = this._show("show_gauges");
     const level = this._animation();
     return html`<ha-card
-      class="anim-${level.level} ${level.still ? "anim-still" : ""} ${this._visible ? "" : "paused"}"
+      class="anim-${level.level} ${level.still ? "anim-still" : ""} ${level.reduced ? "anim-reduced" : ""} ${this._visible ? "" : "paused"}"
     >
       ${this._renderHeader()}
       <div class="layout">
@@ -386,24 +406,77 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     return this._pool?.settings.dosing?.[product]?.bottle !== false;
   }
 
-  /**
-   * Level of the dose animations in use. Reduced motion stills everything; a
-   * slow device takes one step down (full to simple, simple to still
-   * bubbles) unless the card is told to keep its level.
-   */
-  private _animation(): { level: DosingAnimation; still: boolean } {
+  /** Level of the dose animations asked for by the configuration. */
+  private _requested(): DosingAnimation {
     const option = this._config?.dosing_animation;
-    let level: DosingAnimation = option === "off" || option === "full" ? option : "simple";
-    let still = false;
-    if (level === "off") return { level, still };
-    if (reducedMotion()) {
-      return { level: "simple", still: true };
+    return option === "off" || option === "full" ? option : "simple";
+  }
+
+  /**
+   * Steps the animation may be taken down when the frames are slow: full to
+   * simple, simple to fewer and slower bubbles, and those to still ones.
+   * None when the card is told to keep its level, or nothing moves anyway.
+   */
+  private _steps(): number {
+    const level = this._requested();
+    if (level === "off" || reducedMotion() || this._config?.force_animation === true) return 0;
+    return level === "full" ? 3 : 2;
+  }
+
+  /**
+   * Level of the dose animations in use. Reduced motion stills everything;
+   * slow frames measured during the dose take it down step by step, unless
+   * the card is told to keep its level.
+   */
+  private _animation(): { level: DosingAnimation; still: boolean; reduced: boolean } {
+    let level = this._requested();
+    if (level === "off") return { level, still: false, reduced: false };
+    if (reducedMotion()) return { level: "simple", still: true, reduced: false };
+    const steps = this._steps();
+    let step = Math.min(this._meter.step, steps);
+    if (level === "full" && step > 0) {
+      level = "simple";
+      step -= 1;
     }
-    if ((this._slow || slowDevice() === true) && this._config?.force_animation !== true) {
-      if (level === "full") level = "simple";
-      else still = true;
+    return { level, still: step >= 2, reduced: step === 1 };
+  }
+
+  /** Name of the level in use, for whoever looks at the element. */
+  private _applied(): string {
+    const animation = this._animation();
+    if (animation.level === "off") return "off";
+    if (animation.still) return "still";
+    return animation.reduced ? `${animation.level}-reduced` : animation.level;
+  }
+
+  /**
+   * What the card decided, on the element and once in the console: the
+   * level asked for, the one in use, why, and the frames a second measured.
+   */
+  private _report(): void {
+    if (!this._config || !this._pool) return;
+    const requested = this._requested();
+    const applied = this._applied();
+    const fps = this._meter.fps;
+    let reason = "not-measured";
+    if (requested === "off") reason = "off";
+    else if (reducedMotion()) reason = "reduced-motion";
+    else if (this._config.force_animation === true) reason = "forced";
+    else if (this._meter.step > 0) reason = "slow-frames";
+    else if (this._meter.settled) reason = "measured";
+    this.setAttribute("data-animation-requested", requested);
+    this.setAttribute("data-animation-applied", applied);
+    this.setAttribute("data-animation-reason", reason);
+    if (fps === undefined) this.removeAttribute("data-animation-fps");
+    else this.setAttribute("data-animation-fps", String(fps));
+    const line = `requested=${requested} applied=${applied} reason=${reason} fps=${fps ?? "-"}`;
+    // Said when a dose was measured or a level other than the one asked for
+    // is in use, and only when it changes.
+    const worth = fps !== undefined || applied !== requested;
+    if (worth && line !== this._reported) {
+      this._reported = line;
+      console.info(`PoolWise card: dose animation ${line}`);
     }
-    return { level, still };
   }
 
   /**
@@ -730,10 +803,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     }
     const doses = { acid: this._dose("acid"), chlorine: this._dose("chlorine") };
     const animation = this._animation();
-    this._animating =
+    this._dosing =
       animation.level !== "off" &&
-      !animation.still &&
       PRODUCTS.some((product) => doses[product].kind === "dosing" || doses[product].kind === "no_flow");
+    this._animating = this._dosing && !animation.still;
     const [light, mid, deep] = waterColours(water);
     const boostActive = this.on("boost_active") === true;
     const hours = this._boostHours();
@@ -1575,7 +1648,27 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           opacity: 0;
         }
       }
-      /* Still bubbles (reduced motion, slow device): drawn, not animated. */
+      /* Slow frames, first step: four bubbles instead of seven, rising at
+         two thirds of the speed. */
+      .anim-reduced .dosing.flow .bubble {
+        animation-duration: 3.900s;
+      }
+      .anim-reduced .dosing.flow .b1 {
+        animation-delay: 0.975s;
+      }
+      .anim-reduced .dosing.flow .b2 {
+        animation-delay: 1.950s;
+      }
+      .anim-reduced .dosing.flow .b3 {
+        animation-delay: 2.925s;
+      }
+      .anim-reduced .dosing.flow .b4,
+      .anim-reduced .dosing.flow .b5,
+      .anim-reduced .dosing.flow .b6 {
+        animation-name: none;
+      }
+      /* Still bubbles (reduced motion, frames that stay slow): drawn, not
+         animated. */
       .anim-still .dosing.flow .bubble {
         animation: none;
         opacity: 0.8;

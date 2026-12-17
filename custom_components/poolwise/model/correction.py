@@ -27,9 +27,15 @@ SLOW_DAYS = 3.0
 class Correction:
     """What a pending correction needs and what the day gives."""
 
-    needed_ml: float  # product that takes the reading to the setpoint
-    today_ml: float  # the part of it the daily limit still allows today
-    doses_today: int  # doses that part takes
+    # Product still to dose to reach the setpoint: what the reading asks
+    # for, less the doses whose effect the reading does not show yet.
+    needed_ml: float
+    reading_ml: float  # what the last reading alone asks for
+    mixing_ml: float  # dosed and not measured yet: under way or still mixing
+    today_ml: float  # dosed today, whoever gave it (loop, controller, by hand)
+    doses_today: int  # doses given today, likewise
+    allowed_today_ml: float  # the part of needed_ml the daily limit still allows
+    doses_left_today: int  # doses that part takes
     capacity_ml: float  # what fits in the pump hours left of the day
     hours_needed: float  # pump hours, from now, those doses take
     hours_left: float  # pump hours left of the day, without any extra
@@ -45,8 +51,13 @@ class Correction:
 
     @property
     def slow(self) -> bool:
-        """Whether a manual dose is worth suggesting."""
-        return self.days is None or self.days > SLOW_DAYS
+        """Whether the loop alone would take too long."""
+        return self.needed_ml > 0 and (self.days is None or self.days > SLOW_DAYS)
+
+    @property
+    def waiting(self) -> bool:
+        """Whether a dose must be measured before anything else is decided."""
+        return self.mixing_ml > 0
 
     def as_dict(self) -> dict[str, Any]:
         """For the attributes of the entities."""
@@ -103,14 +114,23 @@ def plan(
     filtered_hours: float,
     day_hours: float,
     drift_ml_per_day: float = 0.0,
+    reading_ml: float | None = None,
+    mixing_ml: float = 0.0,
+    dosed_today_ml: float = 0.0,
+    doses_given: int = 0,
 ) -> Correction | None:
-    """Work out a correction; None when there is nothing to dose.
+    """Work out a correction; None when there is nothing to dose or wait for.
 
-    ``base_hours`` are the hours of the day before any chemistry extra,
-    ``filtered_hours`` the ones already done and ``day_hours`` the ones a
-    whole day gets at this rate (the extra already granted included).
+    ``needed_ml`` is what is still to dose, the doses not measured yet
+    (``mixing_ml``) already taken out of what the reading asks for
+    (``reading_ml``). ``base_hours`` are the hours of the day before any
+    chemistry extra, ``filtered_hours`` the ones already done and
+    ``day_hours`` the ones a whole day gets at this rate (the extra already
+    granted included).
     """
-    if needed_ml <= 0 or dose_ml <= 0:
+    needed_ml = max(needed_ml, 0.0)
+    mixing_ml = max(mixing_ml, 0.0)
+    if dose_ml <= 0 or (needed_ml <= 0 and mixing_ml <= 0):
         return None
     cycle = cycle_minutes(dose_minutes, mixing_minutes)
     today = min(needed_ml, max(remaining_today_ml, 0.0))
@@ -130,10 +150,16 @@ def plan(
     )
     net = daily - drift
     days = needed_ml / net if net > 0 else None
+    if needed_ml <= 0:
+        days = 0.0
     return Correction(
         needed_ml=needed_ml,
-        today_ml=today,
-        doses_today=doses,
+        reading_ml=needed_ml if reading_ml is None else reading_ml,
+        mixing_ml=mixing_ml,
+        today_ml=max(dosed_today_ml, 0.0),
+        doses_today=doses_given,
+        allowed_today_ml=today,
+        doses_left_today=doses,
         capacity_ml=capacity,
         hours_needed=needed_hours,
         hours_left=left,

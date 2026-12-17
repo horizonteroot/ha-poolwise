@@ -93,6 +93,24 @@
         );
       }
 
+      // busy: milliseconds of work added to every frame, a device that is
+      // really slow. busy_load: the same, only for the first six seconds, a
+      // dashboard that is still loading.
+      const busy = Number(params.get("busy") || 0);
+      const busyLoad = Number(params.get("busy_load") || 0);
+      if (busy || busyLoad) {
+        const began = performance.now();
+        const burn = () => {
+          const from = performance.now();
+          const work = busy || (from - began < 6000 ? busyLoad : 0);
+          while (performance.now() - from < work) {
+            // Keep the main thread busy.
+          }
+          requestAnimationFrame(burn);
+        };
+        requestAnimationFrame(burn);
+      }
+
       const bundle = params.get("bundle") || "../../custom_components/poolwise/frontend/poolwise-card.js";
       let cards = [];
 

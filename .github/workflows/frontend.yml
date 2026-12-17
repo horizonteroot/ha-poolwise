@@ -35,6 +35,8 @@ jobs:
         run: npm run syntax
       - name: The cards load in the current Chrome
         run: npm run smoke
+      - name: Dose animation on a slow device
+        run: npm run animation
       # The oldest browser supported: the WebView of old wall tablets.
       - name: Download Chromium 80
         run: |

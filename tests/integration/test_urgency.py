@@ -15,9 +15,18 @@ from custom_components.poolwise.const import (
     CONF_ACID_MAX_DOSE,
     CONF_CHEMISTRY_URGENCY_GRID,
     CONF_CHEMISTRY_URGENCY_MAX_HOURS,
+    DOMAIN,
 )
 
-from .conftest import POOL, FakeDoser, run, set_mode, set_sources, setup_entry
+from .conftest import (
+    ACID_PUMP,
+    POOL,
+    FakeDoser,
+    run,
+    set_mode,
+    set_sources,
+    setup_entry,
+)
 
 # A winter morning: cold water, two hours of filtration a day.
 START = datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
@@ -63,7 +72,7 @@ async def test_a_very_high_ph_in_winter_asks_for_extra_hours(
     # 840 mL of acid are missing: three doses of 300 mL, and only two fit in
     # the two winter hours (a reading after 15 min, then 55 min per dose).
     assert correction["needed_ml"] == pytest.approx(840, abs=5)
-    assert correction["doses_today"] == 3
+    assert correction["doses_left_today"] == 3
     assert correction["capacity_ml"] == 600
     assert urgency.attributes["extra_hours_needed"] == 0.5
     assert urgency.attributes["extra_hours"] == 0.5
@@ -107,6 +116,84 @@ class TestSlowCorrection:
         explanation = hass.states.get(EXPLANATION).attributes["text"]
         assert "will take about 5 days to reach 7.4" in explanation
         assert "consider a manual dose of 4" in explanation
+
+    async def test_a_large_external_dose_counts_and_stops_the_suggestion(
+        self,
+        hass: HomeAssistant,
+        mock_entry: MockConfigEntry,
+        freezer: FrozenDateTimeFactory,
+        doser: FakeDoser,
+    ) -> None:
+        """A dose started from the controller, with no target, is a dose too."""
+        await _winter(hass, mock_entry, freezer, ph=8.54)
+        before = hass.states.get(URGENCY).attributes["corrections"]["acid"]
+        assert (before["today_ml"], before["doses_today"]) == (0, 0)
+        assert before["manual_dose_ml"] == pytest.approx(420, abs=10)
+
+        hass.states.async_set(ACID_PUMP, "on")
+        await run(hass, freezer, 2, ph=8.54, orp=700)
+        await doser.finish("acid", 400)
+        await run(hass, freezer, 5, ph=8.5, orp=700)
+
+        correction = hass.states.get(URGENCY).attributes["corrections"]["acid"]
+        assert correction["today_ml"] == 400
+        assert correction["doses_today"] == 1
+        assert correction["mixing_ml"] == 400
+        assert correction["waiting_for_reading"] is True
+        # What the dose is expected to do is taken out of what is missing,
+        # from the reading it started with: the reading of now is on its way.
+        assert correction["reading_ml"] > correction["needed_ml"]
+        assert correction["needed_ml"] == pytest.approx(
+            before["needed_ml"] - 400, abs=5
+        )
+        assert correction["manual_dose_ml"] == 0
+        explanation = hass.states.get(EXPLANATION).attributes["text"]
+        assert "400 mL of acid have already been dosed today" in explanation
+        assert "wait for the reading after the mix" in explanation
+        assert "consider a manual dose" not in explanation
+
+        # Mixed and measured: the suggestion comes back, from the new reading.
+        await run(hass, freezer, 60, ph=8.2, orp=700)
+        correction = hass.states.get(URGENCY).attributes["corrections"]["acid"]
+        assert correction["mixing_ml"] == 0
+        assert correction["waiting_for_reading"] is False
+        assert correction["today_ml"] == 400
+        assert correction["needed_ml"] == correction["reading_ml"]
+        assert 0 < correction["manual_dose_ml"] < before["manual_dose_ml"]
+        assert (
+            "wait for the reading"
+            not in hass.states.get(EXPLANATION).attributes["text"]
+        )
+
+    async def test_a_dose_logged_by_hand_counts_too(
+        self,
+        hass: HomeAssistant,
+        mock_entry: MockConfigEntry,
+        freezer: FrozenDateTimeFactory,
+        doser: FakeDoser,
+    ) -> None:
+        await _winter(hass, mock_entry, freezer, ph=8.54)
+        before = hass.states.get(URGENCY).attributes["corrections"]["acid"]
+        await hass.services.async_call(
+            DOMAIN,
+            "log_manual_dose",
+            {"product": "acid", "volume": 1000},
+            blocking=True,
+        )
+        await run(hass, freezer, 5, ph=8.5, orp=700)
+        correction = hass.states.get(URGENCY).attributes["corrections"]["acid"]
+        assert correction["today_ml"] == 1000
+        assert correction["doses_today"] == 1
+        assert correction["mixing_ml"] == 1000
+        # More than was missing: nothing is left to dose until it is measured.
+        assert before["needed_ml"] < 1000
+        assert correction["needed_ml"] == 0
+        assert correction["manual_dose_ml"] == 0
+        assert correction["slow"] is False
+        assert hass.states.get(URGENCY).attributes["extra_hours_needed"] == 0
+        explanation = hass.states.get(EXPLANATION).attributes["text"]
+        assert "1000 mL of acid have already been dosed today" in explanation
+        assert "consider a manual dose" not in explanation
 
 
 async def test_a_ph_within_its_band_asks_for_nothing(

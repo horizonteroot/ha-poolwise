@@ -45,8 +45,8 @@ def test_a_large_correction_in_winter_needs_more_hours() -> None:
         **WINTER,
     )
     assert correction is not None
-    assert correction.today_ml == 1000.0  # the daily limit
-    assert correction.doses_today == 4
+    assert correction.allowed_today_ml == 1000.0  # the daily limit
+    assert correction.doses_left_today == 4
     assert correction.capacity_ml == 600.0  # two doses fit in two hours
     assert not correction.fits
     assert correction.extra_hours == 1.5
@@ -73,7 +73,7 @@ def test_a_small_correction_fits() -> None:
         needed_ml=250.0, remaining_today_ml=1000.0, drift_ml_per_day=200.0, **WINTER
     )
     assert correction is not None
-    assert correction.doses_today == 1
+    assert correction.doses_left_today == 1
     assert correction.fits and correction.extra_hours == 0.0
     assert not correction.slow
 
@@ -98,7 +98,7 @@ def test_the_hours_already_filtered_count() -> None:
     assert correction is not None
     assert correction.hours_left == 0.0
     assert correction.capacity_ml == 0.0
-    assert correction.doses_today == 2
+    assert correction.doses_left_today == 2
     # 2 h done + 1.25 h for two doses - 2 h of the day, in half hours.
     assert correction.extra_hours == 1.5
 
@@ -108,10 +108,46 @@ def test_the_daily_limit_reached_asks_for_nothing() -> None:
         needed_ml=4590.0, remaining_today_ml=20.0, drift_ml_per_day=0.0, **WINTER
     )
     assert correction is not None
-    assert correction.today_ml == 0.0
+    assert correction.allowed_today_ml == 0.0
     assert correction.fits  # more hours would dose nothing today
     assert correction.slow
 
 
 def test_nothing_to_dose() -> None:
     assert plan(needed_ml=0.0, remaining_today_ml=1000.0, **WINTER) is None
+
+
+def test_a_dose_not_measured_yet_is_reported_and_waited_for() -> None:
+    correction = plan(
+        needed_ml=2290.0,
+        reading_ml=4590.0,
+        mixing_ml=2300.0,
+        dosed_today_ml=2300.0,
+        doses_given=3,
+        remaining_today_ml=0.0,
+        **WINTER,
+    )
+    assert correction is not None
+    assert (correction.today_ml, correction.doses_today) == (2300.0, 3)
+    assert (correction.reading_ml, correction.mixing_ml) == (4590.0, 2300.0)
+    assert correction.waiting
+    # The daily limit is spent: nothing more today, whatever is missing.
+    assert (correction.allowed_today_ml, correction.doses_left_today) == (0.0, 0)
+    assert correction.fits
+
+
+def test_nothing_left_to_dose_while_a_dose_mixes_is_still_a_correction() -> None:
+    correction = plan(
+        needed_ml=0.0,
+        reading_ml=840.0,
+        mixing_ml=1000.0,
+        dosed_today_ml=1000.0,
+        doses_given=1,
+        remaining_today_ml=0.0,
+        **WINTER,
+    )
+    assert correction is not None
+    assert correction.waiting
+    assert not correction.slow
+    assert correction.days == 0.0
+    assert correction.fits

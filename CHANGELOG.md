@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-17
+
+The dose animation no longer freezes on a tablet that can draw it, and the
+correction behind the urgency counts every dose of the day.
+
+### When updating
+
+- Nothing to configure, and no new option.
+- In the `corrections` attribute of `binary_sensor.poolwise_urgency`,
+  `today_ml` and `doses_today` are now what was dosed today. What they held
+  before (the part of the correction the daily limit still allows, and its
+  doses) is in `allowed_today_ml` and `doses_left_today`.
+- Clear the cache of the browser or of the kiosk app to get the new card.
+  If a tablet still stills its bubbles, `force_animation: true` on the card
+  (*Always animate at this level* in the visual editor) keeps them moving,
+  and the attributes `data-animation-*` of the card say what it measured.
+
+### Fixed
+
+- **Bubbles frozen a few seconds into a dose on a tablet.** The card took
+  one two-second sample of frames as soon as a dose was animated, three
+  seconds after it appeared: on a dashboard still drawing its charts that
+  sample was slow on a tablet that moves seven bubbles without effort, and
+  one slow sample stilled the bubbles for good, on every card and every
+  later dose. A device with four cores or fewer was stilled without being
+  measured at all. Now nothing is measured for the first five seconds of
+  the animation, two samples in a row must be under about 30 frames a
+  second, and the animation then goes down one step at a time (`full` →
+  `simple` → four slower bubbles → still), measuring again at each step.
+  Every dose starts from the level asked for.
+- **The correction ignored the doses already given.** In the `corrections`
+  of the urgency sensor, `today_ml` and `doses_today` were the room left
+  under the daily limit, so they read 0 on a day with 2300 mL dosed from the
+  controller; and `needed_ml` came from the last reading alone, so a large
+  dose still mixing changed nothing and the same manual dose was suggested
+  again. All the doses of the day count now (the loop, the controller on
+  its own, `poolwise.log_manual_dose`), and what a dose under way or mixing
+  is expected to do is taken out of `needed_ml`, from the reading the dose
+  started with, until the reading after the mix.
+
+### Added
+
+- `data-animation-requested`, `data-animation-applied`,
+  `data-animation-reason` and `data-animation-fps` on the status card, and
+  one line in the console of the browser when the card measures or steps
+  down.
+- `reading_ml`, `mixing_ml`, `waiting_for_reading`, `allowed_today_ml` and
+  `doses_left_today` in each entry of `corrections`. `manual_dose_ml` is 0
+  while a dose waits for its reading.
+- The explanation says so: *2300 mL of acid have already been dosed today
+  and 2300 mL are still to be measured: wait for the reading after the mix
+  before another manual dose.*
+- `npm run animation`: the steps of the animation checked in a real browser
+  (slow frames only while loading, CPU slowed down 4 and 6 times, a device
+  that is really slow, a forced level).
+
+### Changed
+
+- The option of the card editor is now *Always animate at this level (no
+  slow-device check)*; its YAML key is still `force_animation`.
+
 ## [0.7.3] - 2026-12-17
 
 A broken dose animation, a clearer text while a dose mixes, an urgency that

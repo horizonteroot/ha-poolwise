@@ -63,7 +63,7 @@ Status card (`custom:poolwise-card`):
 | `show_pool`, `show_gauges`, `show_sparklines`, `show_timeline`, `show_bottles`, `show_probes`, `show_explanation`, `show_weather` | `true` | Blocks of the card |
 | `show_pump_button` | `true` | The pump pill is a button (see below); `false` leaves a plain pill |
 | `dosing_animation` | `simple` | `off`, `simple`, `full` |
-| `force_animation` | `false` | Keep the dose animation level on a slow device |
+| `force_animation` | `false` | Keep the dose animation level whatever the frames of the device say (*Always animate at this level* in the editor) |
 | `background_effects` | `auto` | `auto`, `full`, `light`, `off` (see below) |
 
 Chart card (`custom:poolwise-chart-card`):
@@ -121,6 +121,8 @@ statistics), so no Home Assistant is needed. Query parameters:
 | `force` | `1`: option `force_animation` (no slow-device detection for the dose animations) | |
 | `effects` | option `background_effects` of both cards: `auto`, `full`, `light`, `off` | `auto` |
 | `device` | what the browser pretends to be, set before the bundle loads: `slow` (two cores), `iphone` (four cores and the user agent of an iPhone), `fast` (eight cores), `webview` (eight cores and the user agent of an Android WebView with Chromium 80) | the real one |
+| `busy` | milliseconds of work added to every frame: a device that is really slow | |
+| `busy_load` | the same, only for the first six seconds: a dashboard that is still loading | |
 | `boost` | `1`: a boost under way, 80 minutes left | |
 | `pump_button` | `false`: option `show_pump_button` of the status card | |
 | `bottles` | `full` (volume and weight), `unconfirmed` (also 1.3 L of chlorine counted without effect), `legacy` (an older integration: volume only) | `full` |
@@ -163,12 +165,26 @@ trail where it enters the water). They animate only `transform` and
 `opacity`, with fixed pools of elements that stay mounted (a dose switches a
 class); with no dose under way they have no animation at all, and they are
 paused while the card is off screen or the tab is hidden. With
-`prefers-reduced-motion`, or on a device that looks slow (four cores or
-fewer, except on iOS and iPadOS, where WebKit never reports more; or slow
-frames, by the median of a two-second sample taken the first time a dose is
-animated, once the card has settled), `full` drops to `simple` and `simple` keeps its bubbles still;
-`force_animation: true` skips the device detection, never the
-reduced-motion preference.
+`prefers-reduced-motion` the bubbles are drawn still.
+
+Slow devices are found by measuring, in `src/animation.ts`, during every
+dose: after the animation has run for five seconds with the card settled
+and on screen, the median frame of a three-second sample is taken; two
+samples in a row under 27 frames a second (30, with a tolerance for screens
+and browsers that pace 30) take the animation one step down, and the
+measurement starts again with its five seconds. The steps are `full` →
+`simple` → `simple` with four bubbles at two thirds of the speed (class
+`anim-reduced`) → still bubbles (`anim-still`). A sample that is fast enough
+ends the measurement for that dose; the next dose starts from the level
+asked for. `force_animation: true` skips all of it, never the
+reduced-motion preference. The number of cores only counts for the
+background effects.
+
+The decision is on the element (`data-animation-requested`,
+`data-animation-applied`, `data-animation-reason`, `data-animation-fps`) and
+is logged once with `console.info` when it changes. `npm run animation`
+checks the steps in a real browser, with the demo adding work to every
+frame.
 
 ## Background effects
 

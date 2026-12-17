@@ -382,14 +382,15 @@ async function main() {
   // they would all move together in a clump next to the injector.
   if (status.bubbleDelays === null) console.log("  skip  staggered bubbles and drops (nothing is animated here)");
   else check("full: bubbles and drops are staggered", status.bubbleDelays === 7 && status.dropDelays === 5, [status.bubbleDelays, status.dropDelays]);
-  // An iPhone reports few cores whatever it is: that alone must not still
-  // the bubbles. A two-core device does step down.
+  // The number of cores never stills the bubbles: an iPhone reports few
+  // whatever it is, and a device with two is measured while it animates
+  // (scripts/animation.mjs checks how it steps down).
   summary = await load("view=status&dose=external&device=iphone");
   status = card(summary, "poolwise-card");
   check("iPhone: not taken for a slow device by its core count", summary.reducedMotion || !/anim-still/.test(status.cardClass), status.cardClass);
   summary = await load("view=status&dose=external&device=slow");
   status = card(summary, "poolwise-card");
-  check("two cores: still bubbles", /anim-still/.test(status.cardClass) && status.bubbleDelays === null, [status.cardClass, status.bubbleDelays]);
+  check("two cores: not stilled before its frames are measured", summary.reducedMotion || !/anim-still|anim-reduced/.test(status.cardClass), status.cardClass);
   for (const [kind, pill] of [["progress", "Acid 120/300 mL · 6 min"], ["external", "Acid 120 mL"], ["unknown", "Acid"]]) {
     summary = await load(`view=status&dose=${kind}&force=1`);
     status = card(summary, "poolwise-card");

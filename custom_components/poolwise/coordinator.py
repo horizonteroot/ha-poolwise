@@ -566,22 +566,25 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 product: {
                     **correction.as_dict(),
                     "slow": correction.slow,
-                    "manual_dose_ml": (
-                        self.manual_dose_for(product, correction)
-                        if correction.slow
-                        else None
-                    ),
+                    "waiting_for_reading": correction.waiting,
+                    "manual_dose_ml": self.manual_dose_for(product, correction),
                 }
                 for product, correction in self.corrections.items()
             },
         }
 
-    def manual_dose_for(self, product: str, correction: Correction) -> float:
+    def manual_dose_for(self, product: str, correction: Correction) -> float | None:
         """Manual dose worth giving when the loop alone would take too long.
 
         Half of what is missing, as the suggested acid dose does: the rest
         once the first half has mixed and the reading has been taken again.
+        Nothing (0) while a dose is still to be measured: what it did is not
+        known yet. None when the loop needs no help.
         """
+        if correction.waiting:
+            return 0.0
+        if not correction.slow:
+            return None
         if product == PRODUCT_ACID:
             add_now = self.suggested_acid().get("add_now")
             if add_now:
@@ -591,9 +594,26 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     def _explain_slow(self, product: str) -> str | None:
         """Warn that a correction will take days at the rate of the loop."""
         correction = self.corrections.get(product)
-        if correction is None or not correction.slow:
+        if correction is None:
             return None
         hass = self.hass
+        if correction.waiting:
+            # Somebody already helped the loop (or it dosed itself): no
+            # other manual dose before the reading after the mix. Said when
+            # the loop alone would have been slow, or a dose over its own
+            # size was given.
+            biggest = self.dosing.controller.settings[product].max_dose
+            if not correction.slow and correction.mixing_ml <= biggest:
+                return None
+            return text(
+                hass,
+                "chem_slow_wait",
+                product=text(hass, f"product_{product}"),
+                dosed=number(hass, correction.today_ml, 0),
+                mixing=number(hass, correction.mixing_ml, 0),
+            )
+        if not correction.slow:
+            return None
         probe = PRODUCT_PROBE[product]
         settings = self.dosing.controller.settings[product]
         return text(
@@ -604,7 +624,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             setpoint=number(hass, settings.setpoint, 2 if probe == PROBE_PH else 0),
             days=number(hass, correction.days or 0.0, 0),
             daily=number(hass, correction.daily_ml, 0),
-            volume=number(hass, self.manual_dose_for(product, correction), 0),
+            volume=number(hass, self.manual_dose_for(product, correction) or 0.0, 0),
         )
 
     def _forecast_urgency(self, now: datetime) -> list[str]:

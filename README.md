@@ -413,11 +413,33 @@ compares them with the guaranteed hours left. When they do not fit,
 `extra_hours_from_grid` and `corrections` give the figures. A product in
 shadow mode, blocked or with an empty bottle asks for nothing.
 
+Each entry of `corrections` counts every dose of the day, whoever gave it
+(the loop, the controller on its own, or by hand and logged with
+`poolwise.log_manual_dose`):
+
+| Attribute | Meaning |
+| --- | --- |
+| `needed_ml` | Product still to dose to reach the setpoint: what the reading asks for, less the doses that are not measured yet |
+| `reading_ml` | What the last reading alone asks for |
+| `mixing_ml` | Dosed and not measured yet: under way or still mixing |
+| `waiting_for_reading` | A dose is waiting for the reading after its mix |
+| `today_ml`, `doses_today` | Volume and number of doses given today |
+| `allowed_today_ml`, `doses_left_today` | What the daily limit still allows today of `needed_ml`, and the doses it takes |
+| `capacity_ml`, `hours_needed`, `hours_left`, `extra_hours` | What fits in the pump hours left, the hours those doses take and the extra ones needed |
+| `drift_ml_per_day`, `daily_ml`, `days` | Product the natural drift takes a day, what a day doses and the days to the setpoint |
+| `slow`, `manual_dose_ml` | Whether the loop alone would take more than three days, and the manual dose suggested: 0 while a dose is waiting for its reading |
+
 When even that would take more than three days, the explanation says so and
 suggests a manual dose (half of what is missing, as the suggested dose
 does): *At this rate the pH will take about 12 days to reach 7.4 (1000 mL of
 acid a day fit in the filtration hours): consider a manual dose of
 2290 mL.* `poolwise.dose` gives it safely.
+
+While a dose is under way or mixing, what it is expected to do is taken out
+of what is missing and no other manual dose is suggested: *2300 mL of acid
+have already been dosed today and 2300 mL are still to be measured: wait for
+the reading after the mix before another manual dose.* The reading after
+the mix says what the dose really did, and the figures start from it again.
 
 ### Dose ratio
 
@@ -795,7 +817,7 @@ The default theme is dark glass, made for a dark tablet dashboard;
 | `show_weather` | `true` | The line with the air temperature, the UV index and the weather |
 | `show_pump_button` | `true` | The pump pill is a button; `false` leaves a plain pill |
 | `dosing_animation` | `simple` | `off` (the pill only), `simple` (bubbles at the injector) or `full` (a doser per product as well) |
-| `force_animation` | `false` | Keep the animation on devices PoolWise would judge too slow for it |
+| `force_animation` | `false` | *Always animate at this level (no slow-device check)* in the visual editor: the level of `dosing_animation` is kept whatever the frames of the device say |
 | `background_effects` | `auto` | `auto`, `full`, `light` or `off`: the waves and the blur (see below) |
 
 | | | |
@@ -807,9 +829,35 @@ The default theme is dark glass, made for a dark tablet dashboard;
 **Animations and slow devices.** The dose animations only move `transform`
 and `opacity`, with at most 8 bubbles and 6 drops, and nothing is animated
 while the card is off screen or no dose is in progress. A state update does
-not restart them. On a device that cannot keep up the card steps down by
-itself (full → simple → off) unless `force_animation` is set, and *reduce
-motion* switches them off.
+not restart them. *Reduce motion* stills them.
+
+The card measures its frames during every dose, and only once the animation
+has been running for five seconds with the card on screen, never while the
+dashboard loads. If the typical (median) frame of two three-second samples
+in a row is slower than about 30 a second, the animation goes one step
+down, and it is measured again: `full` → `simple` → four slower bubbles
+instead of seven → still bubbles. The next dose starts from the level asked
+for again. The number of cores of the device is not looked at.
+
+To skip the measurement and keep the level, set `force_animation`:
+
+```yaml
+type: custom:poolwise-card
+dosing_animation: simple   # off, simple or full
+force_animation: true      # never step down on this device
+```
+
+What the card decided is on its element, and it is logged once to the
+console of the browser when it measures or steps down (*PoolWise card: dose
+animation requested=simple applied=simple-reduced reason=slow-frames
+fps=14*):
+
+| Attribute of `<poolwise-card>` | Values |
+| --- | --- |
+| `data-animation-requested` | `off`, `simple`, `full` |
+| `data-animation-applied` | `off`, `simple`, `full`, `simple-reduced`, `still` |
+| `data-animation-reason` | `not-measured` (no dose measured yet), `measured` (fast enough), `slow-frames`, `forced`, `reduced-motion`, `off` |
+| `data-animation-fps` | Frames a second of the last sample, absent until there is one |
 
 **The pump button.** Tapping the pump pill opens a confirmation inside the
 card, and nothing is sent before it is confirmed:
