@@ -102,7 +102,12 @@ from .const import (
 from .dose_learning import DoseLearning
 from .dosing import LAST_VALID_MAX_AGE, DosingManager
 from .environment import EnvironmentManager
-from .inputs import read_bool, read_running, read_temperature, read_volume_ml
+from .inputs import (
+    read_bool,
+    read_pump_running,
+    read_temperature,
+    read_volume_ml,
+)
 from .messages import number, text
 from .model.acid import (
     DEFAULT_CYANURIC_ACID,
@@ -346,6 +351,16 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             CONF_PUMP_SWITCH
         )
 
+    def read_pump_running(self) -> bool | None:
+        """Whether the pump runs, read now: the one source of the interlock,
+        of the loop and of the "pump running" sensor."""
+        return read_pump_running(
+            self.hass,
+            self.pump_running_entity,
+            self.options.get(CONF_PUMP_SWITCH),
+            float(self.options[CONF_PUMP_POWER_THRESHOLD]),
+        )
+
     def set_live(self, key: str, value: Any) -> None:
         """Change a setting kept in the store (numbers, selects, switches)."""
         self.live[key] = value
@@ -436,6 +451,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.probes.async_start()
         entities = {
             self.pump_running_entity,
+            self.options.get(CONF_PUMP_SWITCH),
             self.options.get(CONF_WATER_TEMPERATURE_SENSOR),
             self.options.get(CONF_OCCUPANCY_ENTITY),
             *(self.options.get(COUNTER_KEYS[p]) for p in PRODUCTS),
@@ -513,11 +529,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         return self.smart.forecast_urgency(now)
 
     def _update_pump(self, now: datetime) -> None:
-        running = read_running(
-            self.hass,
-            self.pump_running_entity,
-            float(self.options[CONF_PUMP_POWER_THRESHOLD]),
-        )
+        running = self.read_pump_running()
         if running is True:
             if self.pump_running is not True or self.pump_running_since is None:
                 self.pump_running_since = now

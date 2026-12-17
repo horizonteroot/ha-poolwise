@@ -69,8 +69,10 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
     PoolWiseBinarySensorDescription(
         key="interlock_alarm",
         device_class=BinarySensorDeviceClass.SAFETY,
-        value_fn=lambda c: any(c.dosing.unconfirmed.values()),
+        value_fn=lambda c: c.dosing.interlock_alarm,
         attributes_fn=lambda c: {
+            "stopping": [p for p, on in c.dosing.stopping.items() if on],
+            "unconfirmed": [p for p, on in c.dosing.unconfirmed.items() if on],
             "trips": c.dosing.interlock_trips,
             "last_trip": c.dosing.last_interlock,
             "all_doses": c.dosing.interlock_all,

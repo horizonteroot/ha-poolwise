@@ -78,6 +78,7 @@ async def async_get_config_entry_diagnostics(
             "statuses": dict(coordinator.dosing.statuses),
             "proposals": dict(coordinator.dosing.proposals),
             "unconfirmed_stops": dict(coordinator.dosing.unconfirmed),
+            "stops_in_progress": dict(coordinator.dosing.stopping),
         },
         "urgency": list(coordinator.urgency_reasons),
         "probes": {

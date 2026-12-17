@@ -2089,6 +2089,12 @@
           },
           "last_trip": {
             "name": "Last trip"
+          },
+          "stopping": {
+            "name": "Being stopped"
+          },
+          "unconfirmed": {
+            "name": "Stop not confirmed"
           }
         }
       },

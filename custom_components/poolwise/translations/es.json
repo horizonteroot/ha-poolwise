@@ -2089,6 +2089,12 @@
           },
           "last_trip": {
             "name": "Última actuación"
+          },
+          "stopping": {
+            "name": "Parando"
+          },
+          "unconfirmed": {
+            "name": "Parada sin confirmar"
           }
         }
       },

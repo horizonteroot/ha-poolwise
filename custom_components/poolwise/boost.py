@@ -41,6 +41,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_PUMP_POWER_THRESHOLD
 from .inputs import read_running
+from .messages import text
 
 if TYPE_CHECKING:
     from .coordinator import PoolWiseCoordinator
@@ -53,8 +54,13 @@ HOMEASSISTANT_DOMAIN = "homeassistant"
 PUMP_OFF_TIMEOUT = 30.0  # s to see the pump off before giving up waiting
 HANDBACK_SETTLE = 15.0  # s between the pump seen off and "Manage" back on
 
+# "Manage" is checked after it is turned back on, and asked again if it is not on.
+RESTORE_RETRY_SECONDS = (5, 10, 30, 60, 120, 300)  # then every 300 s
+RESTORE_ATTEMPTS_BEFORE_WARNING = 3
+
 HANDBACK_WAITING_PUMP = "waiting_pump_off"
 HANDBACK_SETTLING = "settling"
+HANDBACK_RESTORING = "restoring"
 
 
 class BoostManager:
@@ -83,6 +89,8 @@ class BoostManager:
         self.handback_pending = False
         self.handback_since: datetime | None = None
         self.handback_phase: str | None = None
+        self._restore_attempts = 0
+        self._restore_warned = False
 
     # --- persistence -------------------------------------------------------
     @property
@@ -157,6 +165,9 @@ class BoostManager:
                     # keep it off and restore it at the end of this one.
                     self._cancel_handback()
                     self.restore_manage = True
+                    if self._manage_is_on():
+                        # Just turned back on, and not checked yet.
+                        await self._async_switch(self._manage_switch, False)
                     _LOGGER.info(
                         "Boost: a new boost starts before %s was restored; "
                         "it will be restored when this one ends",
@@ -258,6 +269,8 @@ class BoostManager:
         self.handback_pending = False
         self.handback_since = None
         self.handback_phase = None
+        self._restore_attempts = 0
+        self._restore_warned = False
 
     @callback
     def _begin_handback(self) -> None:
@@ -306,16 +319,82 @@ class BoostManager:
         ]
         self._coordinator.async_evaluate()
 
+    def _manage_is_on(self) -> bool:
+        state = (
+            self._hass.states.get(self._manage_switch) if self._manage_switch else None
+        )
+        return state is not None and state.state == STATE_ON
+
     async def _async_restore_manage(self) -> None:
-        """Give the control of the pump back: "Manage" on again."""
+        """Give the control of the pump back: "Manage" on again, and checked.
+
+        The hand-back stays pending (and saved) until "Manage" is seen on: an
+        order that fails, or a switch that is not there yet after a restart,
+        is tried again, and the user is told if it does not come back.
+        """
         async with self._lock:
             if not self.handback_pending or self.active:
                 return  # a new boost took over in the meantime
-            self._cancel_handback()
-            await self._async_switch(self._manage_switch, True)
-            _LOGGER.info("Boost: control handed back, %s restored", self._manage_switch)
-            await self._coordinator.async_save_now()
+            self._clear_handback_waits()
+            self.handback_phase = HANDBACK_RESTORING
+            if not self._manage_is_on():
+                await self._async_switch(self._manage_switch, True)
+            if self._manage_is_on() or not self._manage_switch:
+                self._restored()
+                await self._coordinator.async_save_now()
+                self._coordinator.async_evaluate()
+                return
+            self._restore_attempts += 1
+            if (
+                self._restore_attempts >= RESTORE_ATTEMPTS_BEFORE_WARNING
+                and not self._restore_warned
+            ):
+                self._restore_warned = True
+                _LOGGER.warning(
+                    "Boost: %s is still not on after %d attempts to restore it; "
+                    "PoolWise keeps trying",
+                    self._manage_switch,
+                    self._restore_attempts,
+                )
+                self._hass.async_create_task(
+                    self._coordinator.notifier.async_send(
+                        "boost_manage",
+                        text(self._hass, "boost_manage_title"),
+                        text(self._hass, "boost_manage", entity=self._manage_switch),
+                    )
+                )
+            self._wait_for_manage()
             self._coordinator.async_evaluate()
+
+    @callback
+    def _restored(self) -> None:
+        self._cancel_handback()
+        _LOGGER.info("Boost: control handed back, %s restored", self._manage_switch)
+
+    @callback
+    def _wait_for_manage(self) -> None:
+        """Wait for "Manage" to be seen on; ask again after a growing wait."""
+        delay = RESTORE_RETRY_SECONDS[
+            min(self._restore_attempts, len(RESTORE_RETRY_SECONDS)) - 1
+        ]
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            if self.handback_pending and self._manage_is_on():
+                # It obeyed after all (its state came late), or somebody turned it on.
+                self._restored()
+                self._coordinator.async_evaluate()
+                self._hass.async_create_task(self._coordinator.async_save_now())
+
+        @callback
+        def _again(_now: datetime) -> None:
+            self._clear_handback_waits()
+            self._hass.async_create_task(self._async_restore_manage())
+
+        self._handback_unsubs = [
+            async_track_state_change_event(self._hass, [self._manage_switch], _changed),
+            async_call_later(self._hass, delay, _again),
+        ]
 
     async def _async_switch(self, entity_id: str | None, turn_on: bool) -> None:
         if not entity_id:

@@ -28,6 +28,7 @@ import logging
 import math
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.const import EVENT_SERVICE_REGISTERED
 from homeassistant.core import (
     CALLBACK_TYPE,
     Event,
@@ -36,7 +37,11 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -80,7 +85,7 @@ from .const import (
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
     CONF_PRODUCT_GAP,
-    CONF_PUMP_POWER_THRESHOLD,
+    CONF_PUMP_SWITCH,
     CONF_READING_MAX_AGE,
     COUNTER_KEYS,
     DOMAIN,
@@ -96,7 +101,7 @@ from .const import (
     SETTING_MANAGEMENT,
     STOP_ACTION_KEYS,
 )
-from .inputs import get_state, parse_float, read_bool, read_running
+from .inputs import get_state, parse_float, read_bool
 from .messages import number, text
 from .model.alerts import Alerts
 from .model.chemistry import (
@@ -128,6 +133,12 @@ _LOGGER = logging.getLogger(__name__)
 STOP_RETRY_SECONDS = 5
 STOP_ATTEMPTS_BEFORE_WARNING = 3
 STOP_ATTEMPTS_UNKNOWN = 6  # retries when the controller does not say its state
+STOP_ATTEMPTS_MAX = 12  # quick retries; after them the backup check keeps asking
+BACKUP_CHECK = timedelta(seconds=30)  # "peristaltic on, pump off", whatever the events
+# A stop that could not be called (the action is missing or fails) while the
+# pumps are not seen running is tried again with a growing wait.
+QUIET_RETRY_SECONDS = (5, 10, 20, 40, 80, 160, 300)
+MISSING_ACTION_GRACE = 120  # s without a stop action before the log warns, once
 START_TIMEOUT = timedelta(seconds=90)  # a dose asked for must be seen running
 OVERRUN_MARGIN = timedelta(minutes=2)
 UNKNOWN_DOSE_MAX = timedelta(minutes=45)  # longest dose not asked for by PoolWise
@@ -221,6 +232,17 @@ class DosingManager:
         self._stop_timers: dict[str, CALLBACK_TYPE] = {}
         self._stop_attempts: dict[str, int] = {}
         self.unconfirmed: dict[str, bool] = dict.fromkeys(PRODUCTS, False)
+        # A pump seen dosing without flow was told to stop and has not confirmed yet.
+        self.stopping: dict[str, bool] = dict.fromkeys(PRODUCTS, False)
+        # Stops that could not be called yet, and the stop actions that do not exist.
+        self._quiet_timers: dict[str, CALLBACK_TYPE] = {}
+        self._quiet_attempts: dict[str, int] = {}
+        self._missing: set[str] = set()
+        self._call_failed: set[str] = set()
+        self._was_flowing: bool | None = None  # at the last pump event
+        self._missing_unsub: CALLBACK_TYPE | None = None
+        self._missing_timer: CALLBACK_TYPE | None = None
+        self._missing_warned = False
         self.interlock_trips = 0
         self.last_interlock: dict[str, Any] | None = None
         # Manual doses asked for through the dose action.
@@ -314,14 +336,12 @@ class DosingManager:
     # --- sources -----------------------------------------------------------
     def flow(self) -> bool:
         """Whether water is flowing, read now. Unknown counts as "no"."""
-        return (
-            read_running(
-                self._hass,
-                self._coordinator.pump_running_entity,
-                float(self._options[CONF_PUMP_POWER_THRESHOLD]),
-            )
-            is True
-        )
+        return self._coordinator.read_pump_running() is True
+
+    @property
+    def interlock_alarm(self) -> bool:
+        """A peristaltic pump was told to stop without flow and has not confirmed."""
+        return any(self.unconfirmed.values()) or any(self.stopping.values())
 
     def peristaltic(self, product: str) -> bool | None:
         """State of a peristaltic pump: on, off, or None if it is not known."""
@@ -341,10 +361,18 @@ class DosingManager:
     def async_start(self) -> None:
         """Listen to the pump and to the peristaltic pumps; check them now."""
         entry = self._coordinator.config_entry
-        pump = self._coordinator.pump_running_entity
-        if pump:
+        # Both the "pump running" source and the pump switch: the switch going
+        # off is no flow at once, before a power sensor notices.
+        pumps = {
+            self._coordinator.pump_running_entity,
+            self._options.get(CONF_PUMP_SWITCH),
+        }
+        pumps.discard(None)
+        if pumps:
             entry.async_on_unload(
-                async_track_state_change_event(self._hass, [pump], self._pump_event)
+                async_track_state_change_event(
+                    self._hass, sorted(pumps), self._pump_event
+                )
             )
         for product in PRODUCTS:
             entity = self._entity(PUMP_STATE_KEYS, product)
@@ -357,6 +385,10 @@ class DosingManager:
                     )
                 )
         entry.async_on_unload(self._cancel_stop_timers)
+        # The events are not the only guard: a periodic check as well.
+        entry.async_on_unload(
+            async_track_time_interval(self._hass, self._backup_check, BACKUP_CHECK)
+        )
         # Home Assistant just started: a peristaltic pump running without
         # flow is stopped at once.
         now = dt_util.utcnow()
@@ -368,26 +400,38 @@ class DosingManager:
 
     @callback
     def _cancel_stop_timers(self) -> None:
-        for cancel in self._stop_timers.values():
+        for cancel in (*self._stop_timers.values(), *self._quiet_timers.values()):
             cancel()
         self._stop_timers.clear()
+        self._quiet_timers.clear()
+        for name in ("_missing_unsub", "_missing_timer"):
+            if (cancel := getattr(self, name)) is not None:
+                cancel()
+                setattr(self, name, None)
 
     # --- interlock ---------------------------------------------------------
     @callback
     def _pump_event(self, _event: Event[EventStateChangedData]) -> None:
         """The "pump running" source changed."""
         self._changed.set()
-        if self.flow():
+        was_flowing, self._was_flowing = self._was_flowing, self.flow()
+        if self._was_flowing:
             return
         now = dt_util.utcnow()
         for product in PRODUCTS:
             dose = self.controller.states[product].active
             if self.peristaltic(product) is not False or dose is not None:
                 self._trip(product, now, "pump_stopped")
-            elif self.interlock_all and product not in self._stop_timers:
+            elif (
+                self.interlock_all
+                and product not in self._stop_timers
+                # Once per stop of the pump: a power sensor that keeps
+                # reporting a stopped pump is not a new stop each time.
+                and was_flowing is not False
+            ):
                 # Nothing is seen dosing, but the state of a pump can arrive
                 # late: the stop action is called anyway, quietly.
-                self._hass.async_create_task(self._async_call_stop(product))
+                self._quiet_stop(product)
 
     @callback
     def _peristaltic_event(
@@ -398,6 +442,12 @@ class DosingManager:
         running = self.peristaltic(product)
         if running is True and not self.flow():
             self._trip(product, now, "dosing_without_flow")
+        elif running is False and product in self._stop_timers:
+            # The controller confirms the stop: no need to wait for the next check.
+            self._stop_timers.pop(product)()
+            self._stop_confirmed(product)
+        elif running is False and (self.stopping[product] or self.unconfirmed[product]):
+            self._clear_alarm(product)
         if running is True:
             self._seen_running(product, now)
         elif running is False:
@@ -412,7 +462,15 @@ class DosingManager:
         if not own and not self.interlock_all:
             return  # the user chose to leave the doses of others alone
         during_dose = dose is not None or self.peristaltic(product) is True
-        if product not in self._stop_timers and during_dose:
+        if self.unconfirmed[product] and product not in self._stop_timers:
+            # Every quick retry was spent on this pump already: it is in alarm
+            # and the backup check keeps asking. Not a new trip.
+            return
+        if (
+            product not in self._stop_timers
+            and during_dose
+            and not self.stopping[product]
+        ):
             self.interlock_trips += 1
             self.last_interlock = {
                 "at": now.isoformat(),
@@ -431,6 +489,11 @@ class DosingManager:
                 reason,
             )
             self._notify(f"interlock_{product}", "interlock", product=product)
+        if during_dose and not self.stopping[product]:
+            # The alarm is on from now until the controller confirms the stop.
+            self.stopping[product] = True
+            self._coordinator.async_update_listeners()
+        self._cancel_quiet(product)
         self._stop_attempts[product] = 0
         self._stop_attempt(product)
 
@@ -449,6 +512,24 @@ class DosingManager:
             if state is None and (not known or attempts >= STOP_ATTEMPTS_UNKNOWN):
                 # Nothing tells whether it stopped: it was asked several times.
                 self._stop_confirmed(product, confirmed=known is False)
+                return
+            if attempts >= STOP_ATTEMPTS_MAX:
+                # Still running after every quick retry: the alarm stays on and
+                # the backup check keeps asking, at its own pace.
+                self._stop_attempts.pop(product, None)
+                self.unconfirmed[product] = True
+                _LOGGER.error(
+                    "Interlock: the %s pump still runs without flow after %d "
+                    "stop requests; check the controller",
+                    product,
+                    attempts,
+                )
+                self._notify(
+                    f"interlock_unconfirmed_{product}",
+                    "interlock_stuck",
+                    product=product,
+                )
+                self._coordinator.async_update_listeners()
                 return
             if attempts == STOP_ATTEMPTS_BEFORE_WARNING and state is True:
                 self.unconfirmed[product] = True
@@ -469,22 +550,175 @@ class DosingManager:
     @callback
     def _stop_confirmed(self, product: str, confirmed: bool = True) -> None:
         self._stop_attempts.pop(product, None)
-        if self.unconfirmed[product] and confirmed:
+        if confirmed:
+            # Seen stopped (or water flows again): the alarm clears.
             self.unconfirmed[product] = False
+            self.stopping[product] = False
         now = dt_util.utcnow()
         if self.controller.states[product].active is not None:
             self._end_dose(product, now)
         self._coordinator.async_evaluate()
 
-    async def _async_call_stop(self, product: str) -> None:
+    @callback
+    def _clear_alarm(self, product: str) -> None:
+        """The pump is seen stopped (or water flows) after an unconfirmed stop."""
+        self.unconfirmed[product] = False
+        self.stopping[product] = False
+        self._coordinator.async_evaluate()
+
+    @callback
+    def _backup_check(self, _now: datetime | None = None) -> None:
+        """Every 30 s: a peristaltic pump on with the pump off, whatever the events.
+
+        It catches what no state change told (an event lost, a pump that
+        "stays on"), keeps asking a pump that never confirmed to stop, and
+        clears the alarm once it is seen stopped.
+        """
+        now = dt_util.utcnow()
+        flowing = self.flow()
+        for product in PRODUCTS:
+            if product in self._stop_timers:
+                continue  # a stop sequence is at it
+            running = self.peristaltic(product)
+            alarmed = self.stopping[product] or self.unconfirmed[product]
+            if flowing or running is False:
+                if alarmed:
+                    self._clear_alarm(product)
+            elif alarmed:
+                self._hass.async_create_task(self._async_call_stop(product))
+            elif running is True:
+                self._trip(product, now, "periodic_check")
+
+    # --- calling the stop action ---------------------------------------------
+    async def _async_call_stop(self, product: str) -> bool:
+        """Call the stop action of a product; whether the call went through."""
         action = self._entity(STOP_ACTION_KEYS, product)
         if not action or "." not in action:
-            return
+            return True  # nothing to call
         domain, name = action.split(".", 1)
+        if not self._hass.services.has_service(domain, name):
+            self._action_missing(product, action)
+            return False
         try:
             await self._hass.services.async_call(domain, name, {}, blocking=True)
         except Exception as err:  # the retry will call it again
-            _LOGGER.warning("Could not call %s: %s", action, err)
+            # One warning until the action works again, not one per attempt.
+            level = logging.DEBUG if product in self._call_failed else logging.WARNING
+            _LOGGER.log(level, "Could not call %s: %s", action, err)
+            self._call_failed.add(product)
+            return False
+        self._call_failed.discard(product)
+        return True
+
+    @callback
+    def _quiet_stop(self, product: str) -> None:
+        """Ask a pump not seen dosing to stop; try again if it cannot be asked."""
+        self._cancel_quiet(product)
+        self._quiet_attempts[product] = 0
+        self._hass.async_create_task(self._async_quiet_stop(product))
+
+    async def _async_quiet_stop(self, product: str) -> None:
+        if await self._async_call_stop(product):
+            self._quiet_attempts.pop(product, None)
+            return
+        if product in self._stop_timers or product in self._quiet_timers:
+            return
+        attempt = self._quiet_attempts.get(product, 0)
+        self._quiet_attempts[product] = attempt + 1
+        delay = QUIET_RETRY_SECONDS[min(attempt, len(QUIET_RETRY_SECONDS) - 1)]
+        self._quiet_timers[product] = async_call_later(
+            self._hass, delay, partial(self._quiet_retry, product)
+        )
+
+    @callback
+    def _quiet_retry(self, product: str, _now: datetime | None = None) -> None:
+        self._quiet_timers.pop(product, None)
+        if self.flow() or product in self._stop_timers:
+            self._quiet_attempts.pop(product, None)
+            return  # water flows again, or a stop sequence took over
+        self._hass.async_create_task(self._async_quiet_stop(product))
+
+    @callback
+    def _cancel_quiet(self, product: str) -> None:
+        if cancel := self._quiet_timers.pop(product, None):
+            cancel()
+        self._quiet_attempts.pop(product, None)
+
+    @callback
+    def _action_missing(self, product: str, action: str) -> None:
+        """A stop action does not exist (yet): wait for it to be registered.
+
+        At start-up the dosing controller connects after PoolWise: that is
+        not worth a warning. The log warns once per start, and only if a
+        pump is seen dosing without flow or the action stays away.
+        """
+        self._missing.add(product)
+        if self._missing_unsub is None:
+            self._missing_unsub = self._hass.bus.async_listen(
+                EVENT_SERVICE_REGISTERED, self._service_registered
+            )
+        if self.stopping[product] or self.peristaltic(product) is True:
+            self._warn_missing()
+        elif self._missing_timer is None and not self._missing_warned:
+            self._missing_timer = async_call_later(
+                self._hass, MISSING_ACTION_GRACE, self._missing_grace_over
+            )
+        _LOGGER.debug("Stop action %s is not registered yet", action)
+
+    @callback
+    def _missing_grace_over(self, _now: datetime | None = None) -> None:
+        self._missing_timer = None
+        if self._missing:
+            self._warn_missing()
+
+    @callback
+    def _warn_missing(self) -> None:
+        if self._missing_warned:
+            return
+        self._missing_warned = True
+        actions = sorted(
+            str(self._entity(STOP_ACTION_KEYS, product)) for product in self._missing
+        )
+        _LOGGER.warning(
+            "The stop action of the dosing controller does not exist (%s): the "
+            "interlock cannot stop it. It will be called as soon as it is registered",
+            ", ".join(actions),
+        )
+
+    @callback
+    def _service_registered(self, event: Event) -> None:
+        """A service appeared: if it is a stop action that was missing, use it now."""
+        registered = f"{event.data.get('domain')}.{event.data.get('service')}"
+        found = [
+            product
+            for product in self._missing
+            if self._entity(STOP_ACTION_KEYS, product) == registered
+        ]
+        if not found:
+            return
+        for product in found:
+            self._missing.discard(product)
+            self._interlock_check(product, "controller_available")
+        if not self._missing:
+            for name in ("_missing_unsub", "_missing_timer"):
+                if (cancel := getattr(self, name)) is not None:
+                    cancel()
+                    setattr(self, name, None)
+
+    @callback
+    def _interlock_check(self, product: str, reason: str) -> None:
+        """Evaluate the interlock of a product again, now that it can be stopped."""
+        if self.flow():
+            return
+        dose = self.controller.states[product].active
+        if product in self._stop_timers:
+            self._hass.async_create_task(self._async_call_stop(product))
+        elif self.peristaltic(product) is True or dose is not None:
+            self._trip(product, dt_util.utcnow(), reason)
+        elif self.stopping[product] or self.unconfirmed[product]:
+            self._hass.async_create_task(self._async_call_stop(product))
+        elif self.interlock_all:
+            self._quiet_stop(product)
 
     # --- what the peristaltic pumps do --------------------------------------
     def _before(self, product: str, now: datetime) -> float | None:

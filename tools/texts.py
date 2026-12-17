@@ -1260,6 +1260,8 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
             "attributes": {
                 "trips": ("Interlock trips", "Actuaciones del enclavamiento"),
                 "last_trip": ("Last trip", "Última actuación"),
+                "stopping": ("Being stopped", "Parando"),
+                "unconfirmed": ("Stop not confirmed", "Parada sin confirmar"),
             },
         },
         "ph_alarm": {"name": ("pH alarm", "Alarma de pH")},

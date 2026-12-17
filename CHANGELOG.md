@@ -7,6 +7,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-17
+
+Three findings of a real test with the chlorine pump, two of them about the
+interlock.
+
+### When updating
+
+- Nothing to configure, and no new option.
+- `binary_sensor.poolwise_interlock_alarm` now turns on at every trip and
+  stays on until the peristaltic pump is seen stopped (a few seconds in a
+  normal trip). An automation that took "on" for "the pump does not stop"
+  should look at the new attribute `unconfirmed` instead.
+- `binary_sensor.poolwise_pump_running` is off as soon as the pump switch is
+  off, also when a power sensor is the *pump running* source.
+- After a boost, *Manage* comes back 15 to 20 seconds after the pump stops,
+  as before: that wait is on purpose (see *How a boost hands the control
+  back* in the README).
+
+### Fixed
+
+- **The interlock waited for the power sensor.** With a power sensor as the
+  *pump running* source, a pump switched off (the end or the cancellation of
+  a boost, its manager, a person) was only "stopped" for the interlock when
+  the meter reported it: 3.7 seconds later in the real test, and never if
+  the meter froze on its last value. The pump switch going off now means no
+  flow at once, and the interlock listens to it. The interlock, the loop and
+  the *Pump running* sensor read the same source.
+- **A stop on its way was invisible.** The alarm only turned on after three
+  stop requests without confirmation (15 seconds), so a trip that was
+  confirmed in 7 seconds never showed. It is now on from the trip until the
+  controller reports the peristaltic pump stopped, and it clears at that
+  very state change.
+- **No end to the retries, and no clear message.** After twelve requests
+  (one minute) a second notification says the pump is still running without
+  flow and to check the controller; the alarm stays on and the stop is asked
+  again every 30 seconds until the pump is seen stopped or the water flows.
+- **Stop actions that do not exist yet at start-up.** When Home Assistant
+  starts before the dosing controller is connected, its actions are not
+  registered: every attempt logged `Action ... not found` and, once the
+  retries were over, nothing called them again. PoolWise now waits for the
+  actions to be registered and calls them the moment they appear, retries a
+  failed call with a growing wait, and evaluates the interlock again then.
+  The log warns once per start, and only if a pump is seen dosing without
+  flow or the actions are still missing after two minutes.
+- **The precautionary stop was called at every reading of a stopped pump.**
+  With a power sensor, each new reading below the threshold called both stop
+  actions again. They are now called once per stop of the pump.
+- **A boost started right after *Manage* was restored** could keep it on:
+  it is turned off again for the new boost.
+
+### Added
+
+- A backup check every 30 seconds for "peristaltic pump on, pump off",
+  whatever the events said (trip reason `periodic_check`).
+- Attributes `stopping` and `unconfirmed` in
+  `binary_sensor.poolwise_interlock_alarm`: the products being stopped and
+  the ones that did not stop after every quick retry.
+- **The hand-back of a boost is checked.** After *Manage* is turned back on
+  PoolWise checks it is really on; if not it asks again (5, 10, 30, 60, 120
+  seconds, then every 5 minutes), notifies after the third attempt and keeps
+  the hand-back pending across restarts. New phase `restoring` in
+  `handback_phase`.
+
 ## [0.7.1] - 2026-12-15
 
 Products are described by their own data instead of by values fixed in the

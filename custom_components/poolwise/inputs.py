@@ -100,3 +100,25 @@ def read_running(
     if value is None:
         return None
     return value >= power_threshold
+
+
+def read_pump_running(
+    hass: HomeAssistant,
+    running_entity: str | None,
+    pump_switch: str | None,
+    power_threshold: float,
+) -> bool | None:
+    """Whether the filtration pump runs, for the interlock and for everything else.
+
+    The "pump running" source decides, but the pump switch can only say no:
+    a switch that is off means no flow at once, without waiting for a power
+    sensor that reports a few seconds later (or that froze on its last value).
+    """
+    running = read_running(hass, running_entity, power_threshold)
+    if (
+        pump_switch
+        and pump_switch != running_entity
+        and read_bool(hass, pump_switch) is False
+    ):
+        return False
+    return running

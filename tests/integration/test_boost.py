@@ -7,9 +7,16 @@ from datetime import UTC, datetime, timedelta
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, ServiceCall
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
 
-from custom_components.poolwise.const import CONF_PUMP_RUNNING_ENTITY, DOMAIN
+from custom_components.poolwise.const import (
+    CONF_NOTIFY_SERVICE,
+    CONF_PUMP_RUNNING_ENTITY,
+    DOMAIN,
+)
 
 from .conftest import MANAGE, PUMP, advance, set_sources, setup_entry
 
@@ -348,3 +355,204 @@ async def test_boost_without_restore_does_not_touch_manage(
     await advance(hass, freezer, minutes=2)
     assert _order(switch_calls) == [("turn_on", PUMP), ("turn_off", PUMP)]
     assert all(entity != MANAGE for _, entity in _order(switch_calls))
+
+
+# ---------------------------------------------------------------------------
+# "Manage" is back as it was before the boost, whatever happens in between
+# ---------------------------------------------------------------------------
+
+
+async def _press(hass: HomeAssistant, button: str) -> None:
+    await hass.services.async_call(
+        "button", "press", {"entity_id": f"button.poolwise_{button}"}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_cancel_gives_manage_back(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switch_calls: list[ServiceCall],
+) -> None:
+    """A real test: boost, cancel after five minutes, and "Manage" 15 s later."""
+    freezer.move_to(START)
+    set_sources(hass, pump="off", manage="on")
+    await setup_entry(hass, mock_entry)
+    await _press(hass, "boost")
+    assert hass.states.get(MANAGE).state == "off"
+    await advance(hass, freezer, minutes=5)
+    await _press(hass, "cancel_boost")
+    assert hass.states.get(PUMP).state == "off"
+    # Not in the same instant as the pump: its manager must see it stopped first.
+    assert hass.states.get(MANAGE).state == "off"
+    assert _handback(hass)["handback_phase"] == "settling"
+    await advance(hass, freezer, seconds=16)
+    assert hass.states.get(MANAGE).state == "on"
+    assert _handback(hass)["handback_pending"] is False
+    assert _handback(hass)["handback_phase"] is None
+    # Cancelling again changes nothing.
+    await _press(hass, "cancel_boost")
+    await advance(hass, freezer, minutes=1)
+    assert _order(switch_calls).count(("turn_on", MANAGE)) == 1
+    assert hass.states.get(MANAGE).state == "on"
+
+
+async def test_three_boosts_in_a_row_restore_what_was_there_before_the_first(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switch_calls: list[ServiceCall],
+) -> None:
+    """Boost, cancel, boost again within seconds, a boost over a boost, cancel."""
+    freezer.move_to(START)
+    set_sources(hass, pump="off", manage="on")
+    await setup_entry(hass, mock_entry)
+    await _press(hass, "boost")
+    await _press(hass, "cancel_boost")
+    await advance(hass, freezer, seconds=3)
+    await _press(hass, "boost")  # "Manage" is still off: that is not its state
+    await advance(hass, freezer, minutes=1)
+    await _press(hass, "boost")  # a boost over a boost only moves its end
+    assert hass.states.get(MANAGE).state == "off"
+    await advance(hass, freezer, minutes=1)
+    await _press(hass, "cancel_boost")
+    await advance(hass, freezer, seconds=16)
+    assert hass.states.get(MANAGE).state == "on"
+    assert _order(switch_calls).count(("turn_on", MANAGE)) == 1
+
+
+async def test_new_boost_right_after_manage_was_restored(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switch_calls: list[ServiceCall],
+) -> None:
+    """Two seconds after "Manage" came back (a real case): off again, then on."""
+    freezer.move_to(START)
+    set_sources(hass, pump="off", manage="on")
+    await setup_entry(hass, mock_entry)
+    await _press(hass, "boost")
+    await _press(hass, "cancel_boost")
+    await advance(hass, freezer, seconds=16)
+    assert hass.states.get(MANAGE).state == "on"
+    await advance(hass, freezer, seconds=2)
+    await _press(hass, "boost")
+    assert hass.states.get(MANAGE).state == "off"
+    await _press(hass, "cancel_boost")
+    await advance(hass, freezer, seconds=16)
+    assert hass.states.get(MANAGE).state == "on"
+
+
+async def test_restart_during_a_boost_that_has_ended_gives_manage_back(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switch_calls: list[ServiceCall],
+) -> None:
+    freezer.move_to(START)
+    set_sources(hass, pump="off", manage="on")
+    await setup_entry(hass, mock_entry)
+    await hass.services.async_call(DOMAIN, "boost", {"duration": 0.5}, blocking=True)
+    assert await hass.config_entries.async_unload(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    assert (hass.states.get(PUMP).state, hass.states.get(MANAGE).state) == ("on", "off")
+
+    await advance(hass, freezer, hours=1)  # the boost ended while stopped
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.poolwise_boost_active").state == "off"
+    assert hass.states.get(PUMP).state == "off"
+    await advance(hass, freezer, seconds=16)
+    assert hass.states.get(MANAGE).state == "on"
+
+
+class TestManageDoesNotObey:
+    """The order to turn "Manage" back on is checked, and given again."""
+
+    @pytest.fixture
+    def entry_options(self, entry_options: dict[str, object]) -> dict[str, object]:
+        return {**entry_options, CONF_NOTIFY_SERVICE: "notify.phone"}
+
+    @pytest.fixture
+    def manage_calls(self, hass: HomeAssistant) -> dict[str, object]:
+        """Switches that obey, and a "Manage" that may ignore being turned on."""
+        box: dict[str, object] = {"obeys": False, "on": 0}
+
+        async def _turn_on(call: ServiceCall) -> None:
+            entity_id = call.data["entity_id"]
+            if entity_id == MANAGE:
+                box["on"] = int(box["on"]) + 1  # type: ignore[call-overload]
+                if not box["obeys"]:
+                    return
+            hass.states.async_set(entity_id, "on")
+
+        async def _turn_off(call: ServiceCall) -> None:
+            hass.states.async_set(call.data["entity_id"], "off")
+
+        hass.services.async_register("homeassistant", "turn_on", _turn_on)
+        hass.services.async_register("homeassistant", "turn_off", _turn_off)
+        return box
+
+    async def test_it_is_asked_again_and_the_user_is_told(
+        self,
+        hass: HomeAssistant,
+        mock_entry: MockConfigEntry,
+        freezer: FrozenDateTimeFactory,
+        manage_calls: dict[str, object],
+    ) -> None:
+        notifications = async_mock_service(hass, "notify", "phone")
+        freezer.move_to(START)
+        set_sources(hass, pump="off", manage="on")
+        await setup_entry(hass, mock_entry)
+        await hass.services.async_call(
+            DOMAIN, "boost", {"duration": 0.5}, blocking=True
+        )
+        await hass.services.async_call(DOMAIN, "cancel_boost", {}, blocking=True)
+        await advance(hass, freezer, seconds=16)
+        assert manage_calls["on"] == 1 and hass.states.get(MANAGE).state == "off"
+        assert _handback(hass)["handback_pending"] is True
+        assert _handback(hass)["handback_phase"] == "restoring"
+        await advance(hass, freezer, seconds=5)
+        assert manage_calls["on"] == 2 and not notifications
+        await advance(hass, freezer, seconds=10)
+        assert manage_calls["on"] == 3
+        assert len(notifications) == 1
+        assert "not handed back" in notifications[0].data["title"]
+        assert MANAGE in notifications[0].data["message"]
+
+        # Still pending after a restart, and it goes on trying.
+        assert await hass.config_entries.async_unload(mock_entry.entry_id)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_setup(mock_entry.entry_id)
+        await hass.async_block_till_done()
+        assert _handback(hass)["handback_pending"] is True
+        manage_calls["obeys"] = True
+        await advance(hass, freezer, seconds=16)
+        assert hass.states.get(MANAGE).state == "on"
+        assert _handback(hass)["handback_pending"] is False
+        asked = manage_calls["on"]
+        await advance(hass, freezer, minutes=10)
+        assert manage_calls["on"] == asked and len(notifications) == 1
+
+    async def test_a_state_that_comes_late_ends_the_wait(
+        self,
+        hass: HomeAssistant,
+        mock_entry: MockConfigEntry,
+        freezer: FrozenDateTimeFactory,
+        manage_calls: dict[str, object],
+    ) -> None:
+        freezer.move_to(START)
+        set_sources(hass, pump="off", manage="on")
+        await setup_entry(hass, mock_entry)
+        await hass.services.async_call(
+            DOMAIN, "boost", {"duration": 0.5}, blocking=True
+        )
+        await hass.services.async_call(DOMAIN, "cancel_boost", {}, blocking=True)
+        await advance(hass, freezer, seconds=16)
+        assert _handback(hass)["handback_pending"] is True
+        hass.states.async_set(MANAGE, "on")  # the switch reports two seconds later
+        await hass.async_block_till_done()
+        assert _handback(hass)["handback_pending"] is False
+        await advance(hass, freezer, minutes=10)
+        assert manage_calls["on"] == 1

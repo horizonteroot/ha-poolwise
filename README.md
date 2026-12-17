@@ -450,9 +450,16 @@ stopped. When the pump stops, or becomes unavailable or unknown, PoolWise
 calls the stop action of **both** peristaltic pumps at once, whoever started
 the dose (the loop, `poolwise.dose`, the controller itself or anything else)
 and whatever the mode, shadow and off included; the same happens when a
-peristaltic pump starts with the filtration stopped. Every trip is counted in
-`binary_sensor.poolwise_interlock_alarm` (attributes `trips` and `last_trip`,
-with the product, the origin of the dose and the mode), logged and notified.
+peristaltic pump starts with the filtration stopped. The pump switch going
+off counts at once, without waiting for a power sensor to notice. After a
+stop PoolWise checks the peristaltic pump: `binary_sensor.poolwise_interlock_alarm`
+is on from the trip until the pump is seen stopped, the stop is asked again
+every 5 seconds for a minute and every 30 seconds after that, and you are
+told if it does not stop. Every trip is counted in that sensor (attributes
+`trips` and `last_trip`, with the product, the reason, the origin of the
+dose and the mode), logged and notified. If the stop actions of the
+controller do not exist yet when Home Assistant starts, they are called as
+soon as they are registered.
 The option *Interlock for any dose* (Chemistry: common rules, on by default)
 decides whether the doses PoolWise did not ask for are stopped too; its own
 doses are always stopped. With it on, PoolWise replaces an external
@@ -890,16 +897,24 @@ The hand-back is done in steps instead:
    most 30 seconds: if the pump has not confirmed by then, a warning is
    logged and the hand-back goes on.
 3. After a settling margin of 15 seconds, *Manage* is turned back on.
+4. PoolWise checks that *Manage* is really on. If it is not (the order
+   failed, or the switch does not exist yet right after a restart), it asks
+   again after 5, 10, 30, 60 and 120 seconds and then every 5 minutes, and
+   after the third attempt it notifies you. The hand-back stays pending, and
+   saved, until *Manage* is seen on.
 
 So the manager always gets the pump back already stopped and settled,
-whichever manager it is. While the hand-back is pending:
+whichever manager it is. **Expect *Manage* to come back on 15 to 20 seconds
+after the boost ends or is cancelled, not in the same instant**: in between
+it is off on purpose. While the hand-back is pending:
 
 - `binary_sensor.poolwise_boost_active` is already off and carries the
-  attributes `handback_pending`, `handback_phase` (`waiting_pump_off` or
-  `settling`) and `handback_since`; `sensor.poolwise_filtration_status` has
-  `handback_pending` too.
+  attributes `handback_pending`, `handback_phase` (`waiting_pump_off`,
+  `settling` or `restoring`) and `handback_since`;
+  `sensor.poolwise_filtration_status` has `handback_pending` too.
 - A new boost cancels the hand-back: *Manage* stays off and is restored when
-  that boost ends.
+  that boost ends. Several boosts in a row always end with *Manage* as it
+  was before the first one.
 - A restart of Home Assistant does not lose it: the pending hand-back is
   saved and resumed at start-up, so *Manage* is never left off.
 
@@ -990,7 +1005,7 @@ translated.
 | `sensor.poolwise_<product>_dosed_today` | Volume dosed today |
 | `select.poolwise_<product>_mode` | Off, shadow or automatic |
 | `switch.poolwise_automatic_management` | Master switch of the chemistry |
-| `binary_sensor.poolwise_interlock_alarm` | A peristaltic pump runs without flow and does not stop (attributes: `trips`, `last_trip`, `all_doses`) |
+| `binary_sensor.poolwise_interlock_alarm` | A peristaltic pump was dosing without flow and has not been seen stopped yet (attributes: `stopping`, `unconfirmed`, `trips`, `last_trip`, `all_doses`) |
 | `sensor.poolwise_<product>_dose` | Dose in progress from the real pump state: idle, dosing or no flow (attributes: volume, target, start, origin, last dose, warning) |
 | `sensor.poolwise_acid_suggested_dose` | Acid that takes the pool to the pH setpoint; informative |
 | `button.poolwise_<product>_dose_suggested` | Give half the suggested dose, safely |

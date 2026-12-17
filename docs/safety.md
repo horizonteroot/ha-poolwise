@@ -20,25 +20,51 @@ automatic), on the *Automatic management* switch, on the confidence in the
 probes or on anything the model learned. For the doses PoolWise asks for it
 cannot be configured off.
 
-1. **No dose without flow.** A dose action is only called when the *pump
-   running* source is on. It is checked again right before the call.
-2. **Immediate stop.** PoolWise listens to the state of the *pump running*
-   source (it does not poll it). The moment it goes off, becomes `unknown` or
-   `unavailable`, or disappears, the stop action of **both** peristaltic
-   pumps is called, whether they report they are running or not (their state
-   can arrive late). Only a pump that was really dosing counts as a trip, is
-   logged and is notified.
-3. **Retry until confirmed.** The stop is called again every 5 seconds until
-   the controller reports the peristaltic pump stopped. After three requests
-   without confirmation you get a warning and
-   `binary_sensor.poolwise_interlock_alarm` turns on; PoolWise keeps asking.
-4. **Bounded doses.** Every dose is asked for with a duration worked out from
+1. **No dose without flow.** A dose action is only called when the pump is
+   running. It is checked again right before the call.
+2. **One source of "pump running".** The interlock, the loop and
+   `binary_sensor.poolwise_pump_running` read the same thing: the *pump
+   running* source (the pump switch by default, or a running or power
+   sensor) **and** the pump switch. The switch can only say no: the moment
+   it is off there is no flow, even if a power sensor still reads the pump
+   running. A power meter reports a few seconds late (3.7 s in a real test
+   on 17 December 2026) and can freeze on its last value; the relay cannot.
+3. **Immediate stop, from both sides.** PoolWise listens to state changes
+   (it does not poll): to the *pump running* source and the pump switch, and
+   to the state of both peristaltic pumps. The moment the pump goes off,
+   becomes `unknown` or `unavailable`, or disappears, the stop action of
+   **both** peristaltic pumps is called, whether they report they are
+   running or not (their state can arrive late). The moment a peristaltic
+   pump turns on while the pump is stopped, it is stopped. Only a pump that
+   was really dosing counts as a trip, is logged and is notified.
+4. **Checked until confirmed.** After a stop PoolWise watches the state of
+   the peristaltic pump. `binary_sensor.poolwise_interlock_alarm` is **on
+   from the trip until the controller reports the pump stopped** (attributes
+   `stopping` and `unconfirmed` name the product), so a stop that is on its
+   way is visible too. The stop is called again every 5 seconds. After three
+   requests without confirmation you are warned; after twelve (one minute)
+   you get a second, plain message (*the chlorine pump is still running
+   without flow: check the controller*), the alarm stays on and PoolWise
+   keeps asking every 30 seconds for as long as it takes. The alarm clears
+   as soon as the pump is seen stopped, or the water flows again.
+5. **A backup check every 30 seconds.** Besides the events, PoolWise checks
+   "peristaltic pump on and pump off" every 30 seconds and at every
+   evaluation, so a state change that was lost, or a pump that simply stays
+   on, is still caught (trip reason `periodic_check`).
+6. **Bounded doses.** Every dose is asked for with a duration worked out from
    the flow rate of its peristaltic pump (`dose_volume_over_time`), so the
    controller ends it by itself even if Home Assistant goes down right after
    the call. A dose that runs longer than its duration is stopped.
-5. **Startup.** When Home Assistant starts, a peristaltic pump that runs while
-   the filtration pump does not is stopped at once.
-6. **Doses of others.** The interlock also stops doses that PoolWise did not
+7. **Startup.** When Home Assistant starts, a peristaltic pump that runs while
+   the filtration pump does not is stopped at once, and again as soon as the
+   pump and the peristaltic pumps report a valid state. The dosing controller
+   usually connects after PoolWise, so its stop actions may not exist yet:
+   PoolWise then waits for them to be registered and calls them the moment
+   they appear, and retries a call that fails with a growing wait (5 s up to
+   5 minutes). The log warns once per start, and only if a pump is seen
+   dosing without flow meanwhile or the actions are still missing after two
+   minutes; a normal start logs nothing.
+8. **Doses of others.** The interlock also stops doses that PoolWise did not
    ask for (the controller's own automations, a dose started by hand on the
    controller or from another automation), in any mode, shadow and off
    included, and a peristaltic pump that starts while the filtration is
@@ -46,11 +72,17 @@ cannot be configured off.
    common rules), on by default. Switch it off only if something else must
    be able to dose without the filtration pump; the doses of PoolWise are
    stopped all the same.
-7. **A record of every trip.** `binary_sensor.poolwise_interlock_alarm` keeps
-   the number of trips and the last one (when, which product, the origin of
-   the dose and the mode) in its attributes; each trip is logged and
-   notified. A manual dose given with `poolwise.dose` that the interlock
-   stops ends with an error.
+9. **A record of every trip.** `binary_sensor.poolwise_interlock_alarm` keeps
+   the number of trips and the last one (when, which product, the reason,
+   the origin of the dose and the mode) in its attributes; each trip is
+   logged and notified. A manual dose given with `poolwise.dose` that the
+   interlock stops ends with an error.
+
+What the interlock cannot do: Home Assistant can only ask the controller to
+stop. Between the pump stopping and the controller obeying there are the
+delays of the network and of the controller (a few seconds), and nothing at
+all happens if Home Assistant or the network is down. That is why the local
+interlock in the firmware (below) is still needed.
 
 **Replacing an external safety automation.** If you had an automation that
 calls the stop actions when the pump stops, PoolWise now does the same for
