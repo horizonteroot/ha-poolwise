@@ -556,3 +556,135 @@ class TestManageDoesNotObey:
         assert _handback(hass)["handback_pending"] is False
         await advance(hass, freezer, minutes=10)
         assert manage_calls["on"] == 1
+
+
+# ---------------------------------------------------------------------------
+# A restart never starts a boost by itself, and every boost says why
+# ---------------------------------------------------------------------------
+
+BOOST = "binary_sensor.poolwise_boost_active"
+
+
+async def _restart(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_restart_after_a_cancelled_boost_does_not_start_it_again(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switch_calls: list[ServiceCall],
+) -> None:
+    freezer.move_to(START)
+    set_sources(hass, pump="off", manage="on")
+    await setup_entry(hass, mock_entry)
+    await _press(hass, "boost")  # two hours
+    await advance(hass, freezer, minutes=10)
+    await _press(hass, "cancel_boost")
+    await advance(hass, freezer, seconds=20)
+    assert hass.states.get(MANAGE).state == "on"
+
+    # Restarted well before the end the cancelled boost would have had.
+    await advance(hass, freezer, minutes=30)
+    switch_calls.clear()
+    await _restart(hass, mock_entry)
+    await advance(hass, freezer, minutes=5)
+
+    boost = hass.states.get(BOOST)
+    assert boost.state == "off"
+    assert hass.states.get("sensor.poolwise_boost_end").state == "unknown"
+    assert (hass.states.get(PUMP).state, hass.states.get(MANAGE).state) == ("off", "on")
+    assert switch_calls == []  # nothing was switched
+    # What is remembered of it is only how it started and ended.
+    assert boost.attributes["start_cause"] is None
+    assert boost.attributes["last_start_cause"] == "button"
+    assert boost.attributes["last_end_cause"] == "cancelled_button"
+
+
+async def test_restart_during_a_boost_resumes_it_until_its_end(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switch_calls: list[ServiceCall],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    freezer.move_to(START)
+    set_sources(hass, pump="off", manage="on")
+    await setup_entry(hass, mock_entry)
+    await hass.services.async_call(DOMAIN, "boost", {"duration": 2}, blocking=True)
+    end = hass.states.get("sensor.poolwise_boost_end").state
+    await advance(hass, freezer, minutes=30)
+
+    caplog.clear()
+    with caplog.at_level("INFO", logger="custom_components.poolwise.boost"):
+        await _restart(hass, mock_entry)
+    assert "Boost resumed after a restart (started by: action)" in caplog.text
+
+    boost = hass.states.get(BOOST)
+    assert boost.state == "on"
+    assert boost.attributes["start_cause"] == "action"
+    assert hass.states.get("sensor.poolwise_boost_end").state == end  # same end
+    assert (hass.states.get(PUMP).state, hass.states.get(MANAGE).state) == ("on", "off")
+
+    await advance(hass, freezer, minutes=89)
+    assert hass.states.get(BOOST).state == "on"
+    await advance(hass, freezer, minutes=2)
+    boost = hass.states.get(BOOST)
+    assert boost.state == "off"
+    assert boost.attributes["last_start_cause"] == "action"
+    assert boost.attributes["last_end_cause"] == "ended"
+    await advance(hass, freezer, seconds=20)
+    assert (hass.states.get(PUMP).state, hass.states.get(MANAGE).state) == ("off", "on")
+
+
+async def test_restart_after_the_end_of_a_boost_does_not_start_it(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switch_calls: list[ServiceCall],
+) -> None:
+    freezer.move_to(START)
+    set_sources(hass, pump="off", manage="on")
+    await setup_entry(hass, mock_entry)
+    await _press(hass, "boost")
+    assert await hass.config_entries.async_unload(mock_entry.entry_id)
+    await hass.async_block_till_done()
+
+    freezer.move_to(START + timedelta(hours=3))  # its end came while stopped
+    switch_calls.clear()
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    await advance(hass, freezer, seconds=20)
+
+    boost = hass.states.get(BOOST)
+    assert boost.state == "off"
+    assert boost.attributes["last_start_cause"] == "button"
+    assert boost.attributes["last_end_cause"] == "ended_while_stopped"
+    # The pump was never switched on again, and "Manage" is back on.
+    assert ("turn_on", PUMP) not in _order(switch_calls)
+    assert (hass.states.get(PUMP).state, hass.states.get(MANAGE).state) == ("off", "on")
+
+
+async def test_every_boost_start_and_end_is_logged_with_its_cause(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switch_calls: list[ServiceCall],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    freezer.move_to(START)
+    set_sources(hass, pump="off", manage="on")
+    await setup_entry(hass, mock_entry)
+    with caplog.at_level("INFO", logger="custom_components.poolwise.boost"):
+        await _press(hass, "boost")
+        assert hass.states.get(BOOST).attributes["start_cause"] == "button"
+        await hass.services.async_call(DOMAIN, "cancel_boost", {}, blocking=True)
+        await hass.services.async_call(DOMAIN, "boost", {"duration": 1}, blocking=True)
+        await advance(hass, freezer, minutes=61)
+    assert "Boost started for 2.00 h (cause: button)" in caplog.text
+    assert "Boost finished (cause: cancelled_action; started by: button)" in caplog.text
+    assert "Boost started for 1.00 h (cause: action)" in caplog.text
+    assert "Boost finished (cause: ended; started by: action)" in caplog.text

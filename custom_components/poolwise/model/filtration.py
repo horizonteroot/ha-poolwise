@@ -36,6 +36,10 @@ FILTRATION_REASONS = [
 
 HOURS_STEP = 0.5
 
+# Hours kept free before the deadline when the chemistry raises the
+# guaranteed hours: the pump is not asked to run to the very last minute.
+CHEMISTRY_FIT_MARGIN = 0.25
+
 
 @dataclass(frozen=True)
 class FiltrationSettings:
@@ -158,8 +162,21 @@ class DailyTarget:
     away: bool = False
     smart: bool = False
     chemistry_extra: float = 0.0  # hours added because chemistry needs flow
+    # The part of them that is guaranteed: what still fitted before the
+    # deadline when they were asked for. The rest only raises the maximum.
+    chemistry_fit: float = 0.0
     base: float = 0.0  # hours before the chemistry extra
     base_reason: str = REASON_FALLBACK
+
+    @property
+    def chemistry_guaranteed(self) -> float:
+        """Hours the chemistry adds to the guaranteed hours."""
+        return max(self.guaranteed - self.base, 0.0) if self.chemistry_fit else 0.0
+
+    @property
+    def chemistry_to_maximum(self) -> float:
+        """Hours the chemistry adds to the maximum hours only."""
+        return max(self.chemistry_extra - self.chemistry_guaranteed, 0.0)
 
     def needs_recalculation(
         self,
@@ -196,6 +213,7 @@ class DailyTarget:
         """
         if self.day != day:
             self.chemistry_extra = 0.0
+            self.chemistry_fit = 0.0
         self.day = day
         self.away = away
         self.smart = smart_hours is not None
@@ -219,14 +237,14 @@ class DailyTarget:
         """Derive the published hours from the base and the chemistry extra."""
         guaranteed, reason = self.base, self.base_reason
         extra = min(self.chemistry_extra, settings.chemistry_max_extra_hours)
-        surplus_extra = 0.0
-        if extra > 0 and settings.chemistry_grid:
-            raised = min(self.base + extra, settings.max_hours)
+        fit = min(self.chemistry_fit, extra) if settings.chemistry_grid else 0.0
+        if fit > 0:
+            raised = min(self.base + fit, settings.max_hours)
             if raised > guaranteed:
                 guaranteed, reason = raised, REASON_CHEMISTRY
-        elif extra > 0:
-            # Only with surplus: the guaranteed hours stay, the maximum grows.
-            surplus_extra = extra
+        # What is not guaranteed (it did not fit before the deadline, or the
+        # extra is only wanted with surplus) raises the maximum instead.
+        surplus_extra = max(extra - (guaranteed - self.base), 0.0)
         self.guaranteed = guaranteed
         self.reason = reason
         self.maximum = (
@@ -235,11 +253,42 @@ class DailyTarget:
             else min(guaranteed + settings.solar_extra_hours + surplus_extra, 24.0)
         )
 
+    def _raise_chemistry(
+        self,
+        wanted: float,
+        settings: FiltrationSettings,
+        filtered: float,
+        hours_left: float | None,
+    ) -> None:
+        """Take ``wanted`` extra hours; guarantee only what still fits.
+
+        ``hours_left`` is the time from now to the deadline (None: no
+        deadline to respect). The guaranteed hours can only be raised up to
+        what the pump can still reach before it, with a margin: the hours
+        already filtered plus the time left. After the deadline nothing more
+        is guaranteed. What was guaranteed earlier in the day stays.
+        """
+        self.chemistry_extra = wanted
+        if hours_left is None:
+            fit = wanted
+        elif hours_left <= 0:
+            fit = 0.0
+        else:
+            reachable = filtered + max(hours_left - CHEMISTRY_FIT_MARGIN, 0.0)
+            reachable = math.floor(reachable / HOURS_STEP + 1e-9) * HOURS_STEP
+            fit = min(max(reachable - self.base, 0.0), wanted)
+        self.chemistry_fit = max(self.chemistry_fit, fit)
+        self._apply(settings)
+
     def request_circulation(
-        self, filtered: float, settings: FiltrationSettings
+        self,
+        filtered: float,
+        settings: FiltrationSettings,
+        hours_left: float | None = None,
     ) -> bool:
         """Chemistry needs flow and the guaranteed hours are done: add some.
 
+        ``hours_left`` is the time to the deadline: see ``_raise_chemistry``.
         Returns whether the hours were raised.
         """
         if self.day is None or filtered < self.guaranteed:
@@ -254,16 +303,23 @@ class DailyTarget:
         wanted = min(wanted, settings.chemistry_max_extra_hours)
         if wanted <= self.chemistry_extra:
             return False
-        self.chemistry_extra = wanted
-        self._apply(settings)
+        self._raise_chemistry(wanted, settings, filtered, hours_left)
         return True
 
-    def request_chemistry(self, extra: float, settings: FiltrationSettings) -> bool:
+    def request_chemistry(
+        self,
+        extra: float,
+        settings: FiltrationSettings,
+        filtered: float = 0.0,
+        hours_left: float | None = None,
+    ) -> bool:
         """A correction does not fit in the hours of the day: add some now.
 
         Unlike ``request_circulation`` this does not wait for the guaranteed
         hours to be done, so that whoever plans the pump knows in time. The
         extra never goes down during the day and never over its maximum.
+        ``filtered`` are the hours done today and ``hours_left`` the time to
+        the deadline: see ``_raise_chemistry``.
         Returns whether the hours were raised.
         """
         if self.day is None or extra <= 0:
@@ -274,8 +330,7 @@ class DailyTarget:
         )
         if wanted <= self.chemistry_extra:
             return False
-        self.chemistry_extra = wanted
-        self._apply(settings)
+        self._raise_chemistry(wanted, settings, filtered, hours_left)
         return True
 
     def as_dict(self) -> dict[str, Any]:
@@ -289,6 +344,7 @@ class DailyTarget:
             "away": self.away,
             "smart": self.smart,
             "chemistry_extra": self.chemistry_extra,
+            "chemistry_fit": self.chemistry_fit,
             "base": self.base,
             "base_reason": self.base_reason,
         }
@@ -299,16 +355,20 @@ class DailyTarget:
         if not data:
             return cls()
         day = data.get("day")
+        guaranteed = float(data.get("guaranteed", 0.0))
+        base = float(data.get("base", guaranteed))
         return cls(
             day=date.fromisoformat(day) if day else None,
-            guaranteed=float(data.get("guaranteed", 0.0)),
+            guaranteed=guaranteed,
             maximum=float(data.get("maximum", 0.0)),
             reason=data.get("reason", REASON_FALLBACK),
             temperature=data.get("temperature"),
             away=bool(data.get("away", False)),
             smart=bool(data.get("smart", False)),
             chemistry_extra=float(data.get("chemistry_extra", 0.0)),
-            base=float(data.get("base", data.get("guaranteed", 0.0))),
+            # Saved by an older version: what it had guaranteed stays.
+            chemistry_fit=float(data.get("chemistry_fit", max(guaranteed - base, 0.0))),
+            base=base,
             base_reason=data.get("base_reason", data.get("reason", REASON_FALLBACK)),
         )
 

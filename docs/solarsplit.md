@@ -54,6 +54,46 @@ What each one does:
   attribute says which, and `extra_hours_needed` and `extra_hours` how
   many hours.
 
+### The urgency never asks for hours that cannot be done
+
+The minimum hours are a promise SolarSplit has to keep before the deadline,
+so the urgency only adds to them **what still fits between now and the
+deadline**:
+
+- **Minimum hours** = the hours of the rule (basic or smart) + the part of
+  the urgency's extra hours that the pump can still do before the deadline.
+  What it can still do is the hours already filtered today plus the time
+  left to the deadline, less a quarter of an hour of margin, rounded down
+  to the half hour.
+- **What does not fit goes to the maximum hours** only, so it runs on
+  surplus. After the deadline the urgency raises the maximum alone.
+- The minimum never goes below the rule of the day, and what was added to
+  it earlier in the day, with time ahead, stays: it is not lowered in the
+  afternoon, and it is not raised above what is possible either.
+
+`binary_sensor.poolwise_urgency` works as before: it is on for the same
+reasons and for as long, whatever happens to the hours.
+
+`sensor.poolwise_guaranteed_hours` says where its hours come from:
+
+| Attribute | Meaning |
+|-----------|---------|
+| `rule_hours`, `rule_reason` | Hours of the rule of the day and why (`winter`, `temperature`, `smart`...) |
+| `urgency_hours_guaranteed` | Extra hours of the urgency that fitted before the deadline: they are in the minimum |
+| `urgency_hours_to_maximum` | Extra hours that did not fit: they are only in the maximum |
+
+An example, from a real winter day with a rule of 2 hours and the deadline
+at 17:00. At 15:37, with the 2 hours done, a correction asked for 1.5 hours
+more and 1 h 23 min were left:
+
+| | Minimum | Maximum | At 17:00, with 3.38 h filtered |
+|---|---|---|---|
+| Up to 0.7.4 | 2 + 1.5 = 3.5 h | 5.5 h | Not met: 3.5 h could not be done any more |
+| Now | 2 + 1 = 3 h | 3 + 2 + 0.5 = 5.5 h | Met; the half hour left runs on surplus |
+
+The same urgency at 9:00 would have raised the minimum to 3.5 h: there was
+the whole day to do them.
+
 The fixed hours and deadline of the load in SolarSplit are no longer used
 once the entities are set.
 

@@ -10,6 +10,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .boost import END_BUTTON, START_BUTTON
 from .const import (
     PROBE_ORP,
     PROBE_PH,
@@ -42,11 +43,13 @@ class PoolWiseButtonDescription(ButtonEntityDescription):
 BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
     PoolWiseButtonDescription(
         key="boost",
-        press_fn=lambda c: c.boost.async_start(float(c.live[SETTING_BOOST_DURATION])),
+        press_fn=lambda c: c.boost.async_start(
+            float(c.live[SETTING_BOOST_DURATION]), START_BUTTON
+        ),
     ),
     PoolWiseButtonDescription(
         key="cancel_boost",
-        press_fn=lambda c: c.boost.async_finish(),
+        press_fn=lambda c: c.boost.async_finish(END_BUTTON),
     ),
     PoolWiseButtonDescription(
         key="reset_learning",

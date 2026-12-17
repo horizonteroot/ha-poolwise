@@ -44,6 +44,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
+from .boost import START_MANUAL_DOSE
 from .const import (
     CONF_ACID_DAILY_LIMIT,
     CONF_ACID_FIXED_DOSE,
@@ -1203,7 +1204,7 @@ class DosingManager:
                     product,
                     hours * 60.0,
                 )
-                await boost.async_start(hours)
+                await boost.async_start(hours, START_MANUAL_DOSE)
             started = await self._async_wait(self.flow, dt_util.utcnow() + FLOW_TIMEOUT)
             if not started:
                 raise self._failure("dose_no_flow")

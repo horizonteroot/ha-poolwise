@@ -544,11 +544,20 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         reasons.extend(self._forecast_urgency(now))
         self.urgency_reasons = reasons
         self.urgency = bool(reasons)
+        # Only what still fits before the deadline is guaranteed; the rest
+        # goes to the maximum hours.
+        hours_left = (
+            (self.deadline - now).total_seconds() / 3600.0
+            if self.deadline is not None
+            else None
+        )
         if needed > 0:
-            self.target.request_chemistry(needed, self.filtration_settings)
+            self.target.request_chemistry(
+                needed, self.filtration_settings, self.filtered_hours, hours_left
+            )
         if circulation:
             self.target.request_circulation(
-                self.filtered_hours, self.filtration_settings
+                self.filtered_hours, self.filtration_settings, hours_left
             )
 
     def urgency_attributes(self) -> dict[str, Any]:
@@ -560,6 +569,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "extra_hours": min(
                 self.target.chemistry_extra, settings.chemistry_max_extra_hours
             ),
+            "extra_hours_guaranteed": self.target.chemistry_guaranteed,
+            "extra_hours_to_maximum": self.target.chemistry_to_maximum,
             "extra_hours_maximum": settings.chemistry_max_extra_hours,
             "extra_hours_from_grid": settings.chemistry_grid,
             "corrections": {

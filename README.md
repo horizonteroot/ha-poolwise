@@ -408,9 +408,15 @@ mixing time per cycle, the natural drift on top, up to the daily limit) and
 compares them with the guaranteed hours left. When they do not fit,
 `binary_sensor.poolwise_urgency` turns on (reason `acid_capacity` or
 `chlorine_capacity`) and the hours missing are added to the day, up to
-*Maximum extra hours for a chemical correction*. Its attributes
-`extra_hours_needed`, `extra_hours`, `extra_hours_maximum`,
-`extra_hours_from_grid` and `corrections` give the figures. A product in
+*Maximum extra hours for a chemical correction*. Only the part of them that
+still fits before the deadline is added to the guaranteed hours; the rest,
+and all of them after the deadline, only raise the maximum hours, so that
+the guaranteed hours can always be done
+([details and an example](docs/solarsplit.md#the-urgency-never-asks-for-hours-that-cannot-be-done)).
+Its attributes
+`extra_hours_needed`, `extra_hours`, `extra_hours_guaranteed`,
+`extra_hours_to_maximum`, `extra_hours_maximum`, `extra_hours_from_grid` and
+`corrections` give the figures. A product in
 shadow mode, blocked or with an empty bottle asks for nothing.
 
 Each entry of `corrections` counts every dose of the day, whoever gave it
@@ -995,6 +1001,37 @@ use PoolWise **without SolarSplit**, with a schedule or one automation.
 when the boost ends or is cancelled. The boost survives a restart of Home
 Assistant and counts as filtered hours.
 
+A boost only starts when it is asked for: the button, the action, or a
+manual dose asked with the pump stopped. After a restart PoolWise only goes
+on with a boost that was running when Home Assistant stopped and whose end
+has not come yet; one that was cancelled or had ended is never started
+again, and one whose end came during the restart is closed (pump off and
+*Manage* back).
+
+Every start and end says why. `binary_sensor.poolwise_boost_active` has the
+attributes `start_cause` (while a boost runs) and, for the last boost that
+ended, `last_started_at`, `last_ended_at`, `last_start_cause` and
+`last_end_cause`:
+
+| Start cause | Meaning |
+|-------------|---------|
+| `button` | `button.poolwise_boost` was pressed (the card's *Boost* button presses it) |
+| `action` | The `poolwise.boost` action was called |
+| `manual_dose` | A manual dose was asked with the pump stopped |
+
+| End cause | Meaning |
+|-----------|---------|
+| `ended` | Its time was up |
+| `cancelled_button` | `button.poolwise_cancel_boost` was pressed |
+| `cancelled_action` | The `poolwise.cancel_boost` action was called |
+| `ended_while_stopped` | Its time was up while Home Assistant was stopped |
+
+The same goes to the log at `info` level (`Boost started for 2.00 h (cause:
+button)`, `Boost resumed after a restart...`, `Boost finished (cause:
+ended...)`); set the level of `custom_components.poolwise.boost` to `info`
+to see it. To know *who* pressed the button, the logbook of
+`button.poolwise_boost` shows the user of each press.
+
 ### How a boost hands the control back
 
 When a boost ends or is cancelled, PoolWise does not switch the pump off and
@@ -1098,7 +1135,7 @@ translated.
 | Entity | Description |
 |--------|-------------|
 | `sensor.poolwise_water_temperature` | Last water temperature taken with flow (attributes: `measured_at`, `stale`) |
-| `sensor.poolwise_guaranteed_hours` | Hours to filter today whatever the sun (attributes: `reason`, `temperature`) |
+| `sensor.poolwise_guaranteed_hours` | Hours to filter today whatever the sun (attributes: `reason`, `temperature`, `rule_hours`, `rule_reason`, `urgency_hours_guaranteed`, `urgency_hours_to_maximum`) |
 | `sensor.poolwise_maximum_hours` | Hours to filter today with solar surplus |
 | `sensor.poolwise_filtration_deadline` | When the guaranteed hours should be done |
 | `sensor.poolwise_filtered_hours_today` | Hours filtered in the filtration day, boost included |
@@ -1107,8 +1144,8 @@ translated.
 | `sensor.poolwise_explanation` | What PoolWise is doing and why, in the language of Home Assistant |
 | `sensor.poolwise_boost_end` | When the boost in progress ends |
 | `binary_sensor.poolwise_pump_running` | Whether water is flowing |
-| `binary_sensor.poolwise_urgency` | Filtration is urgent (for SolarSplit) (attributes: `reasons`, `extra_hours_needed`, `extra_hours`, `extra_hours_maximum`, `extra_hours_from_grid`, `corrections`) |
-| `binary_sensor.poolwise_boost_active` | A boost is in progress |
+| `binary_sensor.poolwise_urgency` | Filtration is urgent (for SolarSplit) (attributes: `reasons`, `extra_hours_needed`, `extra_hours`, `extra_hours_guaranteed`, `extra_hours_to_maximum`, `extra_hours_maximum`, `extra_hours_from_grid`, `corrections`) |
+| `binary_sensor.poolwise_boost_active` | A boost is in progress (attributes: `start_cause`, `last_started_at`, `last_ended_at`, `last_start_cause`, `last_end_cause`, and the hand-back ones) |
 | `button.poolwise_boost`, `button.poolwise_cancel_boost` | Start and cancel a boost |
 | `number.poolwise_boost_duration` | Duration of a boost |
 | `sensor.poolwise_ph`, `sensor.poolwise_orp` | Last readings taken with flow (attributes: setpoint and ideal band) |

@@ -17,6 +17,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from .boost import END_ACTION, START_ACTION
 from .const import (
     ATTR_CONFIG_ENTRY_ID,
     ATTR_CONSUMED,
@@ -205,10 +206,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hours = call.data.get(ATTR_DURATION) or float(
             coordinator.live[SETTING_BOOST_DURATION]
         )
-        await coordinator.boost.async_start(float(hours))
+        await coordinator.boost.async_start(float(hours), START_ACTION)
 
     async def _cancel_boost(call: ServiceCall) -> None:
-        await async_get_coordinator(hass, call).boost.async_finish()
+        await async_get_coordinator(hass, call).boost.async_finish(END_ACTION)
 
     async def _new_bottle(call: ServiceCall) -> None:
         coordinator = async_get_coordinator(hass, call)

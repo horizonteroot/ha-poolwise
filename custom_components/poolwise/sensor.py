@@ -88,6 +88,13 @@ def _target_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
         "day": c.target.day.isoformat() if c.target.day else None,
         "away": c.target.away,
         "chemistry_extra_hours": c.target.chemistry_extra,
+        # Where the hours come from: the rule of the day, plus the part of
+        # the chemistry extra that fitted before the deadline. The rest of
+        # the extra is only in the maximum hours.
+        "rule_hours": c.target.base if c.target.day else None,
+        "rule_reason": c.target.base_reason if c.target.day else None,
+        "urgency_hours_guaranteed": c.target.chemistry_guaranteed,
+        "urgency_hours_to_maximum": c.target.chemistry_to_maximum,
     }
 
 

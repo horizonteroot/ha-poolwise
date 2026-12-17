@@ -235,3 +235,91 @@ def test_no_chemistry_hours_when_the_allowance_is_zero() -> None:
     assert not target.request_chemistry(2.0, settings)
     assert not target.request_circulation(2.0, settings)
     assert (target.guaranteed, target.maximum) == (2.0, 4.0)
+
+
+# --- the chemistry extra and the deadline ------------------------------------
+
+
+def test_urgency_late_in_the_day_guarantees_only_what_fits() -> None:
+    """A real day: winter rule of 2 h, deadline at 17:00, urgency at 15:37.
+
+    2 h were filtered and 1.38 h were left: the 1.5 h the chemistry asked
+    for did not fit. Raising the guaranteed hours to 3.5 made the day end
+    unmet with 3.38 h, the pump having run all the time that was left.
+    """
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, SETTINGS)
+    assert (target.guaranteed, target.maximum) == (2.0, 4.0)
+    assert target.request_chemistry(1.5, SETTINGS, filtered=1.99, hours_left=1.38)
+    # 1 h fits before the deadline (with a margin); 0.5 h goes to the maximum.
+    assert (target.guaranteed, target.reason) == (3.0, REASON_CHEMISTRY)
+    assert (target.chemistry_guaranteed, target.chemistry_to_maximum) == (1.0, 0.5)
+    assert target.maximum == 5.5
+    # The pump runs to the deadline: the day is met.
+    assert target.guaranteed <= 3.38
+    # After the deadline the chemistry still needs flow: only the maximum grows.
+    assert target.request_circulation(3.38, SETTINGS, hours_left=-0.12)
+    assert target.guaranteed == 3.0
+    assert (target.chemistry_guaranteed, target.chemistry_to_maximum) == (1.0, 1.0)
+    assert target.maximum == 6.0
+
+
+def test_urgency_in_the_morning_raises_the_guaranteed_hours() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, SETTINGS)
+    assert target.request_chemistry(1.5, SETTINGS, filtered=0.0, hours_left=8.0)
+    assert (target.guaranteed, target.reason) == (3.5, REASON_CHEMISTRY)
+    assert (target.chemistry_guaranteed, target.chemistry_to_maximum) == (1.5, 0.0)
+    assert target.maximum == 5.5
+    # Fixed with time ahead: it stays, even if the afternoon goes by.
+    assert not target.request_chemistry(1.5, SETTINGS, filtered=0.5, hours_left=1.0)
+    assert target.guaranteed == 3.5
+
+
+def test_urgency_after_the_deadline_only_raises_the_maximum() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, SETTINGS)
+    assert target.request_chemistry(1.5, SETTINGS, filtered=2.6, hours_left=-0.5)
+    assert (target.guaranteed, target.reason) == (2.0, REASON_WINTER)
+    assert (target.chemistry_guaranteed, target.chemistry_to_maximum) == (0.0, 1.5)
+    assert target.maximum == 5.5
+
+
+def test_urgency_with_no_room_left_never_lowers_the_rule() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, SETTINGS)
+    # Half an hour filtered and half an hour left: not even the rule fits.
+    assert target.request_chemistry(2.0, SETTINGS, filtered=0.5, hours_left=0.5)
+    assert (target.guaranteed, target.reason) == (2.0, REASON_WINTER)
+    assert target.maximum == 6.0
+
+
+def test_hours_already_filtered_count_as_fitting() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, SETTINGS)
+    # 3.2 h done with sun and ten minutes left: 1 h of the extra is done.
+    assert target.request_chemistry(1.5, SETTINGS, filtered=3.2, hours_left=0.17)
+    assert target.guaranteed == 3.0
+    assert target.chemistry_to_maximum == 0.5
+
+
+def test_a_later_bigger_urgency_keeps_what_was_guaranteed() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, SETTINGS)
+    assert target.request_chemistry(1.0, SETTINGS, filtered=0.0, hours_left=6.0)
+    assert target.guaranteed == 3.0
+    assert target.request_chemistry(2.0, SETTINGS, filtered=2.0, hours_left=0.5)
+    assert target.guaranteed == 3.0  # not lowered, not raised over what fits
+    assert target.maximum == 6.0
+
+
+def test_target_saved_by_an_older_version_keeps_its_guaranteed_hours() -> None:
+    target = DailyTarget()
+    target.freeze(DAY, 13.4, False, SETTINGS)
+    target.request_chemistry(1.5, SETTINGS)
+    saved = target.as_dict()
+    del saved["chemistry_fit"]
+    restored = DailyTarget.from_dict(saved)
+    restored._apply(SETTINGS)
+    assert (restored.guaranteed, restored.maximum) == (3.5, 5.5)
+    assert restored.chemistry_fit == 1.5

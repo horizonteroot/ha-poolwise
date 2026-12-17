@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-17
+
+The chemistry urgency no longer asks for guaranteed hours that cannot be
+done before the deadline, and every boost says why it started and ended.
+
+### When updating
+
+- Nothing to configure, and no new option.
+- If SolarSplit runs the pump, nothing changes in its configuration: the
+  guaranteed hours it reads simply stop rising late in the day above what
+  is possible.
+
+### Fixed
+
+- **Guaranteed hours raised in mid-afternoon above what could be done.** A
+  correction that did not fit in the hours of the day added its extra hours
+  to the guaranteed hours whatever the time. On a winter day with a rule of
+  2 hours and the deadline at 17:00, an urgency at 15:37 raised them to
+  3.5 h with 1 h 23 min left: the pump ran all that time and the day still
+  ended unmet, with 3.38 h. Now only the part of the extra that still fits
+  before the deadline is guaranteed (the hours already filtered plus the
+  time left, less a quarter of an hour of margin, rounded down to the half
+  hour): 3 h in that case. What does not fit, and everything asked after
+  the deadline, goes to the maximum hours only, to run on surplus. The
+  guaranteed hours never go below the rule of the day, and what was added
+  to them earlier in the day stays. `binary_sensor.poolwise_urgency` itself
+  works as before.
+
+### Added
+
+- `sensor.poolwise_guaranteed_hours` explains where its hours come from:
+  `rule_hours`, `rule_reason`, `urgency_hours_guaranteed` and
+  `urgency_hours_to_maximum`. `binary_sensor.poolwise_urgency` has
+  `extra_hours_guaranteed` and `extra_hours_to_maximum` too.
+- **Every boost says why it started and why it ended.**
+  `binary_sensor.poolwise_boost_active` has `start_cause` (`button`,
+  `action` or `manual_dose`) and, for the last boost, `last_started_at`,
+  `last_ended_at`, `last_start_cause` and `last_end_cause` (`ended`,
+  `cancelled_button`, `cancelled_action` or `ended_while_stopped`). The
+  same is logged at `info` level, with a line of its own for a boost
+  resumed after a restart.
+
+### Changed
+
+- At start-up, the saved times of a boost that was not running are dropped
+  when they are read, so that only a boost saved as running, with its end
+  still ahead, can ever be resumed. This was already what happened (a
+  cancelled or finished boost was never started again); it is now explicit
+  and covered by tests.
+
 ## [0.7.4] - 2026-12-17
 
 The dose animation no longer freezes on a tablet that can draw it, and the

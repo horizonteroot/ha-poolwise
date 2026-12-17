@@ -7,6 +7,7 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -49,9 +50,10 @@ async def _winter(
     *,
     ph: float,
     mode: str = "auto",
+    start: datetime = START,
 ) -> None:
     """The pump has run long enough for a valid reading of the cold water."""
-    freezer.move_to(START)
+    freezer.move_to(start)
     set_sources(hass, pump="on", water="13.4", ph=str(ph))
     await setup_entry(hass, entry)
     await set_mode(hass, "acid", mode)
@@ -83,6 +85,13 @@ async def test_a_very_high_ph_in_winter_asks_for_extra_hours(
     assert float(guaranteed.state) == 2.5
     assert guaranteed.attributes["reason"] == "chemistry"
     assert float(hass.states.get(MAXIMUM).state) == 4.5
+    # Early in the day they all fit before the deadline, and the sensor says
+    # where each part comes from.
+    assert guaranteed.attributes["rule_hours"] == 2.0
+    assert guaranteed.attributes["rule_reason"] == "winter"
+    assert guaranteed.attributes["urgency_hours_guaranteed"] == 0.5
+    assert guaranteed.attributes["urgency_hours_to_maximum"] == 0
+    assert urgency.attributes["extra_hours_guaranteed"] == 0.5
     # A day is enough at this rate: no manual dose is suggested.
     assert correction["slow"] is False
     assert "manual dose" not in hass.states.get(EXPLANATION).attributes["text"]
@@ -283,3 +292,53 @@ class TestAllowance:
         assert urgency.attributes["extra_hours_needed"] == 0.5
         assert urgency.attributes["extra_hours"] == 0
         assert float(hass.states.get(GUARANTEED).state) == 2.0
+
+
+class TestDeadline:
+    """Extra hours that do not fit before the deadline are not guaranteed.
+
+    The deadline is 17:00 local time. On a real 17 December the urgency came
+    at 15:37 and raised the guaranteed hours by more than the time left: the
+    day could not be met any more.
+    """
+
+    async def test_late_urgency_does_not_raise_what_cannot_be_done(
+        self,
+        hass: HomeAssistant,
+        mock_entry: MockConfigEntry,
+        freezer: FrozenDateTimeFactory,
+        doser: FakeDoser,
+    ) -> None:
+        local = datetime(2026, 12, 17, 15, 21, tzinfo=dt_util.DEFAULT_TIME_ZONE)
+        await _winter(hass, mock_entry, freezer, ph=8.54, start=local)
+        # 15:37, a quarter of an hour filtered and 1.4 h left: the two hours
+        # of the rule do not even fit, so nothing is added to them.
+        urgency = hass.states.get(URGENCY)
+        assert urgency.state == "on"
+        extra = urgency.attributes["extra_hours"]
+        assert extra > 0
+        assert urgency.attributes["extra_hours_guaranteed"] == 0
+        assert urgency.attributes["extra_hours_to_maximum"] == extra
+        guaranteed = hass.states.get(GUARANTEED)
+        assert float(guaranteed.state) == 2.0
+        assert guaranteed.attributes["reason"] == "winter"
+        assert guaranteed.attributes["urgency_hours_guaranteed"] == 0
+        assert guaranteed.attributes["urgency_hours_to_maximum"] == extra
+        # The hours are still offered, with sun.
+        assert float(hass.states.get(MAXIMUM).state) == 4.0 + extra
+
+    async def test_urgency_after_the_deadline_only_raises_the_maximum(
+        self,
+        hass: HomeAssistant,
+        mock_entry: MockConfigEntry,
+        freezer: FrozenDateTimeFactory,
+        doser: FakeDoser,
+    ) -> None:
+        local = datetime(2026, 12, 17, 17, 30, tzinfo=dt_util.DEFAULT_TIME_ZONE)
+        await _winter(hass, mock_entry, freezer, ph=8.54, start=local)
+        urgency = hass.states.get(URGENCY)
+        assert urgency.state == "on"
+        extra = urgency.attributes["extra_hours"]
+        assert extra > 0
+        assert float(hass.states.get(GUARANTEED).state) == 2.0
+        assert float(hass.states.get(MAXIMUM).state) == 4.0 + extra

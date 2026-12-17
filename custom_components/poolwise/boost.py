@@ -62,6 +62,17 @@ HANDBACK_WAITING_PUMP = "waiting_pump_off"
 HANDBACK_SETTLING = "settling"
 HANDBACK_RESTORING = "restoring"
 
+# Why a boost started and why it ended: logged and shown by the entities, so
+# that a boost nobody remembers asking for can be traced.
+START_BUTTON = "button"  # the "Boost" button was pressed
+START_ACTION = "action"  # the poolwise.boost action was called
+START_MANUAL_DOSE = "manual_dose"  # a manual dose asked with the pump stopped
+START_RESUMED = "resumed_after_restart"  # it was running when stopped
+END_TIME = "ended"  # its time was up
+END_BUTTON = "cancelled_button"  # the "Cancel boost" button was pressed
+END_ACTION = "cancelled_action"  # the poolwise.cancel_boost action was called
+END_WHILE_STOPPED = "ended_while_stopped"  # its time was up during a restart
+
 
 class BoostManager:
     """State and actions of the boost of one config entry."""
@@ -84,6 +95,9 @@ class BoostManager:
         self.active = False
         self.started_at: datetime | None = None
         self.ends_at: datetime | None = None
+        self.start_cause: str | None = None
+        # The last boost that ended: when it started and ended, and why.
+        self.last: dict[str, Any] | None = None
         self.restore_manage = False
         # "Manage" is off and waits to be turned back on after a boost.
         self.handback_pending = False
@@ -104,6 +118,8 @@ class BoostManager:
             "active": self.active,
             "started_at": self.started_at.isoformat() if self.started_at else None,
             "ends_at": self.ends_at.isoformat() if self.ends_at else None,
+            "start_cause": self.start_cause,
+            "last": dict(self.last) if self.last else None,
             "restore_manage": self.restore_manage,
             "handback_pending": self.handback_pending,
             "handback_since": (
@@ -113,7 +129,13 @@ class BoostManager:
 
     def attributes(self) -> dict[str, Any]:
         """Whether the control is still to be handed back, for the entities."""
+        last = self.last or {}
         return {
+            "start_cause": self.start_cause if self.active else None,
+            "last_started_at": last.get("started_at"),
+            "last_ended_at": last.get("ended_at"),
+            "last_start_cause": last.get("start_cause"),
+            "last_end_cause": last.get("end_cause"),
             "handback_pending": self.handback_pending,
             "handback_phase": self.handback_phase,
             "handback_since": (
@@ -129,6 +151,13 @@ class BoostManager:
         started, ends = data.get("started_at"), data.get("ends_at")
         self.started_at = datetime.fromisoformat(started) if started else None
         self.ends_at = datetime.fromisoformat(ends) if ends else None
+        self.start_cause = data.get("start_cause")
+        last = data.get("last")
+        self.last = dict(last) if isinstance(last, dict) else None
+        if not self.active:
+            # Only a boost saved as running may be resumed: the times of one
+            # that was cancelled or had ended are never a reason to start it.
+            self.started_at = self.ends_at = self.start_cause = None
         self.restore_manage = bool(data.get("restore_manage", False))
         self.handback_pending = bool(data.get("handback_pending", False))
         since = data.get("handback_since")
@@ -137,8 +166,11 @@ class BoostManager:
     async def async_resume(self) -> None:
         """After a restart: go on with a boost in progress, or finish it.
 
-        A hand-back that was cut short is taken up again, so that "Manage"
-        is never left off.
+        Only a boost that was running when Home Assistant stopped and whose
+        end has not come yet is resumed. One that was cancelled or had ended
+        is never started again, and one whose end came while stopped is
+        closed: pump off and "Manage" back. A hand-back that was cut short
+        is taken up again, so that "Manage" is never left off.
         """
         if not self.active:
             if self.handback_pending:
@@ -149,17 +181,33 @@ class BoostManager:
                 self._begin_handback()
             return
         if self.ends_at is None or self.ends_at <= dt_util.utcnow():
-            await self.async_finish()
+            await self.async_finish(END_WHILE_STOPPED)
             return
+        _LOGGER.info(
+            "Boost resumed after a restart (started by: %s): it was running "
+            "when Home Assistant stopped and ends at %s",
+            self.start_cause or "unknown",
+            self.ends_at.isoformat(),
+        )
         await self._async_switch(self._pump_switch, True)
         self._schedule_end()
 
     # --- actions -----------------------------------------------------------
-    async def async_start(self, hours: float) -> None:
-        """Start a boost of ``hours``; a running one gets the new end."""
+    async def async_start(self, hours: float, cause: str) -> None:
+        """Start a boost of ``hours``; a running one gets the new end.
+
+        ``cause`` says who asked for it (one of the ``START_`` constants).
+        """
         async with self._lock:
             now = dt_util.utcnow()
+            _LOGGER.info(
+                "Boost %s for %.2f h (cause: %s)",
+                "extended" if self.active else "started",
+                hours,
+                cause,
+            )
             if not self.active:
+                self.start_cause = cause
                 if self.handback_pending:
                     # "Manage" is still off from the boost that just ended:
                     # keep it off and restore it at the end of this one.
@@ -192,19 +240,34 @@ class BoostManager:
             await self._coordinator.async_save_now()
             self._coordinator.async_evaluate()
 
-    async def async_finish(self) -> None:
+    async def async_finish(self, cause: str) -> None:
         """End or cancel the boost: pump off, then "Manage" as it was.
 
-        "Manage" is not restored here but by the hand-back, once the pump is
-        seen off and the settling margin has passed.
+        ``cause`` says why it ends (one of the ``END_`` constants). "Manage"
+        is not restored here but by the hand-back, once the pump is seen off
+        and the settling margin has passed.
         """
         async with self._lock:
             if not self.active:
                 return
             self._cancel_timer()
+            _LOGGER.info(
+                "Boost finished (cause: %s; started by: %s)",
+                cause,
+                self.start_cause or "unknown",
+            )
+            self.last = {
+                "started_at": (
+                    self.started_at.isoformat() if self.started_at else None
+                ),
+                "ended_at": dt_util.utcnow().isoformat(),
+                "start_cause": self.start_cause,
+                "end_cause": cause,
+            }
             self.active = False
             self.ends_at = None
             self.started_at = None
+            self.start_cause = None
             await self._async_switch(self._pump_switch, False)
             if self.restore_manage:
                 self.restore_manage = False
@@ -239,7 +302,7 @@ class BoostManager:
         @callback
         def _end(_now: datetime) -> None:
             self._unsub = None
-            self._hass.async_create_task(self.async_finish())
+            self._hass.async_create_task(self.async_finish(END_TIME))
 
         self._unsub = async_track_point_in_utc_time(self._hass, _end, self.ends_at)
 
