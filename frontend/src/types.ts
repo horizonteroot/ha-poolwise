@@ -104,6 +104,8 @@ export interface StatusCardConfig {
   show_bottles?: boolean;
   show_probes?: boolean;
   show_explanation?: boolean;
+  /** Swimming, SolarSplit, water balance, filter, chlorine by hand. */
+  show_care?: boolean;
   show_weather?: boolean;
   /** The pump pill as a button: boost, cancel the boost, or why it runs. */
   show_pump_button?: boolean;

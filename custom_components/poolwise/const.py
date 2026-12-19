@@ -281,6 +281,52 @@ SECONDARY_THRESHOLD_KEYS = {
 # The product dosed against each probe.
 PROBE_PRODUCT = {PROBE_PH: PRODUCT_ACID, PROBE_ORP: PRODUCT_CHLORINE}
 
+# --- Coordination with SolarSplit (docs/coordination-protocol.md) -----------
+CONF_COOPERATIVE = "cooperative_mode"
+CONF_HOLD_MAX = "hold_max"  # min; the longest hold asked for a dose
+CONF_READING_REQUEST_HOURS = "reading_request_hours"  # 0: never ask
+CONF_CHLORINE_EVENING = "chlorine_evening"
+CONF_VERY_BAD_PH = "very_bad_ph"
+CONF_VERY_BAD_ORP = "very_bad_orp"  # None: the low end of the ORP band
+
+# --- Care of the pool --------------------------------------------------------
+CONF_SCALE_TOLERANCE = "scale_tolerance"  # % of the expected weight
+CONF_ACID_SCALE_TARE = "acid_scale_tare"  # g of the empty bottle
+CONF_CHLORINE_SCALE_TARE = "chlorine_scale_tare"
+SCALE_TARE_KEYS = {
+    PRODUCT_ACID: CONF_ACID_SCALE_TARE,
+    PRODUCT_CHLORINE: CONF_CHLORINE_SCALE_TARE,
+}
+CONF_MIN_TURNOVERS = "min_turnovers"  # per day; 0: no floor
+CONF_FROST_PROTECTION = "frost_protection"
+CONF_FROST_TEMPERATURE = "frost_temperature"  # °C
+CONF_FROST_HYSTERESIS = "frost_hysteresis"
+CONF_WATER_TEST_DAYS = "water_test_days"  # 0: no reminder
+CONF_KIT_REMINDER_DAYS = "kit_reminder_days"
+CONF_PROBE_REMINDER_HOURS = "probe_reminder_hours"
+CONF_CYA_LIMIT = "cya_limit"  # ppm
+CONF_SWIM_WAIT_MINUTES = "swim_wait_minutes"
+CONF_RAIN_THRESHOLD = "rain_threshold"  # mm in a day
+CONF_RAIN_EXTRA_HOURS = "rain_extra_hours"
+CONF_FILTER_HOURS = "filter_hours"  # h of pump between cleanings; 0: off
+CONF_FILTER_PRESSURE_SENSOR = "filter_pressure_sensor"
+CONF_FILTER_PRESSURE_MAX = "filter_pressure_max"
+CONF_PUMP_POWER_SENSOR = "pump_power_sensor"  # W
+CONF_PUMP_VOLTAGE_SENSOR = "pump_voltage_sensor"  # V
+CONF_FILTER_CLOG_DROP = "filter_clog_drop"  # %
+CONF_FILTER_NO_FLOW_SHARE = "filter_no_flow_share"  # % of the baseline
+CONF_FILTER_NO_FLOW_WATTS = "filter_no_flow_watts"
+CONF_FILTER_RISE = "filter_rise"  # %
+
+# --- Chlorine added by hand --------------------------------------------------
+CONF_TABLET_TYPE = "tablet_type"
+CONF_TABLET_CONCENTRATION = "tablet_concentration"  # % available chlorine
+CONF_TABLET_WEIGHT = "tablet_weight"  # g
+CONF_TABLET_DAYS = "tablet_days"
+CONF_GRANULAR_TYPE = "granular_type"
+CONF_GRANULAR_CONCENTRATION = "granular_concentration"
+CONF_GRANULAR_ORP = "granular_orp"  # mV below which granules are suggested
+
 # Entity inputs: stored as None when not set.
 ENTITY_KEYS: tuple[str, ...] = (
     CONF_PUMP_SWITCH,
@@ -308,6 +354,9 @@ ENTITY_KEYS: tuple[str, ...] = (
     CONF_BATHERS_ENTITY,
     CONF_OCCUPANCY_ENTITY,
     CONF_WEATHER_ENTITY,
+    CONF_FILTER_PRESSURE_SENSOR,
+    CONF_PUMP_POWER_SENSOR,
+    CONF_PUMP_VOLTAGE_SENSOR,
 )
 ENTITY_LIST_KEYS: tuple[str, ...] = (
     CONF_PH_CALIBRATION_BUTTONS,
@@ -466,6 +515,39 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_PROBE_WARNING_DAYS: 14.0,
     CONF_LOW_CONFIDENCE_POLICY: "stop",
     CONF_IMPORT_HISTORY: True,
+    CONF_COOPERATIVE: False,
+    CONF_HOLD_MAX: 60.0,
+    CONF_READING_REQUEST_HOURS: 12.0,
+    CONF_CHLORINE_EVENING: True,
+    CONF_VERY_BAD_PH: 7.8,
+    CONF_VERY_BAD_ORP: None,
+    CONF_SCALE_TOLERANCE: 50.0,
+    CONF_ACID_SCALE_TARE: None,
+    CONF_CHLORINE_SCALE_TARE: None,
+    CONF_MIN_TURNOVERS: 1.0,
+    CONF_FROST_PROTECTION: False,
+    CONF_FROST_TEMPERATURE: 3.0,
+    CONF_FROST_HYSTERESIS: 1.0,
+    CONF_WATER_TEST_DAYS: 14.0,
+    CONF_KIT_REMINDER_DAYS: 7.0,
+    CONF_PROBE_REMINDER_HOURS: 24.0,
+    CONF_CYA_LIMIT: 50.0,
+    CONF_SWIM_WAIT_MINUTES: 30.0,
+    CONF_RAIN_THRESHOLD: 10.0,
+    CONF_RAIN_EXTRA_HOURS: 1.0,
+    CONF_FILTER_HOURS: 40.0,
+    CONF_FILTER_PRESSURE_MAX: None,
+    CONF_FILTER_CLOG_DROP: 8.0,
+    CONF_FILTER_NO_FLOW_SHARE: 40.0,
+    CONF_FILTER_NO_FLOW_WATTS: 50.0,
+    CONF_FILTER_RISE: 12.0,
+    CONF_TABLET_TYPE: "trichlor",
+    CONF_TABLET_CONCENTRATION: None,
+    CONF_TABLET_WEIGHT: 200.0,
+    CONF_TABLET_DAYS: 7.0,
+    CONF_GRANULAR_TYPE: "dichlor",
+    CONF_GRANULAR_CONCENTRATION: None,
+    CONF_GRANULAR_ORP: 600.0,
 }
 
 # --- Settings changed from entities (kept in the store, not in options) ----
@@ -476,6 +558,8 @@ SETTING_CHLORINE_MODE = "chlorine_mode"
 SETTING_FILTRATION_MODE = "filtration_mode"  # basic, smart_shadow or smart
 SETTING_ENVIRONMENT_MODE = "environment_mode"  # off, shadow or active
 SETTING_DOSE_LEARNING_MODE = "dose_learning_mode"  # off, shadow or active
+SETTING_ENERGY_POLICY = "energy_policy"  # automatic, quality_first or saving
+SETTING_SHOCK_AUTO = "shock_auto"  # shock on its own when the pool asks for it
 MODE_SETTINGS = {
     PRODUCT_ACID: SETTING_ACID_MODE,
     PRODUCT_CHLORINE: SETTING_CHLORINE_MODE,
@@ -488,6 +572,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_FILTRATION_MODE: "smart_shadow",
     SETTING_ENVIRONMENT_MODE: "shadow",
     SETTING_DOSE_LEARNING_MODE: "shadow",
+    SETTING_ENERGY_POLICY: "automatic",
+    SETTING_SHOCK_AUTO: False,
 }
 
 # --- Services --------------------------------------------------------------
@@ -502,6 +588,17 @@ SERVICE_RESET_LEARNING = "reset_learning"
 SERVICE_DISCARD_DOSES = "discard_doses"
 SERVICE_LOG_MANUAL_DOSE = "log_manual_dose"
 SERVICE_ADJUST_BOTTLE = "adjust_bottle"
+SERVICE_LOG_WATER_TEST = "log_water_test"
+SERVICE_SHOCK = "shock"
+SERVICE_TABLETS_REMOVED = "tablets_removed"
+SERVICE_FILTER_CLEANED = "filter_cleaned"
+ATTR_CALCIUM_HARDNESS = "calcium_hardness"
+ATTR_TDS = "tds"
+ATTR_CONFIRM = "confirm"
+ATTR_NOW = "now"
+ATTR_AMOUNT = "amount"
+ISSUE_COOPERATIVE_AVAILABLE = "cooperative_available"
+ISSUE_COORDINATION_INCOMPATIBLE = "coordination_incompatible"
 ATTR_USE_SUGGESTED = "use_suggested"
 ATTR_HALF = "half"
 ATTR_DURATION_MIN = "duration_min"

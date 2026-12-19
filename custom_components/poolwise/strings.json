@@ -204,6 +204,10 @@
           "learning": "Dose ratio and learning",
           "probes": "Probes",
           "bottles": "Products and bottles",
+          "coordination": "Energy coordination (SolarSplit)",
+          "care": "Good practice",
+          "filter": "Filter and pump power",
+          "manual_products": "Chlorine added by hand",
           "verify_probe": "Check a probe in a standard solution"
         }
       },
@@ -592,6 +596,110 @@
           "chlorine_max_flow_rate": "The most the pump can deliver, in mL/min (105 for an EZO-PMP)."
         }
       },
+      "coordination": {
+        "title": "Energy coordination (SolarSplit)",
+        "description": "PoolWise and SolarSplit find each other on their own. With Cooperative mode on in both, SolarSplit is the only one that switches the filtration pump: PoolWise tells it the hours the water needs and asks for runs and holds (boost, doses, frost). With it off, or without SolarSplit, PoolWise works as it always has. See docs/solarsplit.md.",
+        "data": {
+          "cooperative_mode": "Cooperative mode",
+          "hold_max": "Longest hold for a dose",
+          "reading_request_hours": "Ask for a reading after",
+          "chlorine_evening": "Chlorine at dusk",
+          "very_bad_ph": "Very bad water: pH above",
+          "very_bad_orp": "Very bad water: ORP below"
+        },
+        "data_description": {
+          "cooperative_mode": "Off by default. On here and in SolarSplit: SolarSplit switches the pump and PoolWise asks it for what the water needs; PoolWise no longer touches the Manage switch. The interlock of the dosing pumps does not change.",
+          "hold_max": "Minutes PoolWise may ask SolarSplit not to stop the pump for one dose (dose, mixing wait and check reading). Keep it at or below the limit set for the load in SolarSplit. Default 60.",
+          "reading_request_hours": "Cooperative mode: with the pump stopped and no valid pH or ORP reading for this many hours, PoolWise asks for a short run to read them. 0: never. Default 12.",
+          "chlorine_evening": "Cooperative mode: the automatic chlorine waits for the sun to go down, when it is no longer burnt off, unless the water is very bad or the energy policy is Saving. On by default.",
+          "very_bad_ph": "Above this pH the water counts as very bad for the energy policy. Default 7.8.",
+          "very_bad_orp": "Below this ORP the water counts as very bad. Empty: the low end of the ORP range."
+        }
+      },
+      "care": {
+        "title": "Good practice",
+        "description": "Minimum circulation, frost protection, rain, reminders, safe to swim and doses checked by weight.",
+        "data": {
+          "min_turnovers": "Minimum turnovers a day",
+          "frost_protection": "Frost protection",
+          "frost_temperature": "Frost temperature",
+          "frost_hysteresis": "Frost hysteresis",
+          "rain_threshold": "Heavy rain from",
+          "rain_extra_hours": "Extra hours after heavy rain",
+          "water_test_days": "Water test reminder",
+          "kit_reminder_days": "Kit check reminder",
+          "probe_reminder_hours": "Decalibrated probe reminder",
+          "cya_limit": "Cyanuric acid limit",
+          "swim_wait_minutes": "Wait after a dose to swim",
+          "scale_tolerance": "Scale tolerance",
+          "acid_scale_tare": "Acid bottle: empty weight",
+          "chlorine_scale_tare": "Chlorine bottle: empty weight"
+        },
+        "data_description": {
+          "min_turnovers": "With the pump flow set in Pool, the guaranteed hours never go below this many full turnovers of the water (volume ÷ flow), whatever the temperature rule says. 0: no floor. Default 1.",
+          "frost_protection": "Runs the pump while the air is below the frost temperature (it needs the air temperature in Environment). In cooperative mode it is a run request with reason frost; otherwise PoolWise switches the pump itself. Off by default.",
+          "frost_temperature": "Air temperature below which the pump runs. Default 3 °C.",
+          "frost_hysteresis": "The protection ends when the air is this much above the frost temperature. Default 1 °C.",
+          "rain_threshold": "Rain of the day (from the rain sensor in Environment) from which it counts as heavy: more hours and a fresh pH and ORP reading. 0: off. Default 10 mm.",
+          "rain_extra_hours": "Hours added to the day. Default 1.",
+          "water_test_days": "Days after which PoolWise reminds you to test the water (poolwise.log_water_test). 0: never. Default 14.",
+          "kit_reminder_days": "Days after which PoolWise reminds you to compare each probe with a test kit. 0: never. Default 7.",
+          "probe_reminder_hours": "A probe that is not trusted is notified once and reminded every this many hours until it is recalibrated or acknowledged. 0: no reminders. Default 24.",
+          "cya_limit": "Above it PoolWise warns and stops suggesting trichlor or dichlor. Default 50 ppm.",
+          "swim_wait_minutes": "Safe to swim is off for this long after any dose. Default 30 min.",
+          "scale_tolerance": "With a scale under a bottle: a dose is stopped and not counted when the bottle has lost less than the expected weight (volume × density) by more than this share. Default 50 %.",
+          "acid_scale_tare": "Weight of the empty bottle. With it, what is left in the bottle comes from the scale. Empty: it comes from the counter, as without a scale.",
+          "chlorine_scale_tare": "Weight of the empty bottle. With it, what is left in the bottle comes from the scale."
+        }
+      },
+      "filter": {
+        "title": "Filter and pump power",
+        "description": "When to clean the filter, and how to tell a clogged filter or a pump that moves no water from the power it draws. All of it is optional.",
+        "data": {
+          "filter_hours": "Clean the filter every",
+          "filter_pressure_sensor": "Filter pressure",
+          "filter_pressure_max": "Pressure limit",
+          "pump_power_sensor": "Pump power",
+          "pump_voltage_sensor": "Mains voltage",
+          "filter_clog_drop": "Clogged: power drop",
+          "filter_no_flow_share": "No flow: share of the usual power",
+          "filter_no_flow_watts": "No flow: power below",
+          "filter_rise": "Mechanical problem: power rise"
+        },
+        "data_description": {
+          "filter_hours": "Hours of pump after which PoolWise reminds you to clean the filter. 0: never. Default 40.",
+          "filter_pressure_sensor": "Optional pressure sensor of the filter.",
+          "filter_pressure_max": "Pressure from which the filter needs cleaning, in the unit of the sensor.",
+          "pump_power_sensor": "Power the filtration pump draws, in W. With it PoolWise learns the power with a clean filter and warns when it drops (filter or basket clogged), rises (mechanical problem) or collapses (no water: safety stop).",
+          "pump_voltage_sensor": "Optional. The power is corrected to a reference voltage so that mains swings do not look like a dirty filter.",
+          "filter_clog_drop": "Sustained drop below the clean-filter power, over several runs, that means a clogged filter. Default 8 %.",
+          "filter_no_flow_share": "With the pump on, a power below this share of the clean-filter power means it moves no water. Default 40 %.",
+          "filter_no_flow_watts": "With the pump on, a power below this also means no flow, even before a baseline is learned. Default 50 W.",
+          "filter_rise": "Sustained rise over the clean-filter power that suggests a mechanical problem. Default 12 %."
+        }
+      },
+      "manual_products": {
+        "title": "Chlorine added by hand",
+        "description": "The tablets and the granular chlorine you keep at home. PoolWise suggests when to use them and how much, and never doses them itself.",
+        "data": {
+          "tablet_type": "Tablets: product",
+          "tablet_concentration": "Tablets: available chlorine",
+          "tablet_weight": "Tablets: weight of one",
+          "tablet_days": "Tablets: days to dissolve",
+          "granular_type": "Granules: product",
+          "granular_concentration": "Granules: available chlorine",
+          "granular_orp": "Suggest granules below"
+        },
+        "data_description": {
+          "tablet_type": "Trichlor or dichlor.",
+          "tablet_concentration": "From the label. Empty: the typical value of the product (trichlor 90 %, dichlor 56 %).",
+          "tablet_weight": "Default 200 g.",
+          "tablet_days": "How long a tablet lasts in your floater or skimmer. Default 7 days.",
+          "granular_type": "Dichlor or calcium hypochlorite.",
+          "granular_concentration": "From the label. Empty: the typical value of the product (dichlor 56 %, calcium hypochlorite 65 %).",
+          "granular_orp": "ORP below which PoolWise suggests granules when the chlorine pump cannot be counted on. Default 600 mV."
+        }
+      },
       "verify_probe": {
         "title": "Check a probe in a standard solution",
         "description": "Take the probe out of the pipe, rinse it and dip it in the standard solution. Dosing of its product is paused while it is checked and for ten minutes afterwards. Then press Submit: PoolWise waits until the reading is stable (up to five minutes).",
@@ -678,7 +786,9 @@
               "fallback": "Fallback (no valid temperature)",
               "away": "House not occupied",
               "smart": "Learned model",
-              "chemistry": "Chemistry needs circulation"
+              "chemistry": "Chemistry needs circulation",
+              "turnover": "One full turnover",
+              "rain": "Heavy rain"
             }
           },
           "temperature": {
@@ -732,7 +842,9 @@
               "fallback": "Fallback (no valid temperature)",
               "away": "House not occupied",
               "smart": "Learned model",
-              "chemistry": "Chemistry needs circulation"
+              "chemistry": "Chemistry needs circulation",
+              "turnover": "One full turnover",
+              "rain": "Heavy rain"
             }
           }
         }
@@ -747,7 +859,9 @@
           "fallback": "Fallback (no valid temperature)",
           "away": "House not occupied",
           "smart": "Learned model",
-          "chemistry": "Chemistry needs circulation"
+          "chemistry": "Chemistry needs circulation",
+          "turnover": "One full turnover",
+          "rain": "Heavy rain"
         }
       },
       "explanation": {
@@ -988,7 +1102,13 @@
           "daily_limit": "Daily limit reached",
           "would_dose": "Would dose (shadow)",
           "dose_requested": "Dose requested",
-          "retry_wait": "Waiting to retry"
+          "retry_wait": "Waiting to retry",
+          "waiting_hold": "Waiting for SolarSplit",
+          "hold_rejected": "Pump not guaranteed",
+          "stop_soon": "The pump stops soon",
+          "waiting_evening": "Waiting for dusk",
+          "scale_unconfirmed": "Dose not confirmed by the scale",
+          "safety_stop": "Pump stopped for safety"
         },
         "state_attributes": {
           "mode": {
@@ -1064,7 +1184,13 @@
           "daily_limit": "Daily limit reached",
           "would_dose": "Would dose (shadow)",
           "dose_requested": "Dose requested",
-          "retry_wait": "Waiting to retry"
+          "retry_wait": "Waiting to retry",
+          "waiting_hold": "Waiting for SolarSplit",
+          "hold_rejected": "Pump not guaranteed",
+          "stop_soon": "The pump stops soon",
+          "waiting_evening": "Waiting for dusk",
+          "scale_unconfirmed": "Dose not confirmed by the scale",
+          "safety_stop": "Pump stopped for safety"
         },
         "state_attributes": {
           "mode": {
@@ -2087,6 +2213,233 @@
             "name": "Safety note"
           }
         }
+      },
+      "coordination": {
+        "name": "Coordination",
+        "state": {
+          "independent": "Independent",
+          "proposed": "Proposed",
+          "cooperative": "Cooperative",
+          "degraded": "Degraded"
+        },
+        "state_attributes": {
+          "managed": {
+            "name": "Pump managed by SolarSplit"
+          },
+          "unmanaged_reason": {
+            "name": "Why it is not managed"
+          },
+          "active_request": {
+            "name": "Request in force"
+          },
+          "runs": {
+            "name": "Runs asked for"
+          },
+          "holds": {
+            "name": "Holds asked for"
+          },
+          "last_result": {
+            "name": "Last refusal"
+          },
+          "stop_notice": {
+            "name": "Stop announced"
+          },
+          "plan": {
+            "name": "Plan of the pump"
+          },
+          "energy_policy": {
+            "name": "Energy policy"
+          },
+          "grid_policy": {
+            "name": "Grid hours"
+          },
+          "water_very_bad": {
+            "name": "Water very bad"
+          },
+          "safety_stop": {
+            "name": "Safety stop"
+          }
+        }
+      },
+      "langelier_index": {
+        "name": "Langelier index",
+        "state_attributes": {
+          "state": {
+            "name": "Balance",
+            "state": {
+              "balanced": "Balanced",
+              "slightly_corrosive": "Slightly corrosive",
+              "slightly_scaling": "Slightly scaling",
+              "corrosive": "Corrosive",
+              "scaling": "Scaling",
+              "unknown": "Unknown"
+            }
+          },
+          "advice": {
+            "name": "What to do"
+          },
+          "total_alkalinity": {
+            "name": "Total alkalinity"
+          },
+          "calcium_hardness": {
+            "name": "Calcium hardness"
+          },
+          "cyanuric_acid": {
+            "name": "Cyanuric acid"
+          },
+          "water_temperature": {
+            "name": "Water temperature"
+          }
+        }
+      },
+      "min_free_chlorine": {
+        "name": "Minimum free chlorine",
+        "state_attributes": {
+          "cyanuric_acid": {
+            "name": "Cyanuric acid (estimated)"
+          },
+          "measured": {
+            "name": "Last test"
+          },
+          "measured_at": {
+            "name": "Measured at"
+          },
+          "estimated_added": {
+            "name": "Added since the test"
+          },
+          "limit": {
+            "name": "Limit"
+          },
+          "high": {
+            "name": "Too high"
+          }
+        }
+      },
+      "filter_state": {
+        "name": "Filter",
+        "state": {
+          "ok": "Fine",
+          "getting_dirty": "Getting dirty",
+          "clogged": "Clogged",
+          "no_flow": "No flow",
+          "learning": "Learning"
+        },
+        "state_attributes": {
+          "hours_since_cleaning": {
+            "name": "Hours since cleaning"
+          },
+          "hours_limit": {
+            "name": "Hours limit"
+          },
+          "cleaned_at": {
+            "name": "Cleaned at"
+          },
+          "pressure_high": {
+            "name": "Pressure high"
+          },
+          "high_power": {
+            "name": "Power higher than usual"
+          },
+          "trend_percent_per_day": {
+            "name": "Trend per day"
+          }
+        }
+      },
+      "filter_hours": {
+        "name": "Filter hours since cleaning"
+      },
+      "filter_days_since_cleaning": {
+        "name": "Days since the filter was cleaned"
+      },
+      "pump_power_normalised": {
+        "name": "Pump power (normalised)"
+      },
+      "pump_power_baseline": {
+        "name": "Pump power with a clean filter"
+      },
+      "pump_power_deviation": {
+        "name": "Pump power deviation"
+      },
+      "tablets": {
+        "name": "Tablets in the floater",
+        "state_attributes": {
+          "product_type": {
+            "name": "Product"
+          },
+          "added_at": {
+            "name": "Added at"
+          },
+          "ends_at": {
+            "name": "Dissolved by"
+          },
+          "days_left": {
+            "name": "Days left"
+          },
+          "chlorine_ppm_per_day": {
+            "name": "Chlorine supplied a day"
+          }
+        }
+      },
+      "shock": {
+        "name": "Shock chlorination",
+        "state": {
+          "idle": "None",
+          "pending": "Waiting for the night",
+          "dosing": "Dosing",
+          "active": "Do not swim yet"
+        },
+        "state_attributes": {
+          "cause": {
+            "name": "Cause"
+          },
+          "since": {
+            "name": "Since"
+          },
+          "given_ml": {
+            "name": "Given"
+          },
+          "total_ml": {
+            "name": "Total"
+          },
+          "last_shock_at": {
+            "name": "Last shock"
+          },
+          "target_free_chlorine": {
+            "name": "Target free chlorine"
+          }
+        }
+      },
+      "manual_suggestion": {
+        "name": "Suggestion by hand",
+        "state": {
+          "none": "None",
+          "tablets": "Tablets",
+          "granular": "Granules",
+          "liquid": "No stabilised chlorine"
+        },
+        "state_attributes": {
+          "suggestions": {
+            "name": "Suggestions"
+          }
+        }
+      },
+      "acid_best_time": {
+        "name": "Best time for acid",
+        "state": {
+          "night": "Night",
+          "morning": "Morning",
+          "afternoon": "Afternoon",
+          "evening": "Evening"
+        }
+      },
+      "chlorine_best_time": {
+        "name": "Best time for chlorine",
+        "state": {
+          "night": "Night",
+          "morning": "Morning",
+          "afternoon": "Afternoon",
+          "evening": "Evening"
+        }
       }
     },
     "binary_sensor": {
@@ -2178,6 +2531,65 @@
       },
       "chlorine_bottle_low": {
         "name": "Bottle low"
+      },
+      "safe_to_swim": {
+        "name": "Safe to swim",
+        "state_attributes": {
+          "reasons": {
+            "name": "Why not"
+          },
+          "last_dose_at": {
+            "name": "Last dose"
+          },
+          "wait_minutes": {
+            "name": "Wait after a dose"
+          }
+        }
+      },
+      "ph_probe_decalibrated": {
+        "name": "pH probe decalibrated",
+        "state_attributes": {
+          "since": {
+            "name": "Since"
+          },
+          "reasons": {
+            "name": "Why"
+          },
+          "acknowledged": {
+            "name": "Acknowledged"
+          }
+        }
+      },
+      "orp_probe_decalibrated": {
+        "name": "ORP probe decalibrated",
+        "state_attributes": {
+          "since": {
+            "name": "Since"
+          },
+          "reasons": {
+            "name": "Why"
+          },
+          "acknowledged": {
+            "name": "Acknowledged"
+          }
+        }
+      },
+      "frost_protection": {
+        "name": "Frost protection"
+      },
+      "safety_stop": {
+        "name": "Pump safety stop",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason"
+          },
+          "stopped_by": {
+            "name": "Stopped by"
+          }
+        }
+      },
+      "filter_needs_cleaning": {
+        "name": "Filter needs cleaning"
       }
     },
     "button": {
@@ -2219,6 +2631,27 @@
       },
       "chlorine_accept_ratio": {
         "name": "Accept the learned chlorine ratio"
+      },
+      "filter_cleaned": {
+        "name": "Filter cleaned"
+      },
+      "tablets_removed": {
+        "name": "Tablets removed"
+      },
+      "acknowledge_safety_stop": {
+        "name": "Acknowledge the safety stop"
+      },
+      "ph_acknowledge_probe": {
+        "name": "Acknowledge the pH probe warning"
+      },
+      "orp_acknowledge_probe": {
+        "name": "Acknowledge the ORP probe warning"
+      },
+      "shock": {
+        "name": "Shock chlorination"
+      },
+      "cancel_shock": {
+        "name": "Cancel the shock"
       }
     },
     "number": {
@@ -2254,6 +2687,22 @@
       },
       "reference_cyanuric_acid": {
         "name": "Cyanuric acid (test)"
+      },
+      "reference_calcium_hardness": {
+        "name": "Calcium hardness (test)",
+        "state_attributes": {
+          "measured_at": {
+            "name": "Measured at"
+          }
+        }
+      },
+      "reference_tds": {
+        "name": "Total dissolved solids (test)",
+        "state_attributes": {
+          "measured_at": {
+            "name": "Measured at"
+          }
+        }
       }
     },
     "select": {
@@ -2296,11 +2745,22 @@
           "shadow": "Shadow",
           "active": "Active"
         }
+      },
+      "energy_policy": {
+        "name": "Energy policy",
+        "state": {
+          "automatic": "Automatic",
+          "quality_first": "Quality first",
+          "saving": "Saving"
+        }
       }
     },
     "switch": {
       "automatic_management": {
         "name": "Automatic management"
+      },
+      "automatic_shock": {
+        "name": "Automatic shock"
       }
     }
   },
@@ -2413,12 +2873,27 @@
         "accept": "Use the learned ratio",
         "ignore": "Keep the configured ratio"
       }
+    },
+    "manual_chlorine_type": {
+      "options": {
+        "trichlor": "Trichlor",
+        "dichlor": "Dichlor",
+        "calcium_hypochlorite": "Calcium hypochlorite"
+      }
+    },
+    "manual_product": {
+      "options": {
+        "acid": "Acid (mL)",
+        "chlorine": "Liquid chlorine (mL)",
+        "tablets": "Chlorine tablets (count)",
+        "granular": "Granular chlorine (g)"
+      }
     }
   },
   "services": {
     "boost": {
       "name": "Boost",
-      "description": "Runs the filtration pump now for a while, whatever the plan. If the SolarSplit Manage switch is configured it is turned off for the boost and restored at the end.",
+      "description": "Runs the filtration pump now for a while, whatever the plan. In cooperative mode it is a run request to SolarSplit and the Manage switch is never touched. Otherwise, if the SolarSplit Manage switch is configured it is turned off for the boost and restored at the end.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -2600,7 +3075,7 @@
     },
     "log_manual_dose": {
       "name": "Log a manual dose",
-      "description": "Logs a dose poured by hand into the pool. It counts towards today's total, shows in the charts and its response is measured like any other dose.",
+      "description": "Logs a product added by hand: acid or liquid chlorine in mL (volume), chlorine tablets put in the floater (amount, how many) or granular chlorine (amount, in grams). Tablets count as a slow supply of chlorine while they dissolve; stabilised chlorine also raises the estimated cyanuric acid.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -2608,7 +3083,7 @@
         },
         "product": {
           "name": "Product",
-          "description": "Acid (pH) or chlorine (ORP)."
+          "description": "acid, chlorine (liquid), tablets or granular."
         },
         "volume": {
           "name": "Amount",
@@ -2617,6 +3092,10 @@
         "time": {
           "name": "Time",
           "description": "When it was poured. Empty: now."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "Number of tablets, or grams of granules."
         }
       }
     },
@@ -2647,6 +3126,78 @@
         "unconfirmed": {
           "name": "Doses without effect",
           "description": "What to do with the doses marked as unconfirmed (see the attributes of the Remaining sensor): give their volume back to the bottle, or keep it counted. Empty: they stay unconfirmed."
+        }
+      }
+    },
+    "log_water_test": {
+      "name": "Log a water test",
+      "description": "Stores the values of a water test with their date. All of them are optional. They feed the Langelier index, the minimum free chlorine and the suggestions; the pH and the free chlorine are also a check of the probes.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "ph": {
+          "name": "pH",
+          "description": "From the kit or photometer."
+        },
+        "free_chlorine": {
+          "name": "Free chlorine",
+          "description": "In ppm."
+        },
+        "total_alkalinity": {
+          "name": "Total alkalinity",
+          "description": "In ppm."
+        },
+        "calcium_hardness": {
+          "name": "Calcium hardness",
+          "description": "In ppm."
+        },
+        "cyanuric_acid": {
+          "name": "Cyanuric acid",
+          "description": "In ppm."
+        },
+        "tds": {
+          "name": "Total dissolved solids",
+          "description": "In ppm. Empty: 1000 is assumed."
+        }
+      }
+    },
+    "shock": {
+      "name": "Shock chlorination",
+      "description": "Asks for a shock chlorination with the chlorine pump: PoolWise waits for the night and for the pH to be in range, runs the pump (a run request with reason shock in cooperative mode) and gives the chlorine dose by dose. It never goes over the daily limit unless confirm is set.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "confirm": {
+          "name": "Go over the daily limit",
+          "description": "Give the whole shock even when it is more than the daily limit of chlorine."
+        },
+        "now": {
+          "name": "Now",
+          "description": "Do not wait for the night. The pH must already be in range."
+        }
+      }
+    },
+    "tablets_removed": {
+      "name": "Tablets removed",
+      "description": "The floater was emptied: the tablets stop counting as a supply of chlorine.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        }
+      }
+    },
+    "filter_cleaned": {
+      "name": "Filter cleaned",
+      "description": "The filter was cleaned: its hours start again and the clean-filter power is learned again.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
         }
       }
     }
@@ -2720,6 +3271,33 @@
     },
     "accept_ratio_confirm": {
       "message": "The learned ratio means {percent} % product per correction compared with the configuration. Press again within a minute to write it to the options."
+    },
+    "run_rejected": {
+      "message": "SolarSplit did not allow the pump to run now: {reason}."
+    },
+    "dose_hold_rejected": {
+      "message": "Not dosed: SolarSplit did not guarantee the pump for the dose ({reason})."
+    },
+    "dose_safety_stop": {
+      "message": "The filtration pump is stopped for safety: check it and acknowledge the safety stop first."
+    },
+    "dose_scale_unconfirmed": {
+      "message": "The dose was stopped: the scale says the liquid did not leave the bottle (air in the line or an empty bottle). It is not counted and the product is blocked until you press Resume."
+    },
+    "manual_amount_required": {
+      "message": "Give the {field} of this product."
+    },
+    "shock_running": {
+      "message": "A shock chlorination is already being dosed."
+    },
+    "shock_no_pump": {
+      "message": "There is no chlorine pump configured: use the granular chlorine suggestion instead."
+    },
+    "shock_no_volume": {
+      "message": "The shock dose cannot be worked out: the volume of the pool is not known, or the chlorine is not a liquid."
+    },
+    "shock_ph_first": {
+      "message": "The pH must be at or below {limit} before a shock: chlorine works badly with a high pH."
     }
   },
   "issues": {
@@ -2876,6 +3454,14 @@
           "entry_missing": "The PoolWise entry is not loaded."
         }
       }
+    },
+    "cooperative_available": {
+      "title": "PoolWise: SolarSplit can run the pool pump",
+      "description": "SolarSplit is installed and speaks the coordination protocol. Turn on Cooperative mode in the options of PoolWise (Energy coordination) and in SolarSplit, and add the pool pump as a load there: SolarSplit will then be the only one that switches the pump, and PoolWise will ask it for what the water needs. Until then nothing changes."
+    },
+    "coordination_incompatible": {
+      "title": "PoolWise: SolarSplit speaks another version of the protocol",
+      "description": "PoolWise and SolarSplit share no version of the coordination protocol. Update both. Meanwhile each one works on its own, as without Cooperative mode."
     }
   }
 }

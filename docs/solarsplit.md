@@ -7,6 +7,12 @@ missing before the deadline, and surplus only above the guaranteed hours.
 PoolWise reads neither prices nor surplus, and in normal operation it never
 switches the pump.
 
+There are two ways of working together. With **entities** (the default, and
+the only one before 0.8.0) SolarSplit reads the sensors of PoolWise. In
+[**cooperative mode**](#cooperative-mode) the two talk to each other, and
+PoolWise can also ask for the pump when a dose, a reading or the frost needs
+it.
+
 ## The load of the pump in SolarSplit
 
 The filtration pump is a relay load in SolarSplit. Open its options and set
@@ -105,6 +111,117 @@ Two optional fields in *Configure → Filtration pump* of PoolWise:
 | --- | --- | --- |
 | SolarSplit Manage switch | The *Manage* switch of the pump's load | A boost turns it off so that SolarSplit does not switch the pump off, and restores it when the boost ends or is cancelled, once the pump is seen off and after a short settling margin ([how](../README.md#how-a-boost-hands-the-control-back)) |
 | SolarSplit plan sensor | The *Estimated cost* sensor of the pump's load (its `plan` attribute holds the planned hours) | The status card draws the plan of the day: hours with solar surplus and hours from the grid |
+
+## Cooperative mode
+
+With SolarSplit 0.13.0 or later, PoolWise can be a **participant** of the
+SolarSplit coordination protocol
+([coordination-protocol.md](coordination-protocol.md), the same document in
+both repositories) with the profile of a relay load (`switched`). In a
+cooperative session **SolarSplit is the only one that switches the pump**:
+PoolWise tells it what the water needs and asks for what it cannot wait for,
+and never touches the pump switch nor the *Manage* switch of the load.
+
+### Turning it on
+
+1. Set up the load of the pump in SolarSplit as described above (the entities
+   are still used whenever the session is not cooperative).
+2. In SolarSplit: *Configure → Cooperative mode* on.
+3. In PoolWise: *Configure → Energy coordination (SolarSplit)* → *Cooperative
+   mode* on.
+
+It is **off by default** on both sides. When PoolWise finds a SolarSplit that
+manages its pump and the mode is off here, a repair notice says it is
+available; nothing turns it on by itself. PoolWise finds SolarSplit on its
+own: a loaded SolarSplit entry whose load switches the pump switch of
+PoolWise (or an entity of the same device).
+
+`sensor.poolwise_coordination` shows the session:
+
+| State | Meaning |
+| --- | --- |
+| `independent` | No SolarSplit that manages this pump, or no protocol version in common (a repair issue asks to update) |
+| `proposed` | Both are there, and cooperative mode is off on one side |
+| `cooperative` | Both on: the messages below are exchanged |
+| `degraded` | No heartbeat from SolarSplit for 5 minutes: PoolWise works on its own until it comes back, and the session is then restored by itself |
+
+Its attributes say whether SolarSplit switches the pump now (`managed`, and
+`unmanaged_reason` when it does not: shadow mode, the master switch,
+*Manage* off, a manual change...), the requests in force (`runs`, `holds`,
+`active_request`), the last one refused and why (`last_result`), the stop
+SolarSplit announced (`stop_notice`), the plan of the load (`plan`) and what
+the energy policy decided (`energy_policy`, `grid_policy`,
+`water_very_bad`).
+
+**Outside a cooperative session, and whenever SolarSplit says it does not
+switch the pump, PoolWise works exactly as it does without the protocol**:
+the entities above, Boost through the *Manage* switch, and no request at
+all. The interlock is the same with or without the protocol: a peristaltic
+pump never runs with the filtration pump stopped.
+
+### What PoolWise sends
+
+- **The need of the day** (`load_need`): guaranteed hours, maximum hours,
+  deadline, hours done and the energy policy for the grid hours (below). It
+  replaces the entities of the daily objective of the load.
+- **The urgency** (`urgency`), of the kind `water_quality`, or `frost` while
+  the frost protection wants the pump running.
+- **Run requests** (`run_request`), each with its reason: `boost` (the Boost
+  button and action), `dose` (a dose asked by hand with the pump stopped, or
+  an automatic correction with no run planned in the next 3 hours),
+  `reading` (no valid pH or ORP reading for *Ask for a reading after* hours,
+  12 by default, or after heavy rain), `shock` and `frost`. Cancelling Boost
+  cancels its request.
+- **Holds** (`hold`): when a dose starts, PoolWise asks SolarSplit not to
+  stop the pump for the dose, its mixing wait and the reading that checks
+  it, up to *Longest hold for a dose* (60 minutes by default; keep it at or
+  below the *Longest hold* of the load in SolarSplit). The hold is released
+  when that time is over or the dose fails.
+- **Safety stop** (`safety_stop`): the pump is on and moves no water (see
+  [the filter and the pump power](../README.md#filter-and-pump-power)).
+  SolarSplit stops it at once and nothing starts it again until it is
+  acknowledged, here or in SolarSplit.
+
+### Doses never start into a pump that is about to stop
+
+- An automatic dose only starts with the pump running (as always) **and its
+  hold granted**. Doses therefore happen inside the hours SolarSplit plans
+  (`load_plan`), and the hold keeps the pump on past the end of a planned
+  period when the mixing needs it.
+- When SolarSplit announces a stop (`stop_notice`) before the dose would
+  end, the dose is not started unless a hold is granted first.
+- A request refused, or a hold broken while dosing, means **no dose**: the
+  peristaltic pump is stopped if it was running, and the reason (for example
+  `water_heater_priority`: hot water at risk comes first) is in the
+  explanation sensor, in the `refusal` attribute of
+  `sensor.poolwise_<product>_dose` and on the card. PoolWise asks again a few
+  minutes later.
+- **Chlorine at dusk** (on by default): the automatic chlorine waits for the
+  sun to go down, when sunlight no longer burns it off, unless the water is
+  very bad or the energy policy is *Saving*. If no pump run is planned then,
+  PoolWise asks for one.
+
+### Energy policy
+
+`select.poolwise_energy_policy` (also usable from automations):
+
+| Option | Guaranteed hours | Hours from the grid outside the cheapest |
+| --- | --- | --- |
+| **Automatic** (default) | Rule of the day plus the extra of a correction | Only in summer (water above the *winter* temperature) **and** with very bad water |
+| **Quality first** | The same | Whenever the water needs it |
+| **Saving** | Rule of the day only, in the cheapest hours | Never: the extra of a correction runs on surplus alone, and PoolWise asks for no dose or reading runs |
+
+*Very bad water* is a pH above *Very bad water: pH above* (7.8 by default)
+or an ORP below *Very bad water: ORP below* (the low end of the ORP range by
+default). The policy travels in `load_need` as `cheapest` or `grid_allowed`;
+SolarSplit only uses the grid outside the cheapest hours while the urgency
+is `critical` and guaranteed hours are missing.
+
+### Order of the objectives
+
+Safety first (the interlock, the safety stop, frost), then hot water (the
+requests of PoolWise give way to a water heater at risk, with the reason
+`water_heater_priority`), then the quality of the water, then the cost.
 
 ## Living with a water heater (TankWise)
 

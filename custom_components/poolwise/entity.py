@@ -5,7 +5,17 @@ from __future__ import annotations
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONFIGURATION_URL, DOMAIN, MANUFACTURER, MODEL
+from .const import (
+    CONF_FROST_PROTECTION,
+    CONF_ORP_SENSOR,
+    CONF_PH_SENSOR,
+    CONFIGURATION_URL,
+    DOMAIN,
+    MANUFACTURER,
+    MODEL,
+    PROBE_ORP,
+    PROBE_PH,
+)
 from .coordinator import PoolWiseCoordinator
 
 DEVICE_MAIN = "main"
@@ -71,6 +81,25 @@ def unwanted_keys(coordinator: PoolWiseCoordinator) -> set[str]:
         )
     if not coordinator.geometry.pump_flow:
         keys.update(("turnover_time", "turnovers_today"))
+    if not coordinator.care.power_configured:
+        keys.update(
+            (
+                "pump_power_normalised",
+                "pump_power_baseline",
+                "pump_power_deviation",
+                "safety_stop",
+                "acknowledge_safety_stop",
+            )
+        )
+    if not coordinator.options.get(CONF_FROST_PROTECTION):
+        keys.add("frost_protection")
+    for probe, sensor in ((PROBE_PH, CONF_PH_SENSOR), (PROBE_ORP, CONF_ORP_SENSOR)):
+        if not coordinator.options.get(sensor):
+            keys.update((f"{probe}_probe_decalibrated", f"{probe}_acknowledge_probe"))
+    if not dosing.has_pump("chlorine"):
+        keys.update(("shock", "cancel_shock", "automatic_shock", "chlorine_best_time"))
+    if not dosing.has_pump("acid"):
+        keys.add("acid_best_time")
     return keys
 
 

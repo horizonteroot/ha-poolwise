@@ -126,6 +126,26 @@ REFERENCES: tuple[PoolWiseReferenceDescription, ...] = (
         mode=NumberMode.BOX,
         entity_category=EntityCategory.CONFIG,
     ),
+    PoolWiseReferenceDescription(
+        key="reference_calcium_hardness",
+        reference="calcium_hardness",
+        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_min_value=0,
+        native_max_value=1500,
+        native_step=1,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseReferenceDescription(
+        key="reference_tds",
+        reference="tds",
+        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_min_value=0,
+        native_max_value=10000,
+        native_step=10,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
 )
 
 

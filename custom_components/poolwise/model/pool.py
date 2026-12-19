@@ -212,6 +212,9 @@ class DaySample:
     trouble: bool = False  # an alarm, a block or a daily limit reached
     ph_trusted: bool = True
     orp_trusted: bool = True
+    # Chlorine came from outside the pump (tablets, granules): what the ORP
+    # did that day says nothing about the demand of the pool.
+    external_chlorine: bool = False
     temperature: float | None = None  # temperature the hours were worked out from
     proposal: float | None = None  # hours asked for that day
     away: bool = False
@@ -247,6 +250,7 @@ class DayAccumulator:
     trouble: bool = False
     ph_trusted: bool = True
     orp_trusted: bool = True
+    external_chlorine: bool = False
     water: float | None = None
     water_before: float | None = None
     temperature: float | None = None
@@ -358,6 +362,7 @@ class DayAccumulator:
             trouble=self.trouble,
             ph_trusted=self.ph_trusted,
             orp_trusted=self.orp_trusted,
+            external_chlorine=self.external_chlorine,
             temperature=self.temperature,
             proposal=self.proposal,
             away=self.away,
@@ -580,6 +585,7 @@ class PoolModel:
         if (
             MODEL_CHLORINE in wanted
             and sample.orp_trusted
+            and not sample.external_chlorine
             and sample.orp_start is not None
             and sample.orp_end is not None
             and (sample.chlorine_ml <= 0 or chlorine_response is not None)

@@ -59,6 +59,13 @@ STATUS_DAILY_LIMIT = "daily_limit"
 STATUS_WOULD_DOSE = "would_dose"
 STATUS_DOSE_REQUESTED = "dose_requested"
 STATUS_RETRY_WAIT = "retry_wait"
+# With the pump in the hands of an energy coordinator.
+STATUS_WAITING_HOLD = "waiting_hold"  # asked for the pump not to be stopped
+STATUS_HOLD_REJECTED = "hold_rejected"  # the coordinator did not grant it
+STATUS_STOP_SOON = "stop_soon"  # the pump stops before the dose would end
+STATUS_WAITING_EVENING = "waiting_evening"  # chlorine kept for the evening
+STATUS_SCALE_UNCONFIRMED = "scale_unconfirmed"  # the weight did not drop
+STATUS_SAFETY_STOP = "safety_stop"
 
 STATUSES = [
     STATUS_OFF,
@@ -84,6 +91,12 @@ STATUSES = [
     STATUS_WOULD_DOSE,
     STATUS_DOSE_REQUESTED,
     STATUS_RETRY_WAIT,
+    STATUS_WAITING_HOLD,
+    STATUS_HOLD_REJECTED,
+    STATUS_STOP_SOON,
+    STATUS_WAITING_EVENING,
+    STATUS_SCALE_UNCONFIRMED,
+    STATUS_SAFETY_STOP,
 ]
 
 # Statuses in which the product is waiting for water to flow to go on.
@@ -428,6 +441,9 @@ class Context:
     verifying: dict[str, bool] = field(default_factory=dict)
     temperature: float | None = None
     day: date | None = None
+    # Products whose dose must wait for something outside the loop (a hold
+    # refused, a safety stop...), with the status to show meanwhile.
+    held: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -819,6 +835,23 @@ class ChemistryController:
             return self._log(now, product, "blocked", reason=state.blocked)
         return None
 
+    def discard_dose(self, product: str, now: datetime) -> float:
+        """Forget a dose whose liquid never left the bottle.
+
+        It does not count for the day, is not checked and teaches nothing.
+        Returns the volume the counter of the controller had added for it.
+        """
+        state = self.states[product]
+        dose = state.active or state.pending
+        if dose is None:
+            return 0.0
+        counted = dose.own_volume_ml
+        state.active = None
+        state.pending = None
+        state.dosed_today = max(state.dosed_today - counted, 0.0)
+        self._log(now, product, "unconfirmed", commanded_ml=dose.commanded_ml)
+        return counted
+
     def resume(self, product: str, now: datetime) -> None:
         """Clear a block (new bottle, primed pump, calibrated probe)."""
         state = self.states[product]
@@ -1168,6 +1201,8 @@ class ChemistryController:
             return STATUS_WOULD_DOSE, volume
         if not ctx.configured.get(product, True):
             return STATUS_NOT_CONFIGURED, volume
+        if (held := ctx.held.get(product)) is not None:
+            return held, volume
         result.commands.append(DoseCommand(product, volume))
         self._log(now, product, "request", volume_ml=volume, value=value, error=error)
         return STATUS_DOSE_REQUESTED, volume

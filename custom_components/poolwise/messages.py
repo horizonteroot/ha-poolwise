@@ -433,6 +433,527 @@ _TEXTS_0_7_1: dict[str, dict[str, str]] = {
 for _language, _texts in _TEXTS_0_7_1.items():
     MESSAGES[_language].update(_texts)
 
+# Texts added in 0.8.0: (key, English, Spanish).
+_TEXTS_0_8: tuple[tuple[str, str, str], ...] = (
+    (
+        "explain_reason_turnover",
+        "Hours of a full turnover of the water: the rule asked for less.",
+        "Horas de una renovación completa del agua: la regla pedía menos.",
+    ),
+    (
+        "explain_reason_rain",
+        "More hours today after the heavy rain.",
+        "Más horas hoy por la lluvia fuerte.",
+    ),
+    (
+        "explain_unmanaged",
+        "Cooperative mode is on, but SolarSplit does not switch the pump now ({reason}).",
+        "El modo cooperativo está activo, pero SolarSplit no maneja la bomba ahora ({reason}).",
+    ),
+    (
+        "explain_run_active",
+        "SolarSplit runs the pump at PoolWise's request ({what}) until {time}.",
+        "SolarSplit mantiene la bomba en marcha a petición de PoolWise ({what}) hasta las {time}.",
+    ),
+    (
+        "explain_hold_active",
+        "SolarSplit will not stop the pump until {time} ({what}).",
+        "SolarSplit no parará la bomba hasta las {time} ({what}).",
+    ),
+    (
+        "explain_request_refused",
+        "SolarSplit did not allow the request ({what}): {reason}.",
+        "SolarSplit no ha permitido la petición ({what}): {reason}.",
+    ),
+    (
+        "explain_dose_refused",
+        "The {product} dose waits: {reason}.",
+        "La dosis de {product} espera: {reason}.",
+    ),
+    (
+        "explain_safety_stop",
+        "The pump is stopped for safety: it was on and moved no water. Check it "
+        "and press Acknowledge the safety stop.",
+        "La bomba está parada por seguridad: estaba encendida y no movía agua. "
+        "Revísala y pulsa Reconocer la parada de seguridad.",
+    ),
+    (
+        "explain_frost",
+        "Frost protection: the pump runs while the air is this cold.",
+        "Protección antiheladas: la bomba funciona mientras el aire esté tan frío.",
+    ),
+    (
+        "explain_shock_pending",
+        "A shock chlorination is waiting for the night and for the pH to be in range.",
+        "Hay una cloración de choque esperando a la noche y a que el pH esté en rango.",
+    ),
+    (
+        "explain_shock_dosing",
+        "Shock chlorination in progress: do not swim.",
+        "Cloración de choque en curso: no te bañes.",
+    ),
+    (
+        "explain_shock_active",
+        "After the shock chlorination: wait for the ORP to come back into its range before swimming.",
+        "Tras la cloración de choque: espera a que el ORP vuelva a su rango antes de bañarte.",
+    ),
+    (
+        "explain_scale_unconfirmed",
+        "The last {product} dose did not leave the bottle (the scale expected "
+        "{expected} g): {product} is blocked until you press Resume.",
+        "La última dosis de {product} no ha salido de la garrafa (la báscula "
+        "esperaba {expected} g): {product} queda bloqueado hasta que pulses Reanudar.",
+    ),
+    (
+        "chem_waiting_hold",
+        "{probe} at {value}: {volume} mL of {product} wait for SolarSplit to keep the pump running.",
+        "{probe} en {value}: {volume} mL de {product} esperan a que SolarSplit mantenga la bomba en marcha.",
+    ),
+    (
+        "chem_hold_rejected",
+        "{probe} at {value}: SolarSplit did not guarantee the pump for the "
+        "{product} dose; PoolWise asks again in a few minutes.",
+        "{probe} en {value}: SolarSplit no ha garantizado la bomba para la dosis "
+        "de {product}; PoolWise lo vuelve a pedir en unos minutos.",
+    ),
+    (
+        "chem_stop_soon",
+        "{probe} at {value}: the pump stops before the {product} dose would end; it waits for the next run.",
+        "{probe} en {value}: la bomba se para antes de que acabe la dosis de {product}; espera a la siguiente marcha.",
+    ),
+    (
+        "chem_waiting_evening",
+        "{probe} at {value}: the {product} is kept for dusk, when the sun no longer burns it.",
+        "{probe} en {value}: el {product} se guarda para el atardecer, cuando el sol ya no lo consume.",
+    ),
+    (
+        "chem_scale_unconfirmed",
+        "{probe} at {value}: {product} is blocked, the last dose did not leave the bottle.",
+        "{probe} en {value}: {product} bloqueado, la última dosis no salió de la garrafa.",
+    ),
+    (
+        "chem_safety_stop",
+        "{probe} at {value}: no {product} while the pump is stopped for safety.",
+        "{probe} en {value}: sin {product} mientras la bomba esté parada por seguridad.",
+    ),
+    ("request_boost", "boost", "boost"),
+    ("request_dose", "a dose", "una dosis"),
+    ("request_dose_acid", "the acid dose", "la dosis de ácido"),
+    ("request_dose_chlorine", "the chlorine dose", "la dosis de cloro"),
+    ("request_reading", "a fresh reading", "una lectura fresca"),
+    ("request_shock", "shock chlorination", "cloración de choque"),
+    ("request_frost", "frost protection", "protección antiheladas"),
+    ("request_other", "{reason}", "{reason}"),
+    (
+        "refusal_water_heater_priority",
+        "hot water comes first right now",
+        "el agua caliente va primero ahora mismo",
+    ),
+    (
+        "refusal_safety_stop",
+        "the pump is stopped for safety",
+        "la bomba está parada por seguridad",
+    ),
+    (
+        "refusal_grid_limit",
+        "the grid limit would be exceeded",
+        "se superaría el límite de red",
+    ),
+    (
+        "refusal_shadow",
+        "the load is in shadow mode in SolarSplit",
+        "la carga está en modo sombra en SolarSplit",
+    ),
+    (
+        "refusal_unmanaged",
+        "SolarSplit does not manage the load",
+        "SolarSplit no gestiona la carga",
+    ),
+    ("refusal_paused", "SolarSplit is paused", "SolarSplit está en pausa"),
+    (
+        "refusal_blocked",
+        "the load is blocked in SolarSplit",
+        "la carga está bloqueada en SolarSplit",
+    ),
+    (
+        "refusal_manual",
+        "the pump was switched by hand",
+        "la bomba se ha accionado a mano",
+    ),
+    (
+        "refusal_unavailable",
+        "the pump switch is unavailable",
+        "el interruptor de la bomba no está disponible",
+    ),
+    (
+        "refusal_expired",
+        "the request arrived too late",
+        "la petición llegó demasiado tarde",
+    ),
+    (
+        "refusal_invalid",
+        "SolarSplit did not understand the request",
+        "SolarSplit no ha entendido la petición",
+    ),
+    (
+        "refusal_not_supported",
+        "SolarSplit does not support this request",
+        "SolarSplit no admite esta petición",
+    ),
+    (
+        "refusal_too_short",
+        "the pump was only guaranteed for less than the dose takes",
+        "solo se garantizaba la bomba menos de lo que dura la dosis",
+    ),
+    (
+        "refusal_dose_too_long",
+        "the dose takes longer than the longest hold allowed",
+        "la dosis dura más que la retención máxima permitida",
+    ),
+    ("refusal_no_answer", "SolarSplit did not answer", "SolarSplit no ha contestado"),
+    (
+        "refusal_not_sent",
+        "the request could not be sent",
+        "no se ha podido enviar la petición",
+    ),
+    (
+        "refusal_stop_notice",
+        "the pump is about to stop",
+        "la bomba está a punto de pararse",
+    ),
+    ("refusal_rejected", "SolarSplit refused it", "SolarSplit la ha rechazado"),
+    ("refusal_other", "{reason}", "{reason}"),
+    ("chlorine_trichlor", "trichlor", "tricloro"),
+    ("chlorine_dichlor", "dichlor", "dicloro"),
+    ("chlorine_calcium_hypochlorite", "calcium hypochlorite", "hipoclorito cálcico"),
+    ("chlorine_sodium_hypochlorite", "liquid chlorine", "cloro líquido"),
+    (
+        "balance_advice_corrosive",
+        "raise the total alkalinity (sodium bicarbonate) or the calcium "
+        "hardness, or let the pH sit a little higher",
+        "sube la alcalinidad total (bicarbonato sódico) o la dureza cálcica, o "
+        "deja el pH un poco más alto",
+    ),
+    (
+        "balance_advice_scaling",
+        "lower the pH or the total alkalinity (acid), or dilute with fresh "
+        "water if the hardness is high",
+        "baja el pH o la alcalinidad total (ácido), o diluye con agua nueva si "
+        "la dureza es alta",
+    ),
+    (
+        "balance_corrosive_title",
+        "PoolWise: corrosive water",
+        "PoolWise: agua corrosiva",
+    ),
+    (
+        "balance_corrosive",
+        "The Langelier index is {index} (target −0.3 to +0.3): the water "
+        "attacks grout, metal and the heater. What to do: {advice}.",
+        "El índice de Langelier es {index} (objetivo −0,3 a +0,3): el agua "
+        "ataca las juntas, el metal y el calentador. Qué hacer: {advice}.",
+    ),
+    ("balance_scaling_title", "PoolWise: scaling water", "PoolWise: agua incrustante"),
+    (
+        "balance_scaling",
+        "The Langelier index is {index} (target −0.3 to +0.3): scale will "
+        "form on the walls, the filter and the probes. What to do: {advice}.",
+        "El índice de Langelier es {index} (objetivo −0,3 a +0,3): se formará "
+        "cal en las paredes, el filtro y las sondas. Qué hacer: {advice}.",
+    ),
+    (
+        "cya_high_title",
+        "PoolWise: too much stabiliser",
+        "PoolWise: demasiado estabilizante",
+    ),
+    (
+        "cya_high",
+        "The cyanuric acid is about {value} ppm (limit {limit}): chlorine works "
+        "worse and needs at least {minimum} ppm of free chlorine. Do not add "
+        "trichlor or dichlor; the only way down is to renew part of the water.",
+        "El ácido cianúrico está en unos {value} ppm (límite {limit}): el cloro "
+        "trabaja peor y hacen falta al menos {minimum} ppm de cloro libre. No "
+        "añadas tricloro ni dicloro; solo baja renovando parte del agua.",
+    ),
+    (
+        "water_test_due_title",
+        "PoolWise: time for a water test",
+        "PoolWise: toca analizar el agua",
+    ),
+    (
+        "water_test_due",
+        "The last water test is more than {days} days old. Measure pH, free "
+        "chlorine, total alkalinity, calcium hardness and cyanuric acid and "
+        "enter them with poolwise.log_water_test.",
+        "El último análisis del agua tiene más de {days} días. Mide pH, cloro "
+        "libre, alcalinidad total, dureza cálcica y ácido cianúrico y "
+        "anótalos con poolwise.log_water_test.",
+    ),
+    (
+        "kit_check_due_title",
+        "PoolWise: check the {probe} probe with the kit",
+        "PoolWise: comprueba la sonda de {probe} con el kit",
+    ),
+    (
+        "kit_check_due",
+        "The {probe} probe has not been compared with a test kit for more "
+        "than {days} days. Measure with the kit and enter the value: that is "
+        "how PoolWise knows whether the probe can still be trusted.",
+        "Hace más de {days} días que no se compara la sonda de {probe} con un "
+        "kit. Mide con el kit y anota el valor: así sabe PoolWise si la sonda "
+        "sigue siendo fiable.",
+    ),
+    (
+        "probe_decalibrated_title",
+        "PoolWise: the {probe} probe is still not trusted",
+        "PoolWise: la sonda de {probe} sigue sin ser fiable",
+    ),
+    (
+        "probe_decalibrated",
+        "The {probe} probe is still not trusted ({reasons}) and {product} is "
+        "not dosed. What to do: {advice} If you have checked it and want "
+        "{product} dosed anyway, press Acknowledge.",
+        "La sonda de {probe} sigue sin ser fiable ({reasons}) y no se dosifica "
+        "{product}. Qué hacer: {advice} Si ya la has revisado y quieres que se "
+        "dosifique {product} igualmente, pulsa Reconocer.",
+    ),
+    (
+        "probe_advice_ph",
+        "clean the probe, recalibrate it with the pH 4, 7 and 10 buffers and, "
+        "if it still drifts or answers slowly, replace it.",
+        "limpia la sonda, recalíbrala con los tampones de pH 4, 7 y 10 y, si "
+        "sigue derivando o responde despacio, cámbiala.",
+    ),
+    (
+        "probe_advice_orp",
+        "clean the probe, check it with the ORP reference solution and, if it "
+        "reads far from it or answers slowly, replace it.",
+        "limpia la sonda, compruébala con la solución patrón de ORP y, si lee "
+        "lejos de ella o responde despacio, cámbiala.",
+    ),
+    (
+        "frost_on_title",
+        "PoolWise: frost protection",
+        "PoolWise: protección antiheladas",
+    ),
+    (
+        "frost_on",
+        "The air is at {temperature} °C: the pump runs so the water does not "
+        "freeze in the pipes.",
+        "El aire está a {temperature} °C: la bomba funciona para que el agua no "
+        "se hiele en las tuberías.",
+    ),
+    ("rain_heavy_title", "PoolWise: heavy rain", "PoolWise: lluvia fuerte"),
+    (
+        "rain_heavy",
+        "About {rain} mm of rain today: {hours} h more of filtration and a "
+        "fresh pH and ORP reading. Rain dilutes the chlorine and brings dirt.",
+        "Unos {rain} mm de lluvia hoy: {hours} h más de filtración y una lectura "
+        "fresca de pH y ORP. La lluvia diluye el cloro y trae suciedad.",
+    ),
+    (
+        "filter_hours_due_title",
+        "PoolWise: time to clean the filter",
+        "PoolWise: toca limpiar el filtro",
+    ),
+    (
+        "filter_hours_due",
+        "The pump has run {hours} h since the filter was last cleaned. "
+        "Backwash it (or clean the cartridge) and press Filter cleaned.",
+        "La bomba lleva {hours} h desde la última limpieza del filtro. Haz un "
+        "lavado (o limpia el cartucho) y pulsa Filtro limpiado.",
+    ),
+    (
+        "filter_pressure_high_title",
+        "PoolWise: filter pressure high",
+        "PoolWise: presión del filtro alta",
+    ),
+    (
+        "filter_pressure_high",
+        "The pressure of the filter is over its limit: backwash it and press "
+        "Filter cleaned.",
+        "La presión del filtro supera su límite: haz un lavado y pulsa Filtro "
+        "limpiado.",
+    ),
+    (
+        "filter_clogged_title",
+        "PoolWise: filter or basket probably clogged",
+        "PoolWise: filtro o cesto probablemente obstruidos",
+    ),
+    (
+        "filter_clogged",
+        "The pump has been drawing {deviation} % less power than with a "
+        "clean filter for several runs: the filter or the pump basket are "
+        "probably clogged. Clean them and press Filter cleaned.",
+        "La bomba lleva varias marchas consumiendo un {deviation} % menos que "
+        "con el filtro limpio: el filtro o el cesto de la bomba probablemente "
+        "estén obstruidos. Límpialos y pulsa Filtro limpiado.",
+    ),
+    (
+        "filter_high_power_title",
+        "PoolWise: the pump draws more power than usual",
+        "PoolWise: la bomba consume más de lo habitual",
+    ),
+    (
+        "filter_high_power",
+        "The pump has been drawing {deviation} % more power than usual for "
+        "several runs: there may be a mechanical problem (bearings, impeller, "
+        "a valve half closed).",
+        "La bomba lleva varias marchas consumiendo un {deviation} % más de lo "
+        "habitual: puede haber un problema mecánico (rodamientos, turbina, "
+        "una válvula a medio cerrar).",
+    ),
+    (
+        "pump_no_flow_title",
+        "PoolWise: URGENT, the pump moves no water",
+        "PoolWise: URGENTE, la bomba no mueve agua",
+    ),
+    (
+        "pump_no_flow",
+        "The pump is on and draws only {power} W: it is running dry or "
+        "blocked. PoolWise has stopped both dosing pumps and the filtration "
+        "pump. Check the water level, the basket and the valves, then press "
+        "Acknowledge the safety stop.",
+        "La bomba está encendida y solo consume {power} W: trabaja en seco o "
+        "está bloqueada. PoolWise ha parado las dos dosificadoras y la bomba "
+        "de filtración. Revisa el nivel del agua, el cesto y las válvulas y "
+        "pulsa Reconocer la parada de seguridad.",
+    ),
+    (
+        "tablets_replenish_title",
+        "PoolWise: the tablets are running out",
+        "PoolWise: las pastillas se acaban",
+    ),
+    (
+        "tablets_replenish",
+        "The tablets in the floater are about to dissolve completely. Add "
+        "more (and log them) or press Tablets removed.",
+        "Las pastillas del flotador están a punto de disolverse del todo. "
+        "Repón (y anótalas) o pulsa Pastillas retiradas.",
+    ),
+    (
+        "suggest_tablets",
+        "Put {count} {product} tablets in the floater: {why}.",
+        "Pon {count} pastillas de {product} en el flotador: {why}.",
+    ),
+    (
+        "suggest_no_stabilised",
+        "The pool needs more chlorine, but the cyanuric acid is about {cya} ppm "
+        "(limit {limit}): no trichlor or dichlor; use liquid chlorine or "
+        "calcium hypochlorite.",
+        "La piscina necesita más cloro, pero el ácido cianúrico está en unos "
+        "{cya} ppm (límite {limit}): ni tricloro ni dicloro; usa cloro líquido "
+        "o hipoclorito cálcico.",
+    ),
+    (
+        "suggest_granular",
+        "Dissolve {grams} g of {product} and pour it in with the pump "
+        "running (raises the free chlorine about {rise} ppm). Do not swim "
+        "for about {hours} h.",
+        "Disuelve {grams} g de {product} y échalo con la bomba en marcha (sube "
+        "el cloro libre unos {rise} ppm). No te bañes durante unas {hours} h.",
+    ),
+    (
+        "suggest_why_demand",
+        "the pool asks for more chlorine than the pump may give in a day",
+        "la piscina pide más cloro del que la bomba puede dar en un día",
+    ),
+    (
+        "suggest_why_blocked",
+        "the chlorine pump is blocked",
+        "la bomba de cloro está bloqueada",
+    ),
+    (
+        "suggest_why_unconfirmed",
+        "the last chlorine dose did not leave the bottle",
+        "la última dosis de cloro no salió de la garrafa",
+    ),
+    (
+        "suggest_why_bottle",
+        "the chlorine bottle is running out",
+        "la garrafa de cloro se acaba",
+    ),
+    ("suggest_why_heat", "the water is very warm", "el agua está muy caliente"),
+    (
+        "suggest_why_away",
+        "the house has been empty for days",
+        "la casa lleva días vacía",
+    ),
+    (
+        "manual_suggestion_title",
+        "PoolWise: something to add by hand",
+        "PoolWise: algo que añadir a mano",
+    ),
+    ("manual_suggestion", "{suggestion}", "{suggestion}"),
+    (
+        "shock_planned_title",
+        "PoolWise: shock chlorination planned",
+        "PoolWise: cloración de choque prevista",
+    ),
+    (
+        "shock_planned",
+        "PoolWise will shock the pool tonight, once the pH is in range: {why}. "
+        "Do not swim until the ORP is back in its range.",
+        "PoolWise hará una cloración de choque esta noche, con el pH en rango: "
+        "{why}. No te bañes hasta que el ORP vuelva a su rango.",
+    ),
+    ("shock_why_rain", "it has rained heavily", "ha llovido con fuerza"),
+    ("shock_why_bathers", "many hours of swimming today", "muchas horas de baño hoy"),
+    ("shock_why_heat", "the water is very warm", "el agua está muy caliente"),
+    ("shock_why_orp_low", "the ORP has been low for hours", "el ORP lleva horas bajo"),
+    (
+        "shock_done_title",
+        "PoolWise: shock chlorination done",
+        "PoolWise: cloración de choque hecha",
+    ),
+    (
+        "shock_done",
+        "{given} mL of chlorine given. Do not swim until the ORP is back in its range.",
+        "Se han dado {given} mL de cloro. No te bañes hasta que el ORP vuelva a su rango.",
+    ),
+    (
+        "shock_partial_title",
+        "PoolWise: shock chlorination cut short",
+        "PoolWise: cloración de choque incompleta",
+    ),
+    (
+        "shock_partial",
+        "{given} of the {total} mL of the shock were given: the rest would go "
+        "over the daily limit. To give it all, call poolwise.shock with confirm.",
+        "Se han dado {given} de los {total} mL del choque: el resto superaría "
+        "el tope diario. Para darlo entero, llama a poolwise.shock con confirm.",
+    ),
+    (
+        "shock_failed_title",
+        "PoolWise: the shock chlorination stopped",
+        "PoolWise: la cloración de choque se ha detenido",
+    ),
+    (
+        "shock_failed",
+        "The shock stopped after {given} of {total} mL: {error}",
+        "El choque se ha detenido tras {given} de {total} mL: {error}",
+    ),
+    (
+        "scale_unconfirmed_title",
+        "PoolWise: the {product} dose did not leave the bottle",
+        "PoolWise: la dosis de {product} no ha salido de la garrafa",
+    ),
+    (
+        "scale_unconfirmed",
+        "The scale expected the {product} bottle to lose {expected} g and it "
+        "lost {dropped} g: air in the line or an empty bottle. The dosing pump "
+        "was stopped, the dose is not counted and {product} is blocked until "
+        "you check it and press Resume.",
+        "La báscula esperaba que la garrafa de {product} perdiera {expected} g "
+        "y ha perdido {dropped} g: aire en el conducto o garrafa vacía. Se ha "
+        "parado la dosificadora, la dosis no se cuenta y {product} queda "
+        "bloqueado hasta que lo revises y pulses Reanudar.",
+    ),
+)
+for _key, _english, _spanish in _TEXTS_0_8:
+    MESSAGES["en"][_key] = _english
+    MESSAGES["es"][_key] = _spanish
+
 
 def language(hass: HomeAssistant) -> str:
     """Return the language of the messages for this Home Assistant."""
@@ -453,3 +974,20 @@ def number(hass: HomeAssistant, value: float, decimals: int = 1) -> str:
     if decimals:
         formatted = formatted.rstrip("0").rstrip(".")
     return formatted.replace(".", ",") if language(hass) == "es" else formatted
+
+
+def _reason(hass: HomeAssistant, prefix: str, reason: str | None) -> str:
+    key = f"{prefix}_{reason}"
+    if reason and key in MESSAGES["en"]:
+        return text(hass, key)
+    return text(hass, f"{prefix}_other", reason=reason or "?")
+
+
+def refusal_reason(hass: HomeAssistant, reason: str | None) -> str:
+    """Why the energy coordinator refused or ended something, in words."""
+    return _reason(hass, "refusal", reason)
+
+
+def request_reason(hass: HomeAssistant, reason: str | None) -> str:
+    """What PoolWise asked the energy coordinator for, in words."""
+    return _reason(hass, "request", reason)

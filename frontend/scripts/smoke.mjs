@@ -517,6 +517,26 @@ async function main() {
   status = card(summary, "poolwise-card");
   check("older integration: nothing either", clean(summary) && status.manual.length === 2 && status.manual[1] === "Log dose", status.manual);
 
+  console.log("Pool care");
+  summary = await load("view=status&dose=none");
+  status = card(summary, "poolwise-card");
+  check("all well: swimming, SolarSplit, balance and filter", clean(summary) && status.care.length === 4 && /^Safe to swim/.test(status.care[0]) && /SolarSplit.*Cooperative.*will not stop the pump until \d\d:\d\d \(the acid dose\)/.test(status.care[1]) && /LSI −0\.12 · balanced/.test(status.care[2]) && /Filter.*clean.*12 h/.test(status.care[3]), status.care);
+  summary = await load("view=status&dose=none&care=issues");
+  status = card(summary, "poolwise-card");
+  check("a request refused, with its reason", clean(summary) && status.care.some((text) => /request refused \(boost\): hot water comes first right now/.test(text)), status.care);
+  check("a dose the scale did not confirm", status.care.some((text) => /Chlorine.*did not leave the bottle/.test(text)), status.care);
+  check("a probe that is not trusted", status.care.some((text) => /ORP probe.*not trusted/.test(text)), status.care);
+  check("not safe to swim, and why", /Better not swim.*a product was just dosed, pH out of range/.test(status.care[0]), status.care);
+  check("water balance, stabiliser, filter, tablets and granules", ["LSI −0\\.62 · corrosive", "stabiliser 80 ppm", "needs cleaning", "2 in the floater, 3\\.5 d left", "Add 120 g of granular dichlor"].every((pattern) => status.care.some((text) => new RegExp(pattern).test(text))), status.care);
+  summary = await load("view=status&dose=none&care=issues&lang=es");
+  status = card(summary, "poolwise-card");
+  check("in Spanish", clean(summary) && status.care.some((text) => /petición rechazada \(boost\): el agua caliente va primero ahora mismo/.test(text)) && /Mejor no bañarse/.test(status.care[0]), status.care);
+  summary = await load("view=status&dose=none&care=none");
+  status = card(summary, "poolwise-card");
+  check("older integration: no block", clean(summary) && status.care.length === 0, status.care);
+  summary = await load("view=status&dose=none&show_care=false");
+  check("hidden by its option", card(summary, "poolwise-card").care.length === 0, card(summary, "poolwise-card").care);
+
   console.log("Learned dose response");
   summary = await load("view=charts");
   charts = card(summary, "poolwise-chart-card");

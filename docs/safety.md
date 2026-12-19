@@ -198,6 +198,11 @@ These are fixed by your options and nothing learned can go past them:
 
 | Filtration hours | 2 h to 12 h | *Filtration*; the smart mode stays between them |
 | Smart mode lower limit | 50 % of the basic rule | *Filtration*; the learned hours never go below it |
+| Minimum turnovers a day | 1 | *Good practice*; with a pump flow, the guaranteed hours never go below it |
+| No flow: power of the pump | under 40 % of the clean-filter power, or under 50 W | *Filter and pump power*; the 50 W limit works before anything is learned |
+| Frost temperature | 3 °C, off 1 °C above | *Good practice* |
+| Scale tolerance | 50 % of the expected weight | *Good practice*; a dose that weighs less than that is stopped and not counted |
+| Longest hold for a dose | 60 min | *Energy coordination (SolarSplit)* |
 
 The learned response and the learned dose ratio only size a dose **between
 the minimum and the maximum dose**. The learned ratio is used only in active
@@ -210,6 +215,35 @@ hours inside the limits above, and its winter, away and fallback hours are
 never learned; its predictions are clamped as well (see
 [Design](design.md#hard-limits-of-the-model)). The interlock reads nothing
 that was learned.
+
+The power of the pump with a clean filter is learned (the first three runs
+after a cleaning, then slowly), and it only moves the relative no-flow
+limit; the absolute one is an option. The part of the day in which the doses
+work best (`sensor.poolwise_<product>_best_time`) is learned and only
+informs: it changes no dose. The days with chlorine added by hand are left
+out of the learned chlorine demand, so that tablets do not teach the model
+that the pool needs less.
+
+## The pump moves no water
+
+With a *Pump power* sensor, a pump that is on and draws almost nothing
+(closed valve, lost prime, empty skimmer) is stopped: both peristaltic pumps
+first, then the filtration pump. In a cooperative session with SolarSplit
+the stop is a `safety_stop` message, which goes over everything there; if
+SolarSplit refuses it, or outside a cooperative session, PoolWise switches
+the pump off itself and keeps switching it off if something turns it on.
+Nothing is dosed and no pump run is asked for (not even for frost) until
+*Acknowledge safety stop* is pressed in PoolWise or in SolarSplit.
+
+## In cooperative mode
+
+The interlock does not change: it listens to the pump and to the
+peristaltic pumps by itself and stops a dose without flow whoever switched
+the pump. What the cooperative mode adds is on top of it: a dose only
+starts with a hold granted for its whole length, a stop announced before the
+dose would end keeps it from starting, and a hold broken by SolarSplit (hot
+water at risk, a safety stop, the contracted power) stops the dose in
+progress.
 
 ## When a dose does not work
 

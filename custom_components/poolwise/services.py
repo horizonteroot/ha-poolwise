@@ -19,7 +19,10 @@ import voluptuous as vol
 
 from .boost import END_ACTION, START_ACTION
 from .const import (
+    ATTR_AMOUNT,
+    ATTR_CALCIUM_HARDNESS,
     ATTR_CONFIG_ENTRY_ID,
+    ATTR_CONFIRM,
     ATTR_CONSUMED,
     ATTR_CYANURIC_ACID,
     ATTR_DURATION,
@@ -31,12 +34,14 @@ from .const import (
     ATTR_KIND,
     ATTR_MANUFACTURED,
     ATTR_MODELS,
+    ATTR_NOW,
     ATTR_ORP,
     ATTR_PH,
     ATTR_PROBE,
     ATTR_PRODUCT,
     ATTR_REMAINING,
     ATTR_START,
+    ATTR_TDS,
     ATTR_TIME,
     ATTR_TOTAL_ALKALINITY,
     ATTR_UNCONFIRMED,
@@ -52,17 +57,22 @@ from .const import (
     SERVICE_CANCEL_BOOST,
     SERVICE_DISCARD_DOSES,
     SERVICE_DOSE,
+    SERVICE_FILTER_CLEANED,
     SERVICE_LOG_CALIBRATION,
     SERVICE_LOG_MANUAL_DOSE,
+    SERVICE_LOG_WATER_TEST,
     SERVICE_NEW_BOTTLE,
     SERVICE_NEW_PROBE,
     SERVICE_REFERENCE_READING,
     SERVICE_RESET_LEARNING,
+    SERVICE_SHOCK,
+    SERVICE_TABLETS_REMOVED,
     SETTING_BOOST_DURATION,
     UNCONFIRMED_KEEP,
     UNCONFIRMED_REFUND,
 )
 from .coordinator import PoolWiseCoordinator
+from .model.manual_products import MANUAL_PRODUCTS
 from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL
 from .model.products import AMOUNT_ML, AMOUNT_UNITS
 
@@ -105,11 +115,51 @@ DOSE_SCHEMA = vol.Schema(
 LOG_MANUAL_DOSE_SCHEMA = vol.Schema(
     {
         **ENTRY_SCHEMA,
-        vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
-        vol.Required(ATTR_VOLUME): vol.All(
+        vol.Required(ATTR_PRODUCT): vol.In([*PRODUCTS, *MANUAL_PRODUCTS]),
+        # mL of acid or liquid chlorine poured in.
+        vol.Optional(ATTR_VOLUME): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)
         ),
+        # Tablets put in the floater, or grams of granules.
+        vol.Optional(ATTR_AMOUNT): vol.All(
+            vol.Coerce(float), vol.Range(min=0.5, max=100000)
+        ),
         vol.Optional(ATTR_TIME): cv.datetime,
+    }
+)
+WATER_TEST_KEYS = (
+    ATTR_FREE_CHLORINE,
+    ATTR_TOTAL_ALKALINITY,
+    ATTR_CALCIUM_HARDNESS,
+    ATTR_CYANURIC_ACID,
+    ATTR_TDS,
+    # Last: the pH is also a check of the probe, and may be refused.
+    ATTR_PH,
+)
+WATER_TEST_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Optional(ATTR_PH): vol.All(vol.Coerce(float), vol.Range(min=0, max=14)),
+        vol.Optional(ATTR_FREE_CHLORINE): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=50)
+        ),
+        vol.Optional(ATTR_TOTAL_ALKALINITY): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=500)
+        ),
+        vol.Optional(ATTR_CALCIUM_HARDNESS): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=1500)
+        ),
+        vol.Optional(ATTR_CYANURIC_ACID): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=300)
+        ),
+        vol.Optional(ATTR_TDS): vol.All(vol.Coerce(float), vol.Range(min=0, max=10000)),
+    }
+)
+SHOCK_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Optional(ATTR_CONFIRM, default=False): cv.boolean,
+        vol.Optional(ATTR_NOW, default=False): cv.boolean,
     }
 )
 ADJUST_BOTTLE_SCHEMA = vol.Schema(
@@ -247,9 +297,43 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="time_in_future"
                 )
+        product = call.data[ATTR_PRODUCT]
+        key = ATTR_AMOUNT if product in MANUAL_PRODUCTS else ATTR_VOLUME
+        amount = call.data.get(key)
+        if amount is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="manual_amount_required",
+                translation_placeholders={"field": key},
+            )
         await async_get_coordinator(hass, call).async_log_manual_dose(
-            call.data[ATTR_PRODUCT], float(call.data[ATTR_VOLUME]), at
+            product, float(amount), at
         )
+
+    async def _log_water_test(call: ServiceCall) -> None:
+        readings = {
+            key: float(call.data[key])
+            for key in WATER_TEST_KEYS
+            if call.data.get(key) is not None
+        }
+        if not readings:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="reference_empty"
+            )
+        await async_get_coordinator(hass, call).async_reference(readings)
+
+    async def _shock(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).care.async_shock(
+            confirm=bool(call.data[ATTR_CONFIRM]),
+            at_once=bool(call.data[ATTR_NOW]),
+            cause="action",
+        )
+
+    async def _tablets_removed(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).care.async_tablets_removed()
+
+    async def _filter_cleaned(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).care.async_filter_cleaned()
 
     async def _adjust_bottle(call: ServiceCall) -> None:
         consumed = call.data.get(ATTR_CONSUMED)
@@ -355,6 +439,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_ADJUST_BOTTLE, _adjust_bottle, ADJUST_BOTTLE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_LOG_WATER_TEST, _log_water_test, WATER_TEST_SCHEMA
+    )
+    hass.services.async_register(DOMAIN, SERVICE_SHOCK, _shock, SHOCK_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_TABLETS_REMOVED, _tablets_removed, CANCEL_BOOST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_FILTER_CLEANED, _filter_cleaned, CANCEL_BOOST_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_BOOST, _boost, BOOST_SCHEMA)
     hass.services.async_register(

@@ -17,7 +17,7 @@ import {
 } from "./data";
 import { AnimationMeter } from "./animation";
 import { reducedMotion, sampleFrames } from "./device";
-import { num, t, type TextKey } from "./i18n";
+import { careLabel, num, t, type TextKey } from "./i18n";
 import { gapFallback, sized, themeStyles, unblurred } from "./styles";
 import type {
   DosingAnimation,
@@ -353,6 +353,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         ${this._show("show_timeline") ? this._renderTimeline() : nothing}
         ${this._show("show_bottles") ? this._renderBottles() : nothing}
         ${this._show("show_probes") ? this._renderProbes() : nothing}
+        ${this._show("show_care") ? this._renderCare() : nothing}
         ${this._show("show_explanation") ? this._renderExplanation() : nothing}
       </div>
     </ha-card>`;
@@ -1441,6 +1442,197 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           </div>`
         : nothing}
     </div>`;
+  }
+
+  /** Local time of an ISO date, as HH:MM. */
+  private _clock(time: unknown): string {
+    const date = new Date(String(time));
+    if (Number.isNaN(date.getTime())) return "—";
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  /**
+   * Pool care: whether it can be used, what SolarSplit granted or refused,
+   * what stops a product, the water balance, the filter and what to add by
+   * hand. Each row only when there is something to say.
+   */
+  private _renderCare(): TemplateResult | typeof nothing {
+    const lang = this._lang;
+    const rows: TemplateResult[] = [];
+    const row = (cls: string, name: string, text: unknown, extra: unknown = nothing) =>
+      rows.push(html`<div class="probe care-row">
+        <span class="chip ${cls}"><span class="dot"></span>${name}</span>
+        <span class="probe-text">${text}${extra}</span>
+      </div>`);
+    const list = (group: string, keys: unknown) =>
+      (Array.isArray(keys) ? keys : []).map((key) => careLabel(lang, group, key)).join(", ");
+
+    const swim = this.entity("safe_to_swim");
+    if (swim && (swim.state === "on" || swim.state === "off")) {
+      const safe = swim.state === "on";
+      row(
+        safe ? "ok" : "bad",
+        t(lang, safe ? "swim_ok" : "swim_no"),
+        safe ? "" : list("swim", swim.attributes.reasons),
+      );
+    }
+
+    const stop = this.entity("safety_stop");
+    if (stop?.state === "on") {
+      const reason = stop.attributes.reason;
+      row(
+        "bad",
+        t(lang, "safety_stop"),
+        reason === "no_flow" ? t(lang, "safety_no_flow") : careLabel(lang, "filter", reason),
+      );
+    }
+
+    const link = this.entity("coordination");
+    if (link && link.state !== "independent" && link.state !== "unavailable") {
+      const attributes = link.attributes;
+      const parts: string[] = [careLabel(lang, "coordination", link.state)];
+      const active = attributes.active_request;
+      if (active) {
+        parts.push(
+          t(lang, active.kind === "hold" ? "coord_hold" : "coord_run", {
+            time: this._clock(active.until),
+            what: careLabel(lang, "request", active.reason),
+          }),
+        );
+      }
+      if (link.state === "cooperative" && attributes.unmanaged_reason) {
+        parts.push(
+          t(lang, "coord_unmanaged", {
+            reason: careLabel(lang, "refusal", attributes.unmanaged_reason),
+          }),
+        );
+      }
+      const refused = attributes.last_result;
+      if (refused) {
+        parts.push(
+          t(lang, "coord_refused", {
+            what: careLabel(lang, "request", refused.what),
+            reason: careLabel(lang, "refusal", refused.reason || "rejected"),
+          }),
+        );
+      }
+      const cls =
+        link.state === "degraded" || refused
+          ? "warn"
+          : link.state === "cooperative"
+            ? "ok"
+            : "accent";
+      row(cls, t(lang, "solarsplit"), parts.join(" · "));
+    }
+
+    for (const product of PRODUCTS) {
+      const status = this.entity(`${product}_status`)?.state;
+      if (status === "scale_unconfirmed") {
+        row("bad", t(lang, product), t(lang, "scale_unconfirmed"));
+        continue;
+      }
+      const refusal = this.entity(`${product}_dose`)?.attributes?.refusal;
+      if (refusal && (status === "hold_rejected" || status === "stop_soon")) {
+        row(
+          "warn",
+          t(lang, product),
+          `${this.stateText(`${product}_status`) ?? status}: ${careLabel(lang, "refusal", refusal.reason || "rejected")}`,
+        );
+      }
+    }
+
+    for (const probe of ["ph", "orp"] as const) {
+      const state = this.entity(`${probe}_probe_decalibrated`);
+      if (state?.state !== "on") continue;
+      const acknowledged = state.attributes.acknowledged === true;
+      row(
+        acknowledged ? "warn" : "bad",
+        t(lang, probe === "ph" ? "probe_ph" : "probe_orp"),
+        t(lang, acknowledged ? "probe_acknowledged" : "probe_decalibrated"),
+      );
+    }
+
+    if (this.entity("frost_protection")?.state === "on") {
+      row("accent", t(lang, "frost"), t(lang, "frost_on"));
+    }
+
+    const shock = this.entity("shock");
+    if (shock && ["pending", "dosing", "active"].includes(shock.state)) {
+      row("accent", t(lang, "shock"), careLabel(lang, "shock", shock.state));
+    }
+
+    const index = this.entity("langelier_index");
+    const lsi = this.value("langelier_index");
+    if (index && lsi !== null) {
+      const state = String(index.attributes.state || "unknown");
+      const cls = state === "balanced" ? "ok" : state.startsWith("slightly") ? "warn" : "bad";
+      const sign = lsi > 0 ? "+" : lsi < 0 ? "−" : "";
+      row(
+        cls,
+        t(lang, "balance"),
+        `${t(lang, "lsi", { value: sign + num(lang, Math.abs(lsi), 2) })} · ${careLabel(lang, "balance", state)}`,
+        index.attributes.advice
+          ? html`<span class="muted"> · ${index.attributes.advice}</span>`
+          : nothing,
+      );
+    }
+    const chlorine = this.entity("min_free_chlorine");
+    if (chlorine?.attributes.high === true) {
+      row(
+        "warn",
+        "CYA",
+        t(lang, "cya_high", {
+          cya: num(lang, Number(chlorine.attributes.cyanuric_acid), 0),
+          min: num(lang, this.value("min_free_chlorine"), 1),
+        }),
+      );
+    }
+
+    const filter = this.entity("filter_state");
+    if (filter && filter.state !== "unavailable" && filter.state !== "unknown") {
+      const cls =
+        filter.state === "ok"
+          ? "ok"
+          : filter.state === "learning"
+            ? "accent"
+            : filter.state === "getting_dirty"
+              ? "warn"
+              : "bad";
+      const parts: string[] = [careLabel(lang, "filter", filter.state)];
+      const hours = this.value("filter_hours");
+      if (hours !== null) parts.push(t(lang, "filter_since", { hours: num(lang, hours, 0) }));
+      const deviation = this.value("pump_power_deviation");
+      if (deviation !== null) {
+        parts.push(
+          t(lang, "filter_deviation", {
+            percent: (deviation > 0 ? "+" : deviation < 0 ? "−" : "") + num(lang, Math.abs(deviation), 0),
+          }),
+        );
+      }
+      row(cls, t(lang, "filter"), parts.join(" · "));
+    }
+
+    const tablets = this.entity("tablets");
+    const count = this.value("tablets");
+    if (tablets && count !== null && count > 0) {
+      row(
+        "accent",
+        t(lang, "tablets"),
+        t(lang, "tablets_left", {
+          count: num(lang, count, count % 1 ? 1 : 0),
+          days: num(lang, Number(tablets.attributes.days_left), 1),
+        }),
+      );
+    }
+
+    const suggestions = this.entity("manual_suggestion")?.attributes?.suggestions;
+    for (const suggestion of Array.isArray(suggestions) ? suggestions : []) {
+      if (suggestion?.text) row("warn", t(lang, "by_hand"), String(suggestion.text));
+    }
+
+    if (!rows.length) return nothing;
+    return html`<div class="panel probes care">${rows}</div>`;
   }
 
   private _renderExplanation(): TemplateResult | typeof nothing {

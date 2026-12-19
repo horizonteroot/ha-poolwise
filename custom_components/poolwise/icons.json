@@ -199,6 +199,48 @@
       },
       "chlorine_suggested_dose": {
         "default": "mdi:beaker-plus-outline"
+      },
+      "coordination": {
+        "default": "mdi:handshake-outline"
+      },
+      "langelier_index": {
+        "default": "mdi:scale-balance"
+      },
+      "min_free_chlorine": {
+        "default": "mdi:flask-outline"
+      },
+      "filter_state": {
+        "default": "mdi:air-filter"
+      },
+      "filter_hours": {
+        "default": "mdi:timer-sand"
+      },
+      "filter_days_since_cleaning": {
+        "default": "mdi:calendar-clock"
+      },
+      "pump_power_normalised": {
+        "default": "mdi:flash"
+      },
+      "pump_power_baseline": {
+        "default": "mdi:flash-outline"
+      },
+      "pump_power_deviation": {
+        "default": "mdi:chart-bell-curve"
+      },
+      "tablets": {
+        "default": "mdi:pill"
+      },
+      "shock": {
+        "default": "mdi:lightning-bolt"
+      },
+      "manual_suggestion": {
+        "default": "mdi:hand-water"
+      },
+      "acid_best_time": {
+        "default": "mdi:clock-star-four-points-outline"
+      },
+      "chlorine_best_time": {
+        "default": "mdi:clock-star-four-points-outline"
       }
     },
     "binary_sensor": {
@@ -243,6 +285,18 @@
       },
       "chlorine_blocked": {
         "default": "mdi:flask-off-outline"
+      },
+      "safe_to_swim": {
+        "default": "mdi:swim"
+      },
+      "frost_protection": {
+        "default": "mdi:snowflake-alert"
+      },
+      "safety_stop": {
+        "default": "mdi:pump-off"
+      },
+      "filter_needs_cleaning": {
+        "default": "mdi:air-filter"
       }
     },
     "button": {
@@ -284,6 +338,27 @@
       },
       "chlorine_accept_ratio": {
         "default": "mdi:check-decagram-outline"
+      },
+      "filter_cleaned": {
+        "default": "mdi:air-filter"
+      },
+      "tablets_removed": {
+        "default": "mdi:pill-off"
+      },
+      "acknowledge_safety_stop": {
+        "default": "mdi:check-circle-outline"
+      },
+      "ph_acknowledge_probe": {
+        "default": "mdi:check-circle-outline"
+      },
+      "orp_acknowledge_probe": {
+        "default": "mdi:check-circle-outline"
+      },
+      "shock": {
+        "default": "mdi:lightning-bolt"
+      },
+      "cancel_shock": {
+        "default": "mdi:lightning-bolt-outline"
       }
     },
     "number": {
@@ -303,6 +378,12 @@
         "default": "mdi:test-tube"
       },
       "reference_cyanuric_acid": {
+        "default": "mdi:test-tube"
+      },
+      "reference_calcium_hardness": {
+        "default": "mdi:test-tube"
+      },
+      "reference_tds": {
         "default": "mdi:test-tube"
       }
     },
@@ -325,6 +406,9 @@
       },
       "dose_learning_mode": {
         "default": "mdi:school-outline"
+      },
+      "energy_policy": {
+        "default": "mdi:cash-clock"
       }
     },
     "switch": {
@@ -333,6 +417,9 @@
         "state": {
           "on": "mdi:robot-outline"
         }
+      },
+      "automatic_shock": {
+        "default": "mdi:lightning-bolt-circle"
       }
     }
   },
@@ -369,6 +456,18 @@
     },
     "adjust_bottle": {
       "service": "mdi:bottle-tonic-plus-outline"
+    },
+    "log_water_test": {
+      "service": "mdi:test-tube"
+    },
+    "shock": {
+      "service": "mdi:lightning-bolt"
+    },
+    "tablets_removed": {
+      "service": "mdi:pill-off"
+    },
+    "filter_cleaned": {
+      "service": "mdi:air-filter"
     }
   }
 }

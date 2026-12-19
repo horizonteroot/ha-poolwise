@@ -14,11 +14,13 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
+    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
     EntityCategory,
     UnitOfElectricPotential,
     UnitOfIrradiance,
     UnitOfLength,
+    UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
     UnitOfVolume,
@@ -27,6 +29,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .care import BUCKETS, SHOCK_STATES
 from .const import (
     FILTRATION_STATUSES,
     PROBE_ORP,
@@ -35,6 +38,7 @@ from .const import (
     PRODUCT_CHLORINE,
     PRODUCTS,
 )
+from .coordination import STATES as COORDINATION_STATES
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .dosing import DOSE_STATES
 from .entity import (
@@ -47,7 +51,9 @@ from .entity import (
 from .environment import AIR, IRRADIANCE, UV
 from .messages import text
 from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
+from .model.filter_power import FILTER_STATES
 from .model.filtration import FILTRATION_REASONS
+from .model.manual_products import ADVICE_GRANULAR, ADVICE_LIQUID, ADVICE_TABLETS
 from .model.pool import LEVELS, MODE_SMART_SHADOW
 from .model.probes import CONFIDENCES
 
@@ -95,7 +101,139 @@ def _target_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
         "rule_reason": c.target.base_reason if c.target.day else None,
         "urgency_hours_guaranteed": c.target.chemistry_guaranteed,
         "urgency_hours_to_maximum": c.target.chemistry_to_maximum,
+        "turnover_floor_hours": round(c.target.floor, 2),
+        "rain_extra_hours": c.target.rain_extra,
     }
+
+
+SUGGESTION_NONE = "none"
+SUGGESTION_STATES = [SUGGESTION_NONE, ADVICE_TABLETS, ADVICE_GRANULAR, ADVICE_LIQUID]
+
+
+def _coordination_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    return {**c.link.attributes(), "active_request": c.link.active_request()}
+
+
+def _suggestion_state(c: PoolWiseCoordinator) -> str:
+    suggestions = c.care.suggestions
+    return suggestions[0]["kind"] if suggestions else SUGGESTION_NONE
+
+
+def _monitor_value(c: PoolWiseCoordinator, name: str) -> float | None:
+    value = getattr(c.care.monitor, name)
+    return None if value is None else round(float(value), 1)
+
+
+CARE_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
+    PoolWiseSensorDescription(
+        key="coordination",
+        device_class=SensorDeviceClass.ENUM,
+        options=COORDINATION_STATES,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.link.session.state,
+        attributes_fn=_coordination_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="langelier_index",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda c: _rounded(c.care.langelier_index(), 2),
+        attributes_fn=lambda c: c.care.balance_attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="min_free_chlorine",
+        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: round(c.care.min_free_chlorine(), 1),
+        attributes_fn=lambda c: c.care.cya_attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="filter_state",
+        device_class=SensorDeviceClass.ENUM,
+        options=FILTER_STATES,
+        value_fn=lambda c: c.care.filter_state(),
+        attributes_fn=lambda c: c.care.filter_attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="filter_hours",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: round(c.care.filter_hours, 2),
+    ),
+    PoolWiseSensorDescription(
+        key="filter_days_since_cleaning",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _rounded(c.care.days_since_cleaning(), 2),
+    ),
+    PoolWiseSensorDescription(
+        key="pump_power_normalised",
+        device_class=SensorDeviceClass.POWER,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda c: _monitor_value(c, "power"),
+    ),
+    PoolWiseSensorDescription(
+        key="pump_power_baseline",
+        device_class=SensorDeviceClass.POWER,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda c: _monitor_value(c, "baseline"),
+    ),
+    PoolWiseSensorDescription(
+        key="pump_power_deviation",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _monitor_value(c, "deviation"),
+    ),
+    PoolWiseSensorDescription(
+        key="tablets",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda c: (
+            c.care.floater.count if c.care.floater.active(dt_util.utcnow()) else 0
+        ),
+        attributes_fn=lambda c: c.care.tablets_attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="shock",
+        device_class=SensorDeviceClass.ENUM,
+        options=SHOCK_STATES,
+        value_fn=lambda c: c.care.shock_state,
+        attributes_fn=lambda c: c.care.shock_attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="manual_suggestion",
+        device_class=SensorDeviceClass.ENUM,
+        options=SUGGESTION_STATES,
+        value_fn=_suggestion_state,
+        attributes_fn=lambda c: {"suggestions": list(c.care.suggestions)},
+    ),
+    PoolWiseSensorDescription(
+        key="acid_best_time",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(BUCKETS),
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.care.best_dosing(PRODUCT_ACID),
+        attributes_fn=lambda c: c.care.dosing_attributes()[PRODUCT_ACID],
+    ),
+    PoolWiseSensorDescription(
+        key="chlorine_best_time",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(BUCKETS),
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.care.best_dosing(PRODUCT_CHLORINE),
+        attributes_fn=lambda c: c.care.dosing_attributes()[PRODUCT_CHLORINE],
+    ),
+)
 
 
 def _filtered_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
@@ -739,6 +877,7 @@ SENSORS: tuple[PoolWiseSensorDescription, ...] = (
     *_probe_sensors(PROBE_ORP),
     *_bottle_sensors(PRODUCT_ACID),
     *_bottle_sensors(PRODUCT_CHLORINE),
+    *CARE_SENSORS,
 )
 assert len(PRODUCTS) == 2
 

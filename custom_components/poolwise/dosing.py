@@ -55,6 +55,7 @@ from .const import (
     CONF_ACID_MIXING_MINUTES,
     CONF_ALARM_DELAY,
     CONF_CHLORINE_DAILY_LIMIT,
+    CONF_CHLORINE_EVENING,
     CONF_CHLORINE_FIXED_DOSE,
     CONF_CHLORINE_FLOW_RATE,
     CONF_CHLORINE_MAX_DOSE,
@@ -65,6 +66,7 @@ from .const import (
     CONF_DOSE_DURATION_FIELD,
     CONF_DOSE_FRACTION,
     CONF_DOSE_VOLUME_FIELD,
+    CONF_HOLD_MAX,
     CONF_INTERLOCK_ALL_DOSES,
     CONF_LOW_CONFIDENCE_POLICY,
     CONF_MANUAL_DOSE_FLOW_WAIT,
@@ -88,6 +90,7 @@ from .const import (
     CONF_PRODUCT_GAP,
     CONF_PUMP_SWITCH,
     CONF_READING_MAX_AGE,
+    CONF_SCALE_TOLERANCE,
     COUNTER_KEYS,
     DOMAIN,
     DOSE_ACTION_KEYS,
@@ -103,7 +106,7 @@ from .const import (
     STOP_ACTION_KEYS,
 )
 from .inputs import get_state, parse_float, read_bool
-from .messages import number, text
+from .messages import number, refusal_reason, text
 from .model.alerts import Alerts
 from .model.chemistry import (
     ASSESSMENT_EFFECTIVE,
@@ -117,11 +120,17 @@ from .model.chemistry import (
     ORIGIN_AUTO,
     ORIGIN_EXTERNAL,
     ORIGIN_MANUAL,
+    STATUS_HOLD_REJECTED,
     STATUS_LOW_CONFIDENCE,
     STATUS_OFF,
     STATUS_PH_FIRST,
     STATUS_PH_TOO_HIGH,
+    STATUS_SAFETY_STOP,
+    STATUS_SCALE_UNCONFIRMED,
+    STATUS_STOP_SOON,
     STATUS_VERIFYING,
+    STATUS_WAITING_EVENING,
+    STATUS_WAITING_HOLD,
     UNPRIMED_DOSES,
     ChemistryController,
     Context,
@@ -163,6 +172,23 @@ FLOW_TIMEOUT = timedelta(minutes=5)  # longest wait for the pump to be seen on
 WAIT_TICK_SECONDS = 5
 SCALE_MIN_DROP = 20.0  # g; less than this is noise of the scale
 OWN_ORIGINS = (ORIGIN_AUTO, ORIGIN_MANUAL)
+SCALE_LAG = timedelta(seconds=60)  # a scale may report this late
+SCALE_CHECK_SHARE = 0.5  # of the dose, before its weight is looked at
+UNCOUNTED_WINDOW = timedelta(minutes=10)  # the counter may still move
+
+# Cooperative mode: the hold asked for around each dose.
+HOLD_IDS = {PRODUCT_ACID: "dose_acid", PRODUCT_CHLORINE: "dose_chlorine"}
+HOLD_PRODUCTS = {hold_id: product for product, hold_id in HOLD_IDS.items()}
+HOLD_CHECK_MINUTES = 5.0  # of flow after the mixing wait, for the reading
+HOLD_RETRY = timedelta(minutes=10)  # after a refusal
+HOLD_ANSWER_TIMEOUT = timedelta(seconds=60)
+HOLD_QUIET_ENDS = ("released", "completed", "cancelled", "expired")
+LINK_ACCEPTED = "accepted"
+REFUSAL_NO_ANSWER = "no_answer"
+REFUSAL_TOO_SHORT = "too_short"
+REFUSAL_TOO_LONG = "dose_too_long"
+REFUSAL_STOP_NOTICE = "stop_notice"
+SUN_ENTITY = "sun.sun"
 
 DOSE_IDLE = "idle"
 DOSE_DOSING = "dosing"
@@ -244,6 +270,7 @@ class DosingManager:
         self.last_valid: dict[str, tuple[float, datetime]] = {}
         # Interlock: stop sequences in progress and what they found.
         self._stop_timers: dict[str, CALLBACK_TYPE] = {}
+        self._unloaded = False
         self._stop_attempts: dict[str, int] = {}
         self.unconfirmed: dict[str, bool] = dict.fromkeys(PRODUCTS, False)
         # A pump seen dosing without flow was told to stop and has not confirmed yet.
@@ -267,7 +294,15 @@ class DosingManager:
         self._changed = asyncio.Event()
         self._manual_busy: set[str] = set()
         self._scale_before: dict[str, float | None] = {}
+        self._scale_checked: dict[str, datetime] = {}  # doses whose weight was fine
+        self._discarding: set[str] = set()  # pumps being stopped after a discard
+        # What the counter may still add for a dose that was discarded.
+        self._uncounted: dict[str, tuple[datetime, float]] = {}
         self.last_warning: dict[str, dict[str, Any] | None] = dict.fromkeys(PRODUCTS)
+        # Cooperative mode: holds asked for, refusals and the stop announced.
+        self._hold_asked: dict[str, datetime] = {}
+        self.refusals: dict[str, dict[str, Any]] = {}
+        self._stop_at: datetime | None = None
 
     # --- configuration -----------------------------------------------------
     def _entity(self, keys: dict[str, str], product: str) -> str | None:
@@ -418,6 +453,7 @@ class DosingManager:
 
     @callback
     def _cancel_stop_timers(self) -> None:
+        self._unloaded = True
         for cancel in (*self._stop_timers.values(), *self._quiet_timers.values()):
             cancel()
         self._stop_timers.clear()
@@ -559,6 +595,10 @@ class DosingManager:
                 self._coordinator.async_update_listeners()
         self._stop_attempts[product] = attempts + 1
         self._hass.async_create_task(self._async_call_stop(product))
+        if self._unloaded:
+            # The entry is going away (a dose was cut by it): the stop is
+            # asked for, and nothing is left behind to ask again.
+            return
         self._stop_timers[product] = async_call_later(
             self._hass,
             STOP_RETRY_SECONDS,
@@ -849,8 +889,15 @@ class DosingManager:
         self._changed.set()
 
     @callback
-    def on_volume(self, product: str, now: datetime, day: date, volume: float) -> None:
-        """The counter of the controller moved."""
+    def on_volume(self, product: str, now: datetime, day: date, volume: float) -> float:
+        """The counter of the controller moved; returns the volume counted."""
+        ignored = self._take_uncounted(product, now, volume)
+        if ignored > 0:
+            # The pump turned, but the scale said nothing left the bottle.
+            self._give_back(product, day, ignored)
+            volume -= ignored
+            if volume <= 0:
+                return 0.0
         state = self.controller.states[product]
         if state.active is None and state.pending is None:
             # Dosed by something else, with no pump state to tell when.
@@ -858,6 +905,27 @@ class DosingManager:
         self.controller.add_volume(
             product, now, day, volume, self._before(product, now)
         )
+        return volume
+
+    def _give_back(self, product: str, day: date, volume: float) -> None:
+        """A volume the counter added never left the bottle."""
+        bottle = self._coordinator.bottles[product]
+        bottle.discard(day, volume)
+        bottle.consumed_ml = max(bottle.consumed_ml - volume, 0.0)
+        bottle.total_ml = max(bottle.total_ml - volume, 0.0)
+
+    def _take_uncounted(self, product: str, now: datetime, volume: float) -> float:
+        """Part of a counter step that belongs to a dose that was discarded."""
+        found = self._uncounted.get(product)
+        if found is None:
+            return 0.0
+        until, left = found
+        if now > until or left <= 0:
+            self._uncounted.pop(product, None)
+            return 0.0
+        taken = min(left, volume)
+        self._uncounted[product] = (until, left - taken)
+        return taken
 
     @callback
     def _reconcile(self, now: datetime) -> None:
@@ -866,8 +934,10 @@ class DosingManager:
             dose = self.controller.states[product].active
             running = self.peristaltic(product)
             known = self._entity(PUMP_STATE_KEYS, product) is not None
+            if running is not True:
+                self._discarding.discard(product)
             if dose is None:
-                if running is True:
+                if running is True and product not in self._discarding:
                     self._seen_running(product, now)
                 continue
             age = now - dose.started_at
@@ -918,6 +988,8 @@ class DosingManager:
                 ):
                     self._trip(product, now, "dosing_without_flow")
         self._reconcile(now)
+        self._check_scales(now, day)
+        self._release_holds(now)
         for product in PRODUCTS:
             pending = self.controller.states[product].pending
             if pending is not None:
@@ -935,6 +1007,7 @@ class DosingManager:
             verifying=coordinator.probes_verifying(),
             temperature=coordinator.water.value,
             day=day,
+            held=self._held(now),
         )
         result = self.controller.evaluate(now, ctx)
         self.statuses = result.statuses
@@ -944,6 +1017,11 @@ class DosingManager:
             if value is not None:
                 self.last_valid[product] = (value, now)
         for command in result.commands:
+            gate = self._hold_gate(command.product, command.volume_ml, now)
+            if gate is not None:
+                # Not started: the loop proposes it again at the next step.
+                self.statuses[command.product] = gate
+                continue
             self._execute(command, now, own=True)
         for event in result.events:
             self._notify_event(event)
@@ -999,6 +1077,295 @@ class DosingManager:
             _LOGGER.warning("Could not call %s: %s", action, err)
             self._dose_failed(product, dt_util.utcnow())
             self._coordinator.async_evaluate()
+
+    # --- cooperative mode: holds, stop notices, the evening -----------------
+    def _sun_up(self) -> bool | None:
+        sun = self._hass.states.get(SUN_ENTITY)
+        if sun is None:
+            return None
+        return sun.state == "above_horizon"
+
+    def defer_evening(self, product: str, now: datetime) -> bool:
+        """Chlorine waits for the sun to go down: it lasts longer in the water.
+
+        Only with the pump in the hands of the energy coordinator (which can
+        be asked for a run at dusk), never with the water very bad, and not
+        with the saving policy, which asks for no run at all.
+        """
+        if product != PRODUCT_CHLORINE or not self._options.get(CONF_CHLORINE_EVENING):
+            return False
+        link = self._coordinator.link
+        if not link.managed or link.very_bad or not link.allows_requests:
+            return False
+        return self._sun_up() is True
+
+    def evening_due(self, product: str, now: datetime) -> bool:
+        """The chlorine kept for the evening can be given now."""
+        if product != PRODUCT_CHLORINE or not self._options.get(CONF_CHLORINE_EVENING):
+            return False
+        return self._coordinator.link.managed and self._sun_up() is False
+
+    def _refuse(self, product: str, reason: str | None, now: datetime) -> None:
+        self.refusals[product] = {
+            "reason": reason or "rejected",
+            "at": now.isoformat(),
+            "retry_at": (now + HOLD_RETRY).isoformat(),
+        }
+        _LOGGER.info(
+            "The %s dose waits: the hold was not granted (%s)", product, reason
+        )
+
+    def refusal(
+        self, product: str, now: datetime | None = None
+    ) -> dict[str, Any] | None:
+        """The refusal that keeps a product from being dosed now."""
+        found = self.refusals.get(product)
+        if found is None:
+            return None
+        now = now or dt_util.utcnow()
+        if datetime.fromisoformat(found["retry_at"]) <= now:
+            return None
+        return found
+
+    def refusal_text(self, product: str) -> str:
+        """Why a dose was not allowed, in words."""
+        found = self.refusals.get(product) or {}
+        return refusal_reason(self._hass, found.get("reason"))
+
+    def _held(self, now: datetime) -> dict[str, str]:
+        """Products that must not be dosed now, whatever the loop says."""
+        coordinator = self._coordinator
+        link, care = coordinator.link, coordinator.care
+        held: dict[str, str] = {}
+        for product in PRODUCTS:
+            if link.safety is not None:
+                held[product] = STATUS_SAFETY_STOP
+            elif product in care.unconfirmed_scale:
+                held[product] = STATUS_SCALE_UNCONFIRMED
+            elif not link.managed:
+                continue
+            elif (refusal := self.refusal(product, now)) is not None:
+                held[product] = (
+                    STATUS_STOP_SOON
+                    if refusal["reason"] == REFUSAL_STOP_NOTICE
+                    else STATUS_HOLD_REJECTED
+                )
+            elif self.defer_evening(product, now):
+                held[product] = STATUS_WAITING_EVENING
+        return held
+
+    def _hold_gate(
+        self, product: str, volume: float, now: datetime, minutes: int | None = None
+    ) -> str | None:
+        """Ask for the pump not to be stopped during a dose.
+
+        None: the dose may start. Else the status to show while it waits.
+        Outside the cooperative mode nothing is asked for and nothing waits.
+        """
+        link = self._coordinator.link
+        if not link.managed:
+            return None
+        if minutes is None:
+            minutes = self.duration_minutes(product, volume)
+        dose_end = now + timedelta(minutes=minutes)
+        cap = now + timedelta(minutes=float(self._options[CONF_HOLD_MAX]))
+        wanted = min(
+            dose_end
+            + self.controller.mixing(product)
+            + timedelta(minutes=HOLD_CHECK_MINUTES),
+            cap,
+        )
+        hold_id = HOLD_IDS[product]
+        stop_first = self._stop_at is not None and now < self._stop_at < dose_end
+        rejected = STATUS_STOP_SOON if stop_first else STATUS_HOLD_REJECTED
+        if cap < dose_end:
+            # Longer than any hold: it could be cut at any moment.
+            self._refuse(product, REFUSAL_TOO_LONG, now)
+            return rejected
+        hold = link.holds.get(hold_id)
+        if hold is None:
+            self._hold_asked[product] = now
+            before = self.refusals.get(product)
+            hold = link.request_hold(hold_id, wanted, f"dose_{product}")
+            if hold is None:
+                if self.refusals.get(product) is before:
+                    # No answer said why (not sent, session lost).
+                    self._refuse(
+                        product,
+                        REFUSAL_STOP_NOTICE if stop_first else "not_sent",
+                        now,
+                    )
+                elif stop_first:
+                    self.refusals[product]["reason"] = REFUSAL_STOP_NOTICE
+                return rejected
+        if hold.status != LINK_ACCEPTED:
+            asked = self._hold_asked.get(product, now)
+            if now - asked > HOLD_ANSWER_TIMEOUT:
+                link.release_hold(hold_id)
+                self._refuse(product, REFUSAL_NO_ANSWER, now)
+                return rejected
+            return STATUS_WAITING_HOLD
+        until = hold.accepted_until or hold.until
+        if until < dose_end:
+            # Granted, but cut shorter than the dose itself.
+            link.release_hold(hold_id)
+            self._refuse(product, REFUSAL_TOO_SHORT, now)
+            return rejected
+        self.refusals.pop(product, None)
+        return None
+
+    @callback
+    def _release_holds(self, now: datetime) -> None:
+        """A hold ends with its dose: given and checked, failed or stopped."""
+        link = self._coordinator.link
+        for product in PRODUCTS:
+            hold_id = HOLD_IDS[product]
+            if hold_id not in link.holds or product in self._manual_busy:
+                continue
+            state = self.controller.states[product]
+            asked = self._hold_asked.get(product)
+            waiting = asked is not None and now - asked <= HOLD_ANSWER_TIMEOUT
+            if state.active is None and state.pending is None and not waiting:
+                link.release_hold(hold_id)
+
+    @callback
+    def on_stop_notice(self, at: datetime) -> None:
+        """The coordinator will stop the pump at a time."""
+        self._stop_at = at
+        self._changed.set()
+
+    @callback
+    def on_hold_over(self, hold_id: str, status: str, reason: str | None) -> None:
+        """A hold was refused, broken or ended by the coordinator."""
+        product = HOLD_PRODUCTS.get(hold_id)
+        if product is None:
+            return
+        now = dt_util.utcnow()
+        if status != "rejected" and reason in HOLD_QUIET_ENDS:
+            return
+        self._refuse(product, reason, now)
+        if self.controller.states[product].active is not None:
+            # The pump may stop at any moment: do not keep dosing into it.
+            _LOGGER.warning(
+                "The hold of the %s dose was broken (%s): stopping the dose",
+                product,
+                reason,
+            )
+            self._stop_now(product)
+        self._changed.set()
+
+    @callback
+    def _stop_now(self, product: str) -> None:
+        """Start the stop sequence of a peristaltic pump."""
+        self._cancel_quiet(product)
+        self._stop_attempts[product] = 0
+        self._stop_attempt(product)
+
+    @callback
+    def stop_all(self, reason: str) -> None:
+        """Stop both peristaltic pumps now (the filtration pump has no flow)."""
+        for product in PRODUCTS:
+            active = self.controller.states[product].active is not None
+            if active or self.peristaltic(product) is True:
+                _LOGGER.warning("Stopping the %s pump: %s", product, reason)
+                self._stop_now(product)
+                self._coordinator.link.release_hold(HOLD_IDS[product])
+
+    async def async_wait_free(
+        self, product: str, timeout: timedelta = timedelta(hours=2)
+    ) -> None:
+        """Wait until a dose of a product can be started."""
+
+        def _free() -> bool:
+            return not self._manual_busy and not self._busy(product, dt_util.utcnow())
+
+        if not await self._async_wait(_free, dt_util.utcnow() + timeout):
+            raise self._failure("dose_busy")
+
+    # --- doses checked by weight -------------------------------------------
+    @callback
+    def _check_scales(self, now: datetime, day: date) -> None:
+        """A dose whose weight does not leave the bottle is stopped."""
+        coordinator = self._coordinator
+        tolerance = float(self._options[CONF_SCALE_TOLERANCE]) / 100.0
+        for product in PRODUCTS:
+            if self._entity(SCALE_KEYS, product) is None:
+                continue
+            weight = self.scale(product)
+            coordinator.care.scale_missing(product, weight is None)
+            state = self.controller.states[product]
+            dose = state.active or state.pending
+            if (
+                dose is None
+                or dose.origin not in OWN_ORIGINS
+                or not dose.commanded_ml
+                or not dose.duration_minutes
+                or self._scale_checked.get(product) == dose.started_at
+            ):
+                continue
+            before = self._scale_before.get(product)
+            density = coordinator.density(product)
+            if weight is None or before is None or not density:
+                continue
+            # Only a weight the scale reported after the liquid should have
+            # gone says anything: a scale that reports now and then is not
+            # read as "nothing left the bottle".
+            reported = self._scale_reported(product)
+            if reported is None:
+                continue
+            total = timedelta(minutes=float(dose.duration_minutes))
+            if dose.ended_at is not None and reported >= dose.ended_at:
+                share = min((dose.ended_at - dose.started_at) / total, 1.0)
+                final = True
+            else:
+                seen = min(reported, dose.ended_at or reported)
+                share = min((seen - dose.started_at - SCALE_LAG) / total, 1.0)
+                final = False
+                if share < SCALE_CHECK_SHARE:
+                    continue
+            expected = float(dose.commanded_ml) * density * share
+            if expected < 2.0 * SCALE_MIN_DROP:
+                continue  # too little for a scale to tell
+            dropped = before - weight
+            if dropped >= expected * (1.0 - tolerance):
+                if final:
+                    self._scale_checked[product] = dose.started_at
+                continue
+            self._scale_failed(product, expected, dropped, now, day)
+
+    def _scale_reported(self, product: str) -> datetime | None:
+        """When the scale of a product last reported its weight."""
+        state = get_state(self._hass, self._entity(SCALE_KEYS, product))
+        return None if state is None else state.last_reported
+
+    @callback
+    def _scale_failed(
+        self, product: str, expected: float, dropped: float, now: datetime, day: date
+    ) -> None:
+        coordinator = self._coordinator
+        _LOGGER.warning(
+            "The %s bottle lost %.0f g of the %.0f g expected: air in the "
+            "line or an empty bottle; the dose is stopped and not counted",
+            product,
+            dropped,
+            expected,
+        )
+        if self.controller.states[product].active is not None:
+            self._discarding.add(product)
+            self._stop_now(product)
+        state = self.controller.states[product]
+        dose = state.active or state.pending
+        commanded = float(dose.commanded_ml or 0.0) if dose is not None else 0.0
+        counted = self.controller.discard_dose(product, now)
+        if counted > 0:
+            self._give_back(product, day, counted)
+        if commanded > counted:
+            self._uncounted[product] = (
+                now + UNCOUNTED_WINDOW,
+                commanded - counted,
+            )
+        coordinator.link.release_hold(HOLD_IDS[product])
+        coordinator.care.scale_unconfirmed(product, expected, dropped, now)
 
     # --- manual doses ------------------------------------------------------
     def scale(self, product: str) -> float | None:
@@ -1098,6 +1465,7 @@ class DosingManager:
         use_suggested: bool = False,
         half: bool = True,
         duration_min: float | None = None,
+        over_limit: bool = False,
     ) -> dict[str, Any]:
         """Dose by hand, safely: with flow, within the limits, and checked.
 
@@ -1116,8 +1484,10 @@ class DosingManager:
             raise self._refusal("dose_not_configured")
         if coordinator.bottles[product].empty and self.has_bottle(product):
             raise self._refusal("dose_bottle_empty")
-        if state.blocked is not None:
+        if state.blocked is not None or product in coordinator.care.unconfirmed_scale:
             raise self._refusal("dose_blocked")
+        if coordinator.link.safety is not None:
+            raise self._refusal("dose_safety_stop")
         if coordinator.probe_confidence().get(
             product
         ) == CONFIDENCE_LOW or coordinator.probes_verifying().get(product):
@@ -1136,7 +1506,7 @@ class DosingManager:
             raise self._refusal("dose_volume_required")
         elif volume > settings.max_dose:
             raise self._refusal("dose_above_maximum", maximum=f"{settings.max_dose:g}")
-        elif volume > remaining:
+        elif volume > remaining and not over_limit:
             raise self._refusal("dose_daily_limit", remaining=f"{remaining:g}")
         if self._manual_busy or self._busy(product, now):
             raise self._refusal("dose_busy")
@@ -1149,6 +1519,7 @@ class DosingManager:
         self._manual_busy.add(product)
         try:
             await self._async_ensure_flow(product, minutes)
+            await self._async_hold(product, float(volume), minutes)
             now = dt_util.utcnow()
             if self._busy(product, now):
                 raise self._failure("dose_busy")
@@ -1170,6 +1541,10 @@ class DosingManager:
                 and datetime.fromisoformat(trip["at"]) >= started
             ):
                 raise self._failure("dose_interrupted")
+            if product in coordinator.care.unconfirmed_scale:
+                raise self._failure("dose_scale_unconfirmed")
+            if coordinator.link.safety is not None:
+                raise self._failure("dose_safety_stop")
             dose = state.pending
             if dose is None or dose.started_at != started:
                 raise self._failure("dose_not_started")
@@ -1181,6 +1556,29 @@ class DosingManager:
             }
         finally:
             self._manual_busy.discard(product)
+
+    async def _async_hold(self, product: str, volume: float, minutes: int) -> None:
+        """In the cooperative mode a dose by hand waits for its hold too."""
+        link = self._coordinator.link
+        if not link.managed:
+            return
+        # Asking by hand is asking again: an old refusal does not count.
+        self.refusals.pop(product, None)
+        hold_id = HOLD_IDS[product]
+        gate = self._hold_gate(product, volume, dt_util.utcnow(), minutes)
+        if gate == STATUS_WAITING_HOLD:
+
+            def _answered() -> bool:
+                hold = link.holds.get(hold_id)
+                return hold is None or hold.status == LINK_ACCEPTED
+
+            await self._async_wait(_answered, dt_util.utcnow() + HOLD_ANSWER_TIMEOUT)
+            gate = self._hold_gate(product, volume, dt_util.utcnow(), minutes)
+            if gate == STATUS_WAITING_HOLD:
+                link.release_hold(hold_id)
+                self._refuse(product, REFUSAL_NO_ANSWER, dt_util.utcnow())
+        if gate is not None:
+            raise self._failure("dose_hold_rejected", reason=self.refusal_text(product))
 
     async def _async_ensure_flow(self, product: str, minutes: int) -> None:
         """Make the water flow, and wait until it has for long enough."""
@@ -1260,6 +1658,7 @@ class DosingManager:
             "remaining_minutes": None,
             "last_dose": state.last_dose,
             "warning": self.last_warning[product],
+            "refusal": self.refusal(product),
         }
         if dose is None or self.dose_state(product) == DOSE_IDLE:
             return attributes
@@ -1318,6 +1717,8 @@ class DosingManager:
                 continue
             if state.blocked or self._coordinator.bottles[product].empty:
                 continue
+            if self.defer_evening(product, now):
+                continue  # kept for the evening: no hours are asked for it now
             settings = self.controller.settings[product]
             if self.controller.remaining_today(product) < settings.min_dose:
                 continue

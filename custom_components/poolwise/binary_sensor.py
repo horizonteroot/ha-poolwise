@@ -14,17 +14,27 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import PRODUCT_ACID, PRODUCT_CHLORINE
+from .const import PROBE_ORP, PROBE_PH, PRODUCT_ACID, PRODUCT_CHLORINE
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import (
     DEVICE_ACID_TANK,
     DEVICE_CHLORINE_TANK,
     DEVICE_MAIN,
+    DEVICE_ORP_PROBE,
+    DEVICE_PH_PROBE,
     PoolWiseEntity,
     unwanted_keys,
 )
 
 PARALLEL_UPDATES = 0
+
+
+def _blocked(coordinator: PoolWiseCoordinator, product: str) -> str | None:
+    """Why a product is not dosed until somebody looks at it."""
+    blocked = coordinator.dosing.controller.states[product].blocked
+    if blocked is None and product in coordinator.care.unconfirmed_scale:
+        return "scale_unconfirmed"
+    return blocked
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -91,20 +101,14 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
     PoolWiseBinarySensorDescription(
         key="acid_blocked",
         device_class=BinarySensorDeviceClass.PROBLEM,
-        value_fn=lambda c: c.dosing.controller.states[PRODUCT_ACID].blocked is not None,
-        attributes_fn=lambda c: {
-            "reason": c.dosing.controller.states[PRODUCT_ACID].blocked
-        },
+        value_fn=lambda c: _blocked(c, PRODUCT_ACID) is not None,
+        attributes_fn=lambda c: {"reason": _blocked(c, PRODUCT_ACID)},
     ),
     PoolWiseBinarySensorDescription(
         key="chlorine_blocked",
         device_class=BinarySensorDeviceClass.PROBLEM,
-        value_fn=lambda c: (
-            c.dosing.controller.states[PRODUCT_CHLORINE].blocked is not None
-        ),
-        attributes_fn=lambda c: {
-            "reason": c.dosing.controller.states[PRODUCT_CHLORINE].blocked
-        },
+        value_fn=lambda c: _blocked(c, PRODUCT_CHLORINE) is not None,
+        attributes_fn=lambda c: {"reason": _blocked(c, PRODUCT_CHLORINE)},
     ),
     PoolWiseBinarySensorDescription(
         key="acid_bottle_low",
@@ -119,6 +123,48 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda c: c.bottle_low(PRODUCT_CHLORINE),
         attributes_fn=lambda c: _low_attributes(c, PRODUCT_CHLORINE),
+    ),
+    PoolWiseBinarySensorDescription(
+        key="safe_to_swim",
+        value_fn=lambda c: c.care.safe_to_swim,
+        attributes_fn=lambda c: c.care.swim_attributes(),
+    ),
+    PoolWiseBinarySensorDescription(
+        key="ph_probe_decalibrated",
+        device=DEVICE_PH_PROBE,
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: PROBE_PH in c.care.incidents,
+        attributes_fn=lambda c: c.care.probe_attributes(PROBE_PH),
+    ),
+    PoolWiseBinarySensorDescription(
+        key="orp_probe_decalibrated",
+        device=DEVICE_ORP_PROBE,
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: PROBE_ORP in c.care.incidents,
+        attributes_fn=lambda c: c.care.probe_attributes(PROBE_ORP),
+    ),
+    PoolWiseBinarySensorDescription(
+        key="frost_protection",
+        device_class=BinarySensorDeviceClass.COLD,
+        value_fn=lambda c: c.care.frost_active,
+        attributes_fn=lambda c: {"air_temperature": c.care.air_temperature()},
+    ),
+    PoolWiseBinarySensorDescription(
+        key="safety_stop",
+        device_class=BinarySensorDeviceClass.SAFETY,
+        value_fn=lambda c: c.link.safety is not None,
+        attributes_fn=lambda c: {
+            "reason": c.link.safety,
+            "stopped_by": (
+                "solarsplit" if c.link.safety_status == "accepted" else "poolwise"
+            ),
+        },
+    ),
+    PoolWiseBinarySensorDescription(
+        key="filter_needs_cleaning",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda c: c.care.filter_state() in ("clogged", "no_flow"),
+        attributes_fn=lambda c: c.care.filter_attributes(),
     ),
 )
 

@@ -104,6 +104,19 @@ async def test_every_entity_has_a_translated_name(
     hass: HomeAssistant, mock_entry: MockConfigEntry
 ) -> None:
     set_sources(hass)
+    # Entities that only exist with their option set.
+    mock_entry = MockConfigEntry(
+        domain=mock_entry.domain,
+        title=mock_entry.title,
+        version=mock_entry.version,
+        minor_version=mock_entry.minor_version,
+        data=dict(mock_entry.data),
+        options={
+            **mock_entry.options,
+            "pump_power_sensor": "sensor.pool_pump_power",
+            "frost_protection": True,
+        },
+    )
     await setup_entry(hass, mock_entry)
     names = build("en")["entity"]
     registry = er.async_get(hass)

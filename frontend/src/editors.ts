@@ -15,6 +15,7 @@ const STATUS_SECTIONS = [
   "show_timeline",
   "show_bottles",
   "show_probes",
+  "show_care",
   "show_explanation",
   "show_weather",
   "show_pump_button",

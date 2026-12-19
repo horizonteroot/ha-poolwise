@@ -7,6 +7,106 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
+PoolWise can now talk to SolarSplit through its coordination protocol and
+ask for the pump when a dose, a reading or the frost cannot wait, and it
+takes care of more of the pool: water balance, probes that drift, the
+filter, frost, shock chlorination and chlorine added by hand.
+
+### When updating
+
+- **Nothing changes until you turn something on.** Cooperative mode, frost
+  protection and the automatic shock are off by default, and without them
+  PoolWise works with SolarSplit through its entities exactly as in 0.7.5.
+- **To use cooperative mode** you need SolarSplit 0.13.0 or later: turn on
+  *Cooperative mode* in SolarSplit, and here in *Configure → Energy
+  coordination (SolarSplit)*. Keep the entities of the pump's load set in
+  SolarSplit: they are used whenever the session is not cooperative.
+- **With a pump flow set**, the guaranteed hours can rise: they no longer go
+  below one full turnover of the water a day (reason `turnover`). Set
+  *Minimum turnovers a day* to 0 in *Configure → Good practice* to keep the
+  hours of the rule alone.
+- **With a scale under a bottle**, a dose that does not leave the bottle is
+  now stopped, not counted, and the product is blocked until *Resume* is
+  pressed. Raise *Scale tolerance* if your scale is slow or coarse.
+- The status card gets a *Pool care* block; `show_care: false` hides it.
+- New entities appear on the device. Those that need an optional source
+  (pump power, air temperature, a chlorine pump) only exist with it.
+
+### Added
+
+- **Cooperative mode with SolarSplit** (off by default), as a participant
+  of the SolarSplit coordination protocol with the profile of a relay load:
+  hello, heartbeat and bye, the states `independent`, `proposed`,
+  `cooperative` and `degraded`, a repair notice when it is available and
+  one when no protocol version is shared, and `sensor.poolwise_coordination`.
+  [docs/coordination-protocol.md](docs/coordination-protocol.md) is the same
+  file as in SolarSplit and TankWise.
+- In a cooperative session PoolWise sends the need of the day and its
+  urgency (kind `water_quality` or `frost`) as messages, and asks for the
+  pump with a reason: Boost, a dose by hand with the pump stopped, a fresh
+  reading after 12 hours without one, a shock and frost. It never touches
+  the pump nor the *Manage* switch; cancelling Boost cancels its request.
+- **Holds for the doses**: when a dose starts PoolWise asks SolarSplit not
+  to stop the pump for the dose, its mixing wait and the check reading, up
+  to *Longest hold for a dose* (60 min). A dose that could not end before an
+  announced stop is not started. A request refused or a hold broken means no
+  dose, and the reason is in the explanation, in the `refusal` attribute of
+  `sensor.poolwise_<product>_dose` and on the card.
+- **Chlorine at dusk** (cooperative mode, on by default): the automatic
+  chlorine waits for the sun to go down, and asks for a pump run then if
+  none is planned.
+- **Energy policy** (`select.poolwise_energy_policy`): *Automatic*, *Quality
+  first* or *Saving*, with the thresholds of "very bad water" (pH above 7.8
+  or ORP below the range, by default).
+- **A scale confirms each dose** (optional): weight against volume ×
+  density, with a tolerance; and what is left in the bottle from the weight,
+  with the empty weight of the bottle set.
+- **Probes that are not trusted**: a binary sensor per probe, a notice that
+  says which probe, why and what to do, a reminder every 24 hours, an
+  *Acknowledge* button to dose anyway, and a weekly reminder to compare with
+  a test kit.
+- **Minimum recirculation**: with a pump flow, at least one turnover a day.
+- **Frost protection** (off by default): the pump runs below 3 °C of air,
+  with hysteresis; a run request with the reason `frost` in cooperative
+  mode, its own switch otherwise.
+- **Water test and balance**: `poolwise.log_water_test`, the Langelier index
+  (target −0.3 to +0.3, a warning outside ±0.5), the free chlorine the
+  stabiliser asks for and a warning above 50 ppm of cyanuric acid, numbers
+  for calcium hardness and dissolved solids, and a reminder to test every
+  14 days.
+- **Shock chlorination**: `poolwise.shock`, its buttons and sensor, and an
+  optional automatic mode after heavy rain, many bathers, a heat wave or a
+  low ORP that lasts; with the pH in range first, at night, and never over
+  the daily limit unless confirmed.
+- **Safe to swim** binary sensor, with its reasons.
+- **Heavy rain**: more hours that day and a fresh pH and ORP reading.
+- **The filter**: hours since it was cleaned, a *Filter cleaned* button, a
+  reminder every 40 hours of pump or by pressure; and, with a power sensor
+  on the pump, the clogging of the filter (a drop of 8 % against the
+  clean-filter power), a mechanical problem (a rise of 12 %) and **a pump
+  that moves no water** (under 40 % or 50 W), which stops the peristaltic
+  pumps and the pump at once until it is acknowledged.
+- **Chlorine added by hand**: tablets and granules in
+  `poolwise.log_manual_dose`, the tablets in the floater and when to
+  replenish them, suggestions with the amount, no stabilised chlorine above
+  the cyanuric acid limit, and their effect on the stabiliser and the
+  hardness in the model.
+- `sensor.poolwise_<product>_best_time`: the part of the day in which the
+  doses of each product work best, from the doses checked.
+- The status card shows all of it in a *Pool care* block.
+
+### Changed
+
+- `binary_sensor.poolwise_<product>_blocked` is also on, with the reason
+  `scale_unconfirmed`, while a dose the scale did not confirm waits for
+  *Resume*.
+- A dose by hand that is cut because the pump was stopped for safety ends
+  with an error that says so.
+- The days with chlorine added by hand are left out of the learned chlorine
+  demand.
+
 ## [0.7.5] - 2026-12-17
 
 The chemistry urgency no longer asks for guaranteed hours that cannot be

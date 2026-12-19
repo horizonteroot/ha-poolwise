@@ -106,6 +106,38 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
         device=DEVICE_CHLORINE_TANK,
         press_fn=lambda c: c.async_new_bottle(PRODUCT_CHLORINE),
     ),
+    PoolWiseButtonDescription(
+        key="filter_cleaned",
+        press_fn=lambda c: c.care.async_filter_cleaned(),
+    ),
+    PoolWiseButtonDescription(
+        key="tablets_removed",
+        press_fn=lambda c: c.care.async_tablets_removed(),
+    ),
+    PoolWiseButtonDescription(
+        key="acknowledge_safety_stop",
+        press_fn=lambda c: c.care.async_acknowledge_stop(),
+    ),
+    PoolWiseButtonDescription(
+        key="ph_acknowledge_probe",
+        device=DEVICE_PH_PROBE,
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.care.async_acknowledge_probe(PROBE_PH),
+    ),
+    PoolWiseButtonDescription(
+        key="orp_acknowledge_probe",
+        device=DEVICE_ORP_PROBE,
+        entity_category=EntityCategory.CONFIG,
+        press_fn=lambda c: c.care.async_acknowledge_probe(PROBE_ORP),
+    ),
+    PoolWiseButtonDescription(
+        key="shock",
+        press_fn=lambda c: c.care.async_shock(),
+    ),
+    PoolWiseButtonDescription(
+        key="cancel_shock",
+        press_fn=lambda c: c.care.async_cancel_shock(),
+    ),
 )
 
 

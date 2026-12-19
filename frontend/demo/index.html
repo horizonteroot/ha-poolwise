@@ -145,6 +145,7 @@
         if (params.get("anim")) status.dosing_animation = params.get("anim");
         if (params.get("force") === "1") status.force_animation = true;
         if (params.get("show_weather") === "false") status.show_weather = false;
+        if (params.get("show_care") === "false") status.show_care = false;
         if (params.get("pump_button") === "false") status.show_pump_button = false;
         if (view !== "charts" && view !== "editor") add("poolwise-card", status);
         if (view !== "status" && view !== "editor") {
@@ -254,6 +255,7 @@
               flags: texts(root, ".flag"),
               sub: texts(root, ".sub").join(" | "),
               chips: texts(root, ".chip"),
+              care: texts(root, ".care-row"),
               status: texts(root, ".gauge-status"),
               charts: root.querySelectorAll(".chart svg").length,
               labels: texts(root, ".field > span"),

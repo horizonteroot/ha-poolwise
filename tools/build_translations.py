@@ -131,7 +131,12 @@ def build(language: str) -> dict[str, Any]:
 
 
 def _issue(spec: dict[str, Any], index: int) -> dict[str, Any]:
-    """A repair issue with its fix flow."""
+    """A repair issue with its fix flow, or one that only tells."""
+    if "steps" not in spec:
+        return {
+            "title": spec["title"][index],
+            "description": spec["description"][index],
+        }
     steps: dict[str, Any] = {}
     for step_id, step in spec["steps"].items():
         if "fields" in step:

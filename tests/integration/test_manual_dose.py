@@ -262,11 +262,19 @@ class TestNoResponse:
         doser: FakeDoser,
     ) -> None:
         notifications = async_mock_service(hass, "notify", "phone")
-        await self._dose(hass, mock_entry, freezer, doser, weight_after="21.40")
-        assert _sensor(hass, "acid_dose").attributes["warning"]["left_the_bottle"] is (
-            False
-        )
-        assert "nothing left the bottle" in notifications[0].data["message"]
+        # The scale reports during the dose and the bottle weighs the same:
+        # the dose is stopped, not counted, and the product is blocked.
+        with pytest.raises(HomeAssistantError, match="did not leave the bottle"):
+            await self._dose(hass, mock_entry, freezer, doser, weight_after="21.40")
+        coordinator = mock_entry.runtime_data
+        assert "acid" in coordinator.care.unconfirmed_scale
+        assert coordinator.dosing.controller.states["acid"].dosed_today == 0
+        assert coordinator.bottles["acid"].consumed_ml == 0
+        assert "air in the line" in notifications[0].data["message"]
+        with pytest.raises(ServiceValidationError):
+            await coordinator.dosing.async_manual_dose("acid", 100)
+        await coordinator.async_resume("acid")
+        assert "acid" not in coordinator.care.unconfirmed_scale
 
     async def test_the_scale_says_the_liquid_left(
         self,

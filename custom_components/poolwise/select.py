@@ -13,12 +13,14 @@ from .const import (
     SETTING_ACID_MODE,
     SETTING_CHLORINE_MODE,
     SETTING_DOSE_LEARNING_MODE,
+    SETTING_ENERGY_POLICY,
     SETTING_ENVIRONMENT_MODE,
     SETTING_FILTRATION_MODE,
 )
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, PoolWiseEntity, unwanted_keys
 from .model.chemistry import MODES
+from .model.energy_policy import POLICIES
 from .model.pool import FILTRATION_MODES
 from .model.response import LEARNING_MODES
 from .smart import ENVIRONMENT_MODES
@@ -35,6 +37,12 @@ class PoolWiseSelectDescription(SelectEntityDescription):
 
 
 SELECTS: tuple[PoolWiseSelectDescription, ...] = (
+    PoolWiseSelectDescription(
+        key="energy_policy",
+        setting=SETTING_ENERGY_POLICY,
+        options=POLICIES,
+        entity_category=EntityCategory.CONFIG,
+    ),
     PoolWiseSelectDescription(
         key="filtration_mode",
         setting=SETTING_FILTRATION_MODE,

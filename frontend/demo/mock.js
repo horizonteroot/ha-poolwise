@@ -58,6 +58,11 @@ const bottles = params.get("bottles") || "full";
 // suggest: on (default) | unknown | absent. The suggested chlorine dose of a
 // pool whose chlorine is dosed by hand.
 const suggest = params.get("suggest") || "on";
+// care: on (default: all is well, cooperative with SolarSplit) | issues (a
+// request refused, a dose the scale did not confirm, a probe not trusted,
+// the filter clogged, tablets and something to add by hand) | none (an
+// integration older than the pool care sensors).
+const care = params.get("care") || "on";
 // ratio: on (default) | none (an integration without the response sensors).
 const ratio = params.get("ratio") || "on";
 
@@ -78,11 +83,24 @@ const KEYS = {
     ...(ratio === "none" ? [] : ["acid_response", "chlorine_response"]),
     ...(sky === "none" || sky === "legacy" ? [] : ["air_temperature", "uv_index"]),
     ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose`),
+    ...(care === "none"
+      ? []
+      : [
+          "coordination", "langelier_index", "min_free_chlorine", "filter_state",
+          "filter_hours", "pump_power_deviation", "tablets", "shock",
+          "manual_suggestion",
+        ]),
   ],
   binary_sensor: [
     "pump_running", "urgency", "boost_active", "interlock_alarm", "ph_alarm",
     "orp_alarm", "acid_blocked", "chlorine_blocked", "acid_bottle_low",
     "chlorine_bottle_low",
+    ...(care === "none"
+      ? []
+      : [
+          "safe_to_swim", "safety_stop", "ph_probe_decalibrated",
+          "orp_probe_decalibrated", "frost_protection",
+        ]),
   ],
   button: ["boost", "cancel_boost", ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose_suggested`)],
   number: ["boost_duration"],
@@ -108,7 +126,7 @@ const SOURCES = {
 const config = {
   entry_id: "demo",
   title: "PoolWise",
-  version: "0.7.1",
+  version: "0.8.0",
   entities,
   sources: SOURCES,
   settings: {
@@ -213,6 +231,50 @@ const STATES = {
   acid_dose_suggested: ["unknown", {}],
   chlorine_dose_suggested: ["unknown", {}],
 };
+
+const careIssues = care === "issues";
+const CARE_STATES = {
+  safe_to_swim: [careIssues ? "off" : "on", { reasons: careIssues ? ["recent_dose", "ph_out_of_range"] : [], wait_minutes: 30 }],
+  safety_stop: ["off", { reason: null, stopped_by: "solarsplit" }],
+  coordination: ["cooperative", {
+    managed: true,
+    unmanaged_reason: null,
+    active_request: careIssues ? null : { kind: "hold", id: "dose_acid", reason: "dose_acid", status: "accepted", until: at(14.4) },
+    last_result: careIssues
+      ? { request: "run_request", id: "boost", what: "boost", status: "rejected", reason: "water_heater_priority", at: at(13.2) }
+      : null,
+    energy_policy: "automatic",
+    grid_policy: "cheapest",
+  }],
+  ph_probe_decalibrated: ["off", { reasons: [], acknowledged: false }],
+  orp_probe_decalibrated: [careIssues ? "on" : "off", { reasons: careIssues ? ["reference"] : [], acknowledged: false }],
+  frost_protection: ["off", {}],
+  shock: ["idle", {}],
+  langelier_index: [careIssues ? "-0.62" : "-0.12", {
+    state: careIssues ? "corrosive" : "balanced", ph: 7.42, total_alkalinity: careIssues ? 50 : 110,
+    calcium_hardness: 250, cyanuric_acid: 30, target_low: -0.3, target_high: 0.3,
+    advice: careIssues ? (spanish ? "sube la alcalinidad" : "raise the alkalinity") : null,
+  }],
+  min_free_chlorine: [careIssues ? "6" : "2.3", { cyanuric_acid: careIssues ? 80 : 30, high: careIssues, limit: 50, unit_of_measurement: "ppm" }],
+  filter_state: [careIssues ? "clogged" : "ok", { hours_since_cleaning: careIssues ? 44 : 12 }],
+  filter_hours: [careIssues ? "44" : "12", { unit_of_measurement: "h" }],
+  pump_power_deviation: [careIssues ? "-11" : "-1", { unit_of_measurement: "%" }],
+  tablets: [careIssues ? "2" : "0", { product_type: "trichlor", days_left: careIssues ? 3.5 : null }],
+  manual_suggestion: [careIssues ? "granular" : "none", {
+    suggestions: careIssues
+      ? [{
+          kind: "granular", reason: "orp_low", product_type: "dichlor", amount: 120, unit: "g",
+          text: spanish
+            ? "Echa 120 g de dicloro granulado (sube el cloro libre unos 1,5 ppm) y espera 1 h antes de bañarte."
+            : "Add 120 g of granular dichlor (raises the free chlorine by about 1.5 ppm) and wait 1 h before swimming.",
+        }]
+      : [],
+  }],
+};
+Object.assign(STATES, CARE_STATES);
+if (careIssues) {
+  STATES.chlorine_status = ["scale_unconfirmed", { mode: "automatic", proposed_dose: 0 }];
+}
 
 const states = {};
 for (const [key, [state, attributes]] of Object.entries(STATES)) {
@@ -361,13 +423,13 @@ const STATE_TEXT = {
     running: "Filtering", pending: "Pending", done: "Done", boost: "Boost",
     guaranteed_done: "Guaranteed hours done", dosing: "Dosing", in_band: "In band",
     high: "High", medium: "Medium", low: "Low", pump_off: "Waiting for the pump",
-    waiting_flow: "Waiting for flow", in_range: "Fine", would_dose: "Would dose (shadow)",
+    waiting_flow: "Waiting for flow", scale_unconfirmed: "Dose not confirmed by the scale", in_range: "Fine", would_dose: "Would dose (shadow)",
   },
   es: {
     running: "Filtrando", pending: "Pendiente", done: "Hecho", boost: "Boost",
     guaranteed_done: "Horas garantizadas hechas", dosing: "Dosificando", in_band: "En banda",
     high: "Alta", medium: "Media", low: "Baja", pump_off: "Esperando a la bomba",
-    waiting_flow: "Esperando caudal", in_range: "Correcto", would_dose: "Dosificaría (sombra)",
+    waiting_flow: "Esperando caudal", scale_unconfirmed: "Dosis no confirmada por la báscula", in_range: "Correcto", would_dose: "Dosificaría (sombra)",
   },
 };
 

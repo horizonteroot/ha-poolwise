@@ -22,6 +22,8 @@ REASON_FALLBACK = "fallback"
 REASON_AWAY = "away"
 REASON_SMART = "smart"
 REASON_CHEMISTRY = "chemistry"
+REASON_TURNOVER = "turnover"
+REASON_RAIN = "rain"
 
 FILTRATION_REASONS = [
     REASON_TEMPERATURE,
@@ -32,6 +34,8 @@ FILTRATION_REASONS = [
     REASON_AWAY,
     REASON_SMART,
     REASON_CHEMISTRY,
+    REASON_TURNOVER,
+    REASON_RAIN,
 ]
 
 HOURS_STEP = 0.5
@@ -61,6 +65,11 @@ class FiltrationSettings:
     chemistry_grid: bool = True
     # The smart mode never proposes less than this share of the basic rule.
     smart_min_share: float = 0.5
+
+
+def round_up_hours(hours: float) -> float:
+    """Round up to the step of the hours: a floor is never rounded below."""
+    return math.ceil(hours / HOURS_STEP - 1e-9) * HOURS_STEP
 
 
 def round_hours(hours: float) -> float:
@@ -167,6 +176,10 @@ class DailyTarget:
     chemistry_fit: float = 0.0
     base: float = 0.0  # hours before the chemistry extra
     base_reason: str = REASON_FALLBACK
+    # Hours of one full turnover of the water (times the turnovers wanted a
+    # day): the guaranteed hours never go below them. 0: no floor.
+    floor: float = 0.0
+    rain_extra: float = 0.0  # hours added after a heavy rain
 
     @property
     def chemistry_guaranteed(self) -> float:
@@ -204,8 +217,14 @@ class DailyTarget:
         away: bool,
         settings: FiltrationSettings,
         smart_hours: float | None = None,
+        floor: float = 0.0,
+        rain_extra: float = 0.0,
     ) -> None:
         """Compute and freeze the hours of ``day``.
+
+        ``floor`` are the hours the water needs for the turnovers wanted a
+        day: the guaranteed hours never go below it, whatever the rule says.
+        ``rain_extra`` are hours added on top after a heavy rain.
 
         ``temperature`` is None when the last valid reading is too old.
         ``smart_hours`` replaces the basic rule when the smart mode acts; the
@@ -229,6 +248,12 @@ class DailyTarget:
             reason = REASON_SMART
         else:
             base, reason = basic_hours(temperature, settings)
+        self.floor = floor
+        self.rain_extra = rain_extra
+        if floor > base:
+            base, reason = min(round_up_hours(floor), 24.0), REASON_TURNOVER
+        if rain_extra > 0:
+            base, reason = min(base + rain_extra, 24.0), REASON_RAIN
         self.base = base
         self.base_reason = reason
         self._apply(settings)
@@ -239,7 +264,7 @@ class DailyTarget:
         extra = min(self.chemistry_extra, settings.chemistry_max_extra_hours)
         fit = min(self.chemistry_fit, extra) if settings.chemistry_grid else 0.0
         if fit > 0:
-            raised = min(self.base + fit, settings.max_hours)
+            raised = min(self.base + fit, max(settings.max_hours, self.base))
             if raised > guaranteed:
                 guaranteed, reason = raised, REASON_CHEMISTRY
         # What is not guaranteed (it did not fit before the deadline, or the
@@ -343,6 +368,8 @@ class DailyTarget:
             "temperature": self.temperature,
             "away": self.away,
             "smart": self.smart,
+            "floor": self.floor,
+            "rain_extra": self.rain_extra,
             "chemistry_extra": self.chemistry_extra,
             "chemistry_fit": self.chemistry_fit,
             "base": self.base,
@@ -370,6 +397,8 @@ class DailyTarget:
             chemistry_fit=float(data.get("chemistry_fit", max(guaranteed - base, 0.0))),
             base=base,
             base_reason=data.get("base_reason", data.get("reason", REASON_FALLBACK)),
+            floor=float(data.get("floor", 0.0)),
+            rain_extra=float(data.get("rain_extra", 0.0)),
         )
 
 

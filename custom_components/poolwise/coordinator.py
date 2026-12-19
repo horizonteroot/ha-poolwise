@@ -16,7 +16,8 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .boost import BoostManager
+from .boost import RUN_ID as BOOST_RUN_ID, BoostManager
+from .care import CareManager
 from .const import (
     CAPACITY_KEYS,
     CAPACITY_UNIT_KEYS,
@@ -46,8 +47,10 @@ from .const import (
     CONF_MANAGE_SWITCH,
     CONF_MAX_HOURS,
     CONF_MIN_HOURS,
+    CONF_MIN_TURNOVERS,
     CONF_NOTIFY_SERVICE,
     CONF_OCCUPANCY_ENTITY,
+    CONF_ORP_BAND_LOW,
     CONF_PH_SETPOINT,
     CONF_POOL_DEEP_PERCENT,
     CONF_POOL_DEPTH_MAX,
@@ -73,6 +76,8 @@ from .const import (
     CONF_SOLAR_EXTRA_HOURS,
     CONF_TEMPERATURE_MAX_AGE,
     CONF_TEMPERATURE_MIN_RUN,
+    CONF_VERY_BAD_ORP,
+    CONF_VERY_BAD_PH,
     CONF_WATER_TEMPERATURE_SENSOR,
     CONF_WINTER_HOURS,
     CONF_WINTER_TEMPERATURE,
@@ -98,6 +103,8 @@ from .const import (
     PRODUCT_PROBE,
     PRODUCTS,
     PUMP_STATE_KEYS,
+    SCALE_KEYS,
+    SCALE_TARE_KEYS,
     STATUS_BOOST,
     STATUS_DONE,
     STATUS_GUARANTEED_DONE,
@@ -114,7 +121,7 @@ from .inputs import (
     read_temperature,
     read_volume_ml,
 )
-from .messages import number, text
+from .messages import number, refusal_reason, request_reason, text
 from .model.acid import (
     DEFAULT_CYANURIC_ACID,
     DEFAULT_TOTAL_ALKALINITY,
@@ -134,6 +141,7 @@ from .model.chemistry import (
     STATUS_WOULD_DOSE,
 )
 from .model.correction import Correction
+from .model.energy_policy import very_bad
 from .model.filtration import (
     DailyTarget,
     FiltrationSettings,
@@ -143,7 +151,9 @@ from .model.filtration import (
     filtration_day,
 )
 from .model.geometry import PROFILE_SLOPE, PoolGeometry
+from .model.manual_products import MANUAL_PRODUCTS
 from .model.pool import MODE_SMART_SHADOW, MODELS as POOL_MODELS
+from .model.probes import CONFIDENCE_LOW, CONFIDENCE_MEDIUM
 from .model.products import (
     ACID_DEFAULTS,
     CHLORINE_HYPOCHLORITE,
@@ -158,6 +168,7 @@ from .model.products import (
 from .model.volume import LearnedVolume
 from .notifier import Notifier
 from .probe_health import ProbeManager
+from .pump_link import PumpLink
 from .smart import SmartManager
 from .storage import PoolWiseStore, StoredData
 
@@ -322,6 +333,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.acid_product = acid_product_from_options(self.options)
         self.chlorine_product = chlorine_product_from_options(self.options)
         self.learned_volume = LearnedVolume()
+        # The session with the energy coordinator, if there is one: the
+        # boost, the doses and the safety stop go through it.
+        self.link = PumpLink(hass, self)
         self.boost = BoostManager(
             hass,
             self,
@@ -335,6 +349,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.smart = SmartManager(hass, self)
         self.learning = DoseLearning(hass, self)
         self.dosing.controller.sizer = self.learning.sizer
+        self.care = CareManager(hass, self)
+        self._evaluating = False
+        self._soon: asyncio.Handle | None = None
 
         self.pump_running: bool | None = None
         self.pump_running_since: datetime | None = None
@@ -425,6 +442,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.probes.load(data.get("probes"))
         self.smart.load(data.get("smart"))
         self.learning.load(data.get("dose_learning"))
+        self.care.load(data.get("care"))
 
     def _data_to_save(self) -> StoredData:
         return {
@@ -443,11 +461,16 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "probes": self.probes.as_dict(),
             "smart": self.smart.as_dict(),
             "dose_learning": self.learning.as_dict(),
+            "care": self.care.as_dict(),
         }
 
     def _target_settings(self) -> dict[str, Any]:
         """The rules the frozen hours were worked out with."""
-        return {**asdict(self.filtration_settings), "day_start": str(self.day_start)}
+        return {
+            **asdict(self.filtration_settings),
+            "day_start": str(self.day_start),
+            "min_turnovers": float(self.options[CONF_MIN_TURNOVERS]),
+        }
 
     def _schedule_save(self) -> None:
         self.store.async_schedule_save(self._data_to_save)
@@ -463,6 +486,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         # The interlock listens first: it must act before anything else.
         self.dosing.async_start()
         self.probes.async_start()
+        self.link.async_start()
+        self.config_entry.async_on_unload(self._cancel_soon)
         entities = {
             self.pump_running_entity,
             self.options.get(CONF_PUMP_SWITCH),
@@ -492,10 +517,42 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """Evaluate now and tell the entities."""
         if not self._loaded:
             return
+        if self._evaluating:
+            # Asked for from inside an evaluation (an answer of the energy
+            # coordinator that arrived at once): right after this one.
+            self.async_evaluate_soon()
+            return
         self._evaluate(dt_util.utcnow())
         self.async_update_listeners()
 
+    @callback
+    def async_evaluate_soon(self) -> None:
+        """Evaluate at the next turn of the loop, never nested in another."""
+        if self._soon is None:
+            self._soon = self.hass.loop.call_soon(self._evaluate_later)
+
+    @callback
+    def _evaluate_later(self) -> None:
+        self._soon = None
+        self.async_evaluate()
+
+    @callback
+    def _cancel_soon(self) -> None:
+        if self._soon is not None:
+            self._soon.cancel()
+            self._soon = None
+
     def _evaluate(self, now: datetime) -> None:
+        if self._evaluating:
+            self.async_evaluate_soon()
+            return
+        self._evaluating = True
+        try:
+            self._evaluate_step(now)
+        finally:
+            self._evaluating = False
+
+    def _evaluate_step(self, now: datetime) -> None:
         local = dt_util.as_local(now)
         day = filtration_day(local, self.day_start)
         self._update_pump(now)
@@ -507,8 +564,11 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.environment.evaluate(now, local.date())
         self.learning.evaluate(now)
         self.smart.evaluate(now, day)
+        self.care.evaluate(now, local.date())
         self._update_target(now, day, local)
         self._update_urgency(now)
+        self.link.evaluate(now)
+        self.boost.check_link(now)
         self._update_issues()
         self._schedule_save()
 
@@ -518,8 +578,64 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self._update_bottles(now, dt_util.as_local(now).date())
 
     def probe_confidence(self) -> dict[str, str]:
-        """Confidence in the probe of each product."""
-        return self.probes.confidences()
+        """Confidence in the probe of each product.
+
+        A probe that lost its calibration stops its product; once the user
+        has acknowledged the warning the product is dosed again, as with a
+        probe of medium confidence.
+        """
+        confidences = self.probes.confidences()
+        for product, probe in PRODUCT_PROBE.items():
+            if confidences.get(product) == CONFIDENCE_LOW and self.care.acknowledged(
+                probe
+            ):
+                confidences[product] = CONFIDENCE_MEDIUM
+        return confidences
+
+    def water_very_bad(self) -> bool:
+        """Whether the water is bad enough for the pump to run on the grid."""
+        orp_limit = self.options.get(CONF_VERY_BAD_ORP)
+        if orp_limit is None:
+            orp_limit = self.options[CONF_ORP_BAND_LOW]
+        return very_bad(
+            self.care.reading(PRODUCT_ACID),
+            self.care.reading(PRODUCT_CHLORINE),
+            float(self.options[CONF_VERY_BAD_PH]),
+            float(orp_limit),
+        )
+
+    @property
+    def summer(self) -> bool:
+        """The water is above the winter threshold of the filtration rule."""
+        water = self.water.value
+        return (
+            water is not None and water >= self.filtration_settings.winter_temperature
+        )
+
+    @callback
+    def on_run_over(self, run_id: str, status: str, reason: str | None) -> None:
+        """The energy coordinator refused or ended a run PoolWise asked for."""
+        if run_id == BOOST_RUN_ID:
+            self.boost.on_run_over(status, reason)
+
+    def turnover_floor(self) -> float:
+        """Hours a day the water needs for the turnovers wanted; 0: unknown."""
+        turnover = self.geometry.turnover_hours(self.learned_volume.accepted)
+        wanted = float(self.options[CONF_MIN_TURNOVERS])
+        if turnover is None or wanted <= 0:
+            return 0.0
+        return turnover * wanted
+
+    def scale_remaining_ml(self, product: str) -> float | None:
+        """What is left in a bottle that sits on a scale with a known tare."""
+        tare = self.options.get(SCALE_TARE_KEYS[product])
+        density = self.density(product)
+        if tare is None or not density or not self.options.get(SCALE_KEYS[product]):
+            return None
+        weight = self.dosing.scale(product)
+        if weight is None:
+            return None
+        return max(weight - float(tare), 0.0) / density
 
     def probes_verifying(self) -> dict[str, bool]:
         """Products whose probe is out of the water for a guided check."""
@@ -542,6 +658,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             reasons.append(f"{product}_capacity")
         self.chemistry_hours_needed = needed
         reasons.extend(self._forecast_urgency(now))
+        if self.care.rain_heavy:
+            reasons.append("rain")
         self.urgency_reasons = reasons
         self.urgency = bool(reasons)
         # Only what still fits before the deadline is guaranteed; the rest
@@ -736,8 +854,15 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                     jump["counted"],
                 )
             if delta > 0:
-                self.dosing.on_volume(product, now, today, delta)
-                self.smart.on_dose(product, delta)
+                counted = self.dosing.on_volume(product, now, today, delta)
+                if counted > 0:
+                    self.smart.on_dose(product, counted)
+            weighed = self.scale_remaining_ml(product)
+            if weighed is not None:
+                # With a scale what is left is what the bottle weighs.
+                bottle.consumed_ml = min(
+                    max(bottle.capacity_ml - weighed, 0.0), bottle.capacity_ml
+                )
             self._notify_bottle(product, bottle, today)
 
     def _notify_bottle(self, product: str, bottle: Bottle, today: date) -> None:
@@ -960,6 +1085,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "capacity_kg": _rounded(to_kg(bottle.capacity_ml, density), 2),
             "remaining_kg": _rounded(to_kg(bottle.remaining_ml, density), 2),
             "density": density,
+            "from_scale": self.scale_remaining_ml(product) is not None,
+            "scale_unconfirmed": self.care.unconfirmed_scale.get(product),
             "unconfirmed_ml": round(bottle.unconfirmed_ml, 1),
             "unconfirmed_doses": list(bottle.unconfirmed),
         }
@@ -978,6 +1105,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     def on_dose_assessed(self, product: str, event: dict[str, Any]) -> None:
         """A dose was checked: learn the flow of the pump and the volume."""
         self.learning.on_assessment(product, event)
+        self.care.on_dose_assessed(product, event)
         seconds = event.get("dose_seconds")
         dosed = event.get("dose_ml")
         if seconds and dosed and self.dosing.has_bottle(product):
@@ -1112,15 +1240,27 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         )
         temperature = None if stale else self.water.value
         smart_hours = self._smart_hours(temperature)
-        if self.target.needs_recalculation(
-            day,
-            temperature,
-            self.away,
-            smart_hours is not None,
-            self.filtration_settings,
+        floor = self.turnover_floor()
+        rain = self.care.rain_extra_hours
+        if (
+            self.target.needs_recalculation(
+                day,
+                temperature,
+                self.away,
+                smart_hours is not None,
+                self.filtration_settings,
+            )
+            or abs(self.target.floor - floor) > 1e-6
+            or abs(self.target.rain_extra - rain) > 1e-6
         ):
             self.target.freeze(
-                day, temperature, self.away, self.filtration_settings, smart_hours
+                day,
+                temperature,
+                self.away,
+                self.filtration_settings,
+                smart_hours,
+                floor=floor,
+                rain_extra=rain,
             )
         self.deadline = deadline_datetime(
             day, self.day_start, self.deadline_time, local.tzinfo
@@ -1166,7 +1306,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     async def async_log_manual_dose(
         self, product: str, volume: float, at: datetime | None = None
     ) -> None:
-        """A dose poured by hand."""
+        """A dose poured by hand, tablets put in the floater or granules."""
+        if product in MANUAL_PRODUCTS:
+            await self.care.async_log_manual(product, volume, at)
+            return
         self.dosing.log_manual_dose(product, volume, at)
         await self.async_save_now()
         self.async_evaluate()
@@ -1204,6 +1347,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     async def async_resume(self, product: str) -> None:
         """Clear the block of a product."""
         self.dosing.resume(product)
+        self.care.scale_cleared(product)
         await self.async_save_now()
         self.async_evaluate()
 
@@ -1224,6 +1368,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         for kind, value in readings.items():
             self.probes.reference(kind, value)
             self.learning.on_reference(kind, value, dt_util.utcnow())
+        self.care.log_water_test(readings)
         await self.async_save_now()
         self.async_evaluate()
 
@@ -1415,11 +1560,59 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 sentences.append(slow)
         if (sentence := self._explain_smart()) is not None:
             sentences.insert(0, sentence)
+        sentences.extend(self._explain_link())
+        sentences.extend(self.care.describe())
         sentences.extend(
             sentence
             for probe in PROBES
             if (sentence := self.probes.describe(probe)) is not None
         )
+        return sentences
+
+    def _explain_link(self) -> list[str]:
+        """What the energy coordinator granted or refused."""
+        hass = self.hass
+        link = self.link
+        sentences: list[str] = []
+        if not link.session.is_cooperative:
+            return sentences
+        if (reason := link.unmanaged_reason) is not None:
+            sentences.append(
+                text(hass, "explain_unmanaged", reason=refusal_reason(hass, reason))
+            )
+        active = link.active_request()
+        if active is not None:
+            until = dt_util.as_local(datetime.fromisoformat(active["until"]))
+            sentences.append(
+                text(
+                    hass,
+                    f"explain_{active['kind']}_active",
+                    what=request_reason(hass, active["reason"]),
+                    time=until.strftime("%H:%M"),
+                )
+            )
+        result = link.last_result
+        if result is not None:
+            sentences.append(
+                text(
+                    hass,
+                    "explain_request_refused",
+                    what=request_reason(hass, result.get("what")),
+                    reason=refusal_reason(hass, result.get("reason")),
+                )
+            )
+        for product in PRODUCTS:
+            if self.dosing.refusal(product) is not None and (
+                result is None or result.get("id") != f"dose_{product}"
+            ):
+                sentences.append(
+                    text(
+                        hass,
+                        "explain_dose_refused",
+                        product=text(hass, f"product_{product}"),
+                        reason=self.dosing.refusal_text(product),
+                    )
+                )
         return sentences
 
     def _explain_smart(self) -> str | None:

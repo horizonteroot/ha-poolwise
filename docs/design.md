@@ -7,11 +7,15 @@ and how it is contained, see [Safety](safety.md).
 
 1. **PoolWise decides, SolarSplit runs the pump.** PoolWise publishes hours,
    a deadline and an urgency; it never switches the pump, except for a boost.
-2. **Safety is not learned.** The interlock, the dose limits and the credible
+   In cooperative mode it does not even do that: it asks SolarSplit, through
+   the coordination protocol, and SolarSplit switches.
+2. **Safety, then hot water, then the water of the pool, then the cost.**
+   That is the order in which the objectives give way to each other.
+3. **Safety is not learned.** The interlock, the dose limits and the credible
    ranges are fixed code paths that no learned value can reach.
-3. **Everything starts in shadow mode.** Filtration, acid and chlorine each
+4. **Everything starts in shadow mode.** Filtration, acid and chlorine each
    have their own mode and each starts computing without acting.
-4. **Everything is configured from the UI** and explained in the language of
+5. **Everything is configured from the UI** and explained in the language of
    Home Assistant.
 
 ## Layout
@@ -24,12 +28,19 @@ custom_components/poolwise/
 │   ├── probes.py       life, calibrations, the five tests, confidence
 │   ├── bottles.py      volume used from a counter that may restart
 │   ├── pool.py         the pool model of the smart mode
+│   ├── water_balance.py  Langelier index, stabiliser, turnover, frost, safe to swim
+│   ├── manual_products.py  tablets and granules: amounts and side effects
+│   ├── filter_power.py   the filter and the flow from the power of the pump
+│   ├── energy_policy.py  what the energy policy lets the grid be used for
 │   └── alerts.py       debounced warnings, sent once
 ├── coordinator.py    reads the sources, runs the models, owns the state
 ├── dosing.py         the interlock and the calls to the dosing controller
 ├── probe_health.py   calibration buttons, references, guided check
 ├── smart.py          feeds the pool model, forecast, history import
 ├── boost.py          the only place that switches the pump
+├── coordination.py   the session with SolarSplit: hello, heartbeat, states
+├── pump_link.py      what is asked of SolarSplit: need, runs, holds, safety stop
+├── care.py           probes, frost, rain, balance, filter, shock, chlorine by hand
 ├── frontend.py       serves the cards and registers the resource
 ├── websocket_api.py  what the cards ask for
 └── sensor.py, binary_sensor.py, button.py, number.py, select.py, switch.py
@@ -59,7 +70,36 @@ for it: it has its own state listeners. Each evaluation, in order:
 8. **Hours of the day**: frozen when the day starts, worked out again when
    the temperature moves 2 °C, the house becomes empty or occupied, the mode
    changes or the options change.
-9. **Urgency**: a correction that needs flow, or an alarm the model expects.
+9. **Pool care**: the probes that are not trusted, frost, rain, the water
+   balance, the filter and the power of the pump, the shock, the tablets
+   and what to add by hand, and whether the pool is safe to swim in.
+10. **Urgency**: a correction that needs flow, or an alarm the model expects.
+11. **SolarSplit**, in a cooperative session: the need of the day and the
+    urgency are sent, and a run is asked for when a reading or a correction
+    cannot wait.
+
+## The cooperative mode
+
+`coordination.py` keeps the session: it finds the loaded SolarSplit entry
+that switches the same pump, greets it, beats every 60 seconds and works out
+the state (`independent`, `proposed`, `cooperative`, `degraded`). It imports
+nothing from SolarSplit: the contract is
+[coordination-protocol.md](coordination-protocol.md), byte for byte the same
+file in the three repositories.
+
+`pump_link.py` is everything PoolWise asks for. A request is answered in the
+same bus callback that sent it, often in the middle of an evaluation, so an
+answer never evaluates by itself: it marks the coordinator to evaluate
+again right after. Three rules keep the two ways of working apart:
+
+- `link.managed` is true only in a cooperative session in which SolarSplit
+  says it switches the pump. Everything else checks that one flag, and when
+  it is false PoolWise does what it did before the protocol existed.
+- A dose passes through a gate (`DosingManager._hold_gate`) that returns at
+  once outside the cooperative mode and otherwise wants a hold granted that
+  covers the dose.
+- The interlock listens to the pump and to the peristaltic pumps on its own,
+  below all of this: it is the same code with or without the protocol.
 
 The state is saved in `.storage` (versioned), 30 seconds after a change and
 immediately on a boost, a reset or an unload.

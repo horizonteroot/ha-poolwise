@@ -4,6 +4,12 @@ It is the only case in which PoolWise switches the pump. When the load of
 the pump is managed by SolarSplit, its "Manage" switch is turned off for the
 boost and restored afterwards, so the two do not fight over the relay.
 
+In a cooperative session with SolarSplit (docs/coordination-protocol.md)
+none of that happens: the boost is a run request, SolarSplit switches the
+pump and "Manage" is never touched. If SolarSplit refuses, the boost does not
+start; if it stops managing the load for a while, the boost goes on the old
+way.
+
 The control is handed back in two steps. The pump is switched off first and
 "Manage" is only restored once the pump is seen off, plus a settling margin:
 a manager that got "Manage" back in the same instant as the switch-off would
@@ -32,6 +38,7 @@ from homeassistant.core import (
     HomeAssistant,
     callback,
 )
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_point_in_utc_time,
@@ -39,7 +46,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_PUMP_POWER_THRESHOLD
+from .const import CONF_PUMP_POWER_THRESHOLD, DOMAIN
 from .inputs import read_running
 from .messages import text
 
@@ -68,6 +75,14 @@ START_BUTTON = "button"  # the "Boost" button was pressed
 START_ACTION = "action"  # the poolwise.boost action was called
 START_MANUAL_DOSE = "manual_dose"  # a manual dose asked with the pump stopped
 START_RESUMED = "resumed_after_restart"  # it was running when stopped
+START_FROST = "frost"  # the frost protection
+START_SHOCK = "shock"  # a shock chlorination
+END_REQUEST = "request_ended"  # SolarSplit ended the run it had accepted
+END_FROST = "frost_over"
+# Reason of the run request each kind of boost sends to SolarSplit.
+RUN_REASONS = {START_MANUAL_DOSE: "dose", START_FROST: "frost", START_SHOCK: "shock"}
+RUN_ID = "boost"
+LINK_GRACE = timedelta(minutes=2)  # a session may come back (a reload)
 END_TIME = "ended"  # its time was up
 END_BUTTON = "cancelled_button"  # the "Cancel boost" button was pressed
 END_ACTION = "cancelled_action"  # the poolwise.cancel_boost action was called
@@ -99,6 +114,9 @@ class BoostManager:
         # The last boost that ended: when it started and ended, and why.
         self.last: dict[str, Any] | None = None
         self.restore_manage = False
+        # The boost is a run request to SolarSplit: the pump is not switched
+        # from here and "Manage" is not touched.
+        self.via_request = False
         # "Manage" is off and waits to be turned back on after a boost.
         self.handback_pending = False
         self.handback_since: datetime | None = None
@@ -121,6 +139,7 @@ class BoostManager:
             "start_cause": self.start_cause,
             "last": dict(self.last) if self.last else None,
             "restore_manage": self.restore_manage,
+            "via_request": self.via_request,
             "handback_pending": self.handback_pending,
             "handback_since": (
                 self.handback_since.isoformat() if self.handback_since else None
@@ -132,6 +151,7 @@ class BoostManager:
         last = self.last or {}
         return {
             "start_cause": self.start_cause if self.active else None,
+            "via_request": self.via_request if self.active else False,
             "last_started_at": last.get("started_at"),
             "last_ended_at": last.get("ended_at"),
             "last_start_cause": last.get("start_cause"),
@@ -159,6 +179,7 @@ class BoostManager:
             # that was cancelled or had ended are never a reason to start it.
             self.started_at = self.ends_at = self.start_cause = None
         self.restore_manage = bool(data.get("restore_manage", False))
+        self.via_request = self.active and bool(data.get("via_request", False))
         self.handback_pending = bool(data.get("handback_pending", False))
         since = data.get("handback_since")
         self.handback_since = datetime.fromisoformat(since) if since else None
@@ -189,7 +210,10 @@ class BoostManager:
             self.start_cause or "unknown",
             self.ends_at.isoformat(),
         )
-        await self._async_switch(self._pump_switch, True)
+        if not self.via_request:
+            await self._async_switch(self._pump_switch, True)
+        # One that was a run request is asked for again as soon as the
+        # session with SolarSplit is back (see ``check_link``).
         self._schedule_end()
 
     # --- actions -----------------------------------------------------------
@@ -200,6 +224,34 @@ class BoostManager:
         """
         async with self._lock:
             now = dt_util.utcnow()
+            link = self._coordinator.link
+            if link.managed and (not self.active or self.via_request):
+                # SolarSplit is in charge of the pump: ask it.
+                reason = RUN_REASONS.get(cause, "boost")
+                if not link.request_run(RUN_ID, hours * 3600.0, reason):
+                    refusal = (link.last_result or {}).get("reason") or "unknown"
+                    _LOGGER.info("Boost not started: SolarSplit refused (%s)", refusal)
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN,
+                        translation_key="run_rejected",
+                        translation_placeholders={"reason": str(refusal)},
+                    )
+                _LOGGER.info(
+                    "Boost %s for %.2f h (cause: %s), run by SolarSplit",
+                    "extended" if self.active else "started",
+                    hours,
+                    cause,
+                )
+                if not self.active:
+                    self.start_cause = cause
+                    self.started_at = now
+                self.active = True
+                self.via_request = True
+                self.ends_at = now + timedelta(hours=hours)
+                self._schedule_end()
+                await self._coordinator.async_save_now()
+                self._coordinator.async_evaluate()
+                return
             _LOGGER.info(
                 "Boost %s for %.2f h (cause: %s)",
                 "extended" if self.active else "started",
@@ -268,6 +320,14 @@ class BoostManager:
             self.ends_at = None
             self.started_at = None
             self.start_cause = None
+            if self.via_request:
+                # SolarSplit switches the pump: the request is withdrawn and
+                # the pump goes back to its plan.
+                self.via_request = False
+                self._coordinator.link.cancel_run(RUN_ID)
+                await self._coordinator.async_save_now()
+                self._coordinator.async_evaluate()
+                return
             await self._async_switch(self._pump_switch, False)
             if self.restore_manage:
                 self.restore_manage = False
@@ -282,6 +342,59 @@ class BoostManager:
                 self._begin_handback()
             await self._coordinator.async_save_now()
             self._coordinator.async_evaluate()
+
+    @callback
+    def on_run_over(self, status: str, reason: str | None) -> None:
+        """SolarSplit refused or ended the run of this boost."""
+        if not self.active or not self.via_request:
+            return
+        self._hass.async_create_task(self.async_finish(END_REQUEST))
+
+    @callback
+    def check_link(self, now: datetime) -> None:
+        """Keep a boost that is a run request in line with the session.
+
+        While SolarSplit manages the load the request is kept alive (it is
+        asked for again after a restart or a new hello). If SolarSplit stops
+        managing the load for longer than a reload takes, the boost goes on
+        the old way: PoolWise switches the pump itself.
+        """
+        if not self.active or not self.via_request or self.ends_at is None:
+            return
+        link = self._coordinator.link
+        if link.managed:
+            if RUN_ID not in link.runs:
+                left = (self.ends_at - now).total_seconds()
+                reason = RUN_REASONS.get(self.start_cause or "", "boost")
+                if left > 0 and not link.request_run(RUN_ID, left, reason):
+                    self._hass.async_create_task(self.async_finish(END_REQUEST))
+            return
+        lost = link.lost_for(now)
+        if lost is not None and lost >= LINK_GRACE:
+            self._hass.async_create_task(self._async_take_over())
+
+    async def _async_take_over(self) -> None:
+        """SolarSplit no longer runs the boost: switch the pump from here."""
+        async with self._lock:
+            if not self.active or not self.via_request:
+                return
+            if self._coordinator.link.managed:
+                return
+            _LOGGER.info(
+                "Boost: SolarSplit no longer manages the pump, switching it directly"
+            )
+            self.via_request = False
+            self._coordinator.link.runs.pop(RUN_ID, None)
+            manage = (
+                self._hass.states.get(self._manage_switch)
+                if self._manage_switch
+                else None
+            )
+            self.restore_manage = manage is not None and manage.state == STATE_ON
+            if self.restore_manage:
+                await self._async_switch(self._manage_switch, False)
+            await self._async_switch(self._pump_switch, True)
+            await self._coordinator.async_save_now()
 
     def async_shutdown(self) -> None:
         """Forget the timers (the boost and the hand-back stay saved)."""

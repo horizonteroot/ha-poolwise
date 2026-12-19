@@ -6,12 +6,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SETTING_MANAGEMENT
+from .const import SETTING_MANAGEMENT, SETTING_SHOCK_AUTO
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
-from .entity import DEVICE_MAIN, PoolWiseEntity
+from .entity import DEVICE_MAIN, PoolWiseEntity, unwanted_keys
 
 PARALLEL_UPDATES = 0
 
@@ -26,6 +27,11 @@ class PoolWiseSwitchDescription(SwitchEntityDescription):
 
 SWITCHES: tuple[PoolWiseSwitchDescription, ...] = (
     PoolWiseSwitchDescription(key="automatic_management", setting=SETTING_MANAGEMENT),
+    PoolWiseSwitchDescription(
+        key="automatic_shock",
+        setting=SETTING_SHOCK_AUTO,
+        entity_category=EntityCategory.CONFIG,
+    ),
 )
 
 
@@ -36,7 +42,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up the switches."""
     coordinator = entry.runtime_data
-    async_add_entities(PoolWiseSettingSwitch(coordinator, d) for d in SWITCHES)
+    unwanted = unwanted_keys(coordinator)
+    async_add_entities(
+        PoolWiseSettingSwitch(coordinator, d) for d in SWITCHES if d.key not in unwanted
+    )
 
 
 class PoolWiseSettingSwitch(PoolWiseEntity, SwitchEntity):

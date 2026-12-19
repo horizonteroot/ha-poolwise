@@ -18,6 +18,7 @@ const SHOTS = [
   { name: "card-status", query: "view=status" },
   { name: "card-status-light", query: "view=status&theme=auto&mode=light" },
   { name: "card-status-es", query: "view=status&lang=es" },
+  { name: "card-care", query: "view=status&dose=none&care=issues" },
   { name: "card-charts", query: "view=charts", tag: "poolwise-chart-card", hover: 0.925 },
   { name: "card-dose-progress", query: "view=status&dose=progress", clip: "top", tap: ".pill.acid" },
   { name: "card-dose-external", query: "view=status&dose=external", clip: "top", tap: ".pill.acid" },

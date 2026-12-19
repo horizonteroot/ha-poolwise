@@ -2936,3 +2936,762 @@ ISSUES["learned_ratio_differs"] = {
         ),
     },
 }
+
+
+# --- 0.8.0: cooperative mode, good practice, filter, chlorine by hand -------
+STEPS.update(
+    {
+        "coordination": (
+            (
+                "Energy coordination (SolarSplit)",
+                "Coordinación energética (SolarSplit)",
+            ),
+            (
+                "PoolWise and SolarSplit find each other on their own. With Cooperative mode on in both, SolarSplit is the only one that switches the filtration pump: PoolWise tells it the hours the water needs and asks for runs and holds (boost, doses, frost). With it off, or without SolarSplit, PoolWise works as it always has. See docs/solarsplit.md.",
+                "PoolWise y SolarSplit se encuentran solas. Con el Modo cooperativo activado en las dos, SolarSplit es la única que conmuta la depuradora: PoolWise le dice las horas que necesita el agua y le pide marchas y retenciones (Boost, dosis, antiheladas). Con él apagado, o sin SolarSplit, PoolWise funciona como siempre. Mira docs/solarsplit.md.",
+            ),
+        ),
+        "care": (
+            ("Good practice", "Buenas prácticas"),
+            (
+                "Minimum circulation, frost protection, rain, reminders, safe to swim and doses checked by weight.",
+                "Recirculación mínima, antiheladas, lluvia, recordatorios, apta para el baño y dosis verificadas por peso.",
+            ),
+        ),
+        "filter": (
+            ("Filter and pump power", "Filtro y consumo de la bomba"),
+            (
+                "When to clean the filter, and how to tell a clogged filter or a pump that moves no water from the power it draws. All of it is optional.",
+                "Cuándo limpiar el filtro, y cómo detectar un filtro obstruido o una bomba que no mueve agua por la potencia que consume. Todo es opcional.",
+            ),
+        ),
+        "manual_products": (
+            ("Chlorine added by hand", "Cloro añadido a mano"),
+            (
+                "The tablets and the granular chlorine you keep at home. PoolWise suggests when to use them and how much, and never doses them itself.",
+                "Las pastillas y el cloro granulado que tienes en casa. PoolWise sugiere cuándo usarlos y cuánto, y nunca los dosifica por sí misma.",
+            ),
+        ),
+    }
+)
+MENU_STEPS = (
+    *MENU_STEPS[:-1],
+    "coordination",
+    "care",
+    "filter",
+    "manual_products",
+    MENU_STEPS[-1],
+)
+
+FIELDS.update(
+    {
+        "cooperative_mode": (
+            ("Cooperative mode", "Modo cooperativo"),
+            (
+                "Off by default. On here and in SolarSplit: SolarSplit switches the pump and PoolWise asks it for what the water needs; PoolWise no longer touches the Manage switch. The interlock of the dosing pumps does not change.",
+                "Apagado por defecto. Activado aquí y en SolarSplit: SolarSplit conmuta la bomba y PoolWise le pide lo que necesita el agua; PoolWise ya no toca el interruptor Gestionar. El enclavamiento de las dosificadoras no cambia.",
+            ),
+        ),
+        "hold_max": (
+            ("Longest hold for a dose", "Retención máxima por dosis"),
+            (
+                "Minutes PoolWise may ask SolarSplit not to stop the pump for one dose (dose, mixing wait and check reading). Keep it at or below the limit set for the load in SolarSplit. Default 60.",
+                "Minutos que PoolWise puede pedir a SolarSplit que no pare la bomba por una dosis (dosis, espera de mezcla y lectura de comprobación). Déjalo igual o por debajo del límite de la carga en SolarSplit. Por defecto 60.",
+            ),
+        ),
+        "reading_request_hours": (
+            ("Ask for a reading after", "Pedir una lectura tras"),
+            (
+                "Cooperative mode: with the pump stopped and no valid pH or ORP reading for this many hours, PoolWise asks for a short run to read them. 0: never. Default 12.",
+                "Modo cooperativo: con la bomba parada y sin una lectura válida de pH u ORP durante estas horas, PoolWise pide una marcha corta para leerlos. 0: nunca. Por defecto 12.",
+            ),
+        ),
+        "chlorine_evening": (
+            ("Chlorine at dusk", "Cloro al atardecer"),
+            (
+                "Cooperative mode: the automatic chlorine waits for the sun to go down, when it is no longer burnt off, unless the water is very bad or the energy policy is Saving. On by default.",
+                "Modo cooperativo: el cloro automático espera a que se ponga el sol, cuando ya no se consume, salvo que el agua esté muy mal o la política energética sea Ahorro. Activado por defecto.",
+            ),
+        ),
+        "very_bad_ph": (
+            ("Very bad water: pH above", "Agua muy mal: pH por encima de"),
+            (
+                "Above this pH the water counts as very bad for the energy policy. Default 7.8.",
+                "Por encima de este pH el agua cuenta como muy mal para la política energética. Por defecto 7,8.",
+            ),
+        ),
+        "very_bad_orp": (
+            ("Very bad water: ORP below", "Agua muy mal: ORP por debajo de"),
+            (
+                "Below this ORP the water counts as very bad. Empty: the low end of the ORP range.",
+                "Por debajo de este ORP el agua cuenta como muy mal. Vacío: el mínimo del rango de ORP.",
+            ),
+        ),
+        "min_turnovers": (
+            ("Minimum turnovers a day", "Renovaciones mínimas al día"),
+            (
+                "With the pump flow set in Pool, the guaranteed hours never go below this many full turnovers of the water (volume ÷ flow), whatever the temperature rule says. 0: no floor. Default 1.",
+                "Con el caudal de la bomba indicado en Piscina, las horas garantizadas nunca bajan de estas renovaciones completas del agua (volumen ÷ caudal), diga lo que diga la regla de temperatura. 0: sin mínimo. Por defecto 1.",
+            ),
+        ),
+        "frost_protection": (
+            ("Frost protection", "Protección antiheladas"),
+            (
+                "Runs the pump while the air is below the frost temperature (it needs the air temperature in Environment). In cooperative mode it is a run request with reason frost; otherwise PoolWise switches the pump itself. Off by default.",
+                "Mantiene la bomba en marcha mientras el aire esté por debajo de la temperatura de helada (necesita la temperatura del aire en Entorno). En modo cooperativo es una petición de marcha con motivo frost; si no, PoolWise conmuta la bomba. Apagada por defecto.",
+            ),
+        ),
+        "frost_temperature": (
+            ("Frost temperature", "Temperatura de helada"),
+            (
+                "Air temperature below which the pump runs. Default 3 °C.",
+                "Temperatura del aire por debajo de la cual funciona la bomba. Por defecto 3 °C.",
+            ),
+        ),
+        "frost_hysteresis": (
+            ("Frost hysteresis", "Histéresis de helada"),
+            (
+                "The protection ends when the air is this much above the frost temperature. Default 1 °C.",
+                "La protección termina cuando el aire supera en esto la temperatura de helada. Por defecto 1 °C.",
+            ),
+        ),
+        "rain_threshold": (
+            ("Heavy rain from", "Lluvia fuerte a partir de"),
+            (
+                "Rain of the day (from the rain sensor in Environment) from which it counts as heavy: more hours and a fresh pH and ORP reading. 0: off. Default 10 mm.",
+                "Lluvia del día (del sensor de lluvia de Entorno) a partir de la cual cuenta como fuerte: más horas y una lectura fresca de pH y ORP. 0: desactivado. Por defecto 10 mm.",
+            ),
+        ),
+        "rain_extra_hours": (
+            ("Extra hours after heavy rain", "Horas extra tras lluvia fuerte"),
+            (
+                "Hours added to the day. Default 1.",
+                "Horas que se añaden al día. Por defecto 1.",
+            ),
+        ),
+        "water_test_days": (
+            ("Water test reminder", "Recordatorio de análisis del agua"),
+            (
+                "Days after which PoolWise reminds you to test the water (poolwise.log_water_test). 0: never. Default 14.",
+                "Días tras los que PoolWise te recuerda analizar el agua (poolwise.log_water_test). 0: nunca. Por defecto 14.",
+            ),
+        ),
+        "kit_reminder_days": (
+            ("Kit check reminder", "Recordatorio de comprobación con kit"),
+            (
+                "Days after which PoolWise reminds you to compare each probe with a test kit. 0: never. Default 7.",
+                "Días tras los que PoolWise te recuerda comparar cada sonda con un kit. 0: nunca. Por defecto 7.",
+            ),
+        ),
+        "probe_reminder_hours": (
+            ("Decalibrated probe reminder", "Recordatorio de sonda descalibrada"),
+            (
+                "A probe that is not trusted is notified once and reminded every this many hours until it is recalibrated or acknowledged. 0: no reminders. Default 24.",
+                "Una sonda no fiable se avisa una vez y se recuerda cada estas horas hasta recalibrarla o reconocer el aviso. 0: sin recordatorios. Por defecto 24.",
+            ),
+        ),
+        "cya_limit": (
+            ("Cyanuric acid limit", "Límite de ácido cianúrico"),
+            (
+                "Above it PoolWise warns and stops suggesting trichlor or dichlor. Default 50 ppm.",
+                "Por encima PoolWise avisa y deja de sugerir tricloro o dicloro. Por defecto 50 ppm.",
+            ),
+        ),
+        "swim_wait_minutes": (
+            ("Wait after a dose to swim", "Espera tras una dosis para bañarse"),
+            (
+                "Safe to swim is off for this long after any dose. Default 30 min.",
+                "Apta para el baño se apaga este tiempo tras cualquier dosis. Por defecto 30 min.",
+            ),
+        ),
+        "scale_tolerance": (
+            ("Scale tolerance", "Tolerancia de la báscula"),
+            (
+                "With a scale under a bottle: a dose is stopped and not counted when the bottle has lost less than the expected weight (volume × density) by more than this share. Default 50 %.",
+                "Con una báscula bajo una garrafa: una dosis se detiene y no se cuenta cuando la garrafa ha perdido menos del peso esperado (volumen × densidad) en más de esta proporción. Por defecto 50 %.",
+            ),
+        ),
+        "acid_scale_tare": (
+            ("Acid bottle: empty weight", "Garrafa de ácido: peso en vacío"),
+            (
+                "Weight of the empty bottle. With it, what is left in the bottle comes from the scale. Empty: it comes from the counter, as without a scale.",
+                "Peso de la garrafa vacía. Con él, lo que queda en la garrafa sale de la báscula. Vacío: sale del contador, como sin báscula.",
+            ),
+        ),
+        "chlorine_scale_tare": (
+            ("Chlorine bottle: empty weight", "Garrafa de cloro: peso en vacío"),
+            (
+                "Weight of the empty bottle. With it, what is left in the bottle comes from the scale.",
+                "Peso de la garrafa vacía. Con él, lo que queda en la garrafa sale de la báscula.",
+            ),
+        ),
+        "filter_hours": (
+            ("Clean the filter every", "Limpiar el filtro cada"),
+            (
+                "Hours of pump after which PoolWise reminds you to clean the filter. 0: never. Default 40.",
+                "Horas de bomba tras las que PoolWise te recuerda limpiar el filtro. 0: nunca. Por defecto 40.",
+            ),
+        ),
+        "filter_pressure_sensor": (
+            ("Filter pressure", "Presión del filtro"),
+            (
+                "Optional pressure sensor of the filter.",
+                "Sensor de presión del filtro, opcional.",
+            ),
+        ),
+        "filter_pressure_max": (
+            ("Pressure limit", "Límite de presión"),
+            (
+                "Pressure from which the filter needs cleaning, in the unit of the sensor.",
+                "Presión a partir de la cual hay que limpiar el filtro, en la unidad del sensor.",
+            ),
+        ),
+        "pump_power_sensor": (
+            ("Pump power", "Potencia de la bomba"),
+            (
+                "Power the filtration pump draws, in W. With it PoolWise learns the power with a clean filter and warns when it drops (filter or basket clogged), rises (mechanical problem) or collapses (no water: safety stop).",
+                "Potencia que consume la depuradora, en W. Con ella PoolWise aprende el consumo con el filtro limpio y avisa cuando baja (filtro o cesto obstruidos), sube (problema mecánico) o se hunde (sin agua: parada de seguridad).",
+            ),
+        ),
+        "pump_voltage_sensor": (
+            ("Mains voltage", "Tensión de red"),
+            (
+                "Optional. The power is corrected to a reference voltage so that mains swings do not look like a dirty filter.",
+                "Opcional. La potencia se corrige a una tensión de referencia para que las variaciones de la red no parezcan un filtro sucio.",
+            ),
+        ),
+        "filter_clog_drop": (
+            ("Clogged: power drop", "Obstruido: bajada de potencia"),
+            (
+                "Sustained drop below the clean-filter power, over several runs, that means a clogged filter. Default 8 %.",
+                "Bajada sostenida respecto al consumo con filtro limpio, durante varias marchas, que indica filtro obstruido. Por defecto 8 %.",
+            ),
+        ),
+        "filter_no_flow_share": (
+            (
+                "No flow: share of the usual power",
+                "Sin caudal: parte del consumo habitual",
+            ),
+            (
+                "With the pump on, a power below this share of the clean-filter power means it moves no water. Default 40 %.",
+                "Con la bomba encendida, una potencia por debajo de esta parte del consumo con filtro limpio significa que no mueve agua. Por defecto 40 %.",
+            ),
+        ),
+        "filter_no_flow_watts": (
+            ("No flow: power below", "Sin caudal: potencia por debajo de"),
+            (
+                "With the pump on, a power below this also means no flow, even before a baseline is learned. Default 50 W.",
+                "Con la bomba encendida, una potencia por debajo de esta también significa sin caudal, incluso antes de aprender la referencia. Por defecto 50 W.",
+            ),
+        ),
+        "filter_rise": (
+            ("Mechanical problem: power rise", "Problema mecánico: subida de potencia"),
+            (
+                "Sustained rise over the clean-filter power that suggests a mechanical problem. Default 12 %.",
+                "Subida sostenida respecto al consumo con filtro limpio que sugiere un problema mecánico. Por defecto 12 %.",
+            ),
+        ),
+        "tablet_type": (
+            ("Tablets: product", "Pastillas: producto"),
+            ("Trichlor or dichlor.", "Tricloro o dicloro."),
+        ),
+        "tablet_concentration": (
+            ("Tablets: available chlorine", "Pastillas: cloro activo"),
+            (
+                "From the label. Empty: the typical value of the product (trichlor 90 %, dichlor 56 %).",
+                "De la etiqueta. Vacío: el valor típico del producto (tricloro 90 %, dicloro 56 %).",
+            ),
+        ),
+        "tablet_weight": (
+            ("Tablets: weight of one", "Pastillas: peso de una"),
+            ("Default 200 g.", "Por defecto 200 g."),
+        ),
+        "tablet_days": (
+            ("Tablets: days to dissolve", "Pastillas: días en disolverse"),
+            (
+                "How long a tablet lasts in your floater or skimmer. Default 7 days.",
+                "Cuánto dura una pastilla en tu flotador o skimmer. Por defecto 7 días.",
+            ),
+        ),
+        "granular_type": (
+            ("Granules: product", "Granulado: producto"),
+            ("Dichlor or calcium hypochlorite.", "Dicloro o hipoclorito cálcico."),
+        ),
+        "granular_concentration": (
+            ("Granules: available chlorine", "Granulado: cloro activo"),
+            (
+                "From the label. Empty: the typical value of the product (dichlor 56 %, calcium hypochlorite 65 %).",
+                "De la etiqueta. Vacío: el valor típico del producto (dicloro 56 %, hipoclorito cálcico 65 %).",
+            ),
+        ),
+        "granular_orp": (
+            ("Suggest granules below", "Sugerir granulado por debajo de"),
+            (
+                "ORP below which PoolWise suggests granules when the chlorine pump cannot be counted on. Default 600 mV.",
+                "ORP por debajo del cual PoolWise sugiere granulado cuando no se puede contar con la bomba de cloro. Por defecto 600 mV.",
+            ),
+        ),
+    }
+)
+
+FILTRATION_REASON_STATES.update(
+    {
+        "turnover": ("One full turnover", "Una renovación completa"),
+        "rain": ("Heavy rain", "Lluvia fuerte"),
+    }
+)
+CHEMISTRY_STATUS_STATES.update(
+    {
+        "waiting_hold": ("Waiting for SolarSplit", "Esperando a SolarSplit"),
+        "hold_rejected": ("Pump not guaranteed", "Bomba no garantizada"),
+        "stop_soon": ("The pump stops soon", "La bomba se para pronto"),
+        "waiting_evening": ("Waiting for dusk", "Esperando al atardecer"),
+        "scale_unconfirmed": (
+            "Dose not confirmed by the scale",
+            "Dosis sin confirmar por la báscula",
+        ),
+        "safety_stop": ("Pump stopped for safety", "Bomba parada por seguridad"),
+    }
+)
+SELECTORS.update(
+    {
+        "manual_chlorine_type": {
+            "trichlor": ("Trichlor", "Tricloro"),
+            "dichlor": ("Dichlor", "Dicloro"),
+            "calcium_hypochlorite": ("Calcium hypochlorite", "Hipoclorito cálcico"),
+        },
+        "manual_product": {
+            "acid": ("Acid (mL)", "Ácido (mL)"),
+            "chlorine": ("Liquid chlorine (mL)", "Cloro líquido (mL)"),
+            "tablets": ("Chlorine tablets (count)", "Pastillas de cloro (unidades)"),
+            "granular": ("Granular chlorine (g)", "Cloro granulado (g)"),
+        },
+    }
+)
+
+_PART_OF_DAY: dict[str, Pair] = {
+    "night": ("Night", "Noche"),
+    "morning": ("Morning", "Mañana"),
+    "afternoon": ("Afternoon", "Tarde"),
+    "evening": ("Evening", "Atardecer"),
+}
+_FILTER_STATES: dict[str, Pair] = {
+    "ok": ("Fine", "Correcto"),
+    "getting_dirty": ("Getting dirty", "Ensuciándose"),
+    "clogged": ("Clogged", "Obstruido"),
+    "no_flow": ("No flow", "Sin caudal"),
+    "learning": ("Learning", "Aprendiendo"),
+}
+ENTITIES["sensor"].update(
+    {
+        "coordination": {
+            "name": ("Coordination", "Coordinación"),
+            "state": {
+                "independent": ("Independent", "Independiente"),
+                "proposed": ("Proposed", "Propuesto"),
+                "cooperative": ("Cooperative", "Cooperativo"),
+                "degraded": ("Degraded", "Degradado"),
+            },
+            "attributes": {
+                "managed": (
+                    "Pump managed by SolarSplit",
+                    "Bomba gestionada por SolarSplit",
+                ),
+                "unmanaged_reason": ("Why it is not managed", "Por qué no la gestiona"),
+                "active_request": ("Request in force", "Petición en vigor"),
+                "runs": ("Runs asked for", "Marchas pedidas"),
+                "holds": ("Holds asked for", "Retenciones pedidas"),
+                "last_result": ("Last refusal", "Último rechazo"),
+                "stop_notice": ("Stop announced", "Parada anunciada"),
+                "plan": ("Plan of the pump", "Plan de la bomba"),
+                "energy_policy": ("Energy policy", "Política energética"),
+                "grid_policy": ("Grid hours", "Horas de red"),
+                "water_very_bad": ("Water very bad", "Agua muy mal"),
+                "safety_stop": ("Safety stop", "Parada de seguridad"),
+            },
+        },
+        "langelier_index": {
+            "name": ("Langelier index", "Índice de Langelier"),
+            "attributes": {
+                "state": {
+                    "name": ("Balance", "Equilibrio"),
+                    "state": {
+                        "balanced": ("Balanced", "Equilibrada"),
+                        "slightly_corrosive": ("Slightly corrosive", "Algo corrosiva"),
+                        "slightly_scaling": ("Slightly scaling", "Algo incrustante"),
+                        "corrosive": ("Corrosive", "Corrosiva"),
+                        "scaling": ("Scaling", "Incrustante"),
+                        "unknown": ("Unknown", "Desconocido"),
+                    },
+                },
+                "advice": ("What to do", "Qué hacer"),
+                "total_alkalinity": ("Total alkalinity", "Alcalinidad total"),
+                "calcium_hardness": ("Calcium hardness", "Dureza cálcica"),
+                "cyanuric_acid": ("Cyanuric acid", "Ácido cianúrico"),
+                "water_temperature": ("Water temperature", "Temperatura del agua"),
+            },
+        },
+        "min_free_chlorine": {
+            "name": ("Minimum free chlorine", "Cloro libre mínimo"),
+            "attributes": {
+                "cyanuric_acid": (
+                    "Cyanuric acid (estimated)",
+                    "Ácido cianúrico (estimado)",
+                ),
+                "measured": ("Last test", "Último análisis"),
+                "measured_at": ("Measured at", "Medido el"),
+                "estimated_added": (
+                    "Added since the test",
+                    "Añadido desde el análisis",
+                ),
+                "limit": ("Limit", "Límite"),
+                "high": ("Too high", "Demasiado alto"),
+            },
+        },
+        "filter_state": {
+            "name": ("Filter", "Filtro"),
+            "state": _FILTER_STATES,
+            "attributes": {
+                "hours_since_cleaning": (
+                    "Hours since cleaning",
+                    "Horas desde la limpieza",
+                ),
+                "hours_limit": ("Hours limit", "Límite de horas"),
+                "cleaned_at": ("Cleaned at", "Limpiado el"),
+                "pressure_high": ("Pressure high", "Presión alta"),
+                "high_power": (
+                    "Power higher than usual",
+                    "Consumo más alto de lo habitual",
+                ),
+                "trend_percent_per_day": ("Trend per day", "Tendencia diaria"),
+            },
+        },
+        "filter_hours": {
+            "name": (
+                "Filter hours since cleaning",
+                "Horas del filtro desde la limpieza",
+            )
+        },
+        "filter_days_since_cleaning": {
+            "name": (
+                "Days since the filter was cleaned",
+                "Días desde la limpieza del filtro",
+            )
+        },
+        "pump_power_normalised": {
+            "name": ("Pump power (normalised)", "Potencia de la bomba (normalizada)")
+        },
+        "pump_power_baseline": {
+            "name": (
+                "Pump power with a clean filter",
+                "Potencia de la bomba con filtro limpio",
+            )
+        },
+        "pump_power_deviation": {
+            "name": ("Pump power deviation", "Desviación de la potencia de la bomba")
+        },
+        "tablets": {
+            "name": ("Tablets in the floater", "Pastillas en el flotador"),
+            "attributes": {
+                "product_type": ("Product", "Producto"),
+                "added_at": ("Added at", "Añadidas el"),
+                "ends_at": ("Dissolved by", "Disueltas el"),
+                "days_left": ("Days left", "Días restantes"),
+                "chlorine_ppm_per_day": (
+                    "Chlorine supplied a day",
+                    "Cloro aportado al día",
+                ),
+            },
+        },
+        "shock": {
+            "name": ("Shock chlorination", "Cloración de choque"),
+            "state": {
+                "idle": ("None", "Ninguna"),
+                "pending": ("Waiting for the night", "Esperando a la noche"),
+                "dosing": ("Dosing", "Dosificando"),
+                "active": ("Do not swim yet", "Aún sin baño"),
+            },
+            "attributes": {
+                "cause": ("Cause", "Causa"),
+                "since": ("Since", "Desde"),
+                "given_ml": ("Given", "Dado"),
+                "total_ml": ("Total", "Total"),
+                "last_shock_at": ("Last shock", "Último choque"),
+                "target_free_chlorine": (
+                    "Target free chlorine",
+                    "Cloro libre objetivo",
+                ),
+            },
+        },
+        "manual_suggestion": {
+            "name": ("Suggestion by hand", "Sugerencia manual"),
+            "state": {
+                "none": ("None", "Ninguna"),
+                "tablets": ("Tablets", "Pastillas"),
+                "granular": ("Granules", "Granulado"),
+                "liquid": ("No stabilised chlorine", "Sin cloro estabilizado"),
+            },
+            "attributes": {"suggestions": ("Suggestions", "Sugerencias")},
+        },
+        "acid_best_time": {
+            "name": ("Best time for acid", "Mejor momento para el ácido"),
+            "state": _PART_OF_DAY,
+        },
+        "chlorine_best_time": {
+            "name": ("Best time for chlorine", "Mejor momento para el cloro"),
+            "state": _PART_OF_DAY,
+        },
+    }
+)
+ENTITIES["binary_sensor"].update(
+    {
+        "safe_to_swim": {
+            "name": ("Safe to swim", "Apta para el baño"),
+            "attributes": {
+                "reasons": ("Why not", "Por qué no"),
+                "last_dose_at": ("Last dose", "Última dosis"),
+                "wait_minutes": ("Wait after a dose", "Espera tras una dosis"),
+            },
+        },
+        "ph_probe_decalibrated": {
+            "name": ("pH probe decalibrated", "Sonda de pH descalibrada"),
+            "attributes": {
+                "since": ("Since", "Desde"),
+                "reasons": ("Why", "Por qué"),
+                "acknowledged": ("Acknowledged", "Reconocido"),
+            },
+        },
+        "orp_probe_decalibrated": {
+            "name": ("ORP probe decalibrated", "Sonda de ORP descalibrada"),
+            "attributes": {
+                "since": ("Since", "Desde"),
+                "reasons": ("Why", "Por qué"),
+                "acknowledged": ("Acknowledged", "Reconocido"),
+            },
+        },
+        "frost_protection": {"name": ("Frost protection", "Protección antiheladas")},
+        "safety_stop": {
+            "name": ("Pump safety stop", "Parada de seguridad de la bomba"),
+            "attributes": {
+                "reason": ("Reason", "Motivo"),
+                "stopped_by": ("Stopped by", "Parada por"),
+            },
+        },
+        "filter_needs_cleaning": {
+            "name": ("Filter needs cleaning", "El filtro necesita limpieza")
+        },
+    }
+)
+ENTITIES["button"].update(
+    {
+        "filter_cleaned": {"name": ("Filter cleaned", "Filtro limpiado")},
+        "tablets_removed": {"name": ("Tablets removed", "Pastillas retiradas")},
+        "acknowledge_safety_stop": {
+            "name": ("Acknowledge the safety stop", "Reconocer la parada de seguridad")
+        },
+        "ph_acknowledge_probe": {
+            "name": (
+                "Acknowledge the pH probe warning",
+                "Reconocer el aviso de la sonda de pH",
+            )
+        },
+        "orp_acknowledge_probe": {
+            "name": (
+                "Acknowledge the ORP probe warning",
+                "Reconocer el aviso de la sonda de ORP",
+            )
+        },
+        "shock": {"name": ("Shock chlorination", "Cloración de choque")},
+        "cancel_shock": {"name": ("Cancel the shock", "Cancelar el choque")},
+    }
+)
+ENTITIES["select"].update(
+    {
+        "energy_policy": {
+            "name": ("Energy policy", "Política energética"),
+            "state": {
+                "automatic": ("Automatic", "Automático"),
+                "quality_first": ("Quality first", "Calidad primero"),
+                "saving": ("Saving", "Ahorro"),
+            },
+        },
+    }
+)
+ENTITIES["switch"].update(
+    {"automatic_shock": {"name": ("Automatic shock", "Choque automático")}}
+)
+ENTITIES["number"].update(
+    {
+        "reference_calcium_hardness": {
+            "name": ("Calcium hardness (test)", "Dureza cálcica (análisis)"),
+            "attributes": {"measured_at": ("Measured at", "Medida el")},
+        },
+        "reference_tds": {
+            "name": (
+                "Total dissolved solids (test)",
+                "Sólidos disueltos totales (análisis)",
+            ),
+            "attributes": {"measured_at": ("Measured at", "Medidos el")},
+        },
+    }
+)
+
+SERVICES["log_manual_dose"]["description"] = (
+    "Logs a product added by hand: acid or liquid chlorine in mL (volume), chlorine tablets put in the floater (amount, how many) or granular chlorine (amount, in grams). Tablets count as a slow supply of chlorine while they dissolve; stabilised chlorine also raises the estimated cyanuric acid.",
+    "Anota un producto añadido a mano: ácido o cloro líquido en mL (volume), pastillas de cloro puestas en el flotador (amount, cuántas) o cloro granulado (amount, en gramos). Las pastillas cuentan como un aporte lento de cloro mientras se disuelven; el cloro estabilizado sube además el ácido cianúrico estimado.",
+)
+SERVICES["log_manual_dose"]["fields"].update(
+    {
+        "product": (
+            ("Product", "Producto"),
+            (
+                "acid, chlorine (liquid), tablets or granular.",
+                "acid, chlorine (líquido), tablets (pastillas) o granular (granulado).",
+            ),
+        ),
+        "amount": (
+            ("Amount", "Cantidad"),
+            (
+                "Number of tablets, or grams of granules.",
+                "Número de pastillas, o gramos de granulado.",
+            ),
+        ),
+    }
+)
+_PPM: Pair = ("In ppm.", "En ppm.")
+SERVICES.update(
+    {
+        "log_water_test": {
+            "name": ("Log a water test", "Anotar un análisis del agua"),
+            "description": (
+                "Stores the values of a water test with their date. All of them are optional. They feed the Langelier index, the minimum free chlorine and the suggestions; the pH and the free chlorine are also a check of the probes.",
+                "Guarda los valores de un análisis del agua con su fecha. Todos son opcionales. Alimentan el índice de Langelier, el cloro libre mínimo y las sugerencias; el pH y el cloro libre sirven además para comprobar las sondas.",
+            ),
+            "fields": {
+                "config_entry_id": ENTRY_FIELD,
+                "ph": (
+                    ("pH", "pH"),
+                    ("From the kit or photometer.", "Del kit o del fotómetro."),
+                ),
+                "free_chlorine": (("Free chlorine", "Cloro libre"), _PPM),
+                "total_alkalinity": (("Total alkalinity", "Alcalinidad total"), _PPM),
+                "calcium_hardness": (("Calcium hardness", "Dureza cálcica"), _PPM),
+                "cyanuric_acid": (("Cyanuric acid", "Ácido cianúrico"), _PPM),
+                "tds": (
+                    ("Total dissolved solids", "Sólidos disueltos totales"),
+                    (
+                        "In ppm. Empty: 1000 is assumed.",
+                        "En ppm. Vacío: se suponen 1000.",
+                    ),
+                ),
+            },
+        },
+        "shock": {
+            "name": ("Shock chlorination", "Cloración de choque"),
+            "description": (
+                "Asks for a shock chlorination with the chlorine pump: PoolWise waits for the night and for the pH to be in range, runs the pump (a run request with reason shock in cooperative mode) and gives the chlorine dose by dose. It never goes over the daily limit unless confirm is set.",
+                "Pide una cloración de choque con la bomba de cloro: PoolWise espera a la noche y a que el pH esté en rango, pone la bomba en marcha (una petición con motivo shock en modo cooperativo) y da el cloro dosis a dosis. Nunca supera el tope diario salvo que se indique confirm.",
+            ),
+            "fields": {
+                "config_entry_id": ENTRY_FIELD,
+                "confirm": (
+                    ("Go over the daily limit", "Superar el tope diario"),
+                    (
+                        "Give the whole shock even when it is more than the daily limit of chlorine.",
+                        "Dar el choque entero aunque supere el tope diario de cloro.",
+                    ),
+                ),
+                "now": (
+                    ("Now", "Ahora"),
+                    (
+                        "Do not wait for the night. The pH must already be in range.",
+                        "No esperar a la noche. El pH tiene que estar ya en rango.",
+                    ),
+                ),
+            },
+        },
+        "tablets_removed": {
+            "name": ("Tablets removed", "Pastillas retiradas"),
+            "description": (
+                "The floater was emptied: the tablets stop counting as a supply of chlorine.",
+                "Se ha vaciado el flotador: las pastillas dejan de contar como aporte de cloro.",
+            ),
+            "fields": {"config_entry_id": ENTRY_FIELD},
+        },
+        "filter_cleaned": {
+            "name": ("Filter cleaned", "Filtro limpiado"),
+            "description": (
+                "The filter was cleaned: its hours start again and the clean-filter power is learned again.",
+                "Se ha limpiado el filtro: sus horas empiezan de nuevo y se vuelve a aprender el consumo con filtro limpio.",
+            ),
+            "fields": {"config_entry_id": ENTRY_FIELD},
+        },
+    }
+)
+SERVICES["boost"]["description"] = (
+    "Runs the filtration pump now for a while, whatever the plan. In cooperative mode it is a run request to SolarSplit and the Manage switch is never touched. Otherwise, if the SolarSplit Manage switch is configured it is turned off for the boost and restored at the end.",
+    "Pone la depuradora en marcha ahora durante un tiempo, al margen del plan. En modo cooperativo es una petición de marcha a SolarSplit y nunca se toca el interruptor Gestionar. Si no, y está configurado el interruptor Gestionar de SolarSplit, se apaga durante el Boost y se restaura al acabar.",
+)
+
+EXCEPTIONS.update(
+    {
+        "run_rejected": (
+            "SolarSplit did not allow the pump to run now: {reason}.",
+            "SolarSplit no ha permitido poner la bomba en marcha ahora: {reason}.",
+        ),
+        "dose_hold_rejected": (
+            "Not dosed: SolarSplit did not guarantee the pump for the dose ({reason}).",
+            "No se dosifica: SolarSplit no ha garantizado la bomba para la dosis ({reason}).",
+        ),
+        "dose_safety_stop": (
+            "The filtration pump is stopped for safety: check it and acknowledge the safety stop first.",
+            "La depuradora está parada por seguridad: revísala y reconoce antes la parada de seguridad.",
+        ),
+        "dose_scale_unconfirmed": (
+            "The dose was stopped: the scale says the liquid did not leave the bottle (air in the line or an empty bottle). It is not counted and the product is blocked until you press Resume.",
+            "La dosis se ha detenido: la báscula dice que el líquido no ha salido de la garrafa (aire en el conducto o garrafa vacía). No se cuenta y el producto queda bloqueado hasta que pulses Reanudar.",
+        ),
+        "manual_amount_required": (
+            "Give the {field} of this product.",
+            "Indica {field} para este producto.",
+        ),
+        "shock_running": (
+            "A shock chlorination is already being dosed.",
+            "Ya se está dosificando una cloración de choque.",
+        ),
+        "shock_no_pump": (
+            "There is no chlorine pump configured: use the granular chlorine suggestion instead.",
+            "No hay bomba de cloro configurada: usa la sugerencia de cloro granulado.",
+        ),
+        "shock_no_volume": (
+            "The shock dose cannot be worked out: the volume of the pool is not known, or the chlorine is not a liquid.",
+            "No se puede calcular la dosis de choque: no se conoce el volumen de la piscina, o el cloro no es líquido.",
+        ),
+        "shock_ph_first": (
+            "The pH must be at or below {limit} before a shock: chlorine works badly with a high pH.",
+            "El pH tiene que estar en {limit} o menos antes de un choque: el cloro trabaja mal con el pH alto.",
+        ),
+    }
+)
+
+# Repair issues without a fix flow: they only tell.
+ISSUES["cooperative_available"] = {
+    "title": (
+        "PoolWise: SolarSplit can run the pool pump",
+        "PoolWise: SolarSplit puede manejar la depuradora",
+    ),
+    "description": (
+        "SolarSplit is installed and speaks the coordination protocol. Turn on Cooperative mode in the options of PoolWise (Energy coordination) and in SolarSplit, and add the pool pump as a load there: SolarSplit will then be the only one that switches the pump, and PoolWise will ask it for what the water needs. Until then nothing changes.",
+        "SolarSplit está instalada y habla el protocolo de coordinación. Activa el Modo cooperativo en las opciones de PoolWise (Coordinación energética) y en SolarSplit, y añade allí la depuradora como carga: SolarSplit será entonces la única que conmute la bomba, y PoolWise le pedirá lo que necesite el agua. Hasta entonces no cambia nada.",
+    ),
+}
+ISSUES["coordination_incompatible"] = {
+    "title": (
+        "PoolWise: SolarSplit speaks another version of the protocol",
+        "PoolWise: SolarSplit habla otra versión del protocolo",
+    ),
+    "description": (
+        "PoolWise and SolarSplit share no version of the coordination protocol. Update both. Meanwhile each one works on its own, as without Cooperative mode.",
+        "PoolWise y SolarSplit no comparten ninguna versión del protocolo de coordinación. Actualiza las dos. Mientras tanto cada una funciona por su cuenta, como sin Modo cooperativo.",
+    ),
+}
