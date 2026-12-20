@@ -115,6 +115,7 @@ from .const import (
 from .dose_learning import DoseLearning
 from .dosing import LAST_VALID_MAX_AGE, DosingManager
 from .environment import EnvironmentManager
+from .hours import HoursManager
 from .inputs import (
     read_bool,
     read_pump_running,
@@ -143,6 +144,8 @@ from .model.chemistry import (
 from .model.correction import Correction
 from .model.energy_policy import very_bad
 from .model.filtration import (
+    REASON_AUTOMATIC,
+    REASON_MANUAL,
     DailyTarget,
     FiltrationSettings,
     RuntimeCounter,
@@ -152,7 +155,7 @@ from .model.filtration import (
 )
 from .model.geometry import PROFILE_SLOPE, PoolGeometry
 from .model.manual_products import MANUAL_PRODUCTS
-from .model.pool import MODE_SMART_SHADOW, MODELS as POOL_MODELS
+from .model.pool import MODEL_FILTRATION, MODELS as POOL_MODELS
 from .model.probes import CONFIDENCE_LOW, CONFIDENCE_MEDIUM
 from .model.products import (
     ACID_DEFAULTS,
@@ -350,6 +353,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.learning = DoseLearning(hass, self)
         self.dosing.controller.sizer = self.learning.sizer
         self.care = CareManager(hass, self)
+        self.hours = HoursManager(hass, self)
         self._evaluating = False
         self._soon: asyncio.Handle | None = None
 
@@ -443,6 +447,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.smart.load(data.get("smart"))
         self.learning.load(data.get("dose_learning"))
         self.care.load(data.get("care"))
+        self.hours.load(data.get("hours"))
 
     def _data_to_save(self) -> StoredData:
         return {
@@ -462,12 +467,15 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "smart": self.smart.as_dict(),
             "dose_learning": self.learning.as_dict(),
             "care": self.care.as_dict(),
+            "hours": self.hours.as_dict(),
         }
 
     def _target_settings(self) -> dict[str, Any]:
         """The rules the frozen hours were worked out with."""
         return {
             **asdict(self.filtration_settings),
+            **asdict(self.hours.weather_settings),
+            **asdict(self.hours.quality_settings),
             "day_start": str(self.day_start),
             "min_turnovers": float(self.options[CONF_MIN_TURNOVERS]),
         }
@@ -561,7 +569,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self._update_bottles(now, local.date())
         self.dosing.evaluate(now, local.date())
         self.probes.evaluate(now, local.date())
-        self.environment.evaluate(now, local.date())
+        self.environment.evaluate(now, day)
         self.learning.evaluate(now)
         self.smart.evaluate(now, day)
         self.care.evaluate(now, local.date())
@@ -669,6 +677,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             if self.deadline is not None
             else None
         )
+        if self.target.manual and not self.hours.quality_extras:
+            return  # forced hours with no extras: only frost and safety add
         if needed > 0:
             self.target.request_chemistry(
                 needed, self.filtration_settings, self.filtered_hours, hours_left
@@ -1228,10 +1238,6 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         await self.async_save_now()
         self.async_evaluate()
 
-    def _smart_hours(self, temperature: float | None) -> float | None:
-        """Hours of the smart mode when it acts (None: the basic rule)."""
-        return self.smart.hours_for_target(temperature)
-
     def _update_target(self, now: datetime, day: date, local: datetime) -> None:
         occupied = read_bool(self.hass, self.options.get(CONF_OCCUPANCY_ENTITY))
         self.away = occupied is False
@@ -1239,32 +1245,62 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             now, timedelta(hours=float(self.options[CONF_TEMPERATURE_MAX_AGE]))
         )
         temperature = None if stale else self.water.value
-        smart_hours = self._smart_hours(temperature)
         floor = self.turnover_floor()
-        rain = self.care.rain_extra_hours
-        if (
-            self.target.needs_recalculation(
-                day,
-                temperature,
-                self.away,
-                smart_hours is not None,
-                self.filtration_settings,
-            )
-            or abs(self.target.floor - floor) > 1e-6
-            or abs(self.target.rain_extra - rain) > 1e-6
-        ):
-            self.target.freeze(
-                day,
-                temperature,
-                self.away,
-                self.filtration_settings,
-                smart_hours,
-                floor=floor,
-                rain_extra=rain,
-            )
         self.deadline = deadline_datetime(
             day, self.day_start, self.deadline_time, local.tzinfo
         )
+        hours, target, settings = self.hours, self.target, self.filtration_settings
+        hours.evaluate(now, day, temperature, floor)
+        if hours.manual:
+            forced = hours.forced_hours
+            if target.day != day or not target.manual or target.base != forced:
+                target.force(day, forced, settings, hours.quality_extras)
+            return
+        planned = hours.planned()
+        automatic = planned is not None and not self.away
+        # The automatic mode counts the rain itself, in its quality adjustment.
+        rain = 0.0 if automatic else self.care.rain_extra_hours
+        if (
+            target.needs_recalculation(day, temperature, self.away, False, settings)
+            or target.manual
+            or target.automatic != automatic
+            or abs(target.floor - floor) > 1e-6
+            or abs(target.rain_extra - rain) > 1e-6
+        ):
+            target.freeze(
+                day,
+                temperature,
+                self.away,
+                settings,
+                floor=floor,
+                rain_extra=rain,
+                planned=planned,
+            )
+        elif automatic:
+            # The day is under way: more hours only as far as they still fit
+            # before the deadline, and none already guaranteed taken back.
+            target.replan(
+                planned,
+                settings,
+                self.filtered_hours,
+                (self.deadline - now).total_seconds() / 3600.0,
+            )
+        hours.remember(day)
+
+    async def async_set_filtration_hours(
+        self, hours: float, duration: str | None = None, days: float | None = None
+    ) -> None:
+        """Force the hours of the day: the manual mode, from today."""
+        day = filtration_day(dt_util.now(), self.day_start)
+        self.hours.force(day, hours, duration, days)
+        await self.async_save_now()
+        self.async_evaluate()
+
+    async def async_resume_auto(self) -> None:
+        """Leave the manual mode for the one in use before it."""
+        self.hours.resume()
+        await self.async_save_now()
+        self.async_evaluate()
 
     # --- actions -----------------------------------------------------------
     async def async_new_bottle(
@@ -1382,6 +1418,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """
         if not models:
             self.smart.reset()
+            self.hours.reset()
             self.dosing.controller.reset_learning()
             self.learning.reset()
             self.learned_volume.reset()
@@ -1406,6 +1443,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         ]
         if pool_models:
             self.smart.reset(pool_models)
+        if MODEL_FILTRATION in pool_models:
+            self.hours.reset()
         if products or LEARNED_PH in wanted:
             self.dosing.controller.reset_learning(products)
             self.learning.reset(products, drift=LEARNED_PH in wanted)
@@ -1545,9 +1584,16 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             if self.target.temperature is not None
             else "?"
         )
-        parts.append(
-            text(hass, f"explain_reason_{self.target.reason}", temperature=temperature)
-        )
+        if self.target.reason in (REASON_AUTOMATIC, REASON_MANUAL):
+            parts.append(text(hass, "explain_summary", summary=self.hours.summary()))
+        else:
+            parts.append(
+                text(
+                    hass,
+                    f"explain_reason_{self.target.reason}",
+                    temperature=temperature,
+                )
+            )
         parts.extend(self._explain_extra())
         return " ".join(parts)
 
@@ -1616,16 +1662,16 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         return sentences
 
     def _explain_smart(self) -> str | None:
-        """What the smart mode would do, while it only watches."""
-        if self.smart.mode != MODE_SMART_SHADOW or self.away:
+        """What the automatic mode would do, while it only watches."""
+        result = self.hours.result
+        if not self.hours.shadow or self.away or result is None:
             return None
-        proposal = self.smart.proposal(self.target.temperature)
-        if proposal is None or not proposal[1] or proposal[0] == self.target.base:
+        if result.hours == self.target.base:
             return None
         return text(
             self.hass,
-            "explain_smart_shadow",
-            smart=number(self.hass, proposal[0]),
+            "explain_automatic_shadow",
+            automatic=number(self.hass, result.hours),
             basic=number(self.hass, self.target.base),
         )
 

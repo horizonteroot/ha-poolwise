@@ -950,7 +950,103 @@ _TEXTS_0_8: tuple[tuple[str, str, str], ...] = (
         "bloqueado hasta que lo revises y pulses Reanudar.",
     ),
 )
-for _key, _english, _spanish in _TEXTS_0_8:
+# Texts added in 0.8.1: (key, English, Spanish).
+_TEXTS_0_8_1: tuple[tuple[str, str, str], ...] = (
+    (
+        "explain_automatic_shadow",
+        "Automatic mode in shadow: it would filter {automatic} h instead of {basic} h.",
+        "Modo automático en sombra: filtraría {automatic} h en vez de {basic} h.",
+    ),
+    ("explain_summary", "{summary}.", "{summary}."),
+    (
+        "explain_reason_automatic",
+        "Automatic hours with the water at {temperature} °C.",
+        "Horas automáticas con el agua a {temperature} °C.",
+    ),
+    ("explain_reason_manual", "Hours forced by hand.", "Horas forzadas a mano."),
+    ("filtration_mode_automatic", "Automatic", "Automático"),
+    ("filtration_mode_automatic_shadow", "Automatic (shadow)", "Automático en sombra"),
+    ("filtration_mode_basic", "Basic (T/2)", "Básico (T/2)"),
+    ("filtration_mode_manual", "Manual", "Manual"),
+    (
+        "manual_over_title",
+        "PoolWise: forced hours over",
+        "PoolWise: fin de las horas forzadas",
+    ),
+    (
+        "manual_over",
+        "The {hours} h a day forced by hand have ended: the filtration is back in the {mode} mode.",
+        "Las {hours} h al día forzadas a mano han terminado: el filtrado vuelve al modo {mode}.",
+    ),
+    ("summary", "{hours} h: {reasons}", "{hours} h: {reasons}"),
+    ("summary_join", "{first} and {last}", "{first} y {last}"),
+    ("summary_water", "water at {temperature} °C", "agua a {temperature} °C"),
+    ("summary_uv", "UV {value}", "UV {value}"),
+    ("summary_irradiation", "{value} kWh/m² of sun", "{value} kWh/m² de sol"),
+    ("summary_air", "{value} °C max", "{value} °C de máxima"),
+    ("summary_quality_orp_low", "ORP low", "ORP bajo"),
+    ("summary_quality_orp_falling", "ORP falling", "ORP bajando"),
+    ("summary_quality_ph_out_of_range", "pH out of range", "pH fuera de rango"),
+    ("summary_quality_bathers", "bathers", "bañistas"),
+    ("summary_quality_rain", "recent rain", "lluvia reciente"),
+    (
+        "summary_quality_cyanuric_acid_high",
+        "high cyanuric acid",
+        "cianúrico alto",
+    ),
+    ("summary_quality_stable", "water stable for days", "agua estable desde hace días"),
+    ("summary_chemistry", "a correction under way", "una corrección en marcha"),
+    ("summary_limit_minimum", "the minimum hours", "las horas mínimas"),
+    ("summary_limit_maximum", "the maximum hours", "las horas máximas"),
+    ("summary_limit_turnover", "one full turnover", "una renovación completa"),
+    ("summary_limit_winter", "the winter hours", "las horas de invierno"),
+    ("summary_manual", "{hours} h forced by hand", "{hours} h forzadas a mano"),
+    (
+        "summary_manual_until",
+        "{hours} h forced by hand until {date}",
+        "{hours} h forzadas a mano hasta el {date}",
+    ),
+    ("summary_rule", "{hours} h: {reason}", "{hours} h: {reason}"),
+    (
+        "summary_reason_temperature",
+        "water at {temperature} °C",
+        "agua a {temperature} °C",
+    ),
+    (
+        "summary_reason_winter",
+        "winter hours, water at {temperature} °C",
+        "horas de invierno, agua a {temperature} °C",
+    ),
+    (
+        "summary_reason_minimum",
+        "minimum hours, water at {temperature} °C",
+        "horas mínimas, agua a {temperature} °C",
+    ),
+    (
+        "summary_reason_maximum",
+        "maximum hours, water at {temperature} °C",
+        "horas máximas, agua a {temperature} °C",
+    ),
+    (
+        "summary_reason_fallback",
+        "no recent water temperature",
+        "sin temperatura del agua reciente",
+    ),
+    ("summary_reason_away", "house not occupied", "casa no habitada"),
+    (
+        "summary_reason_smart",
+        "learned model, water at {temperature} °C",
+        "modelo aprendido, agua a {temperature} °C",
+    ),
+    (
+        "summary_reason_chemistry",
+        "the chemistry needs flow",
+        "la química pide circulación",
+    ),
+    ("summary_reason_turnover", "one full turnover", "una renovación completa"),
+    ("summary_reason_rain", "more after the heavy rain", "más por la lluvia fuerte"),
+)
+for _key, _english, _spanish in (*_TEXTS_0_8, *_TEXTS_0_8_1):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish
 

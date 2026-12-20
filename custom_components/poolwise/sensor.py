@@ -48,13 +48,13 @@ from .entity import (
     PoolWiseEntity,
     unwanted_keys,
 )
-from .environment import AIR, IRRADIANCE, UV
+from .environment import AIR, IRRADIANCE, SOURCE_NONE, SOURCES, UV
 from .messages import text
 from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
 from .model.filter_power import FILTER_STATES
-from .model.filtration import FILTRATION_REASONS
+from .model.filtration import FILTRATION_REASONS, REASON_SMART
 from .model.manual_products import ADVICE_GRANULAR, ADVICE_LIQUID, ADVICE_TABLETS
-from .model.pool import LEVELS, MODE_SMART_SHADOW
+from .model.pool import LEVELS
 from .model.probes import CONFIDENCES
 
 PARALLEL_UPDATES = 0
@@ -103,6 +103,9 @@ def _target_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
         "urgency_hours_to_maximum": c.target.chemistry_to_maximum,
         "turnover_floor_hours": round(c.target.floor, 2),
         "rain_extra_hours": c.target.rain_extra,
+        # The breakdown: mode, base, weather factor and what it was worked
+        # out from, quality adjustment, limit applied and forced hours.
+        **c.hours.attributes(),
     }
 
 
@@ -259,8 +262,10 @@ def _smart_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
     return {
         "mode": c.smart.mode,
         "learned": None if proposal is None else proposal[1],
-        "applied": c.target.smart,
-        "shadow": c.smart.mode == MODE_SMART_SHADOW,
+        "applied": c.target.automatic
+        and c.hours.base is not None
+        and c.hours.base[1] == REASON_SMART,
+        "shadow": c.hours.shadow,
         "table": c.smart.model.table(),
     }
 
@@ -348,6 +353,20 @@ def _forecast_24h(c: PoolWiseCoordinator) -> dict[str, Any]:
         "forecast_type": forecast.get("type"),
         "updated_at": forecast.get("at"),
         "condition": c.environment.condition,
+    }
+
+
+def _forecast_tomorrow(c: PoolWiseCoordinator) -> dict[str, Any]:
+    day_end = c.hours.day_end()
+    return (c.environment.tomorrow(day_end) if day_end else None) or {}
+
+
+def _forecast_tomorrow_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    forecast = _forecast_tomorrow(c)
+    return {
+        "uv_max": forecast.get("uv_max"),
+        "irradiation": forecast.get("irradiation"),
+        "forecast_type": c.environment.sources()["forecast"],
     }
 
 
@@ -472,6 +491,37 @@ ENVIRONMENT_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         suggested_display_precision=1,
         value_fn=lambda c: (c.environment.forecast_24h() or {}).get("max_temperature"),
         attributes_fn=_forecast_24h,
+    ),
+    PoolWiseSensorDescription(
+        key="uv_max_today",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: c.environment.uv_max_today,
+    ),
+    PoolWiseSensorDescription(
+        key="air_temperature_max_today",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: c.environment.air_max_today,
+    ),
+    PoolWiseSensorDescription(
+        key="forecast_tomorrow",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: _forecast_tomorrow(c).get("max_temperature"),
+        attributes_fn=_forecast_tomorrow_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="weather_source",
+        device_class=SensorDeviceClass.ENUM,
+        options=[*SOURCES, SOURCE_NONE],
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.environment.best_source(),
+        attributes_fn=lambda c: c.environment.sources(),
     ),
     PoolWiseSensorDescription(
         key="evaporation",

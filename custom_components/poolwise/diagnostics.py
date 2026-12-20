@@ -91,5 +91,10 @@ async def async_get_config_entry_diagnostics(
             "levels": coordinator.smart.model.levels(),
             "water_forecast": coordinator.smart.water_forecast(),
         },
+        "hours": {
+            **coordinator.hours.as_dict(),
+            **coordinator.hours.attributes(),
+            "weather_sources": coordinator.environment.sources(),
+        },
         "explanation": coordinator.explanation,
     }

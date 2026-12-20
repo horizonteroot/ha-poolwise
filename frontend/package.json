@@ -1,6 +1,6 @@
 {
   "name": "poolwise-card",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Lovelace cards of the PoolWise integration for Home Assistant",
   "private": true,
   "license": "MIT",

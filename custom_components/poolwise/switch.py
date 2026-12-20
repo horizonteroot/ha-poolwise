@@ -10,7 +10,11 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SETTING_MANAGEMENT, SETTING_SHOCK_AUTO
+from .const import (
+    SETTING_MANAGEMENT,
+    SETTING_MANUAL_QUALITY_EXTRAS,
+    SETTING_SHOCK_AUTO,
+)
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, PoolWiseEntity, unwanted_keys
 
@@ -30,6 +34,11 @@ SWITCHES: tuple[PoolWiseSwitchDescription, ...] = (
     PoolWiseSwitchDescription(
         key="automatic_shock",
         setting=SETTING_SHOCK_AUTO,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseSwitchDescription(
+        key="manual_quality_extras",
+        setting=SETTING_MANUAL_QUALITY_EXTRAS,
         entity_category=EntityCategory.CONFIG,
     ),
 )

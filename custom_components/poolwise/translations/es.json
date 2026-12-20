@@ -101,18 +101,18 @@
       },
       "environment": {
         "title": "Entorno y notificaciones",
-        "description": "Entradas opcionales que mejoran las decisiones y el modelo aprendido. Para la meteorología cada valor se toma de su propio sensor mientras sea válido y reciente, y si no de la entidad del tiempo; la irradiancia se estima con la altura del sol y la nubosidad cuando nada la mide.",
+        "description": "Entradas opcionales que mejoran las decisiones, las horas de filtrado automáticas y el modelo aprendido. Para la meteorología mandan los sensores de tu propia estación: cada valor (temperatura del aire, irradiancia, índice UV) se toma de su sensor mientras sea válido y reciente. Una entidad weather (OpenWeatherMap u otra) es el respaldo de lo que ningún sensor mide y el origen de la previsión del resto del día y de mañana. Sin ninguno de los dos, la irradiancia se estima con la altura del sol y la nubosidad.",
         "data": {
           "secondary_ph_sensor": "pH secundario",
           "secondary_orp_sensor": "ORP secundario",
           "secondary_chlorine_sensor": "Cloro libre secundario",
           "secondary_temperature_sensor": "Temperatura del agua secundaria",
-          "air_temperature_sensor": "Temperatura del aire",
+          "air_temperature_sensor": "Sensor de temperatura del aire",
           "irradiance_sensor": "Sensor de irradiancia solar",
           "uv_sensor": "Sensor de índice UV",
           "cloud_sensor": "Sensor de nubosidad",
           "rain_sensor": "Lluvia",
-          "weather_entity": "Entidad del tiempo",
+          "weather_entity": "Entidad weather",
           "environment_max_age": "Antigüedad máxima de un dato meteorológico",
           "bathers_entity": "Personas en la piscina",
           "occupancy_entity": "Casa habitada",
@@ -124,12 +124,12 @@
           "secondary_orp_sensor": "Una segunda lectura de ORP, para notar cuándo se desvía la sonda principal.",
           "secondary_chlorine_sensor": "Cloro libre en ppm de una segunda sonda; se muestra y se guarda como referencia.",
           "secondary_temperature_sensor": "Temperatura del agua de una segunda sonda que está en la propia piscina.",
-          "air_temperature_sensor": "Temperatura del aire exterior.",
-          "irradiance_sensor": "Radiación solar en W/m² (un sensor en lux se convierte de forma aproximada).",
-          "uv_sensor": "Índice UV (de 0 a 11+). Un sensor de radiación solar en W/m² va en el campo de irradiancia.",
+          "air_temperature_sensor": "Temperatura del aire exterior de tu propia estación (preferido). Sin él, o mientras no tenga un valor reciente, se usa la entidad weather.",
+          "irradiance_sensor": "Radiación solar de tu propia estación en W/m² (un sensor en lux se convierte de forma aproximada). PoolWise la integra en la irradiación del día (kWh/m²), que usan las horas automáticas. Sin él la irradiancia se estima con la altura del sol y la nubosidad.",
+          "uv_sensor": "Índice UV de tu propia estación (de 0 a 11+). Sin él se usa el índice UV de la entidad weather. Un sensor de radiación solar en W/m² va en el campo de irradiancia.",
           "cloud_sensor": "Nubosidad en %.",
           "rain_sensor": "Intensidad de lluvia o un sensor binario de lluvia de una estación meteorológica.",
-          "weather_entity": "Respaldo de lo que ningún sensor mide (temperatura, UV, nubosidad) y origen de la previsión de las próximas 24 horas.",
+          "weather_entity": "Una entidad weather (OpenWeatherMap u otra). Respaldo de lo que ningún sensor tuyo mide (temperatura, índice UV, nubosidad) y origen de la previsión (weather.get_forecasts) del resto del día y de mañana.",
           "environment_max_age": "Un sensor que lleva más tiempo sin informar se deja de lado y se usa la entidad del tiempo.",
           "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
           "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
@@ -198,6 +198,7 @@
           "controller": "Controlador de dosificación",
           "environment": "Entorno y notificaciones",
           "filtration": "Horas de filtrado",
+          "automatic_hours": "Horas automáticas",
           "chemistry": "Química: reglas comunes",
           "ph": "pH y ácido",
           "orp": "ORP y cloro",
@@ -308,18 +309,18 @@
       },
       "environment": {
         "title": "Entorno y notificaciones",
-        "description": "Entradas opcionales que mejoran las decisiones y el modelo aprendido. Para la meteorología cada valor se toma de su propio sensor mientras sea válido y reciente, y si no de la entidad del tiempo; la irradiancia se estima con la altura del sol y la nubosidad cuando nada la mide.",
+        "description": "Entradas opcionales que mejoran las decisiones, las horas de filtrado automáticas y el modelo aprendido. Para la meteorología mandan los sensores de tu propia estación: cada valor (temperatura del aire, irradiancia, índice UV) se toma de su sensor mientras sea válido y reciente. Una entidad weather (OpenWeatherMap u otra) es el respaldo de lo que ningún sensor mide y el origen de la previsión del resto del día y de mañana. Sin ninguno de los dos, la irradiancia se estima con la altura del sol y la nubosidad.",
         "data": {
           "secondary_ph_sensor": "pH secundario",
           "secondary_orp_sensor": "ORP secundario",
           "secondary_chlorine_sensor": "Cloro libre secundario",
           "secondary_temperature_sensor": "Temperatura del agua secundaria",
-          "air_temperature_sensor": "Temperatura del aire",
+          "air_temperature_sensor": "Sensor de temperatura del aire",
           "irradiance_sensor": "Sensor de irradiancia solar",
           "uv_sensor": "Sensor de índice UV",
           "cloud_sensor": "Sensor de nubosidad",
           "rain_sensor": "Lluvia",
-          "weather_entity": "Entidad del tiempo",
+          "weather_entity": "Entidad weather",
           "environment_max_age": "Antigüedad máxima de un dato meteorológico",
           "bathers_entity": "Personas en la piscina",
           "occupancy_entity": "Casa habitada",
@@ -331,12 +332,12 @@
           "secondary_orp_sensor": "Una segunda lectura de ORP, para notar cuándo se desvía la sonda principal.",
           "secondary_chlorine_sensor": "Cloro libre en ppm de una segunda sonda; se muestra y se guarda como referencia.",
           "secondary_temperature_sensor": "Temperatura del agua de una segunda sonda que está en la propia piscina.",
-          "air_temperature_sensor": "Temperatura del aire exterior.",
-          "irradiance_sensor": "Radiación solar en W/m² (un sensor en lux se convierte de forma aproximada).",
-          "uv_sensor": "Índice UV (de 0 a 11+). Un sensor de radiación solar en W/m² va en el campo de irradiancia.",
+          "air_temperature_sensor": "Temperatura del aire exterior de tu propia estación (preferido). Sin él, o mientras no tenga un valor reciente, se usa la entidad weather.",
+          "irradiance_sensor": "Radiación solar de tu propia estación en W/m² (un sensor en lux se convierte de forma aproximada). PoolWise la integra en la irradiación del día (kWh/m²), que usan las horas automáticas. Sin él la irradiancia se estima con la altura del sol y la nubosidad.",
+          "uv_sensor": "Índice UV de tu propia estación (de 0 a 11+). Sin él se usa el índice UV de la entidad weather. Un sensor de radiación solar en W/m² va en el campo de irradiancia.",
           "cloud_sensor": "Nubosidad en %.",
           "rain_sensor": "Intensidad de lluvia o un sensor binario de lluvia de una estación meteorológica.",
-          "weather_entity": "Respaldo de lo que ningún sensor mide (temperatura, UV, nubosidad) y origen de la previsión de las próximas 24 horas.",
+          "weather_entity": "Una entidad weather (OpenWeatherMap u otra). Respaldo de lo que ningún sensor tuyo mide (temperatura, índice UV, nubosidad) y origen de la previsión (weather.get_forecasts) del resto del día y de mañana.",
           "environment_max_age": "Un sensor que lleva más tiempo sin informar se deja de lado y se usa la entidad del tiempo.",
           "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
           "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
@@ -346,7 +347,7 @@
       },
       "filtration": {
         "title": "Horas de filtrado",
-        "description": "Cómo se calculan las horas de cada día a partir de la temperatura del agua.",
+        "description": "La regla de la temperatura del agua y los límites de las horas de un día. El modo de filtrado (Automático, Automático en sombra, Básico o Manual) se elige en el selector Modo de filtrado del dispositivo; lo que añaden la meteorología y la calidad del agua está en Horas automáticas.",
         "data": {
           "temperature_min_run": "Marcha de la bomba antes de fiarse de la temperatura",
           "temperature_max_age": "Validez de la temperatura",
@@ -382,6 +383,36 @@
           "smart_min_share": "El modo inteligente nunca propone menos horas que esta parte de la regla básica (temperatura / divisor), aprenda lo que aprenda.",
           "day_start": "Hora local a la que empieza el día de filtrado. Usa la misma que el inicio del día de la carga de SolarSplit.",
           "deadline": "Hora local a la que deben estar hechas las horas garantizadas. Se publica como sensor de fecha y hora para SolarSplit."
+        }
+      },
+      "automatic_hours": {
+        "title": "Horas automáticas",
+        "description": "En el modo Automático las horas de un día son: base × factor meteorológico + ajuste por calidad, entre las horas mínimas y máximas y nunca por debajo de una renovación completa ni de las horas de invierno. La base es la regla de la temperatura del agua o lo que aprendió el modelo. El factor meteorológico crece con el sol (la irradiación del día si hay irradiancia, y si no el índice UV) y con el calor del aire; el modelo lo ajusta con lo que aprende. El ajuste por calidad añade horas con el ORP bajo o bajando, el pH fuera de rango, bañistas, lluvia reciente o cianúrico alto, y quita un poco tras varios días estables. Los valores por defecto sirven para casi todas las piscinas.",
+        "data": {
+          "weather_uv_low": "Índice UV sin ajuste",
+          "weather_uv_high": "Índice UV del aumento completo",
+          "weather_irradiation_low": "Irradiación sin ajuste",
+          "weather_irradiation_high": "Irradiación del aumento completo",
+          "weather_max_increase": "Máximo que añade el sol",
+          "weather_air_threshold": "Temperatura del aire desde la que suma el calor",
+          "weather_air_increase": "Aumento por grado de calor",
+          "weather_air_max_increase": "Máximo que añade el calor",
+          "quality_max_extra_hours": "Máximo de horas añadidas por calidad",
+          "quality_max_reduction": "Máximo de horas que se quitan con el agua estable",
+          "quality_stable_days": "Días estables para quitar horas"
+        },
+        "data_description": {
+          "weather_uv_low": "Hasta este índice UV máximo del día el sol no añade horas. Por defecto 3.",
+          "weather_uv_high": "A partir de este índice UV máximo el sol añade todo su aumento; entre medias crece en línea recta. Por defecto 8.",
+          "weather_irradiation_low": "Se usa en lugar del índice UV cuando hay sensor de irradiancia: hasta esta irradiación del día el sol no añade horas. Por defecto 4 kWh/m².",
+          "weather_irradiation_high": "A partir de esta irradiación del día el sol añade todo su aumento. Por defecto 7 kWh/m².",
+          "weather_max_increase": "Aumento de las horas en los días de más sol. 0: no se cuenta el sol. Por defecto 30 %.",
+          "weather_air_threshold": "Por encima de esta temperatura máxima del aire del día el calor añade horas. Por defecto 28 °C.",
+          "weather_air_increase": "Lo que añade cada grado por encima de esa temperatura. 0: no se cuenta el aire. Por defecto 2 %.",
+          "weather_air_max_increase": "Límite del aumento por la temperatura del aire. Por defecto 10 %.",
+          "quality_max_extra_hours": "Límite de lo que añaden juntos en un día el ORP bajo o bajando, el pH fuera de rango, los bañistas, la lluvia y el cianúrico alto. 0: no se añade nada. Por defecto 2 h.",
+          "quality_max_reduction": "Media hora menos por cada periodo de días estables, hasta este límite y nunca por debajo de las horas mínimas, de una renovación o de las horas de invierno. 0: nunca menos. Por defecto 1 h.",
+          "quality_stable_days": "Días seguidos con el pH y el ORP estables y en rango antes de quitar horas. Por defecto 3."
         }
       },
       "chemistry": {
@@ -788,7 +819,9 @@
               "smart": "Modelo aprendido",
               "chemistry": "La química pide circulación",
               "turnover": "Una renovación completa",
-              "rain": "Lluvia fuerte"
+              "rain": "Lluvia fuerte",
+              "automatic": "Automático: agua, meteorología y calidad",
+              "manual": "Horas forzadas a mano"
             }
           },
           "temperature": {
@@ -802,6 +835,133 @@
           },
           "chemistry_extra_hours": {
             "name": "Horas extra por la química"
+          },
+          "mode": {
+            "name": "Modo",
+            "state": {
+              "automatic": "Automático",
+              "automatic_shadow": "Automático en sombra",
+              "basic": "Básico (T/2)",
+              "manual": "Manual"
+            }
+          },
+          "summary": {
+            "name": "Por qué"
+          },
+          "base_hours": {
+            "name": "Horas base"
+          },
+          "base_reason": {
+            "name": "Origen de la base",
+            "state": {
+              "temperature": "Temperatura del agua",
+              "winter": "Horas de invierno",
+              "minimum": "Horas mínimas",
+              "maximum": "Horas máximas",
+              "fallback": "Reserva (sin temperatura válida)",
+              "away": "Casa no habitada",
+              "smart": "Modelo aprendido",
+              "chemistry": "La química pide circulación",
+              "turnover": "Una renovación completa",
+              "rain": "Lluvia fuerte",
+              "automatic": "Automático: agua, meteorología y calidad",
+              "manual": "Horas forzadas a mano"
+            }
+          },
+          "weather_factor": {
+            "name": "Factor meteorológico"
+          },
+          "weather_basis": {
+            "name": "Sol medido por",
+            "state": {
+              "irradiation": "Irradiación del día",
+              "uv": "Índice UV"
+            }
+          },
+          "weather_level": {
+            "name": "Tipo de día",
+            "state": {
+              "low": "Suave",
+              "medium": "Soleado o cálido",
+              "high": "Sol o calor fuertes"
+            }
+          },
+          "weather_available": {
+            "name": "Datos meteorológicos"
+          },
+          "radiation_increase": {
+            "name": "Aumento por el sol"
+          },
+          "air_increase": {
+            "name": "Aumento por el calor"
+          },
+          "learned_adjustment": {
+            "name": "Ajuste aprendido"
+          },
+          "irradiation_expected": {
+            "name": "Irradiación prevista hoy"
+          },
+          "uv_max_expected": {
+            "name": "Índice UV máximo previsto"
+          },
+          "uv_mean": {
+            "name": "Índice UV medio de las horas de sol"
+          },
+          "air_max_expected": {
+            "name": "Temperatura máxima del aire prevista"
+          },
+          "air_mean": {
+            "name": "Temperatura media del aire"
+          },
+          "quality_adjustment": {
+            "name": "Ajuste por calidad"
+          },
+          "quality_reasons": {
+            "name": "Motivos de calidad"
+          },
+          "stable_days": {
+            "name": "Días estables seguidos"
+          },
+          "automatic_hours": {
+            "name": "Horas automáticas"
+          },
+          "limit": {
+            "name": "Límite aplicado",
+            "state": {
+              "minimum": "Horas mínimas",
+              "maximum": "Horas máximas",
+              "turnover": "Una renovación completa",
+              "winter": "Horas de invierno"
+            }
+          },
+          "pending_hours": {
+            "name": "Horas que ya no caben hoy"
+          },
+          "forced_hours": {
+            "name": "Horas forzadas"
+          },
+          "forced_until": {
+            "name": "Forzado hasta"
+          },
+          "forced_duration": {
+            "name": "Duración del forzado",
+            "state": {
+              "until_changed": "Hasta que lo cambie",
+              "today": "Solo hoy",
+              "days": "Durante N días"
+            }
+          },
+          "quality_extras_in_manual": {
+            "name": "Extras por calidad en manual"
+          },
+          "previous_mode": {
+            "name": "Modo anterior",
+            "state": {
+              "automatic": "Automático",
+              "automatic_shadow": "Automático en sombra",
+              "basic": "Básico (T/2)",
+              "manual": "Manual"
+            }
           }
         }
       },
@@ -844,7 +1004,9 @@
               "smart": "Modelo aprendido",
               "chemistry": "La química pide circulación",
               "turnover": "Una renovación completa",
-              "rain": "Lluvia fuerte"
+              "rain": "Lluvia fuerte",
+              "automatic": "Automático: agua, meteorología y calidad",
+              "manual": "Horas forzadas a mano"
             }
           }
         }
@@ -861,7 +1023,9 @@
           "smart": "Modelo aprendido",
           "chemistry": "La química pide circulación",
           "turnover": "Una renovación completa",
-          "rain": "Lluvia fuerte"
+          "rain": "Lluvia fuerte",
+          "automatic": "Automático: agua, meteorología y calidad",
+          "manual": "Horas forzadas a mano"
         }
       },
       "explanation": {
@@ -876,14 +1040,15 @@
         "name": "Fin del Boost"
       },
       "smart_hours": {
-        "name": "Horas del modo inteligente",
+        "name": "Horas base aprendidas",
         "state_attributes": {
           "mode": {
             "name": "Modo",
             "state": {
-              "basic": "Básico",
-              "smart_shadow": "Inteligente (sombra)",
-              "smart": "Inteligente"
+              "automatic": "Automático",
+              "automatic_shadow": "Automático en sombra",
+              "basic": "Básico (T/2)",
+              "manual": "Manual"
             }
           },
           "learned": {
@@ -2440,6 +2605,76 @@
           "afternoon": "Tarde",
           "evening": "Atardecer"
         }
+      },
+      "uv_max_today": {
+        "name": "Índice UV máximo de hoy"
+      },
+      "air_temperature_max_today": {
+        "name": "Temperatura máxima del aire de hoy"
+      },
+      "forecast_tomorrow": {
+        "name": "Previsión de mañana",
+        "state_attributes": {
+          "uv_max": {
+            "name": "Índice UV máximo"
+          },
+          "irradiation": {
+            "name": "Irradiación estimada"
+          },
+          "forecast_type": {
+            "name": "Tipo de previsión"
+          }
+        }
+      },
+      "weather_source": {
+        "name": "Origen de la meteorología",
+        "state": {
+          "sensor": "Sensor propio",
+          "weather": "Entidad del tiempo",
+          "estimated": "Estimado",
+          "none": "Sin datos"
+        },
+        "state_attributes": {
+          "air_temperature": {
+            "name": "Temperatura del aire",
+            "state": {
+              "sensor": "Sensor propio",
+              "weather": "Entidad del tiempo",
+              "estimated": "Estimado",
+              "none": "Sin datos"
+            }
+          },
+          "air_temperature_entity": {
+            "name": "Entidad de la temperatura del aire"
+          },
+          "irradiance": {
+            "name": "Irradiancia",
+            "state": {
+              "sensor": "Sensor propio",
+              "weather": "Entidad del tiempo",
+              "estimated": "Estimado",
+              "none": "Sin datos"
+            }
+          },
+          "irradiance_entity": {
+            "name": "Entidad de la irradiancia"
+          },
+          "uv_index": {
+            "name": "Índice UV",
+            "state": {
+              "sensor": "Sensor propio",
+              "weather": "Entidad del tiempo",
+              "estimated": "Estimado",
+              "none": "Sin datos"
+            }
+          },
+          "uv_index_entity": {
+            "name": "Entidad del índice UV"
+          },
+          "forecast": {
+            "name": "Previsión"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -2703,15 +2938,22 @@
             "name": "Medidos el"
           }
         }
+      },
+      "forced_hours": {
+        "name": "Horas forzadas"
+      },
+      "forced_days": {
+        "name": "Días de forzado"
       }
     },
     "select": {
       "filtration_mode": {
         "name": "Modo de filtrado",
         "state": {
-          "basic": "Básico",
-          "smart_shadow": "Inteligente (sombra)",
-          "smart": "Inteligente"
+          "automatic": "Automático",
+          "automatic_shadow": "Automático en sombra",
+          "basic": "Básico (T/2)",
+          "manual": "Manual"
         }
       },
       "acid_mode": {
@@ -2753,6 +2995,14 @@
           "quality_first": "Calidad primero",
           "saving": "Ahorro"
         }
+      },
+      "forced_duration": {
+        "name": "Duración del forzado",
+        "state": {
+          "until_changed": "Hasta que lo cambie",
+          "today": "Solo hoy",
+          "days": "Durante N días"
+        }
       }
     },
     "switch": {
@@ -2761,6 +3011,9 @@
       },
       "automatic_shock": {
         "name": "Choque automático"
+      },
+      "manual_quality_extras": {
+        "name": "Permitir extras por calidad en manual"
       }
     }
   },
@@ -2887,6 +3140,13 @@
         "chlorine": "Cloro líquido (mL)",
         "tablets": "Pastillas de cloro (unidades)",
         "granular": "Cloro granulado (g)"
+      }
+    },
+    "forced_duration": {
+      "options": {
+        "until_changed": "Hasta que lo cambie",
+        "today": "Solo hoy",
+        "days": "Durante N días"
       }
     }
   },
@@ -3194,6 +3454,38 @@
     "filter_cleaned": {
       "name": "Filtro limpiado",
       "description": "Se ha limpiado el filtro: sus horas empiezan de nuevo y se vuelve a aprender el consumo con filtro limpio.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        }
+      }
+    },
+    "set_filtration_hours": {
+      "name": "Forzar las horas de filtrado",
+      "description": "Pasa al modo de filtrado Manual: las horas indicadas sustituyen a las garantizadas del día, y el máximo son ellas más el extra solar. Al acabar la duración PoolWise vuelve sola al modo que había antes y te avisa.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "hours": {
+          "name": "Horas",
+          "description": "Horas garantizadas al día, de 0 a 24."
+        },
+        "duration": {
+          "name": "Duración",
+          "description": "Hasta que se cambie, solo hoy o un número de días. Si se omite: lo que diga el selector Duración del forzado."
+        },
+        "days": {
+          "name": "Días",
+          "description": "Días que duran las horas forzadas, contando hoy, cuando la duración es un número de días."
+        }
+      }
+    },
+    "resume_auto": {
+      "name": "Volver a las horas automáticas",
+      "description": "Sale ahora del modo de filtrado Manual y vuelve al modo que había antes (Automático salvo que se hubiera elegido otro).",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",

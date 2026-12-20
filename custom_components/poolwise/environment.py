@@ -1,15 +1,19 @@
 """The weather around the pool: own sensors first, a weather entity behind.
 
 Each variable (air temperature, irradiance, UV index, cloud cover, rain) is
-resolved on its own, in this order:
+resolved on its own at every moment, in this order:
 
 1. its own sensor, when it has a valid and recent value;
 2. the attribute of the weather entity;
 3. for the irradiance only, an estimate: clear sky from the elevation of the
    sun (Haurwitz), reduced by the cloud cover (Kasten and Czeplak).
 
-The forecast of the next 24 hours is read from the weather entity in the
-background. Everything here is optional: with nothing configured every value
+The forecast is read from the weather entity in the background
+(``weather.get_forecasts``: temperature, UV index and cloud cover). With it
+and with what was measured so far, ``day_weather`` tells what the whole day
+is expected to be like, which the automatic filtration hours use; without a
+forecast the day is taken to be like the one before. Everything here is
+optional: with nothing configured every value
 is None and the rest of PoolWise works as it always did.
 """
 
@@ -43,6 +47,7 @@ from .const import (
     CONF_WEATHER_ENTITY,
 )
 from .inputs import get_state, parse_float, read_bool
+from .model.auto_hours import DayWeather
 from .model.solar import (
     cloud_factor,
     estimated_irradiance,
@@ -70,6 +75,11 @@ VARIABLES = (AIR, IRRADIANCE, UV, CLOUD, RAIN)
 FORECAST_INTERVAL = timedelta(minutes=45)
 FORECAST_MAX_AGE = timedelta(hours=6)
 FORECAST_HOURS = 24
+FORECAST_ITEMS_KEPT = 72
+# The mean of a day only stands for it once most of the day has been seen.
+MEAN_MIN_SUN_SECONDS = 2 * 3600.0
+MEAN_MIN_AIR_SECONDS = 18 * 3600.0
+SOURCE_NONE = "none"
 MAX_GAP = 600.0  # s; a longer gap between ticks is Home Assistant stopped
 SUN_ENTITY = "sun.sun"
 RAINY_CONDITIONS = {
@@ -156,6 +166,85 @@ def forecast_summary(
     }
 
 
+def trim_forecast(items: list[dict[str, Any]], hourly: bool) -> list[dict[str, Any]]:
+    """Keep of a forecast only what the automatic hours need."""
+    kept: list[dict[str, Any]] = []
+    for item in items:
+        when = dt_util.parse_datetime(str(item.get("datetime", "")))
+        if when is None:
+            continue
+        entry: dict[str, Any] = {"at": dt_util.as_utc(when).isoformat()}
+        for key in ("temperature", "uv_index", "cloud_coverage"):
+            value = item.get(key)
+            if isinstance(value, (int, float)):
+                entry[key] = float(value)
+        kept.append(entry)
+    return kept[:FORECAST_ITEMS_KEPT]
+
+
+def outlook(
+    items: list[dict[str, Any]],
+    hourly: bool,
+    start: datetime,
+    end: datetime,
+    elevation_at: Any = None,
+) -> dict[str, Any] | None:
+    """What a forecast expects between two times.
+
+    Returns the highest air temperature and UV index and, when the
+    elevation of the sun is known, the irradiation in kWh/m2 (clear sky
+    reduced by the cloud cover forecast). None when the forecast says
+    nothing about that time.
+    """
+    if end <= start:
+        return None
+    span = timedelta(hours=1) if hourly else timedelta(days=1)
+    window = end - start
+    enough = min(span, window) / 2
+    temperatures: list[float] = []
+    uvs: list[float] = []
+    clouds: list[tuple[datetime, float]] = []
+    covered = False
+    for item in items:
+        when = datetime.fromisoformat(item["at"])
+        overlap = min(when + span, end) - max(when, start)
+        if overlap < enough:
+            continue
+        covered = True
+        if "temperature" in item:
+            temperatures.append(item["temperature"])
+        if "uv_index" in item:
+            uvs.append(item["uv_index"])
+        if "cloud_coverage" in item:
+            clouds.append((when, item["cloud_coverage"]))
+    if not covered:
+        return None
+
+    def _cloud(at: datetime) -> float | None:
+        if not clouds:
+            return None
+        known = [entry for entry in clouds if entry[0] <= at]
+        return (known[-1] if known else clouds[0])[1]
+
+    irradiation: float | None = None
+    if elevation_at is not None:
+        total, at = 0.0, start
+        step = timedelta(minutes=30)
+        while at < end:
+            piece = min(step, end - at)
+            middle = at + piece / 2
+            estimate = estimated_irradiance(elevation_at(middle), _cloud(middle))
+            total += (estimate or 0.0) / 1000.0 * piece.total_seconds() / 3600.0
+            at += piece
+        irradiation = round(total, 2)
+    return {
+        "max_temperature": max(temperatures) if temperatures else None,
+        "uv_max": max(uvs) if uvs else None,
+        "irradiation": irradiation,
+        "cloud_known": bool(clouds),
+    }
+
+
 class EnvironmentManager:
     """Weather inputs of one config entry."""
 
@@ -172,6 +261,12 @@ class EnvironmentManager:
         self.irradiation_today = 0.0  # kWh/m2
         self.irradiation_day: str | None = None
         self.irradiation_yesterday: float | None = None
+        # The day so far and the one before: highest and mean UV index (of
+        # the hours of sun) and air temperature.
+        self.stats: dict[str, float] = {}
+        self.yesterday: dict[str, float | None] = {}
+        self.forecast_items: list[dict[str, Any]] = []
+        self.forecast_hourly = True
         self._last_tick: datetime | None = None
         self._forecast_requested: datetime | None = None
         self._warned: set[str] = set()
@@ -205,6 +300,10 @@ class EnvironmentManager:
             "irradiation_today": self.irradiation_today,
             "irradiation_day": self.irradiation_day,
             "irradiation_yesterday": self.irradiation_yesterday,
+            "stats": dict(self.stats),
+            "yesterday": dict(self.yesterday),
+            "forecast_items": list(self.forecast_items),
+            "forecast_hourly": self.forecast_hourly,
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -215,6 +314,10 @@ class EnvironmentManager:
         self.irradiation_today = float(data.get("irradiation_today") or 0.0)
         self.irradiation_day = data.get("irradiation_day")
         self.irradiation_yesterday = data.get("irradiation_yesterday")
+        self.stats = dict(data.get("stats") or {})
+        self.yesterday = dict(data.get("yesterday") or {})
+        self.forecast_items = list(data.get("forecast_items") or [])
+        self.forecast_hourly = bool(data.get("forecast_hourly", True))
 
     # --- reading -----------------------------------------------------------
     def _fresh(self, entity_id: str | None, now: datetime) -> State | None:
@@ -397,15 +500,143 @@ class EnvironmentManager:
         if self.irradiation_day != iso:
             if self.irradiation_day is not None:
                 self.irradiation_yesterday = round(self.irradiation_today, 3)
+                self.yesterday = {
+                    "uv_max": self.stats.get("uv_max"),
+                    "uv_mean": self._mean("uv", 0.0),
+                    "air_max": self.stats.get("air_max"),
+                    "air_mean": self._mean("air", 0.0),
+                    "irradiation": (
+                        self.irradiation_yesterday
+                        if self.stats.get("irradiance_seen")
+                        else None
+                    ),
+                }
             self.irradiation_day = iso
             self.irradiation_today = 0.0
+            self.stats = {}
         last, self._last_tick = self._last_tick, now
+        seconds = (now - last).total_seconds() if last is not None else 0.0
+        if not 0.0 < seconds <= MAX_GAP:
+            seconds = 0.0
+        stats = self.stats
         irradiance = self.values[IRRADIANCE].value
-        if last is None or irradiance is None:
-            return
-        seconds = (now - last).total_seconds()
-        if 0.0 < seconds <= MAX_GAP:
+        if irradiance is not None:
+            stats["irradiance_seen"] = 1.0
             self.irradiation_today += irradiance * seconds / 3.6e6
+        uv = self.values[UV].value
+        if uv is not None:
+            stats["uv_max"] = max(stats.get("uv_max", 0.0), uv)
+            if uv > 0:
+                stats["uv_sum"] = stats.get("uv_sum", 0.0) + uv * seconds
+                stats["uv_seconds"] = stats.get("uv_seconds", 0.0) + seconds
+        air = self.values[AIR].value
+        if air is not None:
+            stats["air_max"] = max(stats.get("air_max", air), air)
+            stats["air_sum"] = stats.get("air_sum", 0.0) + air * seconds
+            stats["air_seconds"] = stats.get("air_seconds", 0.0) + seconds
+
+    def _mean(self, name: str, min_seconds: float) -> float | None:
+        """Mean of a variable over the day so far, once enough of it is seen."""
+        seconds = self.stats.get(f"{name}_seconds", 0.0)
+        if seconds <= 0 or seconds < min_seconds:
+            return None
+        return round(self.stats[f"{name}_sum"] / seconds, 2)
+
+    # --- the whole day -----------------------------------------------------
+    @property
+    def uv_max_today(self) -> float | None:
+        """Highest UV index seen today."""
+        return self.stats.get("uv_max")
+
+    @property
+    def air_max_today(self) -> float | None:
+        """Highest air temperature seen today."""
+        return self.stats.get("air_max")
+
+    def _items(self) -> list[dict[str, Any]]:
+        """The items of the forecast while it is recent."""
+        return self.forecast_items if self.forecast_24h() is not None else []
+
+    def outlook(self, start: datetime, end: datetime) -> dict[str, Any] | None:
+        """What the forecast expects between two times (None: nothing)."""
+        items = self._items()
+        if not items:
+            return None
+        return outlook(
+            items, self.forecast_hourly, start, end, self._elevation_function()
+        )
+
+    def tomorrow(self, day_end: datetime) -> dict[str, Any] | None:
+        """What the forecast expects of the day after the current one."""
+        return self.outlook(day_end, day_end + timedelta(days=1))
+
+    def day_weather(self, now: datetime, day_end: datetime) -> DayWeather:
+        """The weather of the current day: measured so far plus expected.
+
+        The rest of the day comes from the forecast of the weather entity;
+        without one the day is taken to be at least like the one before.
+        """
+        stats, yesterday = self.stats, self.yesterday
+        rest = self.outlook(now, day_end)
+
+        def _highest(*values: float | None) -> float | None:
+            known = [value for value in values if value is not None]
+            return max(known) if known else None
+
+        if rest is not None:
+            uv_max = _highest(stats.get("uv_max"), rest["uv_max"])
+            air_max = _highest(stats.get("air_max"), rest["max_temperature"])
+        else:
+            uv_max = _highest(stats.get("uv_max"), yesterday.get("uv_max"))
+            air_max = _highest(stats.get("air_max"), yesterday.get("air_max"))
+        sun_down = (elevation := self._sun_elevation()) is not None and elevation <= 0
+        uv_mean = (
+            self._mean("uv", MEAN_MIN_SUN_SECONDS)
+            if sun_down and day_end - now < timedelta(hours=12)
+            else None
+        )
+        irradiation: float | None = None
+        if stats.get("irradiance_seen"):
+            if rest is not None and rest["irradiation"] is not None:
+                irradiation = self.irradiation_today + rest["irradiation"]
+            else:
+                irradiation = _highest(
+                    self.irradiation_today, yesterday.get("irradiation")
+                )
+        elif rest is not None and rest["cloud_known"]:
+            irradiation = rest["irradiation"]
+        return DayWeather(
+            irradiation=None if irradiation is None else round(irradiation, 2),
+            uv_max=uv_max,
+            uv_mean=uv_mean,
+            air_max=air_max,
+            air_mean=self._mean("air", MEAN_MIN_AIR_SECONDS),
+        )
+
+    @property
+    def irradiance_measured(self) -> bool:
+        """Whether the irradiance comes from a sensor, not from an estimate."""
+        return self.values[IRRADIANCE].source == SOURCE_SENSOR
+
+    def sources(self) -> dict[str, Any]:
+        """The source in use of each variable, for the diagnostic sensor."""
+        result: dict[str, Any] = {}
+        for name in (AIR, IRRADIANCE, UV):
+            resolved = self.values[name]
+            result[name] = resolved.source or SOURCE_NONE
+            result[f"{name}_entity"] = resolved.entity
+        result["forecast"] = (
+            ("hourly" if self.forecast_hourly else "daily") if self._items() else None
+        )
+        return result
+
+    def best_source(self) -> str:
+        """The best source in use of any of the three variables."""
+        used = {self.values[name].source for name in (AIR, IRRADIANCE, UV)}
+        for source in SOURCES:
+            if source in used:
+                return source
+        return SOURCE_NONE
 
     def value(self, name: str) -> float | None:
         """Value in use of a variable."""
@@ -486,6 +717,8 @@ class EnvironmentManager:
                 items, dt_util.utcnow(), self._elevation_function(), kind == "hourly"
             )
             if summary is not None:
+                self.forecast_items = trim_forecast(items, kind == "hourly")
+                self.forecast_hourly = kind == "hourly"
                 self.forecast = summary
                 self._coordinator.async_update_listeners()
                 return

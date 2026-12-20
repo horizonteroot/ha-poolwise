@@ -46,7 +46,9 @@ from custom_components.poolwise.const import (
     CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     DEFAULT_PARAMETERS,
+    DEFAULT_SETTINGS,
     DOMAIN,
+    SETTING_FILTRATION_MODE,
 )
 
 PUMP = "switch.pool_pump"
@@ -104,6 +106,20 @@ def entity_registry_enabled_by_default() -> Generator[None]:
         return_value=True,
     ):
         yield
+
+
+@pytest.fixture(autouse=True)
+def filtration_mode_default(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run with the automatic hours in shadow unless a test asks otherwise.
+
+    The tests of everything else expect the hours of the water temperature
+    rule. A test marked ``automatic_default`` gets the real default.
+    """
+    if request.node.get_closest_marker("automatic_default"):
+        return
+    monkeypatch.setitem(DEFAULT_SETTINGS, SETTING_FILTRATION_MODE, "automatic_shadow")
 
 
 @pytest.fixture(autouse=True)

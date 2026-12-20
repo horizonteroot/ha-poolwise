@@ -78,7 +78,9 @@ async def test_smart_mode_starts_in_shadow_with_the_basic_hours(
     await setup_entry(hass, mock_entry)
     await run(hass, freezer, 15)
 
-    assert hass.states.get("select.poolwise_filtration_mode").state == "smart_shadow"
+    assert (
+        hass.states.get("select.poolwise_filtration_mode").state == "automatic_shadow"
+    )
     assert float(_sensor(hass, "guaranteed_hours").state) == 12
     smart = _sensor(hass, "smart_hours")
     assert float(smart.state) == 12
@@ -108,15 +110,17 @@ async def test_learned_hours_in_shadow_and_acting(
     assert _sensor(hass, "smart_hours").attributes["learned"] is True
     assert _sensor(hass, "smart_hours").attributes["table"] == {"24": 9.0}
     text = _sensor(hass, "explanation").attributes["text"]
-    assert "Smart mode in shadow: it would filter 9 h instead of 12 h." in text
+    assert "Automatic mode in shadow: it would filter 9 h instead of 12 h." in text
 
-    await _filtration_mode(hass, "smart")
+    await _filtration_mode(hass, "automatic")
     assert float(_sensor(hass, "guaranteed_hours").state) == 9
     assert float(_sensor(hass, "maximum_hours").state) == 11
-    assert _sensor(hass, "guaranteed_hours").attributes["reason"] == "smart"
+    target = _sensor(hass, "guaranteed_hours")
+    assert target.attributes["reason"] == "automatic"
+    assert target.attributes["base_reason"] == "smart"
     assert _sensor(hass, "smart_hours").attributes["applied"] is True
     text = _sensor(hass, "explanation").attributes["text"]
-    assert "Hours from the learned model with the water at 24 °C." in text
+    assert "9 h: water at 24 °C." in text
     assert "shadow" not in text
 
     await _filtration_mode(hass, "basic")
@@ -131,7 +135,7 @@ async def test_learned_hours_cannot_cross_the_hard_limits(
     set_sources(hass, pump="on", water="24.0")
     await setup_entry(hass, mock_entry)
     coordinator = mock_entry.runtime_data
-    await _filtration_mode(hass, "smart")
+    await _filtration_mode(hass, "automatic")
 
     # A model gone wrong asks for half an hour: never below half the basic rule.
     coordinator.smart.model.bins[bin_of(24.0)] = FiltrationBin(hours=0.5, days=30)
@@ -159,7 +163,7 @@ async def test_learned_hours_cannot_cross_the_hard_limits(
     hass.states.async_set("sensor.pool_temp", "12.0", {"unit_of_measurement": "°C"})
     await run(hass, freezer, 15)
     assert float(_sensor(hass, "guaranteed_hours").state) == 2
-    assert _sensor(hass, "guaranteed_hours").attributes["reason"] == "winter"
+    assert _sensor(hass, "guaranteed_hours").attributes["base_reason"] == "winter"
 
 
 async def test_a_day_is_learned_when_it_ends(
@@ -353,7 +357,7 @@ async def test_history_is_imported_once_and_reset_forgets_it(
 
     diagnostics = await async_get_config_entry_diagnostics(hass, mock_entry)
     assert diagnostics["smart"]["model"]["thermal"]["samples"] == 89
-    assert diagnostics["smart"]["mode"] == "smart_shadow"
+    assert diagnostics["smart"]["mode"] == "automatic_shadow"
     assert diagnostics["smart"]["levels"]["thermal"] == "high"
 
 
@@ -382,7 +386,7 @@ async def test_forecast_urgency_brings_the_pending_hours_forward(
     # In shadow the model changes nothing.
     assert hass.states.get("binary_sensor.poolwise_urgency").state == "off"
 
-    await _filtration_mode(hass, "smart")
+    await _filtration_mode(hass, "automatic")
     # 7.5 now, 8.0 is the alarm: at 0.033 pH per hour that is 15 hours away.
     await run(hass, freezer, 60)
     assert hass.states.get("binary_sensor.poolwise_urgency").state == "off"
@@ -416,12 +420,12 @@ async def test_smart_mode_takes_the_drift_out_of_the_dose_response(
     assert controller.drift_per_hour == {"acid": None, "chlorine": None}
     assert controller.learned_mixing == {"acid": None, "chlorine": None}
 
-    await _filtration_mode(hass, "smart")
+    await _filtration_mode(hass, "automatic")
     assert controller.drift_per_hour["acid"] == pytest.approx(0.01)
     # The chlorine model knows nothing yet.
     assert controller.drift_per_hour["chlorine"] is None
     assert controller.learned_mixing["acid"] == 60.0
 
-    await _filtration_mode(hass, "smart_shadow")
+    await _filtration_mode(hass, "automatic_shadow")
     assert controller.drift_per_hour["acid"] is None
     assert controller.learned_mixing["acid"] is None

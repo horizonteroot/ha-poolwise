@@ -50,7 +50,7 @@ What each one does:
 - **Hours done**: PoolWise's own count, boost included, so both integrations
   agree on what is done whoever switched the pump.
 - **Urgency**: on while acid or chlorine in automatic mode needs flow to be
-  dosed, mixed or measured, or, with the smart mode acting, when the model
+  dosed, mixed or measured, or, in the Automatic filtration mode, when the model
   expects an alarm before the pending hours are filtered. It is also on
   when the correction pending does not fit in the guaranteed hours left
   (`acid_capacity`, `chlorine_capacity`): the hours missing are then added
@@ -66,7 +66,7 @@ The minimum hours are a promise SolarSplit has to keep before the deadline,
 so the urgency only adds to them **what still fits between now and the
 deadline**:
 
-- **Minimum hours** = the hours of the rule (basic or smart) + the part of
+- **Minimum hours** = the hours of the day (automatic, basic or forced) + the part of
   the urgency's extra hours that the pump can still do before the deadline.
   What it can still do is the hours already filtered today plus the time
   left to the deadline, less a quarter of an hour of margin, rounded down
@@ -84,7 +84,7 @@ reasons and for as long, whatever happens to the hours.
 
 | Attribute | Meaning |
 |-----------|---------|
-| `rule_hours`, `rule_reason` | Hours of the rule of the day and why (`winter`, `temperature`, `smart`...) |
+| `rule_hours`, `rule_reason` | Hours of the day before the urgency and why (`automatic`, `winter`, `temperature`, `manual`...) |
 | `urgency_hours_guaranteed` | Extra hours of the urgency that fitted before the deadline: they are in the minimum |
 | `urgency_hours_to_maximum` | Extra hours that did not fit: they are only in the maximum |
 

@@ -24,6 +24,8 @@ REASON_SMART = "smart"
 REASON_CHEMISTRY = "chemistry"
 REASON_TURNOVER = "turnover"
 REASON_RAIN = "rain"
+REASON_AUTOMATIC = "automatic"
+REASON_MANUAL = "manual"
 
 FILTRATION_REASONS = [
     REASON_TEMPERATURE,
@@ -36,6 +38,8 @@ FILTRATION_REASONS = [
     REASON_CHEMISTRY,
     REASON_TURNOVER,
     REASON_RAIN,
+    REASON_AUTOMATIC,
+    REASON_MANUAL,
 ]
 
 HOURS_STEP = 0.5
@@ -180,6 +184,12 @@ class DailyTarget:
     # day): the guaranteed hours never go below them. 0: no floor.
     floor: float = 0.0
     rain_extra: float = 0.0  # hours added after a heavy rain
+    # The automatic mode worked the base out (weather and quality included).
+    automatic: bool = False
+    # Hours the automatic mode asked for during the day that no longer fitted
+    # before the deadline: they only raise the maximum, and can go down.
+    pending: float = 0.0
+    manual: bool = False  # the base is the hours forced by the user
 
     @property
     def chemistry_guaranteed(self) -> float:
@@ -219,8 +229,13 @@ class DailyTarget:
         smart_hours: float | None = None,
         floor: float = 0.0,
         rain_extra: float = 0.0,
+        planned: float | None = None,
     ) -> None:
         """Compute and freeze the hours of ``day``.
+
+        ``planned`` are the hours of the automatic mode, already inside
+        their limits: they replace the rule, the turnover floor and the
+        rain extra, which the automatic mode has counted itself.
 
         ``floor`` are the hours the water needs for the turnovers wanted a
         day: the guaranteed hours never go below it, whatever the rule says.
@@ -237,6 +252,16 @@ class DailyTarget:
         self.away = away
         self.smart = smart_hours is not None
         self.temperature = temperature
+        self.manual = False
+        self.pending = 0.0
+        self.automatic = planned is not None and not away and temperature is not None
+        if self.automatic:
+            self.floor = floor
+            self.rain_extra = 0.0
+            self.base = min(max(round_hours(planned), 0.0), 24.0)
+            self.base_reason = REASON_AUTOMATIC
+            self._apply(settings)
+            return
         if away:
             base, reason = settings.away_hours, REASON_AWAY
         elif temperature is None:
@@ -264,7 +289,8 @@ class DailyTarget:
         extra = min(self.chemistry_extra, settings.chemistry_max_extra_hours)
         fit = min(self.chemistry_fit, extra) if settings.chemistry_grid else 0.0
         if fit > 0:
-            raised = min(self.base + fit, max(settings.max_hours, self.base))
+            ceiling = 24.0 if self.manual else settings.max_hours
+            raised = min(self.base + fit, max(ceiling, self.base))
             if raised > guaranteed:
                 guaranteed, reason = raised, REASON_CHEMISTRY
         # What is not guaranteed (it did not fit before the deadline, or the
@@ -275,8 +301,68 @@ class DailyTarget:
         self.maximum = (
             guaranteed
             if self.away and reason == REASON_AWAY
-            else min(guaranteed + settings.solar_extra_hours + surplus_extra, 24.0)
+            else min(
+                guaranteed + settings.solar_extra_hours + surplus_extra + self.pending,
+                24.0,
+            )
         )
+
+    def force(
+        self, day: date, hours: float, settings: FiltrationSettings, extras: bool
+    ) -> None:
+        """Manual mode: ``hours`` replace the guaranteed hours of ``day``.
+
+        The maximum is them plus the solar extra. With ``extras`` the urgent
+        chemistry may still add hours on top; without it nothing does.
+        """
+        if self.day != day or not extras:
+            self.chemistry_extra = 0.0
+            self.chemistry_fit = 0.0
+        self.day = day
+        self.manual = True
+        self.automatic = False
+        self.smart = False
+        self.away = False
+        self.pending = 0.0
+        self.floor = 0.0
+        self.rain_extra = 0.0
+        self.base = min(max(round_hours(hours), 0.0), 24.0)
+        self.base_reason = REASON_MANUAL
+        self._apply(settings)
+
+    def replan(
+        self,
+        wanted: float,
+        settings: FiltrationSettings,
+        filtered: float,
+        hours_left: float | None,
+    ) -> bool:
+        """The automatic mode wants ``wanted`` hours now, the day under way.
+
+        More hours are guaranteed only as far as they still fit before the
+        deadline (see ``_raise_chemistry``); the rest goes to the maximum.
+        Hours already guaranteed are never taken back: only the part that
+        was waiting in the maximum goes down. Returns whether the guaranteed
+        hours were raised.
+        """
+        if self.day is None or not self.automatic:
+            return False
+        before, pending = self.base, 0.0
+        if wanted > self.base:
+            if hours_left is None:
+                reachable = wanted
+            elif hours_left <= 0:
+                reachable = self.base
+            else:
+                reachable = filtered + max(hours_left - CHEMISTRY_FIT_MARGIN, 0.0)
+                reachable = math.floor(reachable / HOURS_STEP + 1e-9) * HOURS_STEP
+            self.base = max(self.base, min(wanted, reachable))
+            pending = wanted - self.base
+        if self.base == before and pending == self.pending:
+            return False
+        self.pending = pending
+        self._apply(settings)
+        return self.base > before
 
     def _raise_chemistry(
         self,
@@ -318,7 +404,7 @@ class DailyTarget:
         """
         if self.day is None or filtered < self.guaranteed:
             return False
-        if self.guaranteed >= settings.max_hours:
+        if self.guaranteed >= (24.0 if self.manual else settings.max_hours):
             return False
         done_over_base = max(filtered - self.base, 0.0)
         wanted = (
@@ -370,6 +456,9 @@ class DailyTarget:
             "smart": self.smart,
             "floor": self.floor,
             "rain_extra": self.rain_extra,
+            "automatic": self.automatic,
+            "pending": self.pending,
+            "manual": self.manual,
             "chemistry_extra": self.chemistry_extra,
             "chemistry_fit": self.chemistry_fit,
             "base": self.base,
@@ -399,6 +488,9 @@ class DailyTarget:
             base_reason=data.get("base_reason", data.get("reason", REASON_FALLBACK)),
             floor=float(data.get("floor", 0.0)),
             rain_extra=float(data.get("rain_extra", 0.0)),
+            automatic=bool(data.get("automatic", False)),
+            pending=float(data.get("pending", 0.0)),
+            manual=bool(data.get("manual", False)),
         )
 
 

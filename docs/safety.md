@@ -196,8 +196,10 @@ These are fixed by your options and nothing learned can go past them:
 | Never two products at once; pause between products | 15 min | same |
 | Highest pH to dose chlorine | 7.8 | same |
 
-| Filtration hours | 2 h to 12 h | *Filtration*; the smart mode stays between them |
-| Smart mode lower limit | 50 % of the basic rule | *Filtration*; the learned hours never go below it |
+| Filtration hours | 2 h to 12 h | *Filtration*; the automatic mode stays between them, whatever the weather and the water say. Only the hours forced in the manual mode can be outside |
+| Learned hours lower limit | 50 % of the basic rule | *Filtration*; the learned base never goes below it |
+| Weather factor | 1 to 1.4 by default, plus at most 20 % learned | *Automatic hours*; a dull day takes no hours away |
+| Quality adjustment | +2 h to −1 h | *Automatic hours*; never under the minimum hours, one turnover or the winter hours |
 | Minimum turnovers a day | 1 | *Good practice*; with a pump flow, the guaranteed hours never go below it |
 | No flow: power of the pump | under 40 % of the clean-filter power, or under 50 W | *Filter and pump power*; the 50 W limit works before anything is learned |
 | Frost temperature | 3 °C, off 1 °C above | *Good practice* |
@@ -210,7 +212,7 @@ learning mode, with a high confidence and within the configured distance
 from the configured ratio (50 % by default); an automatic acid dose gives a
 share of the dose worked out (60 % by default) and never aims below the low
 end of the ideal band, allowing for the uncertainty of the ratio. A learned mixing time only changes how long PoolWise waits between
-doses, between 20 and 180 minutes. The smart mode works out the filtration
+doses, between 20 and 180 minutes. The automatic mode works out the filtration
 hours inside the limits above, and its winter, away and fallback hours are
 never learned; its predictions are clamped as well (see
 [Design](design.md#hard-limits-of-the-model)). The interlock reads nothing

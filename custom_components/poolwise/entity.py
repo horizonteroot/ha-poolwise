@@ -75,6 +75,10 @@ def unwanted_keys(coordinator: PoolWiseCoordinator) -> set[str]:
                 "uv_index",
                 "irradiation_today",
                 "forecast_24h",
+                "uv_max_today",
+                "air_temperature_max_today",
+                "forecast_tomorrow",
+                "weather_source",
                 "evaporation",
                 "environment_mode",
             )

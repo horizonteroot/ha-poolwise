@@ -33,10 +33,16 @@ from .filtration import HOURS_STEP, FiltrationSettings, basic_hours, round_hours
 
 MODEL_VERSION = 1
 
-MODE_BASIC = "basic"
-MODE_SMART_SHADOW = "smart_shadow"
-MODE_SMART = "smart"
-FILTRATION_MODES = [MODE_BASIC, MODE_SMART_SHADOW, MODE_SMART]
+MODE_AUTOMATIC = "automatic"  # hours from the water and the weather
+MODE_AUTOMATIC_SHADOW = "automatic_shadow"  # worked out and shown, not used
+MODE_BASIC = "basic"  # the water temperature rule alone
+MODE_MANUAL = "manual"  # hours forced by the user
+FILTRATION_MODES = [MODE_AUTOMATIC, MODE_AUTOMATIC_SHADOW, MODE_BASIC, MODE_MANUAL]
+# Names of the modes before 0.8.1, and what each one became.
+LEGACY_FILTRATION_MODES = {
+    "smart": MODE_AUTOMATIC,
+    "smart_shadow": MODE_AUTOMATIC_SHADOW,
+}
 
 LEVEL_LEARNING = "learning"
 LEVEL_LOW = "low"

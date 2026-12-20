@@ -16,9 +16,11 @@ from .const import (
     SETTING_ENERGY_POLICY,
     SETTING_ENVIRONMENT_MODE,
     SETTING_FILTRATION_MODE,
+    SETTING_FORCED_DURATION,
 )
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, PoolWiseEntity, unwanted_keys
+from .model.auto_hours import DURATIONS
 from .model.chemistry import MODES
 from .model.energy_policy import POLICIES
 from .model.pool import FILTRATION_MODES
@@ -47,6 +49,12 @@ SELECTS: tuple[PoolWiseSelectDescription, ...] = (
         key="filtration_mode",
         setting=SETTING_FILTRATION_MODE,
         options=FILTRATION_MODES,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseSelectDescription(
+        key="forced_duration",
+        setting=SETTING_FORCED_DURATION,
+        options=DURATIONS,
         entity_category=EntityCategory.CONFIG,
     ),
     PoolWiseSelectDescription(

@@ -20,7 +20,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SETTING_BOOST_DURATION
+from .const import SETTING_BOOST_DURATION, SETTING_FORCED_DAYS, SETTING_FORCED_HOURS
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, DEVICE_ORP_PROBE, DEVICE_PH_PROBE, PoolWiseEntity
 
@@ -44,6 +44,28 @@ NUMBERS: tuple[PoolWiseNumberDescription, ...] = (
         native_min_value=0.5,
         native_max_value=24,
         native_step=0.5,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    # Manual filtration mode: the hours a day and, for "N days", how many.
+    PoolWiseNumberDescription(
+        key="forced_hours",
+        setting=SETTING_FORCED_HOURS,
+        device_class=NumberDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        native_min_value=0,
+        native_max_value=24,
+        native_step=0.5,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseNumberDescription(
+        key="forced_days",
+        setting=SETTING_FORCED_DAYS,
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        native_min_value=1,
+        native_max_value=60,
+        native_step=1,
         mode=NumberMode.BOX,
         entity_category=EntityCategory.CONFIG,
     ),

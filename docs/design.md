@@ -27,7 +27,8 @@ custom_components/poolwise/
 │   ├── chemistry.py    the dosing loop: when, how much, what it answered
 │   ├── probes.py       life, calibrations, the five tests, confidence
 │   ├── bottles.py      volume used from a counter that may restart
-│   ├── pool.py         the pool model of the smart mode
+│   ├── auto_hours.py   automatic hours: weather factor, quality adjustment, limits
+│   ├── pool.py         the pool model that the automatic mode learns from
 │   ├── water_balance.py  Langelier index, stabiliser, turnover, frost, safe to swim
 │   ├── manual_products.py  tablets and granules: amounts and side effects
 │   ├── filter_power.py   the filter and the flow from the power of the pump
@@ -36,6 +37,7 @@ custom_components/poolwise/
 ├── coordinator.py    reads the sources, runs the models, owns the state
 ├── dosing.py         the interlock and the calls to the dosing controller
 ├── probe_health.py   calibration buttons, references, guided check
+├── hours.py          the automatic hours of the day and the manual mode
 ├── smart.py          feeds the pool model, forecast, history import
 ├── boost.py          the only place that switches the pump
 ├── coordination.py   the session with SolarSplit: hello, heartbeat, states

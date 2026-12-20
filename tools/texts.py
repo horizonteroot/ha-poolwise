@@ -3695,3 +3695,368 @@ ISSUES["coordination_incompatible"] = {
         "PoolWise y SolarSplit no comparten ninguna versión del protocolo de coordinación. Actualiza las dos. Mientras tanto cada una funciona por su cuenta, como sin Modo cooperativo.",
     ),
 }
+
+# --- 0.8.1: automatic hours from the weather and the water, manual mode ----
+FILTRATION_MODE_STATES.clear()
+FILTRATION_MODE_STATES.update(
+    {
+        "automatic": ("Automatic", "Automático"),
+        "automatic_shadow": ("Automatic (shadow)", "Automático en sombra"),
+        "basic": ("Basic (T/2)", "Básico (T/2)"),
+        "manual": ("Manual", "Manual"),
+    }
+)
+FILTRATION_REASON_STATES.update(
+    {
+        "automatic": (
+            "Automatic: water, weather and quality",
+            "Automático: agua, meteorología y calidad",
+        ),
+        "manual": ("Hours forced by hand", "Horas forzadas a mano"),
+    }
+)
+_DURATION_STATES: dict[str, Pair] = {
+    "until_changed": ("Until I change it", "Hasta que lo cambie"),
+    "today": ("Today only", "Solo hoy"),
+    "days": ("For a number of days", "Durante N días"),
+}
+SELECTORS["forced_duration"] = _DURATION_STATES
+
+STEPS["filtration"] = (
+    ("Filtration hours", "Horas de filtrado"),
+    (
+        "The water temperature rule and the limits of the hours of a day. The filtration mode (Automatic, Automatic in shadow, Basic or Manual) is chosen in the Filtration mode select of the device; what the weather and the quality of the water add is under Automatic hours.",
+        "La regla de la temperatura del agua y los límites de las horas de un día. El modo de filtrado (Automático, Automático en sombra, Básico o Manual) se elige en el selector Modo de filtrado del dispositivo; lo que añaden la meteorología y la calidad del agua está en Horas automáticas.",
+    ),
+)
+STEPS["automatic_hours"] = (
+    ("Automatic hours", "Horas automáticas"),
+    (
+        "In the Automatic mode the hours of a day are: base × weather factor + quality adjustment, between the minimum and maximum hours and never under one full turnover nor the winter hours. The base is the water temperature rule or what the model learned. The weather factor grows with the sun (the irradiation of the day when there is irradiance, else the UV index) and with the heat of the air; the model adjusts it with what it learns. The quality adjustment adds hours with a low or falling ORP, a pH out of range, bathers, recent rain or high cyanuric acid, and takes a little away after several stable days. The defaults suit most pools.",
+        "En el modo Automático las horas de un día son: base × factor meteorológico + ajuste por calidad, entre las horas mínimas y máximas y nunca por debajo de una renovación completa ni de las horas de invierno. La base es la regla de la temperatura del agua o lo que aprendió el modelo. El factor meteorológico crece con el sol (la irradiación del día si hay irradiancia, y si no el índice UV) y con el calor del aire; el modelo lo ajusta con lo que aprende. El ajuste por calidad añade horas con el ORP bajo o bajando, el pH fuera de rango, bañistas, lluvia reciente o cianúrico alto, y quita un poco tras varios días estables. Los valores por defecto sirven para casi todas las piscinas.",
+    ),
+)
+STEPS["environment"] = (
+    ("Environment and notifications", "Entorno y notificaciones"),
+    (
+        "Optional inputs that improve the decisions, the automatic filtration hours and the learned model. For the weather, the sensors of your own station come first: each value (air temperature, irradiance, UV index) is taken from its sensor while it is valid and recent. A weather entity (OpenWeatherMap or any other) is the backup for what no sensor measures and the source of the forecast for the rest of the day and for tomorrow. With neither, the irradiance is estimated from the height of the sun and the cloud cover.",
+        "Entradas opcionales que mejoran las decisiones, las horas de filtrado automáticas y el modelo aprendido. Para la meteorología mandan los sensores de tu propia estación: cada valor (temperatura del aire, irradiancia, índice UV) se toma de su sensor mientras sea válido y reciente. Una entidad weather (OpenWeatherMap u otra) es el respaldo de lo que ningún sensor mide y el origen de la previsión del resto del día y de mañana. Sin ninguno de los dos, la irradiancia se estima con la altura del sol y la nubosidad.",
+    ),
+)
+MENU_STEPS = tuple(
+    step
+    for item in MENU_STEPS
+    for step in ((item, "automatic_hours") if item == "filtration" else (item,))
+)
+
+FIELDS.update(
+    {
+        "air_temperature_sensor": (
+            ("Air temperature sensor", "Sensor de temperatura del aire"),
+            (
+                "Outdoor air temperature of your own station (preferred). Without it, or while it has no recent value, the weather entity is used.",
+                "Temperatura del aire exterior de tu propia estación (preferido). Sin él, o mientras no tenga un valor reciente, se usa la entidad weather.",
+            ),
+        ),
+        "irradiance_sensor": (
+            ("Solar irradiance sensor", "Sensor de irradiancia solar"),
+            (
+                "Solar radiation of your own station in W/m² (a sensor in lux is converted approximately). PoolWise adds it up into the irradiation of the day (kWh/m²), which the automatic hours use. Without it the irradiance is estimated from the height of the sun and the cloud cover.",
+                "Radiación solar de tu propia estación en W/m² (un sensor en lux se convierte de forma aproximada). PoolWise la integra en la irradiación del día (kWh/m²), que usan las horas automáticas. Sin él la irradiancia se estima con la altura del sol y la nubosidad.",
+            ),
+        ),
+        "uv_sensor": (
+            ("UV index sensor", "Sensor de índice UV"),
+            (
+                "UV index of your own station (0 to 11+). Without it the UV index of the weather entity is used. A solar radiation sensor in W/m² goes in the irradiance field.",
+                "Índice UV de tu propia estación (de 0 a 11+). Sin él se usa el índice UV de la entidad weather. Un sensor de radiación solar en W/m² va en el campo de irradiancia.",
+            ),
+        ),
+        "weather_entity": (
+            ("Weather entity", "Entidad weather"),
+            (
+                "A weather entity (OpenWeatherMap or any other). Backup for what no sensor of yours measures (temperature, UV index, cloud cover) and source of the forecast (weather.get_forecasts) for the rest of the day and for tomorrow.",
+                "Una entidad weather (OpenWeatherMap u otra). Respaldo de lo que ningún sensor tuyo mide (temperatura, índice UV, nubosidad) y origen de la previsión (weather.get_forecasts) del resto del día y de mañana.",
+            ),
+        ),
+        "weather_uv_low": (
+            ("UV index with no adjustment", "Índice UV sin ajuste"),
+            (
+                "Up to this highest UV index of the day the sun adds no hours. Default 3.",
+                "Hasta este índice UV máximo del día el sol no añade horas. Por defecto 3.",
+            ),
+        ),
+        "weather_uv_high": (
+            ("UV index of the full increase", "Índice UV del aumento completo"),
+            (
+                "From this highest UV index the sun adds its whole increase; in between it grows in a straight line. Default 8.",
+                "A partir de este índice UV máximo el sol añade todo su aumento; entre medias crece en línea recta. Por defecto 8.",
+            ),
+        ),
+        "weather_irradiation_low": (
+            ("Irradiation with no adjustment", "Irradiación sin ajuste"),
+            (
+                "Used instead of the UV index when there is an irradiance sensor: up to this irradiation of the day the sun adds no hours. Default 4 kWh/m².",
+                "Se usa en lugar del índice UV cuando hay sensor de irradiancia: hasta esta irradiación del día el sol no añade horas. Por defecto 4 kWh/m².",
+            ),
+        ),
+        "weather_irradiation_high": (
+            ("Irradiation of the full increase", "Irradiación del aumento completo"),
+            (
+                "From this irradiation of the day the sun adds its whole increase. Default 7 kWh/m².",
+                "A partir de esta irradiación del día el sol añade todo su aumento. Por defecto 7 kWh/m².",
+            ),
+        ),
+        "weather_max_increase": (
+            ("Most the sun adds", "Máximo que añade el sol"),
+            (
+                "Increase of the hours on the sunniest days. 0: the sun is not counted. Default 30 %.",
+                "Aumento de las horas en los días de más sol. 0: no se cuenta el sol. Por defecto 30 %.",
+            ),
+        ),
+        "weather_air_threshold": (
+            (
+                "Air temperature from which heat adds",
+                "Temperatura del aire desde la que suma el calor",
+            ),
+            (
+                "Above this highest air temperature of the day the heat adds hours. Default 28 °C.",
+                "Por encima de esta temperatura máxima del aire del día el calor añade horas. Por defecto 28 °C.",
+            ),
+        ),
+        "weather_air_increase": (
+            ("Increase per degree of heat", "Aumento por grado de calor"),
+            (
+                "What each degree over that temperature adds. 0: the air is not counted. Default 2 %.",
+                "Lo que añade cada grado por encima de esa temperatura. 0: no se cuenta el aire. Por defecto 2 %.",
+            ),
+        ),
+        "weather_air_max_increase": (
+            ("Most the heat adds", "Máximo que añade el calor"),
+            (
+                "Limit of the increase from the air temperature. Default 10 %.",
+                "Límite del aumento por la temperatura del aire. Por defecto 10 %.",
+            ),
+        ),
+        "quality_max_extra_hours": (
+            ("Most hours added for quality", "Máximo de horas añadidas por calidad"),
+            (
+                "Limit of what a low or falling ORP, a pH out of range, bathers, rain and high cyanuric acid add together in a day. 0: nothing is added. Default 2 h.",
+                "Límite de lo que añaden juntos en un día el ORP bajo o bajando, el pH fuera de rango, los bañistas, la lluvia y el cianúrico alto. 0: no se añade nada. Por defecto 2 h.",
+            ),
+        ),
+        "quality_max_reduction": (
+            (
+                "Most hours taken away when stable",
+                "Máximo de horas que se quitan con el agua estable",
+            ),
+            (
+                "Half an hour less for each period of stable days, up to this limit and never under the minimum hours, one turnover or the winter hours. 0: never less. Default 1 h.",
+                "Media hora menos por cada periodo de días estables, hasta este límite y nunca por debajo de las horas mínimas, de una renovación o de las horas de invierno. 0: nunca menos. Por defecto 1 h.",
+            ),
+        ),
+        "quality_stable_days": (
+            ("Stable days for fewer hours", "Días estables para quitar horas"),
+            (
+                "Days in a row with the pH and the ORP stable and in range before hours are taken away. Default 3.",
+                "Días seguidos con el pH y el ORP estables y en rango antes de quitar horas. Por defecto 3.",
+            ),
+        ),
+    }
+)
+
+ENTITIES["select"]["filtration_mode"] = {
+    "name": ("Filtration mode", "Modo de filtrado"),
+    "state": FILTRATION_MODE_STATES,
+}
+ENTITIES["select"]["forced_duration"] = {
+    "name": ("Forced hours duration", "Duración del forzado"),
+    "state": _DURATION_STATES,
+}
+ENTITIES["number"].update(
+    {
+        "forced_hours": {"name": ("Forced hours", "Horas forzadas")},
+        "forced_days": {"name": ("Forced hours days", "Días de forzado")},
+    }
+)
+ENTITIES["switch"]["manual_quality_extras"] = {
+    "name": (
+        "Allow quality extras in manual",
+        "Permitir extras por calidad en manual",
+    )
+}
+ENTITIES["sensor"]["guaranteed_hours"]["attributes"].update(
+    {
+        "mode": {"name": ("Mode", "Modo"), "state": FILTRATION_MODE_STATES},
+        "summary": ("Why", "Por qué"),
+        "base_hours": ("Base hours", "Horas base"),
+        "base_reason": {
+            "name": ("Base from", "Origen de la base"),
+            "state": FILTRATION_REASON_STATES,
+        },
+        "weather_factor": ("Weather factor", "Factor meteorológico"),
+        "weather_basis": {
+            "name": ("Sun measured by", "Sol medido por"),
+            "state": {
+                "irradiation": ("Irradiation of the day", "Irradiación del día"),
+                "uv": ("UV index", "Índice UV"),
+            },
+        },
+        "weather_level": {
+            "name": ("Kind of day", "Tipo de día"),
+            "state": {
+                "low": ("Mild", "Suave"),
+                "medium": ("Sunny or warm", "Soleado o cálido"),
+                "high": ("Strong sun or heat", "Sol o calor fuertes"),
+            },
+        },
+        "weather_available": ("Weather data", "Datos meteorológicos"),
+        "radiation_increase": ("Increase from the sun", "Aumento por el sol"),
+        "air_increase": ("Increase from the heat", "Aumento por el calor"),
+        "learned_adjustment": ("Learned adjustment", "Ajuste aprendido"),
+        "irradiation_expected": (
+            "Irradiation expected today",
+            "Irradiación prevista hoy",
+        ),
+        "uv_max_expected": ("Highest UV index expected", "Índice UV máximo previsto"),
+        "uv_mean": (
+            "Mean UV index of the sun hours",
+            "Índice UV medio de las horas de sol",
+        ),
+        "air_max_expected": (
+            "Highest air temperature expected",
+            "Temperatura máxima del aire prevista",
+        ),
+        "air_mean": ("Mean air temperature", "Temperatura media del aire"),
+        "quality_adjustment": ("Quality adjustment", "Ajuste por calidad"),
+        "quality_reasons": ("Quality reasons", "Motivos de calidad"),
+        "stable_days": ("Stable days in a row", "Días estables seguidos"),
+        "automatic_hours": ("Automatic hours", "Horas automáticas"),
+        "limit": {
+            "name": ("Limit applied", "Límite aplicado"),
+            "state": {
+                "minimum": ("Minimum hours", "Horas mínimas"),
+                "maximum": ("Maximum hours", "Horas máximas"),
+                "turnover": ("One full turnover", "Una renovación completa"),
+                "winter": ("Winter hours", "Horas de invierno"),
+            },
+        },
+        "pending_hours": (
+            "Hours that no longer fit today",
+            "Horas que ya no caben hoy",
+        ),
+        "forced_hours": ("Forced hours", "Horas forzadas"),
+        "forced_until": ("Forced until", "Forzado hasta"),
+        "forced_duration": {
+            "name": ("Forced for", "Duración del forzado"),
+            "state": _DURATION_STATES,
+        },
+        "quality_extras_in_manual": (
+            "Quality extras in manual",
+            "Extras por calidad en manual",
+        ),
+        "previous_mode": {
+            "name": ("Mode before", "Modo anterior"),
+            "state": FILTRATION_MODE_STATES,
+        },
+    }
+)
+ENTITIES["sensor"]["smart_hours"]["name"] = (
+    "Learned base hours",
+    "Horas base aprendidas",
+)
+_WEATHER_SOURCE_STATES: dict[str, Pair] = {
+    **SOURCE_STATES,
+    "none": ("No data", "Sin datos"),
+}
+ENTITIES["sensor"].update(
+    {
+        "uv_max_today": {"name": ("Highest UV index today", "Índice UV máximo de hoy")},
+        "air_temperature_max_today": {
+            "name": (
+                "Highest air temperature today",
+                "Temperatura máxima del aire de hoy",
+            )
+        },
+        "forecast_tomorrow": {
+            "name": ("Forecast for tomorrow", "Previsión de mañana"),
+            "attributes": {
+                "uv_max": ("Highest UV index", "Índice UV máximo"),
+                "irradiation": ("Estimated irradiation", "Irradiación estimada"),
+                "forecast_type": ("Forecast type", "Tipo de previsión"),
+            },
+        },
+        "weather_source": {
+            "name": ("Weather source", "Origen de la meteorología"),
+            "state": _WEATHER_SOURCE_STATES,
+            "attributes": {
+                "air_temperature": {
+                    "name": ("Air temperature", "Temperatura del aire"),
+                    "state": _WEATHER_SOURCE_STATES,
+                },
+                "air_temperature_entity": (
+                    "Air temperature entity",
+                    "Entidad de la temperatura del aire",
+                ),
+                "irradiance": {
+                    "name": ("Irradiance", "Irradiancia"),
+                    "state": _WEATHER_SOURCE_STATES,
+                },
+                "irradiance_entity": (
+                    "Irradiance entity",
+                    "Entidad de la irradiancia",
+                ),
+                "uv_index": {
+                    "name": ("UV index", "Índice UV"),
+                    "state": _WEATHER_SOURCE_STATES,
+                },
+                "uv_index_entity": ("UV index entity", "Entidad del índice UV"),
+                "forecast": ("Forecast", "Previsión"),
+            },
+        },
+    }
+)
+
+SERVICES.update(
+    {
+        "set_filtration_hours": {
+            "name": ("Force the filtration hours", "Forzar las horas de filtrado"),
+            "description": (
+                "Goes to the Manual filtration mode: the hours given replace the guaranteed hours of the day, and the maximum is them plus the solar extra. When the duration ends PoolWise goes back by itself to the mode in use before and tells you.",
+                "Pasa al modo de filtrado Manual: las horas indicadas sustituyen a las garantizadas del día, y el máximo son ellas más el extra solar. Al acabar la duración PoolWise vuelve sola al modo que había antes y te avisa.",
+            ),
+            "fields": {
+                "config_entry_id": ENTRY_FIELD,
+                "hours": (
+                    ("Hours", "Horas"),
+                    (
+                        "Guaranteed hours a day, from 0 to 24.",
+                        "Horas garantizadas al día, de 0 a 24.",
+                    ),
+                ),
+                "duration": (
+                    ("Duration", "Duración"),
+                    (
+                        "Until changed, today only or a number of days. Left out: what the Forced hours duration select says.",
+                        "Hasta que se cambie, solo hoy o un número de días. Si se omite: lo que diga el selector Duración del forzado.",
+                    ),
+                ),
+                "days": (
+                    ("Days", "Días"),
+                    (
+                        "Days the forced hours last, today included, when the duration is a number of days.",
+                        "Días que duran las horas forzadas, contando hoy, cuando la duración es un número de días.",
+                    ),
+                ),
+            },
+        },
+        "resume_auto": {
+            "name": ("Resume the automatic hours", "Volver a las horas automáticas"),
+            "description": (
+                "Leaves the Manual filtration mode now and goes back to the mode in use before it (Automatic unless another one was chosen).",
+                "Sale ahora del modo de filtrado Manual y vuelve al modo que había antes (Automático salvo que se hubiera elegido otro).",
+            ),
+            "fields": {"config_entry_id": ENTRY_FIELD},
+        },
+    }
+)

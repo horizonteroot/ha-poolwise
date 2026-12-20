@@ -1316,7 +1316,39 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         <span><i class="key deadline"></i>${t(lang, "deadline")}
           ${new Date(deadline).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
       </div>
+      ${this._renderWhy()}
     </div>`;
+  }
+
+  /**
+   * Why today has the hours it has, in one line; in the manual mode, the
+   * hours forced and until when. An older integration says neither.
+   */
+  private _renderWhy(): TemplateResult | typeof nothing {
+    const lang = this._lang;
+    const attributes = this.entity("guaranteed_hours")?.attributes ?? {};
+    if (attributes.mode === "manual") {
+      const forced = Number(attributes.forced_hours);
+      const value = Number.isFinite(forced) ? forced : (this.value("guaranteed_hours") ?? 0);
+      const hours = num(lang, value, Number.isInteger(value) ? 0 : 1);
+      const until = typeof attributes.forced_until === "string" ? Date.parse(attributes.forced_until) : NaN;
+      const text = Number.isFinite(until)
+        ? t(lang, "manual_until", {
+            hours,
+            date: new Date(until).toLocaleString(lang, {
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+          })
+        : t(lang, "manual_until_changed", { hours });
+      return html`<div class="why forced">
+        <span class="manual-chip">${t(lang, "manual_mode")}</span><span>${text}</span>
+      </div>`;
+    }
+    const summary = typeof attributes.summary === "string" ? attributes.summary : "";
+    return summary ? html`<div class="why"><span>${summary}</span></div>` : nothing;
   }
 
   private _renderBottles(): TemplateResult | typeof nothing {
@@ -2637,6 +2669,29 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         margin-top: 6px;
         font-size: 11.500px;
         color: var(--pw-muted);
+      }
+      .why {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        margin-top: 8px;
+        font-size: 12.500px;
+        line-height: 1.35;
+        color: var(--pw-muted);
+      }
+      .why.forced {
+        color: var(--primary-text-color);
+      }
+      .manual-chip {
+        padding: 1px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--pw-warn);
+        border: 1px solid currentColor;
       }
       .legend span {
         display: inline-flex;

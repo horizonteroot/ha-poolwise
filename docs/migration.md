@@ -43,8 +43,10 @@ Then, in *Configure → Probes*, set the installation date of each probe.
 
 Nothing changes in your pool at this point:
 
-- the filtration mode is **smart (shadow)** and PoolWise does not switch the
-  pump;
+- the filtration mode is **Automatic**: the hours follow the water and the
+  weather, and PoolWise does not switch the pump (set it to **Automatic
+  (shadow)** or **Basic** first if you want to compare with the hours you
+  had);
 - acid and chlorine are in **shadow**: PoolWise computes and explains the
   doses it would give and calls no dose action.
 
@@ -119,11 +121,12 @@ the manual filtration (use the boost, or the
 [blueprint](../blueprints/automation/poolwise/boost_from_button.yaml) for a
 push button).
 
-## 6. Let the smart mode act
+## 6. Let the model learn
 
 After some weeks `sensor.poolwise_model_confidence` leaves `learning`.
-Compare `sensor.poolwise_smart_hours` with the guaranteed hours; when you
-trust it, set `select.poolwise_filtration_mode` to **Smart**. The hours can
+In the **Automatic** filtration mode the base of the hours then comes from
+what the model learned (`sensor.poolwise_smart_hours`); in **Automatic
+(shadow)** it is only shown. The hours can
 go down slowly, never below the configured minimum nor the configured share
 of the basic rule, and go back up at once the day the chemistry is not
 stable.
@@ -136,7 +139,7 @@ stable.
 | 3. Hours | PoolWise sensors in SolarSplit | Hours template, hours counter |
 | 4. Acid | `select.poolwise_acid_mode` = Automatic | Acid dosing automation |
 | 5. Chlorine | `select.poolwise_chlorine_mode` = Automatic | Chlorine dosing automation, stop-with-pump automation, pH and ORP notifications, manual filtration script |
-| 6. Smart | `select.poolwise_filtration_mode` = Smart | |
+| 6. Model | `select.poolwise_filtration_mode` = Automatic (the default) | |
 
 ## Going back
 

@@ -7,6 +7,90 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-20
+
+PoolWise now works out by itself the hours the pool needs from the quality
+of the water and the weather of the day, explains them in one line, and lets
+you force other hours for as long as you want.
+
+### When updating
+
+- **The filtration mode keeps what you had, under a new name.** *Smart*
+  becomes *Automatic*, *Smart (shadow)* becomes *Automatic (shadow)* and
+  *Basic* stays *Basic (T/2)*. Nothing else of the configuration changes.
+  Automations that set `select.poolwise_filtration_mode` to `smart` or
+  `smart_shadow` have to use `automatic` or `automatic_shadow`.
+- **New installations start in Automatic.** An installation that was in
+  *Smart (shadow)*, the old default, stays in shadow: the automatic hours
+  are shown (attribute `automatic_hours` of
+  `sensor.poolwise_guaranteed_hours` and a sentence in the explanation) and
+  the basic rule is applied. Set the mode to *Automatic* when you want them
+  applied.
+- **In Automatic the hours can be higher than the basic rule** on sunny or
+  hot days and when the water asks for it, and up to one hour lower after
+  several stable days. They stay between the minimum and maximum hours.
+  The coefficients are in *Configure → Automatic hours*.
+- **For the weather factor** set the sensors of your station (air
+  temperature, irradiance in W/m², UV index) or a weather entity in
+  *Configure → Environment*. Without any, the automatic hours are the base
+  plus the quality adjustment.
+- The reason of the hours is `automatic` in the Automatic mode and `manual`
+  in the manual one; the reason of the base is in the new attribute
+  `base_reason`.
+- `sensor.poolwise_irradiation_today` now resets when the filtration day
+  starts (midnight by default) instead of at midnight.
+
+### Added
+
+- **Filtration modes**: Automatic (default), Automatic (shadow), Basic (T/2)
+  and Manual, in `select.poolwise_filtration_mode`.
+- **Automatic hours**: base × weather factor + quality adjustment, between
+  the minimum and maximum hours and never under one full turnover nor the
+  winter hours.
+  - The weather factor grows with the sun (the irradiation of the day in
+    kWh/m² with an irradiance sensor, else the highest and mean UV index)
+    and with the highest and mean air temperature, from what was measured
+    today and the forecast for the rest of the day. Its coefficients are
+    options, and the model adjusts it for each kind of day with the hours
+    that kept the pH and the ORP stable.
+  - The quality adjustment adds hours with a low or falling ORP, a pH out of
+    range, bathers, recent rain or high cyanuric acid, and takes up to one
+    hour away after several stable days. A chemical correction that already
+    fits in those hours adds nothing more.
+  - During the day the hours rise only as far as they still fit before the
+    deadline; the rest goes to the maximum hours. What was guaranteed with
+    time ahead is not taken back.
+- **Manual mode**: `number.poolwise_forced_hours`,
+  `select.poolwise_forced_duration` (until changed, today only or a number
+  of days) and `number.poolwise_forced_days`. The forced hours replace the
+  guaranteed ones and the maximum is them plus the solar extra; when they
+  end PoolWise goes back to the mode in use before and notifies.
+  `switch.poolwise_manual_quality_extras` (on by default) lets the urgent
+  chemistry add hours over them.
+- Actions `poolwise.set_filtration_hours` and `poolwise.resume_auto`.
+- **The breakdown of the hours** in the attributes of
+  `sensor.poolwise_guaranteed_hours`: mode, base, weather factor and what it
+  was worked out from, quality adjustment and its reasons, limit applied,
+  forced hours and until when, and a one-line summary.
+- **Weather**: the forecast of the weather entity is used for the rest of
+  the day and for tomorrow. New sensors `sensor.poolwise_uv_max_today`,
+  `sensor.poolwise_air_temperature_max_today`,
+  `sensor.poolwise_forecast_tomorrow` and `sensor.poolwise_weather_source`
+  (the source in use of each variable).
+- Options section *Automatic hours* with the coefficients of the weather
+  factor and the limits of the quality adjustment.
+- The status card tells in one line why today has its hours, and shows the
+  manual mode and until when.
+
+### Changed
+
+- `sensor.poolwise_tomorrow_hours` follows the filtration mode: the
+  automatic hours with tomorrow's forecast, or the forced hours.
+- `sensor.poolwise_smart_hours` is now named *Learned base hours*.
+- The help of the Environment options says which source is used for each
+  variable: your own station first, the weather entity as backup and
+  forecast.
+
 ## [0.8.0] - 2026-12-20
 
 PoolWise can now talk to SolarSplit through its coordination protocol and

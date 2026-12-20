@@ -24,7 +24,7 @@ bottles**, and learns the pool to do all of it better.
 ## Project status
 
 > **0.6.2: the six phases are done.** Filtration hours, closed-loop chemistry
-> with a pump interlock, probe health, a smart mode that learns the pool, two
+> with a pump interlock, probe health, a model that learns the pool, two
 > Lovelace cards and the documentation. Everything starts in shadow mode: read
 > [Safety](docs/safety.md) and the [migration guide](docs/migration.md) before
 > switching anything to automatic.
@@ -34,7 +34,7 @@ bottles**, and learns the pool to do all of it better.
 | 1 | Core: config flow, valid water temperature, basic filtration hours, sensors for SolarSplit, filtered hours, boost, bottles | ✅ Done |
 | 2 | Closed-loop chemistry (shadow and automatic), pump interlock, warnings, manual dose | ✅ Done |
 | 3 | Probes: life, calibrations, reference readings, confidence, guided check | ✅ Done |
-| 4 | Smart mode: pool model, learning, history import, smart hours, forecast urgency | ✅ Done |
+| 4 | Learned model: pool model, learning, history import, learned hours, forecast urgency | ✅ Done |
 | 5 | Status card and chart card, registered automatically | ✅ Done |
 | 6 | Full documentation, screenshots, boost blueprint, migration guide | ✅ Done |
 
@@ -45,8 +45,8 @@ bottles**, and learns the pool to do all of it better.
   SolarSplit uses as external entities. It reads neither prices nor surplus.
   The only exception is the boost. Without SolarSplit everything else works
   the same: see [Without SolarSplit](docs/solarsplit.md#without-solarsplit).
-- **Safety is not learned.** The hard limits are fixed and the smart mode can
-  never go past them.
+- **Safety is not learned.** The hard limits are fixed and the automatic mode
+  can never go past them.
 - **Everything starts in shadow mode**: PoolWise computes, logs and explains
   what it would do, without acting, until you switch it to automatic.
 - **Everything is configured from the UI**, with help in English and Spanish.
@@ -239,13 +239,17 @@ strength it assumes now (`concentration_now`).
 
 ## Environment
 
-Weather inputs are optional, and each variable is resolved by itself, in this
-order:
+Weather inputs are optional. Each variable (air temperature, irradiance, UV
+index) is resolved by itself at every moment, from the best source that has
+a value, in this order:
 
-1. **Your own sensor**, while it is valid and has reported in the last
-   30 minutes (configurable).
-2. **The weather entity** (`temperature`, `uv_index`, `cloud_coverage` and
-   its condition for the rain).
+1. **The sensor of your own station**, while it is valid and has reported in
+   the last 30 minutes (configurable). This is the preferred source.
+2. **A weather entity** (OpenWeatherMap or any other): its attributes
+   `temperature`, `uv_index` and `cloud_coverage` (and its condition for the
+   rain) are the backup of what no sensor measures, and its forecast
+   (`weather.get_forecasts`: temperature, UV index and cloud cover) tells
+   what the rest of the day and tomorrow will be like.
 3. For the irradiance only, **an estimate** from the elevation of the sun
    (`sun.sun`, so from the location of Home Assistant; PoolWise stores no
    coordinates) and the cloud cover: Haurwitz clear sky with the cloud
@@ -258,14 +262,17 @@ order:
 | UV index sensor | none | UV index, 0 to 11+ |
 | Cloud cover sensor | none | % |
 | Rain sensor | none | A binary sensor or a rain rate |
-| Weather entity | none | Fallback for every variable and source of the forecast |
+| Weather entity | none | Backup for every variable and source of the forecast for the rest of the day and for tomorrow |
 | Longest age of a weather reading | 30 min | An older sensor reading is left aside |
 
 | Entity | Description |
 | --- | --- |
 | `sensor.poolwise_air_temperature`, `sensor.poolwise_irradiance`, `sensor.poolwise_uv_index` | The value in use, with `source` (`sensor`, `weather` or `estimated`) and `source_entity` |
 | `sensor.poolwise_irradiation_today` | Solar energy of the day so far, kWh/m², integrated from the irradiance |
+| `sensor.poolwise_uv_max_today`, `sensor.poolwise_air_temperature_max_today` | Highest UV index and highest air temperature seen today |
 | `sensor.poolwise_forecast_24h` | Highest temperature of the next 24 hours; attributes: estimated irradiation (kWh/m²), highest UV index, probability of rain |
+| `sensor.poolwise_forecast_tomorrow` | Highest temperature expected tomorrow; attributes: highest UV index and estimated irradiation (kWh/m²) |
+| `sensor.poolwise_weather_source` | The best source in use (`sensor`, `weather`, `estimated` or `none`); the source and the entity of each variable, and the kind of forecast, in its attributes (diagnostic) |
 | `sensor.poolwise_evaporation` | Estimated evaporation of the pool, L/day (diagnostic) |
 | `select.poolwise_environment_mode` | Weather forecast in the model: off, shadow (default) or active |
 
@@ -278,9 +285,12 @@ W/m² (or lux) is moved to the irradiance input by itself, the UV index is left
 empty (it then comes from the weather entity, if there is one) and the change
 is logged.
 
-**What it is used for.** The values in use feed the learned model (thermal,
-pH drift, chlorine demand) exactly as the old inputs did, now with a fallback
-when a sensor is missing. On top of that the forecast gives a second estimate
+**What it is used for.** The sun and the heat of the day set the weather
+factor of the [automatic filtration hours](#automatic-hours): what was
+measured so far today plus what the forecast expects of the rest of the day
+(without a forecast, the day is taken to be at least like the one before).
+The values in use also feed the learned model (thermal, pH drift, chlorine
+demand). On top of that the forecast gives a second estimate
 of tomorrow's water temperature, from an energy balance of the surface (sun
 in, exchange with the air). Like everything PoolWise learns it starts in
 **shadow**: it is shown next to the learned one
@@ -291,6 +301,20 @@ two. Without any environment input none of these entities are created and
 everything works as before.
 
 ## Filtration hours
+
+`select.poolwise_filtration_mode` chooses how the guaranteed hours of each
+day are worked out:
+
+| Mode | Hours of the day |
+| --- | --- |
+| **Automatic** (default) | From the water and the weather: base × weather factor + quality adjustment. See [Automatic hours](#automatic-hours) |
+| **Automatic (shadow)** | The automatic hours are worked out and explained, but the basic rule is applied |
+| **Basic (T/2)** | The water temperature rule alone |
+| **Manual** | The hours you force, for as long as you say. See [Manual mode](#manual-mode) |
+
+When updating from 0.8.0 or earlier the mode you had is kept under its new
+name: *Smart* becomes *Automatic*, *Smart (shadow)* becomes *Automatic
+(shadow)* and *Basic* stays.
 
 The water temperature is only valid when the pump has been running for 10
 minutes. The last valid reading is kept across restarts; after 48 hours
@@ -307,7 +331,7 @@ without one, the fallback hours apply.
 | Fallback hours | 6 h | Without a valid temperature |
 | Away hours | 2 h | While the house is not occupied |
 | Temperature change that recalculates | 2 °C | The hours are frozen when the day starts |
-| Smart mode lower limit | 50 % | The smart mode never proposes less than this share of the basic rule |
+| Learned hours lower limit | 50 % | The learned base never goes below this share of the basic rule |
 | Day start / deadline | 00:00 / 17:00 | Filtration day and when the guaranteed hours should be done |
 | Maximum extra hours for a chemical correction | 2 h | Most hours a pending correction can add to the day; 0 adds none |
 | Chemical correction hours from the grid | On | On: the extra hours are guaranteed hours. Off: they are only added to the maximum hours, for the surplus |
@@ -315,6 +339,111 @@ without one, the fallback hours apply.
 The hours are frozen when the filtration day starts and only recalculated if
 the valid temperature moves 2 °C, the house becomes occupied or empty, or the
 chemistry needs more circulation.
+
+### Automatic hours
+
+In the Automatic mode PoolWise works out by itself the hours the pool needs:
+
+```text
+guaranteed hours = base × weather factor + quality adjustment
+```
+
+kept between the minimum and maximum hours, and never under one full
+turnover of the water a day (with a pump flow set) nor under the winter
+hours.
+
+- **Base**: the water temperature rule (T/2), or the hours the model learned
+  for that temperature once it has learned them.
+- **Weather factor**, from what was measured today and the forecast for the
+  rest of the day:
+  - *the sun*: the solar irradiation of the day in kWh/m² when there is an
+    irradiance sensor; without one, the highest UV index of the day (a day
+    whose UV was only high for a moment counts as less). No adjustment up to
+    a UV index of 3 or 4 kWh/m², and up to 30 % more from a UV index of 8 or
+    7 kWh/m², in a straight line in between;
+  - *the heat*: 2 % more for each degree of the highest air temperature of
+    the day over 28 °C, up to 10 % (a warm night counts as a hotter day).
+
+  The factor never goes below 1: a dull day takes no hours away, and in
+  winter the hours never go below the winter hours. The model adjusts the
+  factor with what it learns: a sunny or hot day that was not stable with
+  the hours it got asks for more on days like it (5 % at a time, up to 20 %),
+  and three stable days in a row allow a little less (2.5 %, down to −10 %).
+- **Quality adjustment**: one hour more with the ORP under its band, half an
+  hour with the ORP falling (30 mV in two hours), with the pH out of its
+  band, with bathers (one hour from two hours of bathing) and with the
+  cyanuric acid over its limit, and the *Extra hours after heavy rain* after
+  a heavy rain; 2 hours at most together. After 3 days in a row with the pH
+  and the ORP stable and in range it takes half an hour away, and another
+  half for each further 3 days, up to 1 hour. The extra hours of a chemical
+  correction are counted over these: a correction that already fits in the
+  hours of the day adds nothing more.
+
+**When it is worked out.** When the filtration day starts, with the
+forecast. During the day the hours can rise if the weather or the water get
+worse, with the same rule as the chemistry: only what still fits before the
+deadline is guaranteed, and the rest goes to the maximum hours (attribute
+`pending_hours`). What was guaranteed with time ahead is never taken back in
+the afternoon: only the part that was waiting in the maximum goes down.
+
+**Without weather data** (nothing set in *Environment*, or every source
+unavailable) the hours are the base plus the quality adjustment, and the log
+says so once.
+
+| Option (Automatic hours) | Default | Meaning |
+| --- | --- | --- |
+| UV index with no adjustment / of the full increase | 3 / 8 | The sun adds nothing up to the first and everything from the second |
+| Irradiation with no adjustment / of the full increase | 4 / 7 kWh/m² | The same with an irradiance sensor |
+| Most the sun adds | 30 % | 0: the sun is not counted |
+| Air temperature from which heat adds | 28 °C | Highest air temperature of the day |
+| Increase per degree of heat / most the heat adds | 2 % / 10 % | 0: the air is not counted |
+| Most hours added for quality | 2 h | 0: the quality adds nothing |
+| Most hours taken away when stable | 1 h | 0: never less |
+| Stable days for fewer hours | 3 | Days in a row stable and in range |
+
+`sensor.poolwise_guaranteed_hours` explains its hours in its attributes:
+
+| Attribute | Meaning |
+| --- | --- |
+| `mode`, `summary` | The filtration mode and one line that tells why (*11 h: water at 26 °C, UV 9 and 34 °C max*) |
+| `base_hours`, `base_reason` | The base and where it comes from (`temperature`, `winter`, `smart` for the learned hours...) |
+| `weather_factor`, `weather_basis`, `weather_level` | The factor, what the sun was measured by (`irradiation` or `uv`) and the kind of day |
+| `radiation_increase`, `air_increase`, `learned_adjustment` | What the sun, the heat and the model put in the factor, in % |
+| `irradiation_expected`, `uv_max_expected`, `uv_mean`, `air_max_expected`, `air_mean`, `weather_available` | What the factor was worked out from |
+| `quality_adjustment`, `quality_reasons`, `stable_days` | Hours added or taken away for the water, and why |
+| `automatic_hours`, `limit`, `pending_hours` | The result, the limit that shaped it (`minimum`, `maximum`, `turnover`, `winter`) and the hours that no longer fit today |
+| `forced_hours`, `forced_until`, `forced_duration`, `previous_mode`, `quality_extras_in_manual` | The manual mode |
+
+### Manual mode
+
+Normally the hours are automatic; when you want other hours for a while,
+force them:
+
+| Entity | Default | Meaning |
+| --- | --- | --- |
+| `select.poolwise_filtration_mode` = Manual | | The forced hours apply |
+| `number.poolwise_forced_hours` | 6 h | Hours a day, 0 to 24 in steps of half an hour |
+| `select.poolwise_forced_duration` | Until I change it | Until changed, today only, or for a number of days |
+| `number.poolwise_forced_days` | 3 | The number of days, today included |
+| `switch.poolwise_manual_quality_extras` | On | The urgent chemistry may add hours over the forced ones |
+
+The forced hours replace the guaranteed hours, and the maximum hours are
+them plus the *Extra hours with solar surplus*. When the duration ends
+PoolWise goes back by itself to the mode in use before and notifies you.
+With *Allow quality extras in manual* on, an urgent chemical correction can
+still add hours on top; with it off nothing does. The frost protection and
+the safety stops do not depend on the hours and always work.
+
+```yaml
+action: poolwise.set_filtration_hours
+data:
+  hours: 4
+  duration: days   # until_changed, today or days
+  days: 3
+```
+
+`poolwise.resume_auto` leaves the manual mode at once. The status card shows
+the manual mode and until when.
 
 ## Chemistry
 
@@ -673,15 +802,12 @@ trusted.
 | Advance warning | 14 days | Before a recalibration or the end of life |
 | With a probe that is not trusted | Stop dosing | Or minimum doses only |
 
-## Smart mode
+## Learned model
 
-`select.poolwise_filtration_mode` chooses who works out the hours:
-
-- **Basic**: the temperature rule, nothing else.
-- **Smart (shadow)**, the default: the basic hours are applied, and the model
-  learns and shows what it would do (`sensor.poolwise_smart_hours` and a
-  sentence in the explanation).
-- **Smart**: the model acts. You decide when.
+The model is what the Automatic filtration mode learns from (it was the
+*Smart* mode before 0.8.1). In *Automatic (shadow)* it learns and shows what
+it would do (`sensor.poolwise_smart_hours` and a sentence in the
+explanation) without changing anything.
 
 The model learns from one sample a day and has four parts:
 
@@ -698,9 +824,11 @@ after three stable days in a row at the proposed hours, and steps up a whole
 hour the day the chemistry is not stable (and remembers that level for two
 months). Days with a probe that is not trusted teach nothing.
 
-**What the smart mode changes when it acts:**
+**What the model changes in the Automatic mode:**
 
-- the guaranteed hours come from the learned table (reason `smart`);
+- the base of the automatic hours comes from the learned table
+  (`base_reason` `smart`), and the weather factor is adjusted for each kind
+  of day;
 - the dosing loop takes the natural drift out of the response of each dose
   and waits the mixing time measured on your pool;
 - with hours still pending and the pump stopped, the urgency sensor turns on
@@ -716,8 +844,8 @@ ORP −50 to +400 mV a day).
 
 | Entity | What it is |
 | --- | --- |
-| `select.poolwise_filtration_mode` | Basic, smart (shadow) or smart |
-| `sensor.poolwise_smart_hours` | Hours the model proposes for today's water; the learned table is in its attributes |
+| `select.poolwise_filtration_mode` | Automatic, automatic (shadow), basic or manual |
+| `sensor.poolwise_smart_hours` | Base hours the model learned for today's water; the learned table is in its attributes |
 | `sensor.poolwise_model_confidence` | `learning`, `low`, `medium` or `high` (the weakest part); the confidence of each part and every learned parameter are in its attributes |
 | `sensor.poolwise_water_temperature_forecast` | Water temperature expected tomorrow, from the weather forecast (or from today's air without a weather entity) |
 | `sensor.poolwise_tomorrow_hours` | Guaranteed hours expected tomorrow |
@@ -810,6 +938,11 @@ type: custom:poolwise-card
   only when there is something to say.
 
   ![Pool care block of the status card](docs/images/card-care.png)
+- Under the filtration line, one line that tells why today has the hours it
+  has (*6.5 h: water at 26.4 °C, UV 9 and 31 °C max*). In the manual mode it
+  says so clearly, with the hours forced and until when:
+
+  ![The manual mode on the status card](docs/images/card-manual.png)
 
 - While there is no validated reading, no dashes: PoolWise only trusts pH, ORP
   and the water temperature with the pump running for a while, so until then
@@ -1083,8 +1216,9 @@ since then have added (`estimated_added`).
   `turnover`). `sensor.poolwise_turnovers_today` follows them.
 - After *Heavy rain from* (10 mm in a day, from the rain sensor of
   *Environment*) the day gets *Extra hours after heavy rain* (1) more
-  (reason `rain`), and in cooperative mode PoolWise asks for a fresh pH and
-  ORP reading.
+  (reason `rain`; in the Automatic mode they are part of the quality
+  adjustment), and in cooperative mode PoolWise asks for a fresh pH and ORP
+  reading.
 - **Frost protection** (off by default; it needs the air temperature):
   below *Frost temperature* (3 °C) the pump runs, and it stops once the air
   is *Frost hysteresis* (1 °C) above it. In cooperative mode it is a run
@@ -1349,8 +1483,9 @@ translated.
 | `sensor.poolwise_<probe>_probe_age`, `_probe_life`, `_calibration_due` | Days installed, life remaining and days until recalibration |
 | `button.poolwise_<probe>_new_probe` | A new probe was fitted |
 | `number.poolwise_reference_ph`, `_reference_orp`, `_reference_free_chlorine`, `_reference_total_alkalinity`, `_reference_cyanuric_acid` | Readings of a test kit or photometer |
-| `select.poolwise_filtration_mode` | Basic, smart (shadow) or smart |
-| `sensor.poolwise_smart_hours` | Hours the model proposes for today's water |
+| `select.poolwise_filtration_mode` | Automatic (default), automatic (shadow), basic or manual |
+| `number.poolwise_forced_hours`, `select.poolwise_forced_duration`, `number.poolwise_forced_days`, `switch.poolwise_manual_quality_extras` | The [manual mode](#manual-mode) |
+| `sensor.poolwise_smart_hours` | Base hours the model learned for today's water |
 | `sensor.poolwise_model_confidence` | Confidence in the model; the learned parameters in its attributes (diagnostic) |
 | `sensor.poolwise_water_temperature_forecast`, `sensor.poolwise_tomorrow_hours` | Water temperature and guaranteed hours expected tomorrow |
 | `sensor.poolwise_ph_drift`, `sensor.poolwise_chlorine_demand` | Learned drift of the pH and demand of chlorine (diagnostic) |
@@ -1379,6 +1514,8 @@ under it. *Download diagnostics* on the integration gives the configuration
 |--------|-------------|
 | `poolwise.boost` | Start a boost (`duration` in hours, optional) |
 | `poolwise.cancel_boost` | End the boost in progress |
+| `poolwise.set_filtration_hours` | Force the filtration hours: the manual mode (`hours`, optional `duration`: `until_changed`, `today` or `days`, optional `days`) |
+| `poolwise.resume_auto` | Leave the manual mode for the mode in use before it |
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` with its `unit`: `ml`, `l` or `kg`, optional `manufactured` date) |
 | `poolwise.dose` | Safe manual dose (`product`; `volume` in mL or `use_suggested`, optional `half` and `duration_min`): starts a boost if the pump is stopped, waits for flow, respects the limits |
 | `poolwise.log_manual_dose` | Log a dose poured by hand (`product`: `acid` or `chlorine` with `volume`, `tablets` or `granular` with `amount`; optional `time`) |

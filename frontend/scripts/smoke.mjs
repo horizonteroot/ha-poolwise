@@ -517,6 +517,20 @@ async function main() {
   status = card(summary, "poolwise-card");
   check("older integration: nothing either", clean(summary) && status.manual.length === 2 && status.manual[1] === "Log dose", status.manual);
 
+  console.log("Why today has its hours");
+  summary = await load("view=status&dose=none");
+  status = card(summary, "poolwise-card");
+  check("the automatic mode tells why", clean(summary) && status.why.length === 1 && /^6\.5 h: water at 26\.4 °C, UV 9 and 31 °C max$/.test(status.why[0]), status.why);
+  summary = await load("view=status&dose=none&lang=es");
+  check("in Spanish", /^6,5 h: agua a 26,4 °C, UV 9 y 31 °C de máxima$/.test(card(summary, "poolwise-card").why[0]), card(summary, "poolwise-card").why);
+  summary = await load("view=status&dose=none&hours=manual");
+  status = card(summary, "poolwise-card");
+  check("manual mode, and until when", clean(summary) && /^Manual\s*5 h a day until .*\d\d:\d\d/.test(status.why[0]), status.why);
+  summary = await load("view=status&dose=none&hours=forced&lang=es");
+  check("manual until changed, in Spanish", /^Manual\s*5 h al día hasta que lo cambies$/.test(card(summary, "poolwise-card").why[0]), card(summary, "poolwise-card").why);
+  summary = await load("view=status&dose=none&hours=none");
+  check("older integration: no line", clean(summary) && card(summary, "poolwise-card").why.length === 0, card(summary, "poolwise-card").why);
+
   console.log("Pool care");
   summary = await load("view=status&dose=none");
   status = card(summary, "poolwise-card");

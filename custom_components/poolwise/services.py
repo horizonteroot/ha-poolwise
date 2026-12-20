@@ -25,11 +25,13 @@ from .const import (
     ATTR_CONFIRM,
     ATTR_CONSUMED,
     ATTR_CYANURIC_ACID,
+    ATTR_DAYS,
     ATTR_DURATION,
     ATTR_DURATION_MIN,
     ATTR_END,
     ATTR_FREE_CHLORINE,
     ATTR_HALF,
+    ATTR_HOURS,
     ATTR_IMPORT_HISTORY,
     ATTR_KIND,
     ATTR_MANUFACTURED,
@@ -65,6 +67,8 @@ from .const import (
     SERVICE_NEW_PROBE,
     SERVICE_REFERENCE_READING,
     SERVICE_RESET_LEARNING,
+    SERVICE_RESUME_AUTO,
+    SERVICE_SET_FILTRATION_HOURS,
     SERVICE_SHOCK,
     SERVICE_TABLETS_REMOVED,
     SETTING_BOOST_DURATION,
@@ -72,11 +76,21 @@ from .const import (
     UNCONFIRMED_REFUND,
 )
 from .coordinator import PoolWiseCoordinator
+from .model.auto_hours import DURATIONS
 from .model.manual_products import MANUAL_PRODUCTS
 from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL
 from .model.products import AMOUNT_ML, AMOUNT_UNITS
 
 ENTRY_SCHEMA = {vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string}
+
+FILTRATION_HOURS_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Required(ATTR_HOURS): vol.All(vol.Coerce(float), vol.Range(min=0, max=24)),
+        vol.Optional(ATTR_DURATION): vol.In(DURATIONS),
+        vol.Optional(ATTR_DAYS): vol.All(vol.Coerce(float), vol.Range(min=1, max=60)),
+    }
+)
 
 BOOST_SCHEMA = vol.Schema(
     {
@@ -335,6 +349,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def _filter_cleaned(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).care.async_filter_cleaned()
 
+    async def _set_filtration_hours(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).async_set_filtration_hours(
+            call.data[ATTR_HOURS],
+            call.data.get(ATTR_DURATION),
+            call.data.get(ATTR_DAYS),
+        )
+
+    async def _resume_auto(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).async_resume_auto()
+
     async def _adjust_bottle(call: ServiceCall) -> None:
         consumed = call.data.get(ATTR_CONSUMED)
         remaining = call.data.get(ATTR_REMAINING)
@@ -449,6 +473,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_FILTER_CLEANED, _filter_cleaned, CANCEL_BOOST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_FILTRATION_HOURS,
+        _set_filtration_hours,
+        FILTRATION_HOURS_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_RESUME_AUTO, _resume_auto, CANCEL_BOOST_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_BOOST, _boost, BOOST_SCHEMA)
     hass.services.async_register(

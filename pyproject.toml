@@ -1,6 +1,6 @@
 [project]
 name = "ha-poolwise"
-version = "0.8.0"
+version = "0.8.1"
 description = "Home Assistant integration that keeps the water of a swimming pool at its best."
 license = "MIT"
 requires-python = ">=3.14"
@@ -10,6 +10,9 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "automatic_default: run with the real default filtration mode (Automatic)",
+]
 
 [tool.ruff]
 target-version = "py314"

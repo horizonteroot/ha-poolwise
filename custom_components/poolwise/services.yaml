@@ -340,3 +340,39 @@ tablets_removed:
 filter_cleaned:
   fields:
     config_entry_id: *entry
+
+set_filtration_hours:
+  fields:
+    config_entry_id: *entry
+    hours:
+      required: true
+      example: 6
+      selector:
+        number:
+          min: 0
+          max: 24
+          step: 0.5
+          unit_of_measurement: h
+          mode: box
+    duration:
+      required: false
+      selector:
+        select:
+          translation_key: forced_duration
+          options:
+            - until_changed
+            - today
+            - days
+    days:
+      required: false
+      example: 3
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+          mode: box
+
+resume_auto:
+  fields:
+    config_entry_id: *entry

@@ -124,6 +124,18 @@ CONF_WINTER_TEMPERATURE = "winter_temperature"
 CONF_WINTER_HOURS = "winter_hours"
 CONF_SOLAR_EXTRA_HOURS = "solar_extra_hours"
 CONF_CHEMISTRY_URGENCY_MAX_HOURS = "chemistry_urgency_max_hours"
+# Automatic hours: the weather factor and the quality adjustment.
+CONF_WEATHER_UV_LOW = "weather_uv_low"
+CONF_WEATHER_UV_HIGH = "weather_uv_high"
+CONF_WEATHER_IRRADIATION_LOW = "weather_irradiation_low"  # kWh/m2 a day
+CONF_WEATHER_IRRADIATION_HIGH = "weather_irradiation_high"
+CONF_WEATHER_MAX_INCREASE = "weather_max_increase"  # %
+CONF_WEATHER_AIR_THRESHOLD = "weather_air_threshold"  # degC
+CONF_WEATHER_AIR_INCREASE = "weather_air_increase"  # % per degC
+CONF_WEATHER_AIR_MAX_INCREASE = "weather_air_max_increase"  # %
+CONF_QUALITY_MAX_EXTRA_HOURS = "quality_max_extra_hours"
+CONF_QUALITY_MAX_REDUCTION = "quality_max_reduction"  # h
+CONF_QUALITY_STABLE_DAYS = "quality_stable_days"
 CONF_CHEMISTRY_URGENCY_GRID = "chemistry_urgency_grid"
 CONF_FALLBACK_HOURS = "fallback_hours"
 CONF_AWAY_HOURS = "away_hours"
@@ -403,6 +415,17 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_WINTER_HOURS: 2.0,
     CONF_SOLAR_EXTRA_HOURS: 2.0,
     CONF_CHEMISTRY_URGENCY_MAX_HOURS: 2.0,
+    CONF_WEATHER_UV_LOW: 3.0,
+    CONF_WEATHER_UV_HIGH: 8.0,
+    CONF_WEATHER_IRRADIATION_LOW: 4.0,
+    CONF_WEATHER_IRRADIATION_HIGH: 7.0,
+    CONF_WEATHER_MAX_INCREASE: 30.0,
+    CONF_WEATHER_AIR_THRESHOLD: 28.0,
+    CONF_WEATHER_AIR_INCREASE: 2.0,
+    CONF_WEATHER_AIR_MAX_INCREASE: 10.0,
+    CONF_QUALITY_MAX_EXTRA_HOURS: 2.0,
+    CONF_QUALITY_MAX_REDUCTION: 1.0,
+    CONF_QUALITY_STABLE_DAYS: 3.0,
     CONF_CHEMISTRY_URGENCY_GRID: True,
     CONF_FALLBACK_HOURS: 6.0,
     CONF_AWAY_HOURS: 2.0,
@@ -555,7 +578,12 @@ SETTING_BOOST_DURATION = "boost_duration"  # h
 SETTING_MANAGEMENT = "management"  # master switch of the automatic management
 SETTING_ACID_MODE = "acid_mode"
 SETTING_CHLORINE_MODE = "chlorine_mode"
-SETTING_FILTRATION_MODE = "filtration_mode"  # basic, smart_shadow or smart
+# automatic, automatic_shadow, basic or manual
+SETTING_FILTRATION_MODE = "filtration_mode"
+SETTING_FORCED_HOURS = "forced_hours"  # h a day in the manual mode
+SETTING_FORCED_DURATION = "forced_duration"  # until_changed, today or days
+SETTING_FORCED_DAYS = "forced_days"  # days the forced hours last
+SETTING_MANUAL_QUALITY_EXTRAS = "manual_quality_extras"
 SETTING_ENVIRONMENT_MODE = "environment_mode"  # off, shadow or active
 SETTING_DOSE_LEARNING_MODE = "dose_learning_mode"  # off, shadow or active
 SETTING_ENERGY_POLICY = "energy_policy"  # automatic, quality_first or saving
@@ -569,7 +597,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_MANAGEMENT: True,
     SETTING_ACID_MODE: "shadow",
     SETTING_CHLORINE_MODE: "shadow",
-    SETTING_FILTRATION_MODE: "smart_shadow",
+    SETTING_FILTRATION_MODE: "automatic",
+    SETTING_FORCED_HOURS: 6.0,
+    SETTING_FORCED_DURATION: "until_changed",
+    SETTING_FORCED_DAYS: 3.0,
+    SETTING_MANUAL_QUALITY_EXTRAS: True,
     SETTING_ENVIRONMENT_MODE: "shadow",
     SETTING_DOSE_LEARNING_MODE: "shadow",
     SETTING_ENERGY_POLICY: "automatic",
@@ -592,6 +624,10 @@ SERVICE_LOG_WATER_TEST = "log_water_test"
 SERVICE_SHOCK = "shock"
 SERVICE_TABLETS_REMOVED = "tablets_removed"
 SERVICE_FILTER_CLEANED = "filter_cleaned"
+SERVICE_SET_FILTRATION_HOURS = "set_filtration_hours"
+SERVICE_RESUME_AUTO = "resume_auto"
+ATTR_HOURS = "hours"
+ATTR_DAYS = "days"
 ATTR_CALCIUM_HARDNESS = "calcium_hardness"
 ATTR_TDS = "tds"
 ATTR_CONFIRM = "confirm"

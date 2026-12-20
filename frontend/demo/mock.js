@@ -63,8 +63,35 @@ const suggest = params.get("suggest") || "on";
 // the filter clogged, tablets and something to add by hand) | none (an
 // integration older than the pool care sensors).
 const care = params.get("care") || "on";
+// hours: auto (default: the automatic mode tells why today has its hours) |
+// manual (hours forced for three days) | forced (forced until changed) |
+// none (an integration older than the breakdown of the hours).
+const hoursMode = params.get("hours") || "auto";
 // ratio: on (default) | none (an integration without the response sensors).
 const ratio = params.get("ratio") || "on";
+
+function hoursAttributes() {
+  if (hoursMode === "none") return {};
+  if (hoursMode === "manual" || hoursMode === "forced") {
+    return {
+      mode: "manual",
+      reason: "manual",
+      forced_hours: 5,
+      forced_duration: hoursMode === "manual" ? "days" : "until_changed",
+      forced_until: hoursMode === "manual" ? at(24 * 3) : null,
+      summary: spanish ? "5 h forzadas a mano" : "5 h forced by hand",
+    };
+  }
+  return {
+    mode: "automatic",
+    reason: "automatic",
+    base_hours: 5,
+    weather_factor: 1.3,
+    summary: spanish
+      ? "6,5 h: agua a 26,4 °C, UV 9 y 31 °C de máxima"
+      : "6.5 h: water at 26.4 °C, UV 9 and 31 °C max",
+  };
+}
 
 const KEYS = {
   sensor: [
@@ -126,7 +153,7 @@ const SOURCES = {
 const config = {
   entry_id: "demo",
   title: "PoolWise",
-  version: "0.8.0",
+  version: "0.8.1",
   entities,
   sources: SOURCES,
   settings: {
@@ -155,7 +182,7 @@ const STATES = {
   water_temperature: ["26.4", { measured_at: at(13.6), stale: false, unit_of_measurement: "°C" }],
   ph: ["7.42", { valid_now: true, setpoint: 7.3, band_low: 7.2, band_high: 7.5 }],
   orp: ["712", { valid_now: true, setpoint: 720, band_low: 680, band_high: 760, unit_of_measurement: "mV" }],
-  guaranteed_hours: ["6.5", {}],
+  guaranteed_hours: [hoursMode === "auto" || hoursMode === "none" ? "6.5" : "5", hoursAttributes()],
   maximum_hours: ["9", {}],
   filtered_hours_today: ["3.2", {}],
   filtration_deadline: [at(17), {}],

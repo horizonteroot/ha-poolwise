@@ -44,8 +44,8 @@ from .model.filtration import basic_hours
 from .model.pool import (
     LEVEL_MEDIUM,
     LEVELS,
-    MODE_SMART,
-    MODE_SMART_SHADOW,
+    MODE_AUTOMATIC,
+    MODE_MANUAL,
     MODEL_CHLORINE,
     MODEL_PH,
     MODEL_THERMAL,
@@ -177,13 +177,20 @@ class SmartManager:
     # --- mode --------------------------------------------------------------
     @property
     def mode(self) -> str:
-        """Basic, smart in shadow or smart."""
-        return self._coordinator.live.get(SETTING_FILTRATION_MODE, MODE_SMART_SHADOW)
+        """Automatic, automatic in shadow, basic or manual."""
+        return self._coordinator.live.get(SETTING_FILTRATION_MODE, MODE_AUTOMATIC)
 
     @property
     def active(self) -> bool:
-        """Whether the model acts (not only shows what it would do)."""
-        return self.mode == MODE_SMART
+        """Whether the model acts (not only shows what it would do).
+
+        Hours forced for a while do not switch off what the automatic mode
+        had learned about the chemistry.
+        """
+        mode = self.mode
+        if mode == MODE_MANUAL:
+            mode = self._coordinator.hours.previous_mode
+        return mode == MODE_AUTOMATIC
 
     def reset(self, models: Iterable[str] | None = None) -> None:
         """Forget everything learned; the history is not imported again.
@@ -266,6 +273,7 @@ class SmartManager:
                     "pump_hours": sample.pump_hours,
                 }
                 self._score_predictions(sample)
+                coordinator.hours.on_day_closed(sample)
             accumulator.start(iso)
 
         target = coordinator.target
@@ -581,9 +589,11 @@ class SmartManager:
         settings = self._coordinator.filtration_settings
         if self._coordinator.away:
             return settings.away_hours
-        smart = self.hours_for_target(forecast["temperature"])
-        if smart is not None:
-            return smart
+        hours = self._coordinator.hours
+        if hours.manual:
+            return hours.forced_hours
+        if hours.acts:
+            return hours.tomorrow_hours(forecast["temperature"])
         return basic_hours(forecast["temperature"], settings)[0]
 
     # --- history import ----------------------------------------------------

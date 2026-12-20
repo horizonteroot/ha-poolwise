@@ -241,6 +241,18 @@
       },
       "chlorine_best_time": {
         "default": "mdi:clock-star-four-points-outline"
+      },
+      "uv_max_today": {
+        "default": "mdi:sun-wireless-outline"
+      },
+      "air_temperature_max_today": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "forecast_tomorrow": {
+        "default": "mdi:weather-partly-cloudy"
+      },
+      "weather_source": {
+        "default": "mdi:source-branch"
       }
     },
     "binary_sensor": {
@@ -385,6 +397,12 @@
       },
       "reference_tds": {
         "default": "mdi:test-tube"
+      },
+      "forced_hours": {
+        "default": "mdi:hand-back-right-outline"
+      },
+      "forced_days": {
+        "default": "mdi:calendar-range"
       }
     },
     "select": {
@@ -398,7 +416,8 @@
         "default": "mdi:brain",
         "state": {
           "basic": "mdi:calculator-variant-outline",
-          "smart_shadow": "mdi:eye-outline"
+          "automatic_shadow": "mdi:eye-outline",
+          "manual": "mdi:hand-back-right-outline"
         }
       },
       "environment_mode": {
@@ -409,6 +428,9 @@
       },
       "energy_policy": {
         "default": "mdi:cash-clock"
+      },
+      "forced_duration": {
+        "default": "mdi:calendar-clock"
       }
     },
     "switch": {
@@ -420,6 +442,9 @@
       },
       "automatic_shock": {
         "default": "mdi:lightning-bolt-circle"
+      },
+      "manual_quality_extras": {
+        "default": "mdi:water-plus-outline"
       }
     }
   },
@@ -468,6 +493,12 @@
     },
     "filter_cleaned": {
       "service": "mdi:air-filter"
+    },
+    "set_filtration_hours": {
+      "service": "mdi:hand-back-right-outline"
+    },
+    "resume_auto": {
+      "service": "mdi:brain"
     }
   }
 }
