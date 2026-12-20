@@ -1226,7 +1226,84 @@ _TEXTS_0_8_2: tuple[tuple[str, str, str], ...] = (
         "PoolWise: sigue pendiente el producto a mano",
     ),
 )
-for _key, _english, _spanish in (*_TEXTS_0_8, *_TEXTS_0_8_1, *_TEXTS_0_8_2):
+_TEXTS_0_8_4: tuple[tuple[str, str, str], ...] = (
+    (
+        "confidence_low",
+        "The {probe} probe failed these checks: {reasons}. No dose of {product} "
+        "is worked out from its readings, neither by PoolWise nor as a "
+        "suggestion, until it is calibrated, checked or replaced. Measure with "
+        "the test kit and log it with poolwise.log_water_test.",
+        "La sonda de {probe} ha fallado estas pruebas: {reasons}. No se calcula "
+        "ninguna dosis de {product} con sus lecturas, ni automática ni "
+        "sugerida, hasta que se calibre, se verifique o se cambie. Mide con el "
+        "kit y anótalo con poolwise.log_water_test.",
+    ),
+    (
+        "byhand_probe_decalibrated",
+        "the {probe} probe is decalibrated",
+        "la sonda de {probe} está descalibrada",
+    ),
+    (
+        "byhand_probe_low_confidence",
+        "the {probe} probe is not trusted",
+        "la sonda de {probe} no es fiable",
+    ),
+    (
+        "byhand_probe_calibration_overdue",
+        "the calibration of the {probe} probe is overdue",
+        "la sonda de {probe} tiene la recalibración vencida",
+    ),
+    (
+        "byhand_measure_ph",
+        "Measure the pH with the test kit and log it with "
+        "poolwise.log_water_test: {why}, so no acid dose is worked out from it.",
+        "Mide el pH con el kit y anótalo con poolwise.log_water_test: {why}, así "
+        "que no se calcula ninguna dosis de ácido con ella.",
+    ),
+    (
+        "byhand_measure_orp",
+        "Measure the free chlorine with the test kit and log it with "
+        "poolwise.log_water_test: {why}, so no chlorine dose is worked out "
+        "from it.",
+        "Mide el cloro libre con el kit y anótalo con poolwise.log_water_test: "
+        "{why}, así que no se calcula ninguna dosis de cloro con ella.",
+    ),
+    (
+        "byhand_recalibrate",
+        "Recalibrate the {probe} probe (or check it in a standard solution) and "
+        "log it with poolwise.log_calibration.",
+        "Recalibra la sonda de {probe} (o verifícala en una solución patrón) y "
+        "anótalo con poolwise.log_calibration.",
+    ),
+    (
+        "calibration_overdue",
+        "The calibration of the {probe} probe is {days} days overdue. No dose "
+        "is worked out from its readings until it is calibrated: measure with "
+        "the test kit meanwhile and log it with poolwise.log_water_test.",
+        "La calibración de la sonda de {probe} lleva {days} días de retraso. No "
+        "se calcula ninguna dosis con sus lecturas hasta que se calibre: mide "
+        "mientras tanto con el kit y anótalo con poolwise.log_water_test.",
+    ),
+    (
+        "manual_withdrawn_title",
+        "PoolWise: do not add what was suggested",
+        "PoolWise: no añadas lo que se sugirió",
+    ),
+    (
+        "manual_withdrawn",
+        "The amount suggested before was worked out from the {probe} probe, "
+        "which is no longer trusted. Do not add it: measure with the test kit "
+        "first.",
+        "La cantidad sugerida antes se calculó con la sonda de {probe}, que ya "
+        "no es fiable. No la añadas: mide antes con el kit.",
+    ),
+)
+for _key, _english, _spanish in (
+    *_TEXTS_0_8,
+    *_TEXTS_0_8_1,
+    *_TEXTS_0_8_2,
+    *_TEXTS_0_8_4,
+):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish
 

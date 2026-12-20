@@ -51,6 +51,9 @@ ADVICE_GRANULAR = "granular"
 ADVICE_LIQUID = "liquid"
 ADVICE_ACID = "acid"
 ADVICE_ACID_THEN_CHLORINE = "acid_then_chlorine"
+# Measure with the kit: a probe is not trusted, so no amount is given.
+ADVICE_MEASURE = "measure"
+ADVICE_DOSE = "dose"  # a suggestion with an amount, of any product
 
 
 def strength(product_type: str, concentration: float | None) -> float:

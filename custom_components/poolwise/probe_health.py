@@ -9,17 +9,16 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .const import (
     CALIBRATION_BUTTON_KEYS,
     CONF_FLAT_HOURS,
+    CONF_ORP_KIT_TOLERANCE,
     CONF_PROBE_WARNING_DAYS,
     CONF_SECONDARY_CHLORINE_SENSOR,
     CONF_SECONDARY_HOURS,
-    DOMAIN,
     PROBE_INSTALLED_KEYS,
     PROBE_LIFE_KEYS,
     PROBE_PRODUCT,
@@ -42,6 +41,7 @@ from .model.probes import (
     CONFIDENCE_LOW,
     ORP_DEFAULTS,
     PH_DEFAULTS,
+    PROBE_ORP,
     PROBE_PH,
     RESULT_FAIL,
     RESULT_WARN,
@@ -57,6 +57,14 @@ _LOGGER = logging.getLogger(__name__)
 
 REFERENCE_FREE_CHLORINE = "free_chlorine"
 REFERENCE_MAX_AGE = timedelta(minutes=30)  # of the probe reading compared
+KIT_MAX_AGE = timedelta(hours=24)  # a manual reading stands in for a probe
+# A manual reading entered without flow waits this long for a valid reading.
+COMPARE_WINDOW = timedelta(hours=3)
+COMPARISON_PENDING = "pending"
+COMPARISON_DONE = "compared"
+COMPARISON_DOSED = "skipped_dose"
+COMPARISON_NO_READING = "skipped_no_reading"
+COMPARISON_NO_PH = "skipped_no_ph"
 BUTTON_PRESS_MAX_AGE = timedelta(minutes=5)
 VERIFY_INTERVAL = 5.0  # s between readings of the guided check
 VERIFY_STABLE_SAMPLES = 12  # readings that must agree (one minute)
@@ -198,21 +206,128 @@ class ProbeManager:
         self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
 
     @callback
-    def reference(self, kind: str, value: float) -> str | None:
-        """A manual reading from a kit or photometer; returns the test result."""
+    def log_references(self, readings: dict[str, float]) -> None:
+        """Manual readings from a kit or a photometer, with or without flow.
+
+        They are kept with their time at once. Those that check a probe are
+        compared with its reading now when it is a valid one; else with the
+        next valid one, see ``_compare_pending``.
+        """
         now = dt_util.utcnow()
-        self.references[kind] = {"value": value, "at": now.isoformat()}
-        if kind not in PROBE_PRODUCT:
-            # Free chlorine, total alkalinity, cyanuric acid: kept, not a
-            # check of a probe.
+        for kind, value in readings.items():
+            entry: dict[str, Any] = {"value": value, "at": now.isoformat()}
+            if self._probe_checked(kind) is not None:
+                entry["comparison"] = COMPARISON_PENDING
+            self.references[kind] = entry
+        # Once all of them are kept: the pH of the kit judges the ORP too.
+        for kind in readings:
+            probe = self._probe_checked(kind)
+            if probe is None:
+                continue
+            last = self._coordinator.dosing.last_valid.get(PROBE_PRODUCT[probe])
+            if last is not None and now - last[1] <= REFERENCE_MAX_AGE:
+                self._compare(kind, now, last[0])
+
+    def _probe_checked(self, kind: str) -> str | None:
+        """The probe a manual reading is a check of, if it is fitted."""
+        probe = PROBE_ORP if kind == REFERENCE_FREE_CHLORINE else kind
+        if probe not in PROBE_PRODUCT or not self._options.get(
+            PROBE_SENSOR_KEYS[probe]
+        ):
             return None
-        product = PROBE_PRODUCT[kind]
-        last = self._coordinator.dosing.last_valid.get(product)
-        if last is None or now - last[1] > REFERENCE_MAX_AGE:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="reference_no_reading"
-            )
-        return self.health[kind].add_reference(now, value, last[0])
+        return probe
+
+    def kit(
+        self, kind: str, now: datetime, max_age: timedelta = KIT_MAX_AGE
+    ) -> tuple[float, datetime] | None:
+        """A manual reading that is still recent: its value and its time."""
+        found = self.references.get(kind)
+        if found is None:
+            return None
+        at = datetime.fromisoformat(found["at"])
+        if now - at > max_age:
+            return None
+        return float(found["value"]), at
+
+    def _reliable_ph(self, now: datetime) -> float | None:
+        """A pH to judge the ORP with: of the kit, else of a trusted probe."""
+        kit = self.kit(PROBE_PH, now)
+        if kit is not None:
+            return kit[0]
+        if self.unreliable(PROBE_PH) is not None:
+            return None
+        last = self._coordinator.dosing.last_valid.get(PRODUCT_ACID)
+        if last is not None and now - last[1] <= REFERENCE_MAX_AGE:
+            return last[0]
+        return None
+
+    def _compare(self, kind: str, now: datetime, reading: float) -> None:
+        """Compare a manual reading with what its probe reads with flow."""
+        entry = self.references[kind]
+        value = float(entry["value"])
+        entry["compared_at"] = now.isoformat()
+        entry["reading"] = reading
+        if kind != REFERENCE_FREE_CHLORINE:
+            self.health[kind].add_reference(now, value, reading)
+            entry["comparison"] = COMPARISON_DONE
+            return
+        ph = self._reliable_ph(now)
+        if ph is None:
+            entry["comparison"] = COMPARISON_NO_PH
+            return
+        curve = self._coordinator.care.curve
+        error = curve.error(reading, ph, value)
+        if error is None:
+            # Little chlorine and a low ORP: as expected, and no more is known.
+            entry["comparison"] = COMPARISON_DONE
+            entry["error"] = None
+            return
+        tolerance = float(self._options[CONF_ORP_KIT_TOLERANCE])
+        status = self.health[PROBE_ORP].add_kit_check(now, error, tolerance)
+        entry["comparison"] = COMPARISON_DONE
+        entry["error"] = round(error, 1)
+        entry["expected"] = round(reading - error, 1)
+        if status != RESULT_FAIL and self.unreliable(PROBE_ORP) is None:
+            # A test taken while a trusted probe reads places its curve.
+            curve.add(reading, ph, value)
+
+    def _dosed_since(self, probe: str, at: datetime) -> bool:
+        """Whether something that moves a reading was added after a time."""
+        coordinator = self._coordinator
+        products = [PROBE_PRODUCT[probe]]
+        if probe == PROBE_ORP:
+            products.append(PRODUCT_ACID)  # the pH moves the ORP too
+        for product in products:
+            state = coordinator.dosing.controller.states[product]
+            if state.active is not None:
+                return True
+            if state.last_end is not None and state.last_end > at:
+                return True
+        return coordinator.care.added_by_hand_since(probe, at)
+
+    def _compare_pending(self, now: datetime) -> None:
+        """Compare the readings entered without flow with the next valid one.
+
+        Only within a few hours and with nothing dosed in between: later, or
+        after a dose, the water is no longer the one that was tested.
+        """
+        dosing = self._coordinator.dosing
+        for kind, entry in self.references.items():
+            if entry.get("comparison") != COMPARISON_PENDING:
+                continue
+            probe = self._probe_checked(kind)
+            if probe is None:
+                entry.pop("comparison")
+                continue
+            at = datetime.fromisoformat(entry["at"])
+            if self._dosed_since(probe, at):
+                entry["comparison"] = COMPARISON_DOSED
+            elif now - at > COMPARE_WINDOW:
+                entry["comparison"] = COMPARISON_NO_READING
+            else:
+                reading = dosing.values.get(PROBE_PRODUCT[probe])
+                if reading is not None:
+                    self._compare(kind, now, reading)
 
     # --- guided check ------------------------------------------------------
     def verifying(self, probe: str) -> bool:
@@ -276,6 +391,7 @@ class ProbeManager:
     def evaluate(self, now: datetime, today: date) -> None:
         """Feed the tests with the valid readings and send the warnings."""
         dosing = self._coordinator.dosing
+        self._compare_pending(now)
         for probe in PROBES:
             product = PROBE_PRODUCT[probe]
             health = self.health[probe]
@@ -353,6 +469,12 @@ class ProbeManager:
         """Confidence in the probe of each product."""
         return {PROBE_PRODUCT[probe]: self.confidence(probe) for probe in PROBES}
 
+    def unreliable(self, probe: str) -> str | None:
+        """Why no dose may be worked out from a probe; None when it may."""
+        if not self._options.get(PROBE_SENSOR_KEYS[probe]):
+            return None
+        return self.health[probe].unreliable(dt_util.utcnow(), dt_util.now().date())
+
     def trusted(self, probe: str) -> bool:
         """Whether the readings of a probe can be learned from."""
         return self.confidence(probe) != CONFIDENCE_LOW
@@ -372,6 +494,20 @@ class ProbeManager:
                 attributes[f"{test}_detail"] = result.detail
             if result.value is not None:
                 attributes[f"{test}_value"] = round(result.value, 3)
+        attributes["unreliable"] = self.unreliable(probe)
+        kinds = {"reference": probe}
+        if probe == PROBE_ORP:
+            kinds["free_chlorine"] = REFERENCE_FREE_CHLORINE
+        for name, kind in kinds.items():
+            entry = self.references.get(kind)
+            if entry is None:
+                continue
+            attributes[f"{name}_reading"] = entry["value"]
+            attributes[f"{name}_at"] = entry["at"]
+            # compared, pending (waiting for a reading with flow) or why not.
+            attributes[f"{name}_comparison"] = entry.get("comparison")
+            if kind == REFERENCE_FREE_CHLORINE and entry.get("expected") is not None:
+                attributes["free_chlorine_expected_orp"] = entry["expected"]
         last = self.health[probe].last_calibration
         attributes["last_calibration"] = last["at"] if last else None
         attributes["last_calibration_kind"] = last["kind"] if last else None

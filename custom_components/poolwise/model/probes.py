@@ -92,6 +92,11 @@ CALIBRATION_KINDS = [
     CALIBRATION_CLEAR,
 ]
 
+# Why a probe is not fit to work a dose out from.
+UNRELIABLE_DECALIBRATED = "decalibrated"
+UNRELIABLE_LOW_CONFIDENCE = "low_confidence"
+UNRELIABLE_OVERDUE = "calibration_overdue"
+
 CHECK_VALID_DAYS = 30  # a reference reading or a guided check counts this long
 SECONDARY_VALID_DAYS = 7
 MODEL_VALID_HOURS = 48
@@ -394,6 +399,17 @@ class ProbeHealth:
         self.tests[TEST_REFERENCE] = TestResult(status, "deviation", error, now)
         return status
 
+    def add_kit_check(self, now: datetime, error: float, tolerance: float) -> str:
+        """Test 1 for an ORP probe: its reading against the ORP that the free
+        chlorine and the pH of a test kit stand for.
+
+        The curve between both is rough, so it only tells a probe that is far
+        off: nothing in between is a warning.
+        """
+        status = RESULT_FAIL if abs(error) > tolerance else RESULT_OK
+        self.tests[TEST_REFERENCE] = TestResult(status, "free_chlorine", error, now)
+        return status
+
     def add_verification(self, now: datetime, standard: float, reading: float) -> str:
         """Test 5: the reading in a standard solution."""
         error = reading - standard
@@ -564,6 +580,23 @@ class ProbeHealth:
         if warns:
             return CONFIDENCE_MEDIUM
         return CONFIDENCE_HIGH
+
+    def unreliable(self, now: datetime, today: date) -> str | None:
+        """Why no dose may be worked out from this probe; None when it may.
+
+        A probe of low confidence (decalibrated against a kit, a second probe
+        or a standard, a cleared calibration, several warnings at once) and
+        one whose calibration is overdue.
+        """
+        results = self.results(now, today)
+        checks = (TEST_REFERENCE, TEST_VERIFICATION, TEST_SECONDARY)
+        if any(results[name].status == RESULT_FAIL for name in checks):
+            return UNRELIABLE_DECALIBRATED
+        if self.confidence(now, today) == CONFIDENCE_LOW:
+            return UNRELIABLE_LOW_CONFIDENCE
+        if results[TEST_CALIBRATION].detail == "overdue":
+            return UNRELIABLE_OVERDUE
+        return None
 
     def deviation(self, now: datetime) -> float | None:
         """Best estimate of how far the probe reads from the truth."""

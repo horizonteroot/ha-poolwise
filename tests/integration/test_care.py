@@ -107,7 +107,12 @@ async def _call(hass: HomeAssistant, service: str, **data: Any) -> None:
 
 def _other(notifications: list[ServiceCall]) -> list[ServiceCall]:
     """Notifications that are not the suggestion to add a product by hand."""
-    return [call for call in notifications if "by hand" not in call.data["title"]]
+    return [
+        call
+        for call in notifications
+        if "by hand" not in call.data["title"]
+        and "what was suggested" not in call.data["title"]
+    ]
 
 
 def _messages(notifications: list[ServiceCall]) -> str:
@@ -207,7 +212,7 @@ class TestScale:
 # --- probes ----------------------------------------------------------------
 
 
-async def test_a_decalibrated_probe_stops_its_product_until_acknowledged(
+async def test_a_decalibrated_probe_stops_its_product_until_calibrated(
     hass: HomeAssistant,
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
@@ -243,22 +248,31 @@ async def test_a_decalibrated_probe_stops_its_product_until_acknowledged(
         return [call for call in notifications if "pH probe" in call.data["title"]]
 
     # The reminder comes a day later, and says what to do.
-    await run(hass, freezer, 24 * 60, ph=7.7, orp=620)
+    for minute in range(24 * 60):  # a live probe: its reading moves
+        wobble = minute % 3
+        await run(hass, freezer, 1, ph=7.7 + wobble / 50, orp=620 + wobble)
     assert len(_about_ph()) == 2
     reminder = _about_ph()[1].data["message"]
     assert "pH probe" in reminder
     assert "acid" in reminder
     assert "alibrate" in reminder
 
-    # Acknowledged: no more reminders, and the acid is dosed again.
+    # Acknowledged: no more reminders, but nothing is dosed on its readings.
     await _press(hass, "ph_acknowledge_probe")
     await run(hass, freezer, 20, ph=7.7, orp=620)
     # The probe is still not trusted: the sensor says so, acknowledged.
     probe = _binary(hass, "ph_probe_decalibrated")
     assert probe.state == "on"
     assert probe.attributes["acknowledged"] is True
+    assert doser.doses() == []
+    assert _sensor(hass, "acid_status").state == "low_confidence"
+
+    # Calibrated: the acid is dosed again.
+    await _call(hass, "log_calibration", probe="ph", kind="mid")
+    await run(hass, freezer, 20, ph=7.7, orp=620)
+    assert _binary(hass, "ph_probe_decalibrated").state == "off"
     assert [name for name, _ in doser.doses()] == ["acid_dose"]
-    await run(hass, freezer, 24 * 60, ph=7.7, orp=700)
+    await run(hass, freezer, 6 * 60, ph=7.7, orp=700)
     assert len(_about_ph()) == 2
 
 

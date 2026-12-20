@@ -552,6 +552,9 @@ async function main() {
   summary = await load("view=status&dose=none&care=byhand&lang=es");
   status = card(summary, "poolwise-card");
   check("by hand, in Spanish", clean(summary) && /A mano\s*560 mL\s*de cloro líquido, después de bajar el pH/.test(status.byHand[0]) && /^Primero baja el pH/.test(status.byHandSteps[0]), status.byHand);
+  summary = await load("view=status&dose=none&care=measure");
+  status = card(summary, "poolwise-card");
+  check("a probe that is not trusted: measure, with no amount", clean(summary) && status.byHand.length === 1 && /By hand\s*Measure with the test kit/.test(status.byHand[0]) && !/\d+ (mL|g)\b/.test(status.byHand[0]) && status.byHandSteps.length === 2 && /^Measure the pH with the test kit/.test(status.byHandSteps[0]) && /^Recalibrate the pH probe/.test(status.byHandSteps[1]), status.byHand);
   summary = await load("view=status&dose=none&care=none");
   status = card(summary, "poolwise-card");
   check("older integration: no block", clean(summary) && status.care.length === 0, status.care);

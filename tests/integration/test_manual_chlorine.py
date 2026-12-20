@@ -245,14 +245,16 @@ async def test_a_recent_test_kit_is_used_before_the_orp(
     # 0.8 ppm in 43.7 m3: 35 g of chlorine, 220 mL.
     assert dose.attributes["rise_ppm"] == 0.8
     assert float(dose.state) == 220
-    assert _kinds(hass)["liquid"]["amount"] == 220
-    assert "from the test kit" in _kinds(hass)["liquid"]["text"]
+    # The kit is within its range: nothing is asked for, whatever the ORP.
+    assert dose.attributes["needed"] is False
+    assert _sensor(hass, "manual_suggestion").state == "none"
 
     # A kit below the recommended minimum asks for chlorine with a good ORP too.
     await _call(hass, "log_water_test", free_chlorine=0.4)
     await run(hass, freezer, 90, ph=7.4, orp=700)
     assert _sensor(hass, "manual_suggestion").state == "liquid"
     assert _kinds(hass)["liquid"]["amount"] == 450
+    assert "from the test kit" in _kinds(hass)["liquid"]["text"]
 
     # And one with chlorine enough asks for none, whatever the ORP says.
     await _call(hass, "log_water_test", free_chlorine=2.5)

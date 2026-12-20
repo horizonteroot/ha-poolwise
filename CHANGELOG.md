@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-20
+
+A safety fix: a decalibrated pH probe that read 8.28 in water at pH 7.0 made
+PoolWise suggest more than four litres of acid by hand.
+
+### When updating
+
+- **No dose is worked out from a probe that is not trusted any more**: one
+  of low confidence, decalibrated or not, or one whose calibration is
+  overdue. Its product is not dosed by PoolWise, the *Dose suggested* button
+  refuses and no amount is suggested by hand, until the probe is calibrated,
+  checked in a standard solution or replaced.
+- **A probe whose calibration is overdue now stops its product.** Before it
+  only lowered the confidence to medium. Calibrate it and log it with
+  `poolwise.log_calibration`, or check the date and the interval in
+  *Configure → Probes*.
+- **Acknowledging a probe no longer doses its product again.** The button
+  stops the reminders and lets you give a dose of a volume of your own with
+  `poolwise.dose`; nothing is worked out from the probe.
+- **The option *With a probe that is not trusted* is gone**: *minimum doses
+  only* dosed on a reading that could not be trusted. A saved value is
+  ignored.
+- **A free chlorine test within its range closes the chlorine suggestion**,
+  however low the ORP reads. Before, a low ORP still asked for the rise up
+  to the target.
+- `poolwise.log_water_test` and `poolwise.reference_reading` no longer fail
+  with the pump stopped.
+
+### Fixed
+
+- **Suggestions by hand from a decalibrated probe.** A test of the last 24
+  hours stands in for a probe that is not trusted: the pH of the kit for the
+  acid, its free chlorine for the chlorine. With the kit in range nothing is
+  suggested. With no recent test the suggestion is `measure`: measure with
+  the kit and log it, and recalibrate the probe, with no amount.
+- **An open suggestion is closed as soon as its probe stops being trusted.**
+  If it had been notified, a notice says not to add what was suggested.
+- **No automatic shock on the low ORP of a probe that is not trusted.**
+
+### Added
+
+- **The free chlorine of the kit checks the ORP probe.** With a pH that can
+  be trusted PoolWise works out the ORP that chlorine stands for, with the
+  default curve or the one learned from your tests. A reading further than
+  *ORP deviation from the free chlorine of the kit* (150 mV, in *Configure →
+  Probes*) from it marks the ORP probe as decalibrated, with the usual
+  notice. With less than 0.5 ppm only a reading that is too high counts. A
+  test that fails the probe does not move the learned curve.
+- **Tests entered without flow.** They are kept with their time and used at
+  once for the suggestions and the Langelier index. The comparison with the
+  probe waits for the next valid reading with flow, for up to 3 hours and
+  only if nothing was dosed in between; the attributes
+  `reference_comparison` and `free_chlorine_comparison` of the confidence
+  sensors say what happened.
+- `sensor.poolwise_manual_suggestion` has the state `measure`; the card
+  shows it with its steps and no amount.
+- Attributes `unreliable` in the confidence sensors, `ph_source` in
+  `sensor.poolwise_acid_suggested_dose` and `probe_unreliable` with the
+  reason `probe_not_trusted` in both suggested dose sensors.
+
 ## [0.8.3] - 2026-12-20
 
 ### Fixed

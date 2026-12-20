@@ -561,8 +561,8 @@
           "orp_secondary_threshold": "ORP difference with the secondary probe",
           "secondary_hours": "Time the difference must last",
           "flat_hours": "Flat reading after",
-          "probe_warning_days": "Advance warning",
-          "low_confidence_policy": "With a probe that is not trusted"
+          "orp_kit_tolerance": "ORP deviation from the free chlorine of the kit",
+          "probe_warning_days": "Advance warning"
         },
         "data_description": {
           "ph_probe_type": "Sets the typical life and recalibration interval.",
@@ -579,8 +579,8 @@
           "orp_secondary_threshold": "A larger difference that lasts is a warning; twice as much fails the probe.",
           "secondary_hours": "Hours the difference with the secondary probe must be sustained before it counts.",
           "flat_hours": "Hours of pump running with no change at all in the reading after which the probe is taken as dead.",
-          "probe_warning_days": "Days before a recalibration is due or the life ends at which the warning is sent.",
-          "low_confidence_policy": "Stop dosing its product, or go on with minimum doses only."
+          "orp_kit_tolerance": "With a test of the free chlorine and a pH that can be trusted, PoolWise works out the ORP the probe should read. A reading further than this from it, above or below, marks the ORP probe as decalibrated. With very little free chlorine only a reading that is too high counts. Default 150 mV.",
+          "probe_warning_days": "Days before a recalibration is due or the life ends at which the warning is sent."
         }
       },
       "bottles": {
@@ -1572,6 +1572,30 @@
               "single": "Single point",
               "clear": "Calibration cleared"
             }
+          },
+          "unreliable": {
+            "name": "Not used for doses because",
+            "state": {
+              "decalibrated": "Decalibrated",
+              "low_confidence": "Low confidence",
+              "calibration_overdue": "Calibration overdue"
+            }
+          },
+          "reference_reading": {
+            "name": "Last test"
+          },
+          "reference_at": {
+            "name": "Last test at"
+          },
+          "reference_comparison": {
+            "name": "Last test against the probe",
+            "state": {
+              "compared": "Compared with the probe",
+              "pending": "Waiting for a reading with flow",
+              "skipped_dose": "Not compared: something was dosed first",
+              "skipped_no_reading": "Not compared: no reading with flow in 3 hours",
+              "skipped_no_ph": "Not compared: no pH that can be trusted"
+            }
           }
         }
       },
@@ -1727,6 +1751,49 @@
               "single": "Single point",
               "clear": "Calibration cleared"
             }
+          },
+          "unreliable": {
+            "name": "Not used for doses because",
+            "state": {
+              "decalibrated": "Decalibrated",
+              "low_confidence": "Low confidence",
+              "calibration_overdue": "Calibration overdue"
+            }
+          },
+          "reference_reading": {
+            "name": "Last test"
+          },
+          "reference_at": {
+            "name": "Last test at"
+          },
+          "reference_comparison": {
+            "name": "Last test against the probe",
+            "state": {
+              "compared": "Compared with the probe",
+              "pending": "Waiting for a reading with flow",
+              "skipped_dose": "Not compared: something was dosed first",
+              "skipped_no_reading": "Not compared: no reading with flow in 3 hours",
+              "skipped_no_ph": "Not compared: no pH that can be trusted"
+            }
+          },
+          "free_chlorine_reading": {
+            "name": "Free chlorine test"
+          },
+          "free_chlorine_at": {
+            "name": "Free chlorine test at"
+          },
+          "free_chlorine_comparison": {
+            "name": "Free chlorine test against the probe",
+            "state": {
+              "compared": "Compared with the probe",
+              "pending": "Waiting for a reading with flow",
+              "skipped_dose": "Not compared: something was dosed first",
+              "skipped_no_reading": "Not compared: no reading with flow in 3 hours",
+              "skipped_no_ph": "Not compared: no pH that can be trusted"
+            }
+          },
+          "free_chlorine_expected_orp": {
+            "name": "ORP expected from the test"
           }
         }
       },
@@ -2120,7 +2187,8 @@
             "name": "Why it is unknown",
             "state": {
               "no_volume": "The volume of the pool is not set",
-              "no_ph": "There is no valid pH"
+              "no_ph": "There is no valid pH",
+              "probe_not_trusted": "The probe is not trusted and there is no recent test"
             }
           },
           "unit": {
@@ -2170,6 +2238,21 @@
           },
           "safety_note": {
             "name": "Safety note"
+          },
+          "probe_unreliable": {
+            "name": "Not used for doses because",
+            "state": {
+              "decalibrated": "Decalibrated",
+              "low_confidence": "Low confidence",
+              "calibration_overdue": "Calibration overdue"
+            }
+          },
+          "ph_source": {
+            "name": "pH from",
+            "state": {
+              "probe": "Probe",
+              "reference": "Test kit"
+            }
           }
         }
       },
@@ -2361,7 +2444,8 @@
             "name": "Reason",
             "state": {
               "no_volume": "The pool volume is not known",
-              "no_free_chlorine": "Neither a free chlorine test nor an ORP reading"
+              "no_free_chlorine": "Neither a free chlorine test nor an ORP reading",
+              "probe_not_trusted": "The probe is not trusted and there is no recent test"
             }
           },
           "unit": {
@@ -2475,6 +2559,14 @@
           },
           "steps": {
             "name": "Steps"
+          },
+          "probe_unreliable": {
+            "name": "Not used for doses because",
+            "state": {
+              "decalibrated": "Decalibrated",
+              "low_confidence": "Low confidence",
+              "calibration_overdue": "Calibration overdue"
+            }
           }
         }
       },
@@ -2681,7 +2773,8 @@
           "granular": "Granules",
           "liquid": "Liquid chlorine",
           "acid": "Acid",
-          "acid_then_chlorine": "Acid, then chlorine"
+          "acid_then_chlorine": "Acid, then chlorine",
+          "measure": "Measure with the kit"
         },
         "state_attributes": {
           "suggestions": {
@@ -3177,12 +3270,6 @@
         "clear": "Calibration cleared"
       }
     },
-    "low_confidence_policy": {
-      "options": {
-        "stop": "Stop dosing",
-        "minimum": "Minimum doses only"
-      }
-    },
     "product": {
       "options": {
         "acid": "Acid (pH)",
@@ -3620,9 +3707,6 @@
     }
   },
   "exceptions": {
-    "reference_no_reading": {
-      "message": "There is no probe reading taken with flow in the last 30 minutes to compare with. Enter the reference with the pump running."
-    },
     "reference_empty": {
       "message": "Give at least one reading: pH, ORP, free chlorine, total alkalinity or cyanuric acid."
     },
@@ -3663,7 +3747,7 @@
       "message": "This product is blocked: its doses had no effect. Check it and press Resume."
     },
     "dose_probe_not_trusted": {
-      "message": "The probe of this product is not trusted or is being checked: nothing is dosed on its readings."
+      "message": "The probe of this product is not trusted (decalibrated, low confidence or calibration overdue) or is being checked: no dose is worked out from its readings."
     },
     "dose_no_flow": {
       "message": "The water did not start flowing: the dose was not given."

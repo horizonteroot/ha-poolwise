@@ -279,7 +279,10 @@ CONF_ORP_SECONDARY_THRESHOLD = "orp_secondary_threshold"
 CONF_SECONDARY_HOURS = "secondary_hours"
 CONF_FLAT_HOURS = "flat_hours"
 CONF_PROBE_WARNING_DAYS = "probe_warning_days"
+# No longer an option: nothing is dosed on a probe that is not trusted.
 CONF_LOW_CONFIDENCE_POLICY = "low_confidence_policy"
+# How far the ORP may read from what the free chlorine of a kit stands for.
+CONF_ORP_KIT_TOLERANCE = "orp_kit_tolerance"
 
 PROBE_TYPE_KEYS = {PROBE_PH: CONF_PH_PROBE_TYPE, PROBE_ORP: CONF_ORP_PROBE_TYPE}
 PROBE_LIFE_KEYS = {PROBE_PH: CONF_PH_PROBE_LIFE, PROBE_ORP: CONF_ORP_PROBE_LIFE}
@@ -547,6 +550,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_FLAT_HOURS: 24.0,
     CONF_PROBE_WARNING_DAYS: 14.0,
     CONF_LOW_CONFIDENCE_POLICY: "stop",
+    CONF_ORP_KIT_TOLERANCE: 150.0,
     CONF_IMPORT_HISTORY: True,
     CONF_COOPERATIVE: False,
     CONF_HOLD_MAX: 60.0,

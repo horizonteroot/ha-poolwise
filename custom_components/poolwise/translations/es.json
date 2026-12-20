@@ -561,8 +561,8 @@
           "orp_secondary_threshold": "Diferencia de ORP con la sonda secundaria",
           "secondary_hours": "Tiempo que debe durar la diferencia",
           "flat_hours": "Lectura plana tras",
-          "probe_warning_days": "Antelación de los avisos",
-          "low_confidence_policy": "Con una sonda no fiable"
+          "orp_kit_tolerance": "Desvío del ORP frente al cloro libre del kit",
+          "probe_warning_days": "Antelación de los avisos"
         },
         "data_description": {
           "ph_probe_type": "Fija la vida y el intervalo de recalibración típicos.",
@@ -579,8 +579,8 @@
           "orp_secondary_threshold": "Una diferencia mayor que se mantiene es un aviso; el doble suspende la sonda.",
           "secondary_hours": "Horas que debe mantenerse la diferencia con la sonda secundaria para que cuente.",
           "flat_hours": "Horas de bomba en marcha sin ningún cambio en la lectura tras las que la sonda se da por muerta.",
-          "probe_warning_days": "Días antes de que toque recalibrar o acabe la vida a los que se envía el aviso.",
-          "low_confidence_policy": "Dejar de dosificar su producto, o seguir solo con dosis mínimas."
+          "orp_kit_tolerance": "Con un análisis del cloro libre y un pH fiable, PoolWise calcula el ORP que debería marcar la sonda. Una lectura más lejos que esto, por encima o por debajo, marca la sonda de ORP como descalibrada. Con muy poco cloro libre solo cuenta una lectura demasiado alta. Por defecto 150 mV.",
+          "probe_warning_days": "Días antes de que toque recalibrar o acabe la vida a los que se envía el aviso."
         }
       },
       "bottles": {
@@ -1572,6 +1572,30 @@
               "single": "Punto único",
               "clear": "Calibración borrada"
             }
+          },
+          "unreliable": {
+            "name": "No se usa para dosis por",
+            "state": {
+              "decalibrated": "Descalibrada",
+              "low_confidence": "Confianza baja",
+              "calibration_overdue": "Recalibración vencida"
+            }
+          },
+          "reference_reading": {
+            "name": "Último análisis"
+          },
+          "reference_at": {
+            "name": "Último análisis a las"
+          },
+          "reference_comparison": {
+            "name": "Último análisis y la sonda",
+            "state": {
+              "compared": "Comparado con la sonda",
+              "pending": "Esperando una lectura con caudal",
+              "skipped_dose": "Sin comparar: se dosificó antes",
+              "skipped_no_reading": "Sin comparar: sin lectura con caudal en 3 horas",
+              "skipped_no_ph": "Sin comparar: sin un pH fiable"
+            }
           }
         }
       },
@@ -1727,6 +1751,49 @@
               "single": "Punto único",
               "clear": "Calibración borrada"
             }
+          },
+          "unreliable": {
+            "name": "No se usa para dosis por",
+            "state": {
+              "decalibrated": "Descalibrada",
+              "low_confidence": "Confianza baja",
+              "calibration_overdue": "Recalibración vencida"
+            }
+          },
+          "reference_reading": {
+            "name": "Último análisis"
+          },
+          "reference_at": {
+            "name": "Último análisis a las"
+          },
+          "reference_comparison": {
+            "name": "Último análisis y la sonda",
+            "state": {
+              "compared": "Comparado con la sonda",
+              "pending": "Esperando una lectura con caudal",
+              "skipped_dose": "Sin comparar: se dosificó antes",
+              "skipped_no_reading": "Sin comparar: sin lectura con caudal en 3 horas",
+              "skipped_no_ph": "Sin comparar: sin un pH fiable"
+            }
+          },
+          "free_chlorine_reading": {
+            "name": "Análisis de cloro libre"
+          },
+          "free_chlorine_at": {
+            "name": "Análisis de cloro libre a las"
+          },
+          "free_chlorine_comparison": {
+            "name": "Análisis de cloro libre y la sonda",
+            "state": {
+              "compared": "Comparado con la sonda",
+              "pending": "Esperando una lectura con caudal",
+              "skipped_dose": "Sin comparar: se dosificó antes",
+              "skipped_no_reading": "Sin comparar: sin lectura con caudal en 3 horas",
+              "skipped_no_ph": "Sin comparar: sin un pH fiable"
+            }
+          },
+          "free_chlorine_expected_orp": {
+            "name": "ORP esperable según el análisis"
           }
         }
       },
@@ -2120,7 +2187,8 @@
             "name": "Por qué no se conoce",
             "state": {
               "no_volume": "Falta el volumen de la piscina",
-              "no_ph": "No hay un pH válido"
+              "no_ph": "No hay un pH válido",
+              "probe_not_trusted": "La sonda no es fiable y no hay un análisis reciente"
             }
           },
           "unit": {
@@ -2170,6 +2238,21 @@
           },
           "safety_note": {
             "name": "Nota de seguridad"
+          },
+          "probe_unreliable": {
+            "name": "No se usa para dosis por",
+            "state": {
+              "decalibrated": "Descalibrada",
+              "low_confidence": "Confianza baja",
+              "calibration_overdue": "Recalibración vencida"
+            }
+          },
+          "ph_source": {
+            "name": "Origen del pH",
+            "state": {
+              "probe": "Sonda",
+              "reference": "Kit de análisis"
+            }
           }
         }
       },
@@ -2361,7 +2444,8 @@
             "name": "Motivo",
             "state": {
               "no_volume": "No se conoce el volumen",
-              "no_free_chlorine": "Sin análisis de cloro libre ni lectura de ORP"
+              "no_free_chlorine": "Sin análisis de cloro libre ni lectura de ORP",
+              "probe_not_trusted": "La sonda no es fiable y no hay un análisis reciente"
             }
           },
           "unit": {
@@ -2475,6 +2559,14 @@
           },
           "steps": {
             "name": "Pasos"
+          },
+          "probe_unreliable": {
+            "name": "No se usa para dosis por",
+            "state": {
+              "decalibrated": "Descalibrada",
+              "low_confidence": "Confianza baja",
+              "calibration_overdue": "Recalibración vencida"
+            }
           }
         }
       },
@@ -2681,7 +2773,8 @@
           "granular": "Granulado",
           "liquid": "Cloro líquido",
           "acid": "Ácido",
-          "acid_then_chlorine": "Ácido y después cloro"
+          "acid_then_chlorine": "Ácido y después cloro",
+          "measure": "Mide con el kit"
         },
         "state_attributes": {
           "suggestions": {
@@ -3177,12 +3270,6 @@
         "clear": "Calibración borrada"
       }
     },
-    "low_confidence_policy": {
-      "options": {
-        "stop": "Dejar de dosificar",
-        "minimum": "Solo dosis mínimas"
-      }
-    },
     "product": {
       "options": {
         "acid": "Ácido (pH)",
@@ -3620,9 +3707,6 @@
     }
   },
   "exceptions": {
-    "reference_no_reading": {
-      "message": "No hay una lectura de la sonda tomada con caudal en los últimos 30 minutos con la que comparar. Introduce la referencia con la bomba en marcha."
-    },
     "reference_empty": {
       "message": "Indica al menos una medida: pH, ORP, cloro libre, alcalinidad total o ácido cianúrico."
     },
@@ -3663,7 +3747,7 @@
       "message": "Este producto está bloqueado: sus dosis no hicieron efecto. Revísalo y pulsa Reanudar."
     },
     "dose_probe_not_trusted": {
-      "message": "La sonda de este producto no es fiable o se está verificando: no se dosifica con sus lecturas."
+      "message": "La sonda de este producto no es fiable (descalibrada, confianza baja o recalibración vencida) o se está verificando: no se calcula ninguna dosis con sus lecturas."
     },
     "dose_no_flow": {
       "message": "El agua no ha empezado a circular: no se ha dado la dosis."

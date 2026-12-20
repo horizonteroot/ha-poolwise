@@ -113,7 +113,7 @@ from .const import (
     UPDATE_INTERVAL_SECONDS,
 )
 from .dose_learning import DoseLearning
-from .dosing import LAST_VALID_MAX_AGE, DosingManager
+from .dosing import DosingManager
 from .environment import EnvironmentManager
 from .hours import HoursManager
 from .inputs import (
@@ -156,7 +156,7 @@ from .model.filtration import (
 from .model.geometry import PROFILE_SLOPE, PoolGeometry
 from .model.manual_products import MANUAL_PRODUCTS
 from .model.pool import MODEL_FILTRATION, MODELS as POOL_MODELS
-from .model.probes import CONFIDENCE_LOW, CONFIDENCE_MEDIUM
+from .model.probes import CONFIDENCE_LOW, CONFIDENCE_MEDIUM, PROBE_ORP
 from .model.products import (
     ACID_DEFAULTS,
     CHLORINE_HYPOCHLORITE,
@@ -190,6 +190,7 @@ REFERENCE_CYANURIC_ACID = "cyanuric_acid"
 REASON_NO_VOLUME = "no_volume"
 REASON_NO_PH = "no_ph"
 REASON_NO_FREE_CHLORINE = "no_free_chlorine"
+REASON_PROBE_NOT_TRUSTED = "probe_not_trusted"
 REFERENCE_FREE_CHLORINE = "free_chlorine"
 AGED_WARNING = 0.9  # a bottle below this share of its strength is "aged"
 
@@ -591,12 +592,27 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """Read the counters of the controller now (a dose just ended)."""
         self._update_bottles(now, dt_util.as_local(now).date())
 
-    def probe_confidence(self) -> dict[str, str]:
-        """Confidence in the probe of each product.
+    def dosing_confidence(self) -> dict[str, str]:
+        """Confidence in the probe of each product, for the doses PoolWise
+        works out by itself.
 
-        A probe that lost its calibration stops its product; once the user
-        has acknowledged the warning the product is dosed again, as with a
-        probe of medium confidence.
+        Nothing is worked out from a probe that is decalibrated, of low
+        confidence or overdue for calibration, whatever the user has
+        acknowledged: it counts as low.
+        """
+        confidences = self.probes.confidences()
+        for product, probe in PRODUCT_PROBE.items():
+            if self.probes.unreliable(probe) is not None:
+                confidences[product] = CONFIDENCE_LOW
+        return confidences
+
+    def probe_confidence(self) -> dict[str, str]:
+        """Confidence in the probe of each product, for a dose asked by hand.
+
+        A probe that lost its calibration refuses a dose of a given volume;
+        once the user has acknowledged the warning it is given again, as
+        with a probe of medium confidence. The volume is then the user's:
+        PoolWise never works one out from such a probe.
         """
         confidences = self.probes.confidences()
         for product, probe in PRODUCT_PROBE.items():
@@ -953,14 +969,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         pH is missing. It only informs: nothing is dosed from here.
         """
         volume, source = self.pool_volume()
-        dosing = self.dosing
         now = dt_util.utcnow()
-        ph = dosing.values.get(PRODUCT_ACID)
-        ph_at: datetime | None = now if ph is not None else None
-        if ph is None:
-            last = dosing.last_valid.get(PRODUCT_ACID)
-            if last is not None and now - last[1] <= LAST_VALID_MAX_AGE:
-                ph, ph_at = last
+        # Never from a probe that is not trusted: a recent test, or nothing.
+        known = self.care.ph_known(now)
+        ph, ph_at = known["value"], known["at"]
         target = float(self.options[CONF_PH_SETPOINT])
         alkalinity, alkalinity_assumed, alkalinity_at = self.water_test(
             REFERENCE_TOTAL_ALKALINITY, DEFAULT_TOTAL_ALKALINITY
@@ -981,6 +993,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "ph_from": ph,
             "ph_target": target,
             "ph_measured_at": ph_at.isoformat() if ph_at else None,
+            "ph_source": known["source"],
             "volume_m3": None if volume is None else round(volume, 1),
             "volume_source": source,
             "total_alkalinity": alkalinity,
@@ -996,7 +1009,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             result["reason"] = REASON_NO_VOLUME
             return result
         if ph is None:
-            result["reason"] = REASON_NO_PH
+            result["reason"] = (
+                REASON_PROBE_NOT_TRUSTED if known["reason"] else REASON_NO_PH
+            )
+            result["probe_unreliable"] = known["reason"]
             return result
         amount = 0.0
         if ph > target:
@@ -1059,7 +1075,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         ratio = self.learning.ratio(PRODUCT_CHLORINE, now)
         ageing = self.chlorine_ageing()
         manufactured = self.bottles[PRODUCT_CHLORINE].manufactured_on
-        ph = self.dosing.values.get(PRODUCT_ACID)
+        ph = self.care.ph_known(now)["value"]
+        orp_unreliable = self.probes.unreliable(PROBE_ORP)
         warnings: list[str] = []
         if ageing < AGED_WARNING:
             warnings.append("aged_product")
@@ -1087,7 +1104,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             result["reason"] = REASON_NO_VOLUME
             return result
         if info is None:
-            result["reason"] = REASON_NO_FREE_CHLORINE
+            result["reason"] = (
+                REASON_PROBE_NOT_TRUSTED if orp_unreliable else REASON_NO_FREE_CHLORINE
+            )
+            result["probe_unreliable"] = orp_unreliable
             return result
         acid = self.dosing.controller.settings[PRODUCT_ACID]
         ph_now = info["ph"]
@@ -1435,8 +1455,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     async def async_reference(self, readings: dict[str, float]) -> None:
         """Manual readings from a test kit or a photometer."""
+        self.probes.log_references(readings)
         for kind, value in readings.items():
-            self.probes.reference(kind, value)
             self.learning.on_reference(kind, value, dt_util.utcnow())
         self.care.log_water_test(readings)
         await self.async_save_now()

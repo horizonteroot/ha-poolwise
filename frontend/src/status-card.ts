@@ -1678,6 +1678,17 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           ${steps.map((step: unknown) => html`<li>${String(step)}</li>`)}
         </ol>
       </div>`;
+    } else if (advice?.state === "measure" && Array.isArray(steps) && steps.length) {
+      // A probe that is not trusted: no amount, only what to measure.
+      byHand = html`<div class="byhand">
+        <div class="byhand-head">
+          <span class="chip warn"><span class="dot"></span>${t(lang, "by_hand")}</span>
+          <b class="byhand-amount">${t(lang, "byhand_measure")}</b>
+        </div>
+        <ol class="byhand-steps">
+          ${steps.map((step: unknown) => html`<li>${String(step)}</li>`)}
+        </ol>
+      </div>`;
     } else {
       const suggestions = advice?.attributes?.suggestions;
       for (const suggestion of Array.isArray(suggestions) ? suggestions : []) {

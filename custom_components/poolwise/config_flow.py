@@ -129,7 +129,6 @@ from .const import (
     CONF_INTERLOCK_ALL_DOSES,
     CONF_IRRADIANCE_SENSOR,
     CONF_KIT_REMINDER_DAYS,
-    CONF_LOW_CONFIDENCE_POLICY,
     CONF_MANAGE_SWITCH,
     CONF_MANUAL_DOSE_FLOW_WAIT,
     CONF_MAX_HOURS,
@@ -144,6 +143,7 @@ from .const import (
     CONF_ORP_BAND_LOW,
     CONF_ORP_CALIBRATION_BUTTONS,
     CONF_ORP_HYSTERESIS,
+    CONF_ORP_KIT_TOLERANCE,
     CONF_ORP_PROBE_INSTALLED,
     CONF_ORP_PROBE_LIFE,
     CONF_ORP_PROBE_RECALIBRATION,
@@ -254,7 +254,6 @@ from .const import (
     SUGGESTED_ENTITIES,
 )
 from .model.acid import ACID_TYPES
-from .model.chemistry import LOW_CONFIDENCE_MINIMUM, LOW_CONFIDENCE_STOP
 from .model.geometry import (
     PROFILE_FLAT_SLOPE_FLAT,
     PROFILES,
@@ -484,9 +483,7 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_SECONDARY_HOURS: lambda: _number(0.5, 48, 0.5, HOURS),
     CONF_FLAT_HOURS: lambda: _number(1, 240, 1, HOURS),
     CONF_PROBE_WARNING_DAYS: lambda: _number(0, 90, 1, UnitOfTime.DAYS),
-    CONF_LOW_CONFIDENCE_POLICY: lambda: _select(
-        [LOW_CONFIDENCE_STOP, LOW_CONFIDENCE_MINIMUM], "low_confidence_policy"
-    ),
+    CONF_ORP_KIT_TOLERANCE: lambda: _number(50, 400, 5, MILLIVOLT),
     # Cooperative mode with an energy coordinator (SolarSplit)
     CONF_COOPERATIVE: BooleanSelector,
     CONF_HOLD_MAX: lambda: _number(5, 240, 1, MINUTES),
@@ -821,8 +818,8 @@ STEP_PROBES = (
     CONF_ORP_SECONDARY_THRESHOLD,
     CONF_SECONDARY_HOURS,
     CONF_FLAT_HOURS,
+    CONF_ORP_KIT_TOLERANCE,
     CONF_PROBE_WARNING_DAYS,
-    CONF_LOW_CONFIDENCE_POLICY,
 )
 
 # Steps of the options flow, in the order of the menu.

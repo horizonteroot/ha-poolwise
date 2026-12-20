@@ -153,7 +153,7 @@ const SOURCES = {
 const config = {
   entry_id: "demo",
   title: "PoolWise",
-  version: "0.8.3",
+  version: "0.8.4",
   entities,
   sources: SOURCES,
   settings: {
@@ -262,6 +262,26 @@ const STATES = {
 const careIssues = care === "issues";
 // Chlorine by hand: the pump of the chlorine is being repaired and the pH is high.
 const careByHand = care === "byhand";
+// A pH probe that is not trusted and no recent test: measure, no amount.
+const careMeasure = care === "measure";
+const MEASURE = {
+  amount: null,
+  unit: null,
+  since: at(9),
+  headline: spanish
+    ? "Mide el pH con el kit y anótalo con poolwise.log_water_test: la sonda de pH está descalibrada, así que no se calcula ninguna dosis de ácido con ella."
+    : "Measure the pH with the test kit and log it with poolwise.log_water_test: the pH probe is decalibrated, so no acid dose is worked out from it.",
+  steps: spanish
+    ? [
+        "Mide el pH con el kit y anótalo con poolwise.log_water_test: la sonda de pH está descalibrada, así que no se calcula ninguna dosis de ácido con ella.",
+        "Recalibra la sonda de pH (o verifícala en una solución patrón) y anótalo con poolwise.log_calibration.",
+      ]
+    : [
+        "Measure the pH with the test kit and log it with poolwise.log_water_test: the pH probe is decalibrated, so no acid dose is worked out from it.",
+        "Recalibrate the pH probe (or check it in a standard solution) and log it with poolwise.log_calibration.",
+      ],
+  suggestions: [{ kind: "measure", product: "acid", probe: "ph", reason: "decalibrated", amount: null, unit: null }],
+};
 const BY_HAND = {
   amount: 560,
   unit: "mL",
@@ -319,7 +339,7 @@ const CARE_STATES = {
   filter_hours: [careIssues ? "44" : "12", { unit_of_measurement: "h" }],
   pump_power_deviation: [careIssues ? "-11" : "-1", { unit_of_measurement: "%" }],
   tablets: [careIssues ? "2" : "0", { product_type: "trichlor", days_left: careIssues ? 3.5 : null }],
-  manual_suggestion: [careByHand ? "acid_then_chlorine" : careIssues ? "granular" : "none", careByHand ? BY_HAND : {
+  manual_suggestion: [careByHand ? "acid_then_chlorine" : careMeasure ? "measure" : careIssues ? "granular" : "none", careByHand ? BY_HAND : careMeasure ? MEASURE : {
     suggestions: careIssues
       ? [{
           kind: "granular", reason: "orp_low", product_type: "dichlor", amount: 120, unit: "g",

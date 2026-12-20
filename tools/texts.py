@@ -869,11 +869,14 @@ FIELDS: dict[str, tuple[Pair, Pair]] = {
             "Días antes de que toque recalibrar o acabe la vida a los que se envía el aviso.",
         ),
     ),
-    "low_confidence_policy": (
-        ("With a probe that is not trusted", "Con una sonda no fiable"),
+    "orp_kit_tolerance": (
         (
-            "Stop dosing its product, or go on with minimum doses only.",
-            "Dejar de dosificar su producto, o seguir solo con dosis mínimas.",
+            "ORP deviation from the free chlorine of the kit",
+            "Desvío del ORP frente al cloro libre del kit",
+        ),
+        (
+            "With a test of the free chlorine and a pH that can be trusted, PoolWise works out the ORP the probe should read. A reading further than this from it, above or below, marks the ORP probe as decalibrated. With very little free chlorine only a reading that is too high counts. Default 150 mV.",
+            "Con un análisis del cloro libre y un pH fiable, PoolWise calcula el ORP que debería marcar la sonda. Una lectura más lejos que esto, por encima o por debajo, marca la sonda de ORP como descalibrada. Con muy poco cloro libre solo cuenta una lectura demasiado alta. Por defecto 150 mV.",
         ),
     ),
 }
@@ -1386,10 +1389,6 @@ SELECTORS: dict[str, dict[str, Pair]] = {
     "probe": {"ph": ("pH", "pH"), "orp": ("ORP", "ORP")},
     "probe_type": PROBE_TYPE_STATES,
     "calibration_kind": CALIBRATION_KIND_STATES,
-    "low_confidence_policy": {
-        "stop": ("Stop dosing", "Dejar de dosificar"),
-        "minimum": ("Minimum doses only", "Solo dosis mínimas"),
-    },
     "product": {
         "acid": ("Acid (pH)", "Ácido (pH)"),
         "chlorine": ("Chlorine (ORP)", "Cloro (ORP)"),
@@ -1573,10 +1572,6 @@ SERVICES["new_probe"] = {
 }
 
 EXCEPTIONS: dict[str, Pair] = {
-    "reference_no_reading": (
-        "There is no probe reading taken with flow in the last 30 minutes to compare with. Enter the reference with the pump running.",
-        "No hay una lectura de la sonda tomada con caudal en los últimos 30 minutos con la que comparar. Introduce la referencia con la bomba en marcha.",
-    ),
     "reference_empty": (
         "Give at least one reading: pH, ORP or free chlorine.",
         "Indica al menos una medida: pH, ORP o cloro libre.",
@@ -2245,8 +2240,8 @@ EXCEPTIONS.update(
             "Este producto está bloqueado: sus dosis no hicieron efecto. Revísalo y pulsa Reanudar.",
         ),
         "dose_probe_not_trusted": (
-            "The probe of this product is not trusted or is being checked: nothing is dosed on its readings.",
-            "La sonda de este producto no es fiable o se está verificando: no se dosifica con sus lecturas.",
+            "The probe of this product is not trusted (decalibrated, low confidence or calibration overdue) or is being checked: no dose is worked out from its readings.",
+            "La sonda de este producto no es fiable (descalibrada, confianza baja o recalibración vencida) o se está verificando: no se calcula ninguna dosis con sus lecturas.",
         ),
         "dose_no_flow": (
             "The water did not start flowing: the dose was not given.",
@@ -4168,3 +4163,83 @@ ENTITIES["sensor"]["chlorine_suggested_dose"]["attributes"].update(
         "steps": ("Steps", "Pasos"),
     }
 )
+
+# --- 0.8.4: no dose from a probe that is not trusted, tests without flow ----
+ENTITIES["sensor"]["manual_suggestion"]["state"]["measure"] = (
+    "Measure with the kit",
+    "Mide con el kit",
+)
+_UNRELIABLE_STATES: dict[str, Pair] = {
+    "decalibrated": ("Decalibrated", "Descalibrada"),
+    "low_confidence": ("Low confidence", "Confianza baja"),
+    "calibration_overdue": ("Calibration overdue", "Recalibración vencida"),
+}
+_UNRELIABLE_ATTRIBUTE: dict[str, Any] = {
+    "name": ("Not used for doses because", "No se usa para dosis por"),
+    "state": _UNRELIABLE_STATES,
+}
+_COMPARISON_STATES: dict[str, Pair] = {
+    "compared": ("Compared with the probe", "Comparado con la sonda"),
+    "pending": (
+        "Waiting for a reading with flow",
+        "Esperando una lectura con caudal",
+    ),
+    "skipped_dose": (
+        "Not compared: something was dosed first",
+        "Sin comparar: se dosificó antes",
+    ),
+    "skipped_no_reading": (
+        "Not compared: no reading with flow in 3 hours",
+        "Sin comparar: sin lectura con caudal en 3 horas",
+    ),
+    "skipped_no_ph": (
+        "Not compared: no pH that can be trusted",
+        "Sin comparar: sin un pH fiable",
+    ),
+}
+for _probe in ("ph", "orp"):
+    ENTITIES["sensor"][f"{_probe}_confidence"]["attributes"].update(
+        {
+            "unreliable": _UNRELIABLE_ATTRIBUTE,
+            "reference_reading": ("Last test", "Último análisis"),
+            "reference_at": ("Last test at", "Último análisis a las"),
+            "reference_comparison": {
+                "name": ("Last test against the probe", "Último análisis y la sonda"),
+                "state": _COMPARISON_STATES,
+            },
+        }
+    )
+ENTITIES["sensor"]["orp_confidence"]["attributes"].update(
+    {
+        "free_chlorine_reading": ("Free chlorine test", "Análisis de cloro libre"),
+        "free_chlorine_at": (
+            "Free chlorine test at",
+            "Análisis de cloro libre a las",
+        ),
+        "free_chlorine_comparison": {
+            "name": (
+                "Free chlorine test against the probe",
+                "Análisis de cloro libre y la sonda",
+            ),
+            "state": _COMPARISON_STATES,
+        },
+        "free_chlorine_expected_orp": (
+            "ORP expected from the test",
+            "ORP esperable según el análisis",
+        ),
+    }
+)
+_PH_SOURCE: dict[str, Any] = {
+    "name": ("pH from", "Origen del pH"),
+    "state": {
+        "probe": ("Probe", "Sonda"),
+        "reference": ("Test kit", "Kit de análisis"),
+    },
+}
+for _dose in ("acid_suggested_dose", "chlorine_suggested_dose"):
+    ENTITIES["sensor"][_dose]["attributes"]["reason"]["state"]["probe_not_trusted"] = (
+        "The probe is not trusted and there is no recent test",
+        "La sonda no es fiable y no hay un análisis reciente",
+    )
+    ENTITIES["sensor"][_dose]["attributes"]["probe_unreliable"] = _UNRELIABLE_ATTRIBUTE
+ENTITIES["sensor"]["acid_suggested_dose"]["attributes"]["ph_source"] = _PH_SOURCE

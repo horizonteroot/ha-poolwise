@@ -59,15 +59,32 @@ Each test is `ok`, `warn`, `fail` or `unknown`; they are the attributes of
 
 ### 1. Reference reading
 
-Measure the water with a test kit or a photometer **with the pump running**
-and enter the value in `number.poolwise_reference_ph` or
-`number.poolwise_reference_orp`, or call `poolwise.reference_reading`. It is
-compared with the last reading the probe took with flow, at most 30 minutes
-old. More than the tolerance away (0.2 pH, 50 mV) is a `fail`; more than half
-is a `warn`. The result counts for 30 days.
+Measure the water with a test kit or a photometer and enter the value in
+`number.poolwise_reference_ph` or `number.poolwise_reference_orp`, or call
+`poolwise.reference_reading` or `poolwise.log_water_test`. It is compared
+with the last reading the probe took with flow, at most 30 minutes old. More
+than the tolerance away (0.2 pH, 50 mV) is a `fail`; more than half is a
+`warn`. The result counts for 30 days.
 
-`number.poolwise_reference_free_chlorine` keeps the free chlorine you
-measured; it is not compared with anything.
+The pump does not have to be running. Without a recent reading with flow the
+value is kept (`reference_comparison: pending`) and compared with the next
+valid reading with flow, if it comes within 3 hours and nothing was dosed or
+added by hand in between; else the comparison is left out
+(`skipped_no_reading`, `skipped_dose`).
+
+The free chlorine of the kit (`number.poolwise_reference_free_chlorine`)
+checks the ORP probe. The probe answers to the hypochlorous acid, the share
+of the free chlorine that the pH leaves undissociated, so with a pH that can
+be trusted (of the kit, else of a trusted pH probe) PoolWise works out the
+ORP that chlorine stands for: `684 mV + 120 mV × log10(HOCl)` by default, or
+the curve learned from your own tests. A reading more than *ORP deviation
+from the free chlorine of the kit* (150 mV) away from it, above or below, is
+a `fail` with the detail `free_chlorine`: 2.5 ppm at pH 7.0 should read about
+718 mV, so 294 mV is not the water. The curve is rough, so nothing in
+between is a warning. Below 0.5 ppm a low ORP is what is expected (without
+chlorine the ORP falls much faster than the curve says) and only a reading
+that is too high counts. A test that fails the probe does not move the
+learned curve.
 
 ### 2. Secondary probe
 
@@ -127,10 +144,17 @@ With a **low** confidence:
 
 - a warning is sent, once, with the tests that failed;
 - the product of that probe (acid for pH, chlorine for ORP) is **not dosed**
-  on its readings: its status is `low_confidence`. In *Configure → Probes*
-  you can choose minimum doses instead;
+  on its readings: its status is `low_confidence`. Acknowledging the warning
+  stops the reminders, not this;
+- no dose is suggested from its readings either: a test of the last 24 hours
+  stands in for the probe, and with none the suggestion is to measure with
+  the kit, with no amount;
 - nothing is learned from that probe: neither the response to the doses nor
   the pool model.
+
+A probe whose calibration is **overdue** is treated the same way for the
+doses (`unreliable: calibration_overdue`), although its confidence is only
+medium.
 
 Calibrating the probe, checking it in a standard solution with a good result
 or fitting a new one brings the confidence back.

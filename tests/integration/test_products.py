@@ -187,7 +187,9 @@ async def test_suggested_chlorine_dose_from_a_reference_reading(
     assert "never mix" in sensor.attributes["safety_note"]
 
     # A reading from yesterday is no longer the free chlorine of the pool.
-    await run(hass, freezer, 60 * 25, ph=7.4, orp=640)
+    for minute in range(60 * 25):  # live probes: their readings move
+        wobble = minute % 3
+        await run(hass, freezer, 1, ph=7.4 + wobble / 50, orp=640 + wobble)
     sensor = _sensor(hass, "chlorine_suggested_dose")
     assert sensor.attributes["free_chlorine_source"] == "orp_default"
 

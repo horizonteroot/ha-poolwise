@@ -791,10 +791,15 @@ recalibration is due and before the life ends.
 
 1. **Reference reading.** Enter what a test kit or a photometer reads in
    `number.poolwise_reference_ph` or `number.poolwise_reference_orp` (or with
-   `poolwise.reference_reading`), with the pump running. More than the
-   tolerance away from the probe (0.2 pH, 50 mV) fails it; more than half is
-   a warning. `number.poolwise_reference_free_chlorine` keeps the free
-   chlorine measured.
+   `poolwise.reference_reading`). More than the tolerance away from the
+   probe (0.2 pH, 50 mV) fails it; more than half is a warning. The pump does
+   not have to be running: the value is kept at once and compared with the
+   next reading taken with flow (see
+   [Water test and balance](#water-test-and-balance)). The free chlorine of
+   the kit (`number.poolwise_reference_free_chlorine`) checks the ORP probe
+   too: with a pH that can be trusted PoolWise works out the ORP that
+   chlorine stands for, and a reading more than 150 mV away from it, above
+   or below, fails the probe.
 2. **Secondary probe**, if there is one: a difference above the threshold
    (0.3 pH, 60 mV) sustained for 2 hours is a warning; twice as much fails.
 3. **Coherence with the model**: doses that do not answer as expected, or
@@ -808,10 +813,17 @@ recalibration is due and before the life ends.
 
 One warning makes the confidence **medium**; a failed test, two warnings or a
 cleared calibration make it **low**. With a low confidence a warning is sent
-and the product of that probe is not dosed on its readings (or only the
-minimum dose, if you choose so in the options) until the probe is
-calibrated, checked or replaced. Nothing is learned from a probe that is not
-trusted.
+and nothing is learned from the probe.
+
+**No dose is ever worked out from a probe that is not trusted**: one of low
+confidence (decalibrated or not) or one whose calibration is overdue. Its
+product is not dosed by PoolWise, the *Dose suggested* button and
+`poolwise.dose` with `use_suggested` refuse, and no amount is suggested by
+hand from its readings, until the probe is calibrated, checked or replaced.
+Meanwhile a test of the last 24 hours stands in for it in the suggestions
+(the pH of the kit for the acid, its free chlorine for the chlorine); with
+no such test the suggestion is to measure, with no amount. See
+[Probes that are not trusted](#probes-that-are-not-trusted).
 
 | Option (Probes section) | Default | Meaning |
 | --- | --- | --- |
@@ -823,7 +835,7 @@ trusted.
 | Time the difference must last | 2 h | |
 | Flat reading after | 24 h | Of pump running with no change at all |
 | Advance warning | 14 days | Before a recalibration or the end of life |
-| With a probe that is not trusted | Stop dosing | Or minimum doses only |
+| ORP deviation from the free chlorine of the kit | 150 mV | How far the ORP may read from what a tested free chlorine stands for before the ORP probe counts as decalibrated |
 
 ## Learned model
 
@@ -1202,13 +1214,33 @@ safety. Its `reasons` attribute says what is missing.
 
 A probe with low confidence (see [Probes](#probes)) has a
 `binary_sensor.poolwise_<probe>_probe_decalibrated` that is on, with the
-checks that failed. Its product is not dosed (the *low confidence policy*
-still applies) until the probe is calibrated or you press
-`button.poolwise_<probe>_acknowledge_probe`, which means "I have looked at
-it, dose anyway". The notice comes once per incident, says which probe, why
+checks that failed. The notice comes once per incident, says which probe, why
 and what to do, and is repeated every 24 hours (*Decalibrated probe
-reminder*) until then. Every 7 days (*Kit check reminder*) PoolWise also
-asks to compare each probe with a test kit.
+reminder*) until the probe is calibrated or you press
+`button.poolwise_<probe>_acknowledge_probe`, which means "I have looked at
+it": the reminders stop and a dose of a volume you give yourself
+(`poolwise.dose` with `volume`) is accepted again. Every 7 days (*Kit check
+reminder*) PoolWise also asks to compare each probe with a test kit.
+
+Nothing is worked out from such a probe, acknowledged or not, and the same
+goes for a probe whose calibration is overdue:
+
+- its product is not dosed by PoolWise, and a suggested dose is refused;
+- `sensor.poolwise_acid_suggested_dose` and
+  `sensor.poolwise_chlorine_suggested_dose` use a test of the last 24 hours
+  instead (`ph_source`, `free_chlorine_source`), or are unknown with the
+  reason `probe_not_trusted`;
+- `sensor.poolwise_manual_suggestion` never gives an amount from it. With a
+  recent test the suggestion follows the test, and there is none when the
+  test is in range. With no recent test its state is `measure`: measure
+  with the kit and log it with `poolwise.log_water_test`, and recalibrate
+  the probe;
+- a suggestion that was open when the probe stopped being trusted is closed
+  at once, and if it had been notified a notice says not to add it;
+- no automatic shock starts on a low ORP of such a probe.
+
+`sensor.poolwise_<probe>_confidence` says why in its `unreliable` attribute:
+`decalibrated`, `low_confidence` or `calibration_overdue`.
 
 ### Water test and balance
 
@@ -1218,6 +1250,21 @@ and `tds`, all optional. The values are kept, with their date, in the
 `number.poolwise_reference_*` entities, and the pH and chlorine also feed
 the confidence of the probes, like `poolwise.reference_reading`. PoolWise
 asks for a test every 14 days (*Water test reminder*).
+
+A test is accepted with the pump stopped too. It is kept with its time and
+counts at once for the suggestions and the Langelier index, and a newer test
+replaces the one before. What checks a probe (the pH, and the free chlorine
+for the ORP) is compared with the reading the probe has taken with flow in
+the last 30 minutes; without one, with the next valid reading with flow, if
+it comes within 3 hours and nothing was dosed or added by hand in between.
+Otherwise that comparison is left out. The attributes `reference_comparison`
+and `free_chlorine_comparison` of the confidence sensors say which:
+`compared`, `pending`, `skipped_dose`, `skipped_no_reading` or
+`skipped_no_ph`.
+
+A test of the free chlorine also settles whether the pool needs chlorine:
+with the kit at or above the recommended minimum no chlorine is suggested,
+however low the ORP reads.
 
 `sensor.poolwise_langelier_index` is the Langelier saturation index from the
 pH, the water temperature, the alkalinity (corrected for the stabiliser),
@@ -1582,7 +1629,7 @@ translated.
 | `sensor.poolwise_coordination` | Session with SolarSplit: `independent`, `proposed`, `cooperative` or `degraded`; the requests, the refusals and the plan in its attributes (diagnostic) |
 | `select.poolwise_energy_policy` | Automatic, quality first or saving; see [Cooperative mode](#cooperative-mode) |
 | `binary_sensor.poolwise_safe_to_swim` | The pool can be used now (attribute `reasons`) |
-| `binary_sensor.poolwise_<probe>_probe_decalibrated`, `button.poolwise_<probe>_acknowledge_probe` | The probe is not trusted; dose its product anyway |
+| `binary_sensor.poolwise_<probe>_probe_decalibrated`, `button.poolwise_<probe>_acknowledge_probe` | The probe is not trusted; stop its reminders |
 | `sensor.poolwise_langelier_index`, `sensor.poolwise_min_free_chlorine` | Water balance and the free chlorine the stabiliser asks for |
 | `number.poolwise_reference_calcium_hardness`, `_reference_tds` | More readings of a water test |
 | `binary_sensor.poolwise_frost_protection` | The frost protection wants the pump running (with frost protection on) |

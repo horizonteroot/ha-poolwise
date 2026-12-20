@@ -89,6 +89,7 @@ from .model.filter_power import (
 from .model.manual_chlorine import (
     SOURCE_KIT,
     SOURCE_ORP_VERY_LOW,
+    SOURCE_PROBE,
     OrpCurve,
     chlorine_need,
     measure,
@@ -96,8 +97,10 @@ from .model.manual_chlorine import (
 from .model.manual_products import (
     ADVICE_ACID,
     ADVICE_ACID_THEN_CHLORINE,
+    ADVICE_DOSE,
     ADVICE_GRANULAR,
     ADVICE_LIQUID,
+    ADVICE_MEASURE,
     ADVICE_TABLETS,
     MANUAL_GRANULAR,
     MANUAL_TABLETS,
@@ -406,9 +409,7 @@ class CareManager:
 
     def langelier_index(self) -> float | None:
         """Langelier index with the pH and the temperature of now."""
-        ph = self.reading(PRODUCT_ACID)
-        if ph is None:
-            ph, _ = self.reference("ph")
+        ph = self.ph_for_balance()
         hardness = self.calcium_hardness
         alkalinity, _ = self.reference(REFERENCE_TOTAL_ALKALINITY)
         temperature = self._coordinator.water.value
@@ -435,7 +436,7 @@ class CareManager:
             advice = text(self._hass, f"balance_advice_{state}")
         return {
             "state": state,
-            "ph": self.reading(PRODUCT_ACID),
+            "ph": self.ph_for_balance(),
             "water_temperature": self._coordinator.water.value,
             "total_alkalinity": alkalinity,
             "total_alkalinity_measured_at": alkalinity_at,
@@ -467,15 +468,6 @@ class CareManager:
             self.cya_added = 0.0
         if REFERENCE_CALCIUM_HARDNESS in readings:
             self.hardness_added = 0.0
-        if REFERENCE_FREE_CHLORINE in readings:
-            # A test taken while the probes read places the curve of the ORP.
-            orp = self._coordinator.dosing.values.get(PRODUCT_CHLORINE)
-            if orp is not None:
-                self.curve.add(
-                    orp,
-                    self._coordinator.dosing.values.get(PRODUCT_ACID),
-                    float(readings[REFERENCE_FREE_CHLORINE]),
-                )
         self._notified.pop("water_test", None)
         self._notified.pop("balance", None)
         self._notified.pop("cya", None)
@@ -1085,6 +1077,79 @@ class CareManager:
     def _logged(self, product: str) -> datetime | None:
         return _when(self.manual_logged.get(product))
 
+    def added_by_hand_since(self, probe: str, at: datetime) -> bool:
+        """Whether something that moves a probe was added by hand after a time."""
+        products = [PRODUCT_ACID]
+        if probe != "ph":
+            products.append(PRODUCT_CHLORINE)  # the pH moves the ORP too
+        return any(
+            logged is not None and logged > at
+            for logged in (self._logged(product) for product in products)
+        )
+
+    # --- readings a dose may be worked out from ----------------------------
+    def ph_known(self, now: datetime | None = None) -> dict[str, Any]:
+        """The pH a dose may be worked out from, and where it comes from.
+
+        The probe while it is trusted. A probe that is decalibrated, of low
+        confidence or overdue for calibration is never used: a test of the
+        last 24 hours stands in for it, and without one there is no pH
+        (``reason`` says why) and no dose.
+        """
+        now = now or dt_util.utcnow()
+        coordinator = self._coordinator
+        dosing = coordinator.dosing
+        reason = coordinator.probes.unreliable("ph")
+        if reason is None:
+            value = dosing.values.get(PRODUCT_ACID)
+            at: datetime | None = now if value is not None else None
+            if value is None:
+                last = dosing.last_valid.get(PRODUCT_ACID)
+                if last is not None and now - last[1] <= READING_MAX_AGE:
+                    value, at = last
+            return {
+                "value": value,
+                "source": None if value is None else SOURCE_PROBE,
+                "at": at,
+                "reason": None,
+            }
+        kit = coordinator.probes.kit("ph", now)
+        logged = self._logged(PRODUCT_ACID)
+        if kit is not None and (logged is None or kit[1] >= logged):
+            return {"value": kit[0], "source": SOURCE_KIT, "at": kit[1], "reason": None}
+        return {"value": None, "source": None, "at": None, "reason": reason}
+
+    def ph_for_balance(self) -> float | None:
+        """The pH for the Langelier index: the newest one that can be trusted.
+
+        The probe while it reads; with the pump stopped a test entered after
+        its last reading counts at once.
+        """
+        now = dt_util.utcnow()
+        known = self.ph_known(now)
+        if known["source"] == SOURCE_PROBE:
+            live = self._coordinator.dosing.values.get(PRODUCT_ACID) is not None
+            kit = self._coordinator.probes.kit("ph", now)
+            if not live and kit is not None and kit[1] > known["at"]:
+                return kit[0]
+            return known["value"]
+        if known["value"] is None and known["reason"] is None:
+            value, _ = self.reference("ph")  # an old test is better than none
+            return value
+        return known["value"]
+
+    def measures_wanted(self, now: datetime) -> dict[str, str]:
+        """Probes that cannot be used and have no recent test instead: why."""
+        coordinator = self._coordinator
+        wanted: dict[str, str] = {}
+        known = self.ph_known(now)
+        if known["value"] is None and known["reason"] is not None:
+            wanted["ph"] = known["reason"]
+        reason = coordinator.probes.unreliable("orp")
+        if reason is not None and self.free_chlorine_now(now)[0] is None:
+            wanted["orp"] = reason
+        return wanted
+
     def on_manual_logged(self, product: str, at: datetime | None = None) -> None:
         """Something was added by hand: its suggestion is answered."""
         now = at or dt_util.utcnow()
@@ -1098,7 +1163,8 @@ class CareManager:
 
         A recent test or a chlorine probe; else a guess from the ORP and the
         pH, and nothing at all with a very low ORP. A test older than the
-        last chlorine added by hand no longer tells what the water has.
+        last chlorine added by hand no longer tells what the water has, and
+        an ORP probe that is not trusted tells nothing.
         """
         coordinator = self._coordinator
         free, at, source = coordinator.free_chlorine(now)
@@ -1113,13 +1179,19 @@ class CareManager:
             free = None
         if free is not None:
             return free, source, at
-        orp = self.reading(PRODUCT_CHLORINE, now)
+        orp = self.orp_known(now)
         if orp is None:
             return None, None, None
         if orp < float(self._options[CONF_ZERO_CHLORINE_ORP]):
             return 0.0, SOURCE_ORP_VERY_LOW, None
-        value, source = self.curve.estimate(orp, self.reading(PRODUCT_ACID, now))
+        value, source = self.curve.estimate(orp, self.ph_known(now)["value"])
         return value, source, None
+
+    def orp_known(self, now: datetime) -> float | None:
+        """The ORP a dose may be worked out from: none of an untrusted probe."""
+        if self._coordinator.probes.unreliable("orp") is not None:
+            return None
+        return self.reading(PRODUCT_CHLORINE, now)
 
     def chlorine_by_hand(self, now: datetime | None = None) -> dict[str, Any] | None:
         """Chlorine the pool is short of and what it is in each product.
@@ -1140,9 +1212,13 @@ class CareManager:
         minimum = min_free_chlorine(cya)
         target = max(float(options[CONF_FREE_CHLORINE_TARGET]), minimum)
         settings = coordinator.dosing.controller.settings[PRODUCT_CHLORINE]
-        orp = self.reading(PRODUCT_CHLORINE, now)
+        orp = self.orp_known(now)
         orp_low = orp is not None and orp < settings.band_low
         need = chlorine_need(volume, target, current, source, orp_low)
+        ph = self.ph_known(now)
+        # A test (or a chlorine probe) says what the water has: with it in
+        # range nothing is asked for, whatever the ORP reads.
+        needed = orp_low if need.estimated else current < minimum
         product = coordinator.learning.chlorine_product(now)
         per_unit = product.grams_per_unit(coordinator.chlorine_ageing())
         amount = measure(need.grams / per_unit) if per_unit > 0 else 0.0
@@ -1163,11 +1239,11 @@ class CareManager:
                 volume, max(target, DEFAULT_DAILY_DEMAND)
             )
         return {
-            "needed": need.rise > 0
-            and (orp_low or (not need.estimated and current < minimum)),
+            "needed": need.rise > 0 and needed,
             "volume_m3": round(volume, 1),
             "orp": orp,
-            "ph": self.reading(PRODUCT_ACID, now),
+            "ph": ph["value"],
+            "ph_source": ph["source"],
             "target": round(target, 2),
             "minimum": round(minimum, 2),
             "current": round(current, 2),
@@ -1199,7 +1275,8 @@ class CareManager:
     def _acid_by_hand(self, now: datetime) -> dict[str, Any] | None:
         """The pH is above its range and no pump will lower it: acid by hand."""
         coordinator = self._coordinator
-        ph = self.reading(PRODUCT_ACID, now)
+        known = self.ph_known(now)
+        ph = known["value"]
         settings = coordinator.dosing.controller.settings[PRODUCT_ACID]
         if ph is None or ph <= settings.band_high:
             return None
@@ -1219,9 +1296,63 @@ class CareManager:
             "add_now": suggested["add_now"],
             "unit": suggested["unit"],
             "ph": ph,
+            "ph_source": known["source"],
         }
 
+    def _measure_suggestions(self, now: datetime) -> list[dict[str, Any]]:
+        """Measure with the kit: a probe is not trusted and no test stands in.
+
+        Never an amount: no dose is worked out from such a probe.
+        """
+        hass = self._hass
+        entries: list[dict[str, Any]] = []
+        for probe, reason in self.measures_wanted(now).items():
+            name = text(hass, f"probe_{probe}")
+            sentence = text(
+                hass,
+                f"byhand_measure_{probe}",
+                probe=name,
+                why=text(hass, f"byhand_probe_{reason}", probe=name),
+            )
+            entries.append(
+                {
+                    "kind": ADVICE_MEASURE,
+                    "product": PROBE_PRODUCT[probe],
+                    "product_type": None,
+                    "probe": probe,
+                    "reason": reason,
+                    "amount": None,
+                    "unit": None,
+                    "text": sentence,
+                    "steps": [
+                        sentence,
+                        text(hass, "byhand_recalibrate", probe=name),
+                    ],
+                }
+            )
+        return entries
+
     def _chlorine_suggestions(self, now: datetime) -> list[dict[str, Any]]:
+        """What to do by hand: doses from what can be trusted, else measure."""
+        doses = self._dose_suggestions(now)
+        measures = self._measure_suggestions(now)
+        if not measures:
+            return doses
+        steps = [step for entry in measures for step in entry["steps"]]
+        if not self.advice:
+            self.advice = {
+                "state": ADVICE_MEASURE,
+                "headline": measures[0]["text"],
+                "amount": None,
+                "unit": None,
+                "steps": steps,
+                "probes": [],
+            }
+        else:
+            self.advice["steps"] = [*steps, *self.advice["steps"]]
+        return [*measures, *doses]
+
+    def _dose_suggestions(self, now: datetime) -> list[dict[str, Any]]:
         """Chlorine by hand while the pool needs it and PoolWise will not dose it."""
         hass = self._hass
         self.advice = {}
@@ -1266,6 +1397,7 @@ class CareManager:
                 "amount": acid["amount"] if acid else None,
                 "unit": acid["unit"] if acid else None,
                 "steps": [*steps, *safety, text(hass, "byhand_log")],
+                "probes": ["ph"] if acid and acid["ph_source"] == SOURCE_PROBE else [],
             }
             return entries
         ph = info["ph"]
@@ -1372,13 +1504,48 @@ class CareManager:
             "amount": info["amount"],
             "unit": info["unit"],
             "steps": [*steps, *safety, swim, text(hass, "byhand_log")],
+            "probes": [
+                probe
+                for probe, used in (
+                    (
+                        "ph",
+                        SOURCE_PROBE
+                        in (info["ph_source"], acid["ph_source"] if acid else None),
+                    ),
+                    ("orp", info["estimated"]),
+                )
+                if used
+            ],
         }
         return entries
+
+    def _withdraw(self, now: datetime) -> None:
+        """A dose was suggested from a probe that is no longer trusted."""
+        incident = self.incident
+        if incident is None or incident.get("kind", ADVICE_DOSE) != ADVICE_DOSE:
+            return
+        probes = self._coordinator.probes
+        lost = [p for p in incident.get("probes", PROBES) if probes.unreliable(p)]
+        if not lost:
+            return
+        self.incident = None
+        if incident.get("notified_at") or incident.get("attempted_at"):
+            self._notify(
+                f"{NOTIFY_BY_HAND}_withdrawn",
+                "manual_withdrawn",
+                probe=text(self._hass, f"probe_{lost[0]}"),
+            )
 
     def _update_incident(self, now: datetime) -> None:
         """Say a suggestion once, and again every 12 h while it stands."""
         advice = self.advice
+        self._withdraw(now)
         incident = self.incident
+        kind = ADVICE_DOSE
+        if advice and advice["state"] == ADVICE_MEASURE:
+            kind = ADVICE_MEASURE
+        if incident is not None and advice and incident.get("kind", kind) != kind:
+            incident = self.incident = None  # another matter: said anew
         if not advice:
             if incident is None:
                 return
@@ -1395,6 +1562,12 @@ class CareManager:
             incident = self.incident = {"opened_at": now.isoformat(), "reminders": 0}
         else:
             incident.pop("cleared_at", None)
+        incident["kind"] = kind
+        incident["probes"] = list(advice.get("probes", []))
+        if kind == ADVICE_MEASURE:
+            # The notice of the probe already says to measure with the kit,
+            # and its reminders do the rest.
+            return
         notified = _when(incident.get("notified_at"))
         # A notice on its way, or one that ended as a persistent notification
         # because the notify action never worked, is not sent again until the
@@ -1454,7 +1627,10 @@ class CareManager:
         """What to add by hand, with the amount."""
         chlorine = self._chlorine_suggestions(now)
         others = self._other_suggestions(now)
-        if any(s["product"] == PRODUCT_CHLORINE for s in chlorine):
+        if any(
+            s["product"] == PRODUCT_CHLORINE and s["kind"] != ADVICE_MEASURE
+            for s in chlorine
+        ):
             # The chlorine suggestion already says what to do with tablets.
             others = [s for s in others if s["reason"] == "shock"]
         self.suggestions = [*chlorine, *others]
@@ -1569,7 +1745,10 @@ class CareManager:
         if read_bool(self._hass, options.get(CONF_BATHERS_ENTITY)):
             self._bather_seconds += elapsed
         orp = coordinator.dosing.values.get(PRODUCT_CHLORINE)
-        if orp is not None:
+        if coordinator.probes.unreliable("orp") is not None:
+            # No shock is started on an ORP probe that is not trusted.
+            self._low_orp_since = None
+        elif orp is not None:
             if orp < float(options[CONF_ORP_ALARM_LOW]):
                 self._low_orp_since = self._low_orp_since or now
             else:

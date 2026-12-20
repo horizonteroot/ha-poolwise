@@ -141,12 +141,6 @@ async def test_manual_reference_lowers_the_confidence_and_stops_the_dosing(
     set_sources(hass, pump="off", ph="7.7", orp="700")
     await setup_entry(hass, mock_entry)
 
-    # No reading taken with flow to compare with.
-    with pytest.raises(ServiceValidationError) as error:
-        await hass.services.async_call(
-            DOMAIN, "reference_reading", {"ph": 7.3}, blocking=True
-        )
-    assert error.value.translation_key == "reference_no_reading"
     with pytest.raises(ServiceValidationError) as error:
         await hass.services.async_call(DOMAIN, "reference_reading", {}, blocking=True)
     assert error.value.translation_key == "reference_empty"
@@ -200,7 +194,7 @@ async def test_manual_reference_lowers_the_confidence_and_stops_the_dosing(
     assert len(notifications) == 1
 
 
-async def test_low_confidence_with_minimum_dose_policy(
+async def test_nothing_is_dosed_on_low_confidence_whatever_was_saved(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     doser: FakeDoser,
@@ -222,12 +216,9 @@ async def test_low_confidence_with_minimum_dose_policy(
     )
     await set_mode(hass, "acid", "auto")
     await run(hass, freezer, 5, ph=7.9, orp=700)
-    doses = doser.doses()
-    assert len(doses) == 1
-    # Only the minimum dose, whatever the reading asks for.
-    assert entry.options["acid_min_dose"] in [
-        float(value) for value in doses[0][1].values()
-    ]
+    # The old "minimum doses only" choice no longer doses on such a probe.
+    assert doser.doses() == []
+    assert _sensor(hass, "acid_status").state == "low_confidence"
 
 
 async def test_drift_against_the_secondary_probe(

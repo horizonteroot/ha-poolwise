@@ -58,6 +58,7 @@ from .model.manual_products import (
     ADVICE_ACID_THEN_CHLORINE,
     ADVICE_GRANULAR,
     ADVICE_LIQUID,
+    ADVICE_MEASURE,
     ADVICE_TABLETS,
 )
 from .model.pool import LEVELS
@@ -123,6 +124,7 @@ SUGGESTION_STATES = [
     ADVICE_LIQUID,
     ADVICE_ACID,
     ADVICE_ACID_THEN_CHLORINE,
+    ADVICE_MEASURE,
 ]
 
 

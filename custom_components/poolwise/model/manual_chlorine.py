@@ -28,6 +28,7 @@ DEFAULT_PH = 7.5  # assumed while the pH is not known
 CURVE_MIN_SAMPLES = 3  # tests before the learned curve is used
 CURVE_MEMORY = 5.0  # tests the learned curve averages over
 CURVE_MIN_FREE_CHLORINE = 0.1  # ppm; a test below it does not place the curve
+LOW_FREE_CHLORINE = 0.5  # ppm; below it a low ORP is what is expected
 MIN_RISE = 0.5  # ppm suggested at least while the ORP is below its range
 
 SOURCE_KIT = "reference"
@@ -50,6 +51,34 @@ def estimate_free_chlorine(
     ph = DEFAULT_PH if ph is None else ph
     hocl = 10.0 ** ((orp - zero) / ORP_SLOPE)
     return min(hocl / hocl_fraction(ph), ESTIMATE_MAX)
+
+
+def expected_orp(
+    free_chlorine: float, ph: float | None, zero: float = DEFAULT_ORP_ZERO
+) -> float | None:
+    """ORP (mV) a free chlorine stands for at a pH; None with next to none."""
+    if free_chlorine < CURVE_MIN_FREE_CHLORINE:
+        return None
+    ph = DEFAULT_PH if ph is None else ph
+    return zero + ORP_SLOPE * math.log10(free_chlorine * hocl_fraction(ph))
+
+
+def orp_error(
+    orp: float, free_chlorine: float, ph: float | None, zero: float = DEFAULT_ORP_ZERO
+) -> float | None:
+    """How far an ORP reads from what a tested free chlorine stands for, in mV.
+
+    None when the test cannot judge the probe: without chlorine the ORP falls
+    much faster than the curve says, so with little of it a low reading is
+    what is expected and only a high one can be told apart.
+    """
+    if free_chlorine < LOW_FREE_CHLORINE:
+        expected = expected_orp(LOW_FREE_CHLORINE, ph, zero)
+        if expected is None or orp <= expected:
+            return None
+        return orp - expected
+    expected = expected_orp(free_chlorine, ph, zero)
+    return None if expected is None else orp - expected
 
 
 class OrpCurve:
@@ -92,6 +121,11 @@ class OrpCurve:
         self.samples += 1
         self.zero += (zero - self.zero) / min(float(self.samples), CURVE_MEMORY)
         return True
+
+    def error(self, orp: float, ph: float | None, free_chlorine: float) -> float | None:
+        """How far an ORP reads from what a test of the free chlorine says."""
+        zero = self.zero if self.learned else DEFAULT_ORP_ZERO
+        return orp_error(orp, free_chlorine, ph, zero)
 
     def estimate(self, orp: float, ph: float | None) -> tuple[float, str]:
         """Free chlorine an ORP stands for, and which curve said it."""

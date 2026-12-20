@@ -68,7 +68,6 @@ from .const import (
     CONF_DOSE_VOLUME_FIELD,
     CONF_HOLD_MAX,
     CONF_INTERLOCK_ALL_DOSES,
-    CONF_LOW_CONFIDENCE_POLICY,
     CONF_MANUAL_DOSE_FLOW_WAIT,
     CONF_MIN_FLOW_MINUTES,
     CONF_ORP_ALARM_HIGH,
@@ -260,7 +259,6 @@ class DosingManager:
                 reading_max_age_minutes=float(options[CONF_READING_MAX_AGE]),
                 product_gap_minutes=float(options[CONF_PRODUCT_GAP]),
                 chlorine_max_ph=float(options[CONF_CHLORINE_MAX_PH]),
-                low_confidence_policy=str(options[CONF_LOW_CONFIDENCE_POLICY]),
             ),
         )
         self.alerts = Alerts()
@@ -1012,7 +1010,7 @@ class DosingManager:
             master=self.master,
             configured={p: self.configured(p) for p in PRODUCTS},
             bottle_empty={p: coordinator.bottles[p].empty for p in PRODUCTS},
-            confidence=coordinator.probe_confidence(),
+            confidence=coordinator.dosing_confidence(),
             verifying=coordinator.probes_verifying(),
             temperature=coordinator.water.value,
             day=day,
@@ -1395,6 +1393,8 @@ class DosingManager:
         would give from the response it has learned.
         """
         coordinator = self._coordinator
+        if coordinator.probes.unreliable(PRODUCT_PROBE[product]) is not None:
+            return None  # never from a probe that is not trusted
         if product == PRODUCT_ACID:
             suggestion = coordinator.suggested_acid()
             if suggestion["value"] is not None:
@@ -1500,6 +1500,9 @@ class DosingManager:
         if coordinator.probe_confidence().get(
             product
         ) == CONFIDENCE_LOW or coordinator.probes_verifying().get(product):
+            raise self._refusal("dose_probe_not_trusted")
+        if use_suggested and coordinator.probes.unreliable(PRODUCT_PROBE[product]):
+            # A suggested dose is worked out from the probe: not from this one.
             raise self._refusal("dose_probe_not_trusted")
         remaining = self.controller.remaining_today(product)
         if use_suggested:

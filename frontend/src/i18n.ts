@@ -181,6 +181,7 @@ const EN = {
   byhand_granular: "of chlorine",
   byhand_acid: "of acid",
   byhand_acid_then_chlorine: "of liquid chlorine, after lowering the pH",
+  byhand_measure: "Measure with the test kit",
 };
 
 type Key = keyof typeof EN;
@@ -364,6 +365,7 @@ const ES: Record<Key, string> = {
   byhand_granular: "de cloro",
   byhand_acid: "de ácido",
   byhand_acid_then_chlorine: "de cloro líquido, después de bajar el pH",
+  byhand_measure: "Mide con el kit",
 };
 
 /** States of the PoolWise sensors the cards show, as the integration names them. */
