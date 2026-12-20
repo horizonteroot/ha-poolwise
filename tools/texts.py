@@ -3224,11 +3224,11 @@ FIELDS.update(
                 "De la etiqueta. Vacío: el valor típico del producto (dicloro 56 %, hipoclorito cálcico 65 %).",
             ),
         ),
-        "granular_orp": (
-            ("Suggest granules below", "Sugerir granulado por debajo de"),
+        "zero_chlorine_orp": (
+            ("No chlorine below", "Sin cloro por debajo de"),
             (
-                "ORP below which PoolWise suggests granules when the chlorine pump cannot be counted on. Default 600 mV.",
-                "ORP por debajo del cual PoolWise sugiere granulado cuando no se puede contar con la bomba de cloro. Por defecto 600 mV.",
+                "ORP below which the water is taken to have no free chlorine at all when PoolWise works out how much chlorine to add by hand. Above it, and with no recent test of the free chlorine, it is estimated from the ORP and the pH. Default 450 mV.",
+                "ORP por debajo del cual se supone que el agua no tiene nada de cloro libre al calcular cuánto cloro añadir a mano. Por encima, y sin un análisis reciente del cloro libre, se estima con el ORP y el pH. Por defecto 450 mV.",
             ),
         ),
     }
@@ -4058,5 +4058,113 @@ SERVICES.update(
             ),
             "fields": {"config_entry_id": ENTRY_FIELD},
         },
+    }
+)
+
+# --- 0.8.2: a pump out of service, chlorine by hand whenever it is needed --
+ENTITIES["switch"].update(
+    {
+        "acid_out_of_service": {
+            "name": (
+                "Acid pump out of service",
+                "Peristáltica de ácido fuera de servicio",
+            )
+        },
+        "chlorine_out_of_service": {
+            "name": (
+                "Chlorine pump out of service",
+                "Peristáltica de cloro fuera de servicio",
+            )
+        },
+    }
+)
+ENTITIES["sensor"]["manual_suggestion"]["state"].update(
+    {
+        "liquid": ("Liquid chlorine", "Cloro líquido"),
+        "acid": ("Acid", "Ácido"),
+        "acid_then_chlorine": ("Acid, then chlorine", "Ácido y después cloro"),
+    }
+)
+ENTITIES["sensor"]["manual_suggestion"]["attributes"].update(
+    {
+        "headline": ("Summary", "Resumen"),
+        "amount": ("Amount", "Cantidad"),
+        "unit": ("Unit", "Unidad"),
+        "steps": ("Steps", "Pasos"),
+        "since": ("Since", "Desde"),
+        "notified_at": ("Last notice", "Último aviso"),
+    }
+)
+_UNAVAILABLE_STATES: dict[str, Pair] = {
+    "no_pump": ("No dosing pump", "Sin peristáltica"),
+    "out_of_service": ("Out of service", "Fuera de servicio"),
+    "management_off": ("Automatic management off", "Gestión automática apagada"),
+    "off": ("Mode off", "Modo apagado"),
+    "shadow": ("Shadow mode", "Modo sombra"),
+    "blocked": ("Blocked", "Bloqueada"),
+    "unconfirmed": ("Dose not confirmed by the scale", "Dosis sin confirmar"),
+    "bottle": ("Empty bottle", "Garrafa vacía"),
+    "daily_limit": ("Daily limit reached", "Tope diario alcanzado"),
+}
+_UNAVAILABLE_ATTRIBUTE: dict[str, Any] = {
+    "name": ("Not dosed because", "No se dosifica por"),
+    "state": _UNAVAILABLE_STATES,
+}
+for _status in ("acid_status", "chlorine_status"):
+    ENTITIES["sensor"][_status]["attributes"].update(
+        {
+            "out_of_service": ("Out of service", "Fuera de servicio"),
+            "available": ("Dosed by PoolWise", "Lo dosifica PoolWise"),
+            "unavailable_reason": _UNAVAILABLE_ATTRIBUTE,
+        }
+    )
+ENTITIES["sensor"]["chlorine_suggested_dose"]["attributes"]["free_chlorine_source"][
+    "state"
+].update(
+    {
+        "reference": ("Test kit", "Kit de análisis"),
+        "orp_learned": (
+            "Estimated from the ORP (learned curve)",
+            "Estimado por el ORP (curva aprendida)",
+        ),
+        "orp_default": (
+            "Estimated from the ORP (default table)",
+            "Estimado por el ORP (tabla por defecto)",
+        ),
+        "orp_very_low": (
+            "Taken as none: very low ORP",
+            "Se supone nulo: ORP muy bajo",
+        ),
+    }
+)
+ENTITIES["sensor"]["chlorine_suggested_dose"]["attributes"]["reason"]["state"][
+    "no_free_chlorine"
+] = (
+    "Neither a free chlorine test nor an ORP reading",
+    "Sin análisis de cloro libre ni lectura de ORP",
+)
+ENTITIES["sensor"]["chlorine_suggested_dose"]["attributes"].update(
+    {
+        "free_chlorine_estimated": (
+            "Free chlorine is an estimate",
+            "El cloro libre es una estimación",
+        ),
+        "free_chlorine_minimum": (
+            "Recommended minimum free chlorine",
+            "Cloro libre mínimo recomendado",
+        ),
+        "rise_ppm": ("Rise wanted", "Subida necesaria"),
+        "active_chlorine_g": ("Available chlorine needed", "Cloro activo necesario"),
+        "granular_g": ("The same in granules", "Equivalente en granulado"),
+        "granular_type": ("Granules", "Granulado"),
+        "tablets": ("Tablets to keep it up", "Pastillas de mantenimiento"),
+        "tablet_type": ("Tablets", "Pastillas"),
+        "orp": ("ORP", "ORP"),
+        "ph": ("pH", "pH"),
+        "ph_first": ("Lower the pH first", "Bajar antes el pH"),
+        "needed": ("The pool needs chlorine", "El agua necesita cloro"),
+        "dosed_by_poolwise": ("Dosed by PoolWise", "Lo dosifica PoolWise"),
+        "unavailable_reason": _UNAVAILABLE_ATTRIBUTE,
+        "steps": ("Steps", "Pasos"),
     }
 )

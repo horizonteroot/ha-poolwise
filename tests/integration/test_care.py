@@ -105,6 +105,11 @@ async def _call(hass: HomeAssistant, service: str, **data: Any) -> None:
     await hass.async_block_till_done()
 
 
+def _other(notifications: list[ServiceCall]) -> list[ServiceCall]:
+    """Notifications that are not the suggestion to add a product by hand."""
+    return [call for call in notifications if "by hand" not in call.data["title"]]
+
+
 def _messages(notifications: list[ServiceCall]) -> str:
     return " | ".join(
         f"{call.data.get('title')}: {call.data['message']}" for call in notifications
@@ -222,8 +227,8 @@ async def test_a_decalibrated_probe_stops_its_product_until_acknowledged(
     assert probe.state == "on"
     assert probe.attributes["reasons"] == ["reference"]
     assert _binary(hass, "orp_probe_decalibrated").state == "off"
-    assert len(notifications) == 1
-    first = notifications[0].data["message"]
+    assert len(_other(notifications)) == 1
+    first = _other(notifications)[0].data["message"]
     assert "pH probe" in first
     assert "reference reading" in first
 
@@ -232,7 +237,7 @@ async def test_a_decalibrated_probe_stops_its_product_until_acknowledged(
     await run(hass, freezer, 60, ph=7.7, orp=620)
     assert doser.doses() == []
     assert _sensor(hass, "acid_status").state == "low_confidence"
-    assert len(notifications) == 1  # once per incident
+    assert len(_other(notifications)) == 1  # once per incident
 
     def _about_ph() -> list[ServiceCall]:
         return [call for call in notifications if "pH probe" in call.data["title"]]
@@ -386,7 +391,8 @@ async def test_water_test_langelier_and_cya(
         assert number.attributes["measured_at"] is not None
     # 7.5 % of the stabiliser.
     assert float(_sensor(hass, "min_free_chlorine").state) == 3.0
-    assert notifications == []
+    # Only the chlorine the kit found short of that minimum is spoken of.
+    assert _other(notifications) == []
 
     # Soft, acid water: corrosive, and it says so once.
     await _call(hass, "log_water_test", total_alkalinity=40, calcium_hardness=80)
@@ -504,18 +510,19 @@ class TestGranular:
         await run(hass, freezer, 30, ph=7.4, orp=560)
 
         suggestion = _sensor(hass, "manual_suggestion")
-        assert suggestion.state == "granular"
-        first = suggestion.attributes["suggestions"][0]
-        assert first["kind"] == "granular"
-        assert first["reason"] == "orp_low"
-        assert first["product_type"] == "dichlor"
-        # 1.5 ppm (the target) in 43 m3 with dichlor at 56 %: 115 g, to the
-        # nearest 10.
-        assert first["amount"] == 120
-        assert first["unit"] == "g"
-        assert "120 g" in first["text"]
-        assert "120 g" in _text(hass)
-        assert "120 g" in _messages(notifications)
+        assert suggestion.state == "liquid"
+        by_kind = {s["kind"]: s for s in suggestion.attributes["suggestions"]}
+        # 2 ppm (the target) in 43 m3: 86 g of available chlorine, which is
+        # 550 mL of hypochlorite at 13 % or 150 g of dichlor at 56 %.
+        assert by_kind["liquid"]["amount"] == 550
+        assert by_kind["liquid"]["reason"] == "no_pump"
+        granular = by_kind["granular"]
+        assert granular["product_type"] == "dichlor"
+        assert granular["amount"] == 150
+        assert granular["unit"] == "g"
+        assert "150 g" in granular["text"]
+        assert "150 g" in _text(hass)
+        assert "150 g" in _messages(notifications)
         count = len(notifications)
         await run(hass, freezer, 30, ph=7.4, orp=560)
         assert len(notifications) == count  # said once
@@ -525,6 +532,8 @@ class TestGranular:
         assert error.value.translation_key == "manual_amount_required"
         await _call(hass, "log_manual_dose", product="granular", amount=154)
         await run(hass, freezer, 2, ph=7.4, orp=560)
+        # Logged: the suggestion is answered.
+        assert _sensor(hass, "manual_suggestion").state == "none"
         # Dichlor leaves stabiliser behind: about 0.9 ppm per ppm of chlorine.
         chlorine = _sensor(hass, "min_free_chlorine")
         assert chlorine.attributes["estimated_added"] == pytest.approx(1.8, abs=0.2)
@@ -541,10 +550,10 @@ class TestGranular:
         await _call(hass, "log_water_test", cyanuric_acid=70, free_chlorine=0.0)
         await run(hass, freezer, 30, ph=7.4, orp=560)
         suggestion = _sensor(hass, "manual_suggestion")
-        first = suggestion.attributes["suggestions"][0]
-        assert first["kind"] == "granular"
-        assert first["product_type"] == "calcium_hypochlorite"
-        assert "stabilis" not in first["text"].lower() or "without" in first["text"]
+        kinds = [s["kind"] for s in suggestion.attributes["suggestions"]]
+        # Dichlor granules and tablets would add stabiliser: liquid only.
+        assert kinds == ["liquid"]
+        assert any("cyanuric" in step for step in suggestion.attributes["steps"])
 
 
 class TestTablets:

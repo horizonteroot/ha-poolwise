@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-20
+
+Whenever the water needs chlorine and PoolWise is not going to dose it by
+itself, it now says how much to add by hand, in which order and how.
+
+### When updating
+
+- **You may get a notice to add chlorine by hand** where there was none: with
+  the ORP under its range, or a free chlorine test under the recommended
+  minimum, and the chlorine in *off* or *shadow* mode, blocked, with an empty
+  bottle, out of service or out of its limit for the day. It is said once and
+  reminded every 12 hours; logging the dose with `poolwise.log_manual_dose`
+  closes it.
+- **`sensor.poolwise_chlorine_suggested_dose` is no longer unknown without a
+  free chlorine test**: the free chlorine is then estimated from the ORP and
+  the pH, and the attribute `free_chlorine_source` says so. The *Dose
+  suggested* button of the chlorine is not affected.
+- **The default free chlorine target is 2 ppm** (it was 1.5). A value you
+  saved in *Configure → Dose ratio and learning* is kept.
+- **The option *Suggest granules below* is gone.** Granules are now one of
+  the three forms of every suggestion. Its place is taken by *No chlorine
+  below* (450 mV), the ORP under which the water is taken to have no free
+  chlorine.
+- `sensor.poolwise_manual_suggestion` has the new states `acid` and
+  `acid_then_chlorine`, and `liquid` now means liquid chlorine with its
+  amount. Each suggestion carries `product` and `steps`.
+- With too much stabiliser the granules suggested are no longer swapped for
+  calcium hypochlorite: stabilised granules and tablets are left out.
+
+### Added
+
+- **A dosing pump out of service**: `switch.poolwise_acid_out_of_service`
+  and `switch.poolwise_chlorine_out_of_service`. While one is on that product
+  is never dosed automatically and counts as not available for the
+  suggestions; turned off, the mode it had comes back. It survives a restart.
+- **Chlorine by hand whenever it is needed**: the amount as liquid chlorine
+  (mL, with the concentration and density configured), as granules (g) and as
+  tablets for the floater, with the pH first when it is above its range, the
+  safety steps and a notice with a reminder every 12 hours.
+- **Free chlorine estimated from the ORP and the pH** when there is no test
+  of the last 24 hours: a cautious default table, moved to what the pool
+  does by the free chlorine tests logged while the probes read. Under *No
+  chlorine below* the water is taken to have none.
+- New attributes on `sensor.poolwise_chlorine_suggested_dose` (target,
+  free chlorine and its source, grams of available chlorine, the same in
+  granules and tablets, pH, steps) and on the status sensors of both
+  products (`out_of_service`, `available`, `unavailable_reason`).
+- The status card shows the suggestion by hand with the amount standing out
+  and the steps in order.
+
+### Changed
+
+- A pump whose doses had no effect, whose last dose the scale did not
+  confirm or whose bottle is empty counts as not available for the
+  suggestions, like one in *off* or *shadow* mode.
+- `CONCENTRATION_PARTS_PER_MILLION` and `get_astral_location`, which Home
+  Assistant removes in 2027.8 and 2027.7, are replaced by
+  `UnitOfRatio.PARTS_PER_MILLION` and `get_astral_observer`, with a fallback
+  for the Home Assistant versions that do not have them yet.
+
 ## [0.8.1] - 2026-12-20
 
 PoolWise now works out by itself the hours the pool needs from the quality

@@ -49,6 +49,8 @@ CHLORINE_DECAY_PER_HOUR = 0.25  # ppm lost per hour with sun, a rule of thumb
 ADVICE_TABLETS = "tablets"
 ADVICE_GRANULAR = "granular"
 ADVICE_LIQUID = "liquid"
+ADVICE_ACID = "acid"
+ADVICE_ACID_THEN_CHLORINE = "acid_then_chlorine"
 
 
 def strength(product_type: str, concentration: float | None) -> float:

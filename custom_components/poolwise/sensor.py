@@ -14,7 +14,6 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
-    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
     EntityCategory,
     UnitOfElectricPotential,
@@ -32,6 +31,7 @@ from homeassistant.util import dt as dt_util
 from .care import BUCKETS, SHOCK_STATES
 from .const import (
     FILTRATION_STATUSES,
+    PARTS_PER_MILLION,
     PROBE_ORP,
     PROBE_PH,
     PRODUCT_ACID,
@@ -53,7 +53,13 @@ from .messages import text
 from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
 from .model.filter_power import FILTER_STATES
 from .model.filtration import FILTRATION_REASONS, REASON_SMART
-from .model.manual_products import ADVICE_GRANULAR, ADVICE_LIQUID, ADVICE_TABLETS
+from .model.manual_products import (
+    ADVICE_ACID,
+    ADVICE_ACID_THEN_CHLORINE,
+    ADVICE_GRANULAR,
+    ADVICE_LIQUID,
+    ADVICE_TABLETS,
+)
 from .model.pool import LEVELS
 from .model.probes import CONFIDENCES
 
@@ -110,7 +116,14 @@ def _target_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
 
 
 SUGGESTION_NONE = "none"
-SUGGESTION_STATES = [SUGGESTION_NONE, ADVICE_TABLETS, ADVICE_GRANULAR, ADVICE_LIQUID]
+SUGGESTION_STATES = [
+    SUGGESTION_NONE,
+    ADVICE_TABLETS,
+    ADVICE_GRANULAR,
+    ADVICE_LIQUID,
+    ADVICE_ACID,
+    ADVICE_ACID_THEN_CHLORINE,
+]
 
 
 def _coordination_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
@@ -118,8 +131,7 @@ def _coordination_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
 
 
 def _suggestion_state(c: PoolWiseCoordinator) -> str:
-    suggestions = c.care.suggestions
-    return suggestions[0]["kind"] if suggestions else SUGGESTION_NONE
+    return c.care.suggestion_state() or SUGGESTION_NONE
 
 
 def _monitor_value(c: PoolWiseCoordinator, name: str) -> float | None:
@@ -145,7 +157,7 @@ CARE_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
     ),
     PoolWiseSensorDescription(
         key="min_free_chlorine",
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=PARTS_PER_MILLION,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
         value_fn=lambda c: round(c.care.min_free_chlorine(), 1),
@@ -218,7 +230,7 @@ CARE_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=SUGGESTION_STATES,
         value_fn=_suggestion_state,
-        attributes_fn=lambda c: {"suggestions": list(c.care.suggestions)},
+        attributes_fn=lambda c: c.care.suggestion_attributes(),
     ),
     PoolWiseSensorDescription(
         key="acid_best_time",
@@ -760,6 +772,9 @@ def _status_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
         state = c.dosing.controller.states[product]
         return {
             "mode": c.dosing.mode(product),
+            "out_of_service": c.dosing.out_of_service(product),
+            "available": c.care.unavailable(product) is None,
+            "unavailable_reason": c.care.unavailable(product),
             "proposed_dose": c.dosing.proposals[product],
             "blocked_reason": state.blocked,
             "doses_without_effect": state.no_effect_count,

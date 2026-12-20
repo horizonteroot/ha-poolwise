@@ -95,6 +95,7 @@ from .const import (
     DOMAIN,
     DOSE_ACTION_KEYS,
     MODE_SETTINGS,
+    OUT_OF_SERVICE_SETTINGS,
     PROBE_SENSOR_KEYS,
     PRODUCT_ACID,
     PRODUCT_CHLORINE,
@@ -335,9 +336,17 @@ class DosingManager:
 
     def mode(self, product: str) -> str:
         """Mode of a product: off, shadow or auto."""
-        if not self.has_pump(product):
+        if not self.has_pump(product) or self.out_of_service(product):
             return MODE_OFF
         return self._coordinator.live.get(MODE_SETTINGS[product], MODE_OFF)
+
+    def out_of_service(self, product: str) -> bool:
+        """Whether the pump of a product was set aside: nothing is dosed by it.
+
+        The mode chosen is kept and comes back when the pump is in service
+        again; a dose asked for by hand still goes through, to prime it.
+        """
+        return bool(self._coordinator.live.get(OUT_OF_SERVICE_SETTINGS[product]))
 
     @property
     def interlock_all(self) -> bool:

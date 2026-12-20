@@ -30,6 +30,7 @@ custom_components/poolwise/
 │   ├── auto_hours.py   automatic hours: weather factor, quality adjustment, limits
 │   ├── pool.py         the pool model that the automatic mode learns from
 │   ├── water_balance.py  Langelier index, stabiliser, turnover, frost, safe to swim
+│   ├── manual_chlorine.py  chlorine by hand: free chlorine from the ORP, amount to add
 │   ├── manual_products.py  tablets and granules: amounts and side effects
 │   ├── filter_power.py   the filter and the flow from the power of the pump
 │   ├── energy_policy.py  what the energy policy lets the grid be used for

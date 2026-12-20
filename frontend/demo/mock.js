@@ -153,7 +153,7 @@ const SOURCES = {
 const config = {
   entry_id: "demo",
   title: "PoolWise",
-  version: "0.8.1",
+  version: "0.8.2",
   entities,
   sources: SOURCES,
   settings: {
@@ -260,6 +260,38 @@ const STATES = {
 };
 
 const careIssues = care === "issues";
+// Chlorine by hand: the pump of the chlorine is being repaired and the pH is high.
+const careByHand = care === "byhand";
+const BY_HAND = {
+  amount: 560,
+  unit: "mL",
+  since: at(9),
+  headline: spanish
+    ? "Añade 560 mL de cloro líquido (13 %) a mano: la peristáltica de cloro está fuera de servicio."
+    : "Add 560 mL of liquid chlorine (13 %) by hand: the chlorine pump is out of service.",
+  steps: spanish
+    ? [
+        "Primero baja el pH (ahora 8,31): añade 800 mL de ácido a mano, la mitad ahora y el resto tras volver a medir (la peristáltica de ácido está bloqueada). Con el pH alto el cloro rinde poco y el ORP sale bajo.",
+        "Al menos 30 minutos después, y por otro punto de la piscina, añade el cloro: 560 mL de cloro líquido.",
+        "En lugar del cloro líquido: 160 g de dicloro granulado, disuelto antes en un cubo de agua.",
+        "Después, como mantenimiento: 4 pastillas de tricloro en el flotador.",
+        "Con la bomba en marcha, repártelo por el perímetro o échalo frente a las impulsiones.",
+        "No mezcles nunca cloro y ácido: sepáralos al menos 30 minutos y échalos por puntos distintos.",
+        "Sin bañistas hasta que lo diga «Apta para el baño».",
+        "Anota lo añadido con la acción poolwise.log_manual_dose: el aviso se cierra entonces, o cuando la lectura vuelva a su rango.",
+      ]
+    : [
+        "First lower the pH (now 8.31): add 800 mL of acid by hand, half now and the rest after measuring again (the acid pump is blocked). With a high pH the chlorine does little and the ORP reads low.",
+        "At least 30 minutes later, and at another point of the pool, add the chlorine: 560 mL of liquid chlorine.",
+        "Instead of the liquid chlorine: 160 g of dichlor granules, dissolved in a bucket of water first.",
+        "Afterwards, to keep it up: 4 trichlor tablets in the floater.",
+        "With the pump running, spread it around the edge of the pool or pour it in front of the returns.",
+        "Never mix chlorine and acid: leave at least 30 minutes between them and add them at different points.",
+        "Nobody in the water until Safe to swim says so.",
+        "Log what you added with the action poolwise.log_manual_dose: this notice closes then, or when the reading is back in its range.",
+      ],
+  suggestions: [],
+};
 const CARE_STATES = {
   safe_to_swim: [careIssues ? "off" : "on", { reasons: careIssues ? ["recent_dose", "ph_out_of_range"] : [], wait_minutes: 30 }],
   safety_stop: ["off", { reason: null, stopped_by: "solarsplit" }],
@@ -287,7 +319,7 @@ const CARE_STATES = {
   filter_hours: [careIssues ? "44" : "12", { unit_of_measurement: "h" }],
   pump_power_deviation: [careIssues ? "-11" : "-1", { unit_of_measurement: "%" }],
   tablets: [careIssues ? "2" : "0", { product_type: "trichlor", days_left: careIssues ? 3.5 : null }],
-  manual_suggestion: [careIssues ? "granular" : "none", {
+  manual_suggestion: [careByHand ? "acid_then_chlorine" : careIssues ? "granular" : "none", careByHand ? BY_HAND : {
     suggestions: careIssues
       ? [{
           kind: "granular", reason: "orp_low", product_type: "dichlor", amount: 120, unit: "g",
@@ -320,6 +352,28 @@ const patch = (key, state, attributes = {}) => {
   entity.state = state;
   entity.attributes = { ...entity.attributes, ...attributes };
 };
+if (careByHand) {
+  // The water the suggestion is for: hardly any chlorine and a high pH.
+  states[SOURCES.ph].state = "8.31";
+  states[SOURCES.orp].state = "289";
+  patch("ph", "8.31");
+  patch("orp", "289");
+  patch("acid_status", "blocked");
+  patch("acid_blocked", "on");
+  patch("chlorine_status", "off");
+  patch("safe_to_swim", "off", { reasons: ["ph_out_of_range", "orp_out_of_range"] });
+  patch(
+    "explanation",
+    spanish
+      ? "El agua necesita cloro y PoolWise no lo va a dosificar: añade 560 mL de cloro líquido a mano, después de bajar el pH."
+      : "The pool needs chlorine and PoolWise will not dose it: add 560 mL of liquid chlorine by hand, after lowering the pH.",
+    {
+      text: spanish
+        ? "El agua necesita cloro y PoolWise no lo va a dosificar: añade 560 mL de cloro líquido a mano, después de bajar el pH."
+        : "The pool needs chlorine and PoolWise will not dose it: add 560 mL of liquid chlorine by hand, after lowering the pH.",
+    },
+  );
+}
 if (flow !== "on") {
   const stopped = flow !== "waiting";
   // The raw probes read on, whatever the pump does.

@@ -207,29 +207,52 @@ this pool, as its label says.
 
 `sensor.poolwise_chlorine_suggested_dose` says how much chlorine product
 takes the free chlorine of the pool to its target, in mL (grams for a dry
-product). It needs the volume of the pool and a recent free chlorine figure:
-a reference reading entered with `number.poolwise_reference_free_chlorine`
-or `poolwise.reference_reading`, not older than the configured age, or a
-free chlorine probe when one is configured. The ORP alone does not tell it.
-Without one it is unknown and the attribute `reason` says what is missing
-(`no_volume`, `no_free_chlorine`).
+product). It needs the volume of the pool and a free chlorine figure. The
+figure is, in this order:
 
-It only informs, like the acid one. Its attributes give what it was worked
-out from (`free_chlorine`, when and where it was measured,
-`free_chlorine_target`, `volume_m3`, the product and its concentration),
-`add_now` (half of it) and `warnings` (`ph_high` when the pH is above the
-limit for chlorine, `aged_product` for an old bottle).
+1. A reference reading entered with `poolwise.log_water_test`,
+   `number.poolwise_reference_free_chlorine` or `poolwise.reference_reading`,
+   not older than the configured age (24 h), or a free chlorine probe when
+   one is configured.
+2. An estimate from the ORP and the pH. An ORP probe answers to the
+   hypochlorous acid, the share of the free chlorine that the pH leaves
+   active, so the same ORP stands for more chlorine at a high pH. The default
+   table is a cautious one (about 1 ppm at 650 mV and pH 7.5, 0.4 ppm at
+   600 mV); every free chlorine test you log while the probes read moves it
+   to what your pool does, stabiliser included, and after three tests the
+   learned curve is used. The attribute `free_chlorine_source` says which
+   one it was (`reference`, `probe`, `orp_learned`, `orp_default`).
+3. Nothing at all (`orp_very_low`) with the ORP under *No chlorine below*
+   (450 mV).
+
+The target is the *Free chlorine target* (2 ppm), or the minimum the
+stabiliser asks for when that is higher. Without the volume of the pool, or
+with neither a test nor an ORP reading, the sensor is unknown and the
+attribute `reason` says what is missing (`no_volume`, `no_free_chlorine`).
+
+It only informs, like the acid one: the *Dose suggested* button of the
+chlorine still goes by the response the loop has learned. Its attributes
+give what it was worked out from (`free_chlorine`, whether it is an estimate,
+when and where it was measured, `free_chlorine_target`, `rise_ppm`,
+`active_chlorine_g`, `volume_m3`, the product and its concentration), the
+same amount as granules and the tablets that keep it up (`granular_g`,
+`tablets`), the pH and whether it has to come down first (`ph`, `ph_first`),
+whether PoolWise is going to dose it by itself (`dosed_by_poolwise`,
+`unavailable_reason`), the `steps` of the suggestion by hand when there is
+one, `add_now` (half of it) and `warnings` (`ph_high` when the pH is above
+the limit for chlorine, `aged_product` for an old bottle).
 
 | Option (section) | Default | Meaning |
 | --- | --- | --- |
 | Chlorine product (Products and bottles) | Liquid sodium hypochlorite | Or a dry one dosed by hand in grams: calcium hypochlorite, trichlor, dichlor |
 | Available chlorine (Products and bottles) | 13 % / 65 % / 90 % / 56 % | % of available chlorine, from the label |
 | Density of the chlorine product (Products and bottles) | 1.20 g/mL | For sodium hypochlorite at 13 % |
-| Free chlorine target (Dose ratio and learning) | 1.5 ppm | What the suggested dose aims for |
+| Free chlorine target (Dose ratio and learning) | 2 ppm | What the suggested dose aims for; the minimum for the stabiliser when that is higher |
+| No chlorine below (Chlorine added by hand) | 450 mV | ORP under which the water is taken to have no free chlorine |
 | Longest age of a free chlorine reading (Dose ratio and learning) | 24 h | An older reference reading is not used |
 
-**Example.** 43 m³ from 0.5 to 1.5 ppm with sodium hypochlorite at 13 %
-(1.20 g/mL): 43 g of chlorine, **0.28 L** of product.
+**Example.** 43.7 m³ from 0 to 2 ppm with sodium hypochlorite at 13 %
+(1.20 g/mL): 87.4 g of chlorine, **560 mL** of product.
 
 **Ageing.** Sodium hypochlorite loses strength in the bottle. If you give the
 date of manufacture with a new bottle (`poolwise.new_bottle`, field
@@ -1276,6 +1299,69 @@ notice says "air in the line or an empty bottle". `button.poolwise_<product>_res
 clears it. With the *empty weight* of the bottle set, what is left in it
 comes from the scale. Without a scale everything works as before.
 
+### A dosing pump out of service
+
+`switch.poolwise_acid_out_of_service` and
+`switch.poolwise_chlorine_out_of_service` (off by default) set a dosing pump
+aside while it is repaired, a tube that draws air for example. While one is
+on, PoolWise never doses that product by itself, whatever its mode says, and
+what it would have dosed is suggested by hand. The mode chosen is kept and
+comes back when the switch is turned off; the setting survives a restart. A
+dose asked for by hand (the *Dose* button or `poolwise.dose`) still goes
+through, which is what priming the pump needs.
+
+A pump also counts as not available, with the switch off, when its product
+is blocked (two doses in a row with no effect, for one), when the scale did
+not confirm its last dose, when its bottle is empty, when its mode is *off*
+or *shadow*, or when the limit of the day is already used up. The attributes
+`available` and `unavailable_reason` of `sensor.poolwise_acid_status` and
+`sensor.poolwise_chlorine_status` say which.
+
+### Chlorine by hand whenever the pool needs it
+
+Whenever the water needs chlorine and PoolWise is not going to dose it by
+itself, `sensor.poolwise_manual_suggestion` says how much to add by hand:
+
+- **The water needs chlorine** when the ORP is under the low edge of its
+  range, or when the free chlorine of the last water test is under the
+  recommended minimum.
+- **PoolWise will not dose it** when the chlorine pump is not available (see
+  [above](#a-dosing-pump-out-of-service)) or there is none.
+- **How much**: the free chlorine target (2 ppm, or the minimum for the
+  stabiliser) less the free chlorine now, times the volume of the pool; see
+  [Suggested chlorine dose](#suggested-chlorine-dose) for where the free
+  chlorine comes from. It is given three ways, each with the product you
+  configured: liquid chlorine in mL (the product of the bottle, with its
+  concentration and density), granules in grams, and tablets for the floater
+  to keep it up afterwards. Granules and tablets that are stabilised are left
+  out above the cyanuric acid limit.
+- **A high pH comes first.** With the pH above its range the chlorine does
+  little and the ORP reads low, so the steps start with the pH: the acid dose
+  of `sensor.poolwise_acid_suggested_dose` by hand when the acid pump is not
+  available either, or a note that PoolWise is lowering it. The amount of
+  chlorine is given all the same.
+- **How to add it**: with the pump running, spread around the edge of the
+  pool or in front of the returns; never mixed with the acid (at least
+  30 minutes apart and at different points); nobody in the water until *Safe
+  to swim* says so.
+
+The state of the sensor is `liquid`, `granular`, `tablets`, `acid` or
+`acid_then_chlorine`; its attributes hold the `suggestions` (product,
+amount, unit, reason and steps of each), the `steps` in order, the `amount`
+and `unit` of the main one and since when it stands. The notice goes to the
+configured notify action once per incident (*Add 560 mL of liquid
+chlorine…*), with a reminder every 12 hours while nothing changes. It closes
+when you log the dose with `poolwise.log_manual_dose` (`product: chlorine`
+with `volume` in mL, `granular` or `tablets`) or when the ORP is back in its
+range; after a logged dose nothing is suggested for 4 hours, the time it
+takes to mix. The card shows the amount and the steps:
+
+![Chlorine by hand on the status card](docs/images/card-by-hand.png)
+
+An acid pump that failed (out of service, blocked, unconfirmed or with an
+empty bottle) with the pH above its range gets the same treatment for the
+acid alone.
+
 ### Chlorine added by hand
 
 For pools with tablets in a floater or a skimmer, or granules at hand:
@@ -1285,16 +1371,14 @@ For pools with tablets in a floater or a skimmer, or granules at hand:
   `sensor.poolwise_tablets` shows the tablets in the floater and the days
   they have left; a notice comes a day before they run out, and
   `button.poolwise_tablets_removed` empties it.
-- `sensor.poolwise_manual_suggestion` says what to add, with the amount:
-  tablets when the liquid chlorine does not keep up (the daily limit
-  reached, the bottle low or blocked, a heat wave, several days away), and
-  granules when the ORP is under *Suggest granules below* (600 mV) and the
-  chlorine pump cannot be counted on. For a 43 m³ pool, 1.5 ppm of free
-  chlorine is 120 g of dichlor at 56 %.
+- Tablets are also suggested as a slow supply when the liquid chlorine does
+  not keep up (the daily limit reached, the bottle low or blocked, a heat
+  wave, several days away), and granules for a shock in a pool with no
+  chlorine pump.
 - Trichlor and dichlor add stabiliser: the model counts it (about 0.6 and
   0.9 ppm of cyanuric acid per ppm of chlorine), calcium hypochlorite adds
-  hardness, and above the cyanuric acid limit no stabilised chlorine is
-  suggested (liquid chlorine or calcium hypochlorite instead).
+  hardness, and above the cyanuric acid limit no stabilised granules or
+  tablets are suggested.
 - The days with chlorine added by hand are left out of the learned chlorine
   demand.
 
@@ -1501,7 +1585,8 @@ translated.
 | `sensor.poolwise_filter_state`, `_filter_hours`, `_filter_days_since_cleaning`, `binary_sensor.poolwise_filter_needs_cleaning`, `button.poolwise_filter_cleaned` | The filter |
 | `sensor.poolwise_pump_power_normalised`, `_pump_power_baseline`, `_pump_power_deviation` | Power of the pump against a clean filter (with a pump power sensor) |
 | `binary_sensor.poolwise_safety_stop`, `button.poolwise_acknowledge_safety_stop` | The pump was stopped because it moved no water |
-| `sensor.poolwise_tablets`, `button.poolwise_tablets_removed`, `sensor.poolwise_manual_suggestion` | Chlorine added by hand |
+| `sensor.poolwise_tablets`, `button.poolwise_tablets_removed`, `sensor.poolwise_manual_suggestion` | Chlorine added by hand, and what to add by hand now with its steps |
+| `switch.poolwise_acid_out_of_service`, `switch.poolwise_chlorine_out_of_service` | A dosing pump set aside: nothing is dosed by it and its product is suggested by hand |
 | `sensor.poolwise_acid_best_time`, `sensor.poolwise_chlorine_best_time` | Part of the day when the doses of each product work best, learned from the doses checked (diagnostic) |
 
 The pool is one device; each probe and each bottle is a device of its own

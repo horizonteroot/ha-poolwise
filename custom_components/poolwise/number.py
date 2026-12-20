@@ -12,7 +12,6 @@ from homeassistant.components.number import (
     NumberMode,
 )
 from homeassistant.const import (
-    CONCENTRATION_PARTS_PER_MILLION,
     EntityCategory,
     UnitOfElectricPotential,
     UnitOfTime,
@@ -20,7 +19,12 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SETTING_BOOST_DURATION, SETTING_FORCED_DAYS, SETTING_FORCED_HOURS
+from .const import (
+    PARTS_PER_MILLION,
+    SETTING_BOOST_DURATION,
+    SETTING_FORCED_DAYS,
+    SETTING_FORCED_HOURS,
+)
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, DEVICE_ORP_PROBE, DEVICE_PH_PROBE, PoolWiseEntity
 
@@ -120,7 +124,7 @@ REFERENCES: tuple[PoolWiseReferenceDescription, ...] = (
     PoolWiseReferenceDescription(
         key="reference_total_alkalinity",
         reference="total_alkalinity",
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=PARTS_PER_MILLION,
         native_min_value=0,
         native_max_value=500,
         native_step=1,
@@ -130,7 +134,7 @@ REFERENCES: tuple[PoolWiseReferenceDescription, ...] = (
     PoolWiseReferenceDescription(
         key="reference_cyanuric_acid",
         reference="cyanuric_acid",
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=PARTS_PER_MILLION,
         native_min_value=0,
         native_max_value=300,
         native_step=1,
@@ -141,7 +145,7 @@ REFERENCES: tuple[PoolWiseReferenceDescription, ...] = (
         key="reference_free_chlorine",
         reference="free_chlorine",
         device=DEVICE_ORP_PROBE,
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=PARTS_PER_MILLION,
         native_min_value=0,
         native_max_value=20,
         native_step=0.05,
@@ -151,7 +155,7 @@ REFERENCES: tuple[PoolWiseReferenceDescription, ...] = (
     PoolWiseReferenceDescription(
         key="reference_calcium_hardness",
         reference="calcium_hardness",
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=PARTS_PER_MILLION,
         native_min_value=0,
         native_max_value=1500,
         native_step=1,
@@ -161,7 +165,7 @@ REFERENCES: tuple[PoolWiseReferenceDescription, ...] = (
     PoolWiseReferenceDescription(
         key="reference_tds",
         reference="tds",
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=PARTS_PER_MILLION,
         native_min_value=0,
         native_max_value=10000,
         native_step=10,

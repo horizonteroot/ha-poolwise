@@ -312,8 +312,8 @@ dose = (target − free chlorine) (ppm) × volume (m³) / grams of chlorine per 
 
 The percentage is taken as available chlorine by weight, as European labels
 give it. Sodium hypochlorite at 13 % and 1.20 g/mL holds 0.156 g/mL: taking
-43 m³ from 0.5 to 1.5 ppm needs 43 g, **276 mL** (the sensor rounds to
-10 mL: 280).
+43 m³ from 0.5 to 2 ppm needs 64.5 g, **413 mL** (the sensor rounds to
+10 mL: 410).
 
 | Product | Typical available chlorine | Density |
 | --- | --- | --- |

@@ -719,7 +719,7 @@
           "tablet_days": "Pastillas: días en disolverse",
           "granular_type": "Granulado: producto",
           "granular_concentration": "Granulado: cloro activo",
-          "granular_orp": "Sugerir granulado por debajo de"
+          "zero_chlorine_orp": "Sin cloro por debajo de"
         },
         "data_description": {
           "tablet_type": "Tricloro o dicloro.",
@@ -728,7 +728,7 @@
           "tablet_days": "Cuánto dura una pastilla en tu flotador o skimmer. Por defecto 7 días.",
           "granular_type": "Dicloro o hipoclorito cálcico.",
           "granular_concentration": "De la etiqueta. Vacío: el valor típico del producto (dicloro 56 %, hipoclorito cálcico 65 %).",
-          "granular_orp": "ORP por debajo del cual PoolWise sugiere granulado cuando no se puede contar con la bomba de cloro. Por defecto 600 mV."
+          "zero_chlorine_orp": "ORP por debajo del cual se supone que el agua no tiene nada de cloro libre al calcular cuánto cloro añadir a mano. Por encima, y sin un análisis reciente del cloro libre, se estima con el ORP y el pH. Por defecto 450 mV."
         }
       },
       "verify_probe": {
@@ -1315,6 +1315,26 @@
           },
           "remaining_today": {
             "name": "Restante hoy"
+          },
+          "out_of_service": {
+            "name": "Fuera de servicio"
+          },
+          "available": {
+            "name": "Lo dosifica PoolWise"
+          },
+          "unavailable_reason": {
+            "name": "No se dosifica por",
+            "state": {
+              "no_pump": "Sin peristáltica",
+              "out_of_service": "Fuera de servicio",
+              "management_off": "Gestión automática apagada",
+              "off": "Modo apagado",
+              "shadow": "Modo sombra",
+              "blocked": "Bloqueada",
+              "unconfirmed": "Dosis sin confirmar",
+              "bottle": "Garrafa vacía",
+              "daily_limit": "Tope diario alcanzado"
+            }
           }
         }
       },
@@ -1397,6 +1417,26 @@
           },
           "remaining_today": {
             "name": "Restante hoy"
+          },
+          "out_of_service": {
+            "name": "Fuera de servicio"
+          },
+          "available": {
+            "name": "Lo dosifica PoolWise"
+          },
+          "unavailable_reason": {
+            "name": "No se dosifica por",
+            "state": {
+              "no_pump": "Sin peristáltica",
+              "out_of_service": "Fuera de servicio",
+              "management_off": "Gestión automática apagada",
+              "off": "Modo apagado",
+              "shadow": "Modo sombra",
+              "blocked": "Bloqueada",
+              "unconfirmed": "Dosis sin confirmar",
+              "bottle": "Garrafa vacía",
+              "daily_limit": "Tope diario alcanzado"
+            }
           }
         }
       },
@@ -2321,7 +2361,7 @@
             "name": "Motivo",
             "state": {
               "no_volume": "No se conoce el volumen",
-              "no_free_chlorine": "Sin medida reciente de cloro libre"
+              "no_free_chlorine": "Sin análisis de cloro libre ni lectura de ORP"
             }
           },
           "unit": {
@@ -2342,8 +2382,11 @@
           "free_chlorine_source": {
             "name": "Origen del cloro libre",
             "state": {
-              "reference": "Medida de referencia",
-              "probe": "Sonda de cloro"
+              "reference": "Kit de análisis",
+              "probe": "Sonda de cloro",
+              "orp_learned": "Estimado por el ORP (curva aprendida)",
+              "orp_default": "Estimado por el ORP (tabla por defecto)",
+              "orp_very_low": "Se supone nulo: ORP muy bajo"
             }
           },
           "volume_m3": {
@@ -2376,6 +2419,62 @@
           },
           "safety_note": {
             "name": "Nota de seguridad"
+          },
+          "free_chlorine_estimated": {
+            "name": "El cloro libre es una estimación"
+          },
+          "free_chlorine_minimum": {
+            "name": "Cloro libre mínimo recomendado"
+          },
+          "rise_ppm": {
+            "name": "Subida necesaria"
+          },
+          "active_chlorine_g": {
+            "name": "Cloro activo necesario"
+          },
+          "granular_g": {
+            "name": "Equivalente en granulado"
+          },
+          "granular_type": {
+            "name": "Granulado"
+          },
+          "tablets": {
+            "name": "Pastillas de mantenimiento"
+          },
+          "tablet_type": {
+            "name": "Pastillas"
+          },
+          "orp": {
+            "name": "ORP"
+          },
+          "ph": {
+            "name": "pH"
+          },
+          "ph_first": {
+            "name": "Bajar antes el pH"
+          },
+          "needed": {
+            "name": "El agua necesita cloro"
+          },
+          "dosed_by_poolwise": {
+            "name": "Lo dosifica PoolWise"
+          },
+          "unavailable_reason": {
+            "name": "No se dosifica por",
+            "state": {
+              "no_pump": "Sin peristáltica",
+              "out_of_service": "Fuera de servicio",
+              "management_off": "Gestión automática apagada",
+              "off": "Modo apagado",
+              "shadow": "Modo sombra",
+              "blocked": "Bloqueada",
+              "unconfirmed": "Dosis sin confirmar",
+              "bottle": "Garrafa vacía",
+              "daily_limit": "Tope diario alcanzado"
+            }
+          },
+          "steps": {
+            "name": "Pasos"
           }
         }
       },
@@ -2580,11 +2679,31 @@
           "none": "Ninguna",
           "tablets": "Pastillas",
           "granular": "Granulado",
-          "liquid": "Sin cloro estabilizado"
+          "liquid": "Cloro líquido",
+          "acid": "Ácido",
+          "acid_then_chlorine": "Ácido y después cloro"
         },
         "state_attributes": {
           "suggestions": {
             "name": "Sugerencias"
+          },
+          "headline": {
+            "name": "Resumen"
+          },
+          "amount": {
+            "name": "Cantidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "steps": {
+            "name": "Pasos"
+          },
+          "since": {
+            "name": "Desde"
+          },
+          "notified_at": {
+            "name": "Último aviso"
           }
         }
       },
@@ -3014,6 +3133,12 @@
       },
       "manual_quality_extras": {
         "name": "Permitir extras por calidad en manual"
+      },
+      "acid_out_of_service": {
+        "name": "Peristáltica de ácido fuera de servicio"
+      },
+      "chlorine_out_of_service": {
+        "name": "Peristáltica de cloro fuera de servicio"
       }
     }
   },

@@ -662,7 +662,7 @@ async def test_chlorine_learns_ppm_per_ml_from_free_chlorine_readings(
     await hass.async_block_till_done()
     suggested = _sensor(hass, "chlorine_suggested_dose")
     assert suggested.attributes["ratio"] == "learned"
-    assert float(suggested.state) == pytest.approx(276 / 0.8, rel=0.05)
+    assert float(suggested.state) == pytest.approx(413 / 0.8, rel=0.05)
 
     # It can be accepted like the one of the acid.
     press = {"entity_id": "button.poolwise_chlorine_accept_ratio"}

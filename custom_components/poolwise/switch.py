@@ -11,6 +11,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    SETTING_ACID_OUT_OF_SERVICE,
+    SETTING_CHLORINE_OUT_OF_SERVICE,
     SETTING_MANAGEMENT,
     SETTING_MANUAL_QUALITY_EXTRAS,
     SETTING_SHOCK_AUTO,
@@ -39,6 +41,18 @@ SWITCHES: tuple[PoolWiseSwitchDescription, ...] = (
     PoolWiseSwitchDescription(
         key="manual_quality_extras",
         setting=SETTING_MANUAL_QUALITY_EXTRAS,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    # A dosing pump set aside while it is repaired: nothing is dosed by it
+    # and what it would have dosed is suggested by hand.
+    PoolWiseSwitchDescription(
+        key="acid_out_of_service",
+        setting=SETTING_ACID_OUT_OF_SERVICE,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    PoolWiseSwitchDescription(
+        key="chlorine_out_of_service",
+        setting=SETTING_CHLORINE_OUT_OF_SERVICE,
         entity_category=EntityCategory.CONFIG,
     ),
 )

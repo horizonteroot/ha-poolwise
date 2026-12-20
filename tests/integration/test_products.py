@@ -160,21 +160,25 @@ async def test_suggested_chlorine_dose_from_a_reference_reading(
     await setup_entry(hass, _entry({CONF_POOL_VOLUME: 43.0}))
     await run(hass, freezer, 20, ph=7.4, orp=640)
 
-    # The ORP alone does not tell the free chlorine.
+    # With no test of the free chlorine it is estimated from the ORP.
     sensor = _sensor(hass, "chlorine_suggested_dose")
-    assert sensor.state == "unknown"
-    assert sensor.attributes["reason"] == "no_free_chlorine"
-    assert sensor.attributes["free_chlorine_target"] == 1.5
+    assert float(sensor.state) > 0
+    assert sensor.attributes["reason"] is None
+    assert sensor.attributes["free_chlorine_source"] == "orp_default"
+    assert sensor.attributes["free_chlorine_estimated"] is True
+    assert sensor.attributes["free_chlorine_target"] == 2.0
 
     await hass.services.async_call(
         DOMAIN, "reference_reading", {"free_chlorine": 0.5}, blocking=True
     )
     await hass.async_block_till_done()
     sensor = _sensor(hass, "chlorine_suggested_dose")
-    # 276 mL of hypochlorite at 13 % take 43 m3 from 0.5 to 1.5 ppm.
-    assert float(sensor.state) == 280
+    # 413 mL of hypochlorite at 13 % take 43 m3 from 0.5 to 2 ppm.
+    assert float(sensor.state) == 410
     assert sensor.attributes["unit_of_measurement"] == "mL"
-    assert sensor.attributes["add_now"] == 140
+    assert sensor.attributes["add_now"] == 200
+    assert sensor.attributes["active_chlorine_g"] == 64.5
+    assert sensor.attributes["free_chlorine_estimated"] is False
     assert sensor.attributes["free_chlorine"] == 0.5
     assert sensor.attributes["free_chlorine_source"] == "reference"
     assert sensor.attributes["concentration"] == 13.0
@@ -185,8 +189,7 @@ async def test_suggested_chlorine_dose_from_a_reference_reading(
     # A reading from yesterday is no longer the free chlorine of the pool.
     await run(hass, freezer, 60 * 25, ph=7.4, orp=640)
     sensor = _sensor(hass, "chlorine_suggested_dose")
-    assert sensor.state == "unknown"
-    assert sensor.attributes["reason"] == "no_free_chlorine"
+    assert sensor.attributes["free_chlorine_source"] == "orp_default"
 
 
 async def test_suggested_chlorine_dose_needs_the_volume(hass: HomeAssistant) -> None:
@@ -236,7 +239,7 @@ async def test_an_old_bottle_of_hypochlorite_needs_a_larger_dose(
     assert sensor.attributes["manufactured_on"] == made.isoformat()
     assert sensor.attributes["concentration"] == 13.0
     assert sensor.attributes["concentration_now"] == pytest.approx(9.6, abs=0.2)
-    assert float(sensor.state) == pytest.approx(276 * 13 / 9.6, abs=15)
+    assert float(sensor.state) == pytest.approx(413 * 13 / 9.6, abs=15)
     assert sensor.attributes["warnings"] == ["aged_product"]
     bottle = _sensor(hass, "chlorine_remaining")
     assert bottle.attributes["concentration_now"] == pytest.approx(9.6, abs=0.2)
@@ -246,7 +249,7 @@ async def test_an_old_bottle_of_hypochlorite_needs_a_larger_dose(
         DOMAIN, "new_bottle", {"product": "chlorine"}, blocking=True
     )
     await hass.async_block_till_done()
-    assert float(_sensor(hass, "chlorine_suggested_dose").state) == 280
+    assert float(_sensor(hass, "chlorine_suggested_dose").state) == 410
 
 
 # --- the commercial pH reducer -------------------------------------------------

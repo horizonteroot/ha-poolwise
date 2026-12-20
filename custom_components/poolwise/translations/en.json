@@ -719,7 +719,7 @@
           "tablet_days": "Tablets: days to dissolve",
           "granular_type": "Granules: product",
           "granular_concentration": "Granules: available chlorine",
-          "granular_orp": "Suggest granules below"
+          "zero_chlorine_orp": "No chlorine below"
         },
         "data_description": {
           "tablet_type": "Trichlor or dichlor.",
@@ -728,7 +728,7 @@
           "tablet_days": "How long a tablet lasts in your floater or skimmer. Default 7 days.",
           "granular_type": "Dichlor or calcium hypochlorite.",
           "granular_concentration": "From the label. Empty: the typical value of the product (dichlor 56 %, calcium hypochlorite 65 %).",
-          "granular_orp": "ORP below which PoolWise suggests granules when the chlorine pump cannot be counted on. Default 600 mV."
+          "zero_chlorine_orp": "ORP below which the water is taken to have no free chlorine at all when PoolWise works out how much chlorine to add by hand. Above it, and with no recent test of the free chlorine, it is estimated from the ORP and the pH. Default 450 mV."
         }
       },
       "verify_probe": {
@@ -1315,6 +1315,26 @@
           },
           "remaining_today": {
             "name": "Remaining today"
+          },
+          "out_of_service": {
+            "name": "Out of service"
+          },
+          "available": {
+            "name": "Dosed by PoolWise"
+          },
+          "unavailable_reason": {
+            "name": "Not dosed because",
+            "state": {
+              "no_pump": "No dosing pump",
+              "out_of_service": "Out of service",
+              "management_off": "Automatic management off",
+              "off": "Mode off",
+              "shadow": "Shadow mode",
+              "blocked": "Blocked",
+              "unconfirmed": "Dose not confirmed by the scale",
+              "bottle": "Empty bottle",
+              "daily_limit": "Daily limit reached"
+            }
           }
         }
       },
@@ -1397,6 +1417,26 @@
           },
           "remaining_today": {
             "name": "Remaining today"
+          },
+          "out_of_service": {
+            "name": "Out of service"
+          },
+          "available": {
+            "name": "Dosed by PoolWise"
+          },
+          "unavailable_reason": {
+            "name": "Not dosed because",
+            "state": {
+              "no_pump": "No dosing pump",
+              "out_of_service": "Out of service",
+              "management_off": "Automatic management off",
+              "off": "Mode off",
+              "shadow": "Shadow mode",
+              "blocked": "Blocked",
+              "unconfirmed": "Dose not confirmed by the scale",
+              "bottle": "Empty bottle",
+              "daily_limit": "Daily limit reached"
+            }
           }
         }
       },
@@ -2321,7 +2361,7 @@
             "name": "Reason",
             "state": {
               "no_volume": "The pool volume is not known",
-              "no_free_chlorine": "No recent free chlorine reading"
+              "no_free_chlorine": "Neither a free chlorine test nor an ORP reading"
             }
           },
           "unit": {
@@ -2342,8 +2382,11 @@
           "free_chlorine_source": {
             "name": "Source of the free chlorine",
             "state": {
-              "reference": "Reference reading",
-              "probe": "Chlorine probe"
+              "reference": "Test kit",
+              "probe": "Chlorine probe",
+              "orp_learned": "Estimated from the ORP (learned curve)",
+              "orp_default": "Estimated from the ORP (default table)",
+              "orp_very_low": "Taken as none: very low ORP"
             }
           },
           "volume_m3": {
@@ -2376,6 +2419,62 @@
           },
           "safety_note": {
             "name": "Safety note"
+          },
+          "free_chlorine_estimated": {
+            "name": "Free chlorine is an estimate"
+          },
+          "free_chlorine_minimum": {
+            "name": "Recommended minimum free chlorine"
+          },
+          "rise_ppm": {
+            "name": "Rise wanted"
+          },
+          "active_chlorine_g": {
+            "name": "Available chlorine needed"
+          },
+          "granular_g": {
+            "name": "The same in granules"
+          },
+          "granular_type": {
+            "name": "Granules"
+          },
+          "tablets": {
+            "name": "Tablets to keep it up"
+          },
+          "tablet_type": {
+            "name": "Tablets"
+          },
+          "orp": {
+            "name": "ORP"
+          },
+          "ph": {
+            "name": "pH"
+          },
+          "ph_first": {
+            "name": "Lower the pH first"
+          },
+          "needed": {
+            "name": "The pool needs chlorine"
+          },
+          "dosed_by_poolwise": {
+            "name": "Dosed by PoolWise"
+          },
+          "unavailable_reason": {
+            "name": "Not dosed because",
+            "state": {
+              "no_pump": "No dosing pump",
+              "out_of_service": "Out of service",
+              "management_off": "Automatic management off",
+              "off": "Mode off",
+              "shadow": "Shadow mode",
+              "blocked": "Blocked",
+              "unconfirmed": "Dose not confirmed by the scale",
+              "bottle": "Empty bottle",
+              "daily_limit": "Daily limit reached"
+            }
+          },
+          "steps": {
+            "name": "Steps"
           }
         }
       },
@@ -2580,11 +2679,31 @@
           "none": "None",
           "tablets": "Tablets",
           "granular": "Granules",
-          "liquid": "No stabilised chlorine"
+          "liquid": "Liquid chlorine",
+          "acid": "Acid",
+          "acid_then_chlorine": "Acid, then chlorine"
         },
         "state_attributes": {
           "suggestions": {
             "name": "Suggestions"
+          },
+          "headline": {
+            "name": "Summary"
+          },
+          "amount": {
+            "name": "Amount"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "steps": {
+            "name": "Steps"
+          },
+          "since": {
+            "name": "Since"
+          },
+          "notified_at": {
+            "name": "Last notice"
           }
         }
       },
@@ -3014,6 +3133,12 @@
       },
       "manual_quality_extras": {
         "name": "Allow quality extras in manual"
+      },
+      "acid_out_of_service": {
+        "name": "Acid pump out of service"
+      },
+      "chlorine_out_of_service": {
+        "name": "Chlorine pump out of service"
       }
     }
   },

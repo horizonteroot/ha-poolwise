@@ -50,7 +50,7 @@ AMOUNT_ML = "ml"
 AMOUNT_UNITS = [AMOUNT_ML, UNIT_L, UNIT_KG]
 
 DEFAULT_CAPACITY = 23.0  # the usual carboy, in kg
-DEFAULT_FREE_CHLORINE_TARGET = 1.5  # ppm
+DEFAULT_FREE_CHLORINE_TARGET = 2.0  # ppm
 
 # Typical values by type of product. ``concentration`` is % by weight (of
 # acid, or of available chlorine); ``density`` is g/mL, None for a dry

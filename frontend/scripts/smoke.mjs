@@ -545,6 +545,13 @@ async function main() {
   summary = await load("view=status&dose=none&care=issues&lang=es");
   status = card(summary, "poolwise-card");
   check("in Spanish", clean(summary) && status.care.some((text) => /petición rechazada \(boost\): el agua caliente va primero ahora mismo/.test(text)) && /Mejor no bañarse/.test(status.care[0]), status.care);
+  summary = await load("view=status&dose=none&care=byhand");
+  status = card(summary, "poolwise-card");
+  check("by hand: the amount stands out", clean(summary) && status.byHand.length === 1 && /By hand\s*560 mL\s*of liquid chlorine, after lowering the pH/.test(status.byHand[0]), status.byHand);
+  check("by hand: the steps in order, the pH first", status.byHandSteps.length === 8 && /^First lower the pH/.test(status.byHandSteps[0]) && /560 mL of liquid chlorine/.test(status.byHandSteps[1]) && status.byHandSteps.some((text) => /Never mix chlorine and acid/.test(text)), status.byHandSteps);
+  summary = await load("view=status&dose=none&care=byhand&lang=es");
+  status = card(summary, "poolwise-card");
+  check("by hand, in Spanish", clean(summary) && /A mano\s*560 mL\s*de cloro líquido, después de bajar el pH/.test(status.byHand[0]) && /^Primero baja el pH/.test(status.byHandSteps[0]), status.byHand);
   summary = await load("view=status&dose=none&care=none");
   status = card(summary, "poolwise-card");
   check("older integration: no block", clean(summary) && status.care.length === 0, status.care);

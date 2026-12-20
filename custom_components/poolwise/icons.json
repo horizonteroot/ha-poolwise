@@ -445,6 +445,18 @@
       },
       "manual_quality_extras": {
         "default": "mdi:water-plus-outline"
+      },
+      "acid_out_of_service": {
+        "default": "mdi:wrench-outline",
+        "state": {
+          "on": "mdi:wrench-clock"
+        }
+      },
+      "chlorine_out_of_service": {
+        "default": "mdi:wrench-outline",
+        "state": {
+          "on": "mdi:wrench-clock"
+        }
       }
     }
   },

@@ -1046,7 +1046,187 @@ _TEXTS_0_8_1: tuple[tuple[str, str, str], ...] = (
     ("summary_reason_turnover", "one full turnover", "una renovación completa"),
     ("summary_reason_rain", "more after the heavy rain", "más por la lluvia fuerte"),
 )
-for _key, _english, _spanish in (*_TEXTS_0_8, *_TEXTS_0_8_1):
+_TEXTS_0_8_2: tuple[tuple[str, str, str], ...] = (
+    (
+        "byhand_why_no_pump",
+        "PoolWise has no {product} pump to dose with",
+        "PoolWise no tiene peristáltica de {product} con la que dosificar",
+    ),
+    (
+        "byhand_why_out_of_service",
+        "the {product} pump is out of service",
+        "la peristáltica de {product} está fuera de servicio",
+    ),
+    (
+        "byhand_why_management_off",
+        "the automatic management is off",
+        "la gestión automática está apagada",
+    ),
+    (
+        "byhand_why_off",
+        "the {product} is not dosed automatically (mode off)",
+        "el {product} no se dosifica en automático (modo apagado)",
+    ),
+    (
+        "byhand_why_shadow",
+        "the {product} is in shadow mode, so PoolWise does not dose it",
+        "el {product} está en modo sombra y PoolWise no lo dosifica",
+    ),
+    (
+        "byhand_why_blocked",
+        "the {product} pump is blocked",
+        "la peristáltica de {product} está bloqueada",
+    ),
+    (
+        "byhand_why_unconfirmed",
+        "the scale did not confirm the last {product} dose",
+        "la báscula no confirmó la última dosis de {product}",
+    ),
+    (
+        "byhand_why_bottle",
+        "the {product} bottle is empty",
+        "la garrafa de {product} está vacía",
+    ),
+    (
+        "byhand_why_daily_limit",
+        "the {product} PoolWise may dose today is already used up",
+        "ya se ha gastado el {product} que PoolWise puede dosificar hoy",
+    ),
+    ("byhand_source_reference", "from the test kit", "del kit de análisis"),
+    ("byhand_source_probe", "from the chlorine probe", "de la sonda de cloro"),
+    (
+        "byhand_source_orp_learned",
+        "estimated from the ORP and the pH with the curve learned for this pool",
+        "estimado por el ORP y el pH con la curva aprendida de esta piscina",
+    ),
+    (
+        "byhand_source_orp_default",
+        "estimated from the ORP and the pH with a cautious default table; a test "
+        "kit gives the real figure",
+        "estimado por el ORP y el pH con una tabla por defecto conservadora; un "
+        "kit de análisis da el valor real",
+    ),
+    (
+        "byhand_source_orp_very_low",
+        "taken as none, the ORP is very low",
+        "se supone que no hay, el ORP es muy bajo",
+    ),
+    (
+        "byhand_headline",
+        "Add {amount} {unit} of {product} ({strength} %) by hand: {why}.",
+        "Añade {amount} {unit} de {product} ({strength} %) a mano: {why}.",
+    ),
+    (
+        "byhand_basis",
+        "Free chlorine about {current} ppm ({source}); the target is {target} "
+        "ppm: {rise} ppm more, {grams} g of available chlorine in {volume} m³.",
+        "Cloro libre en unos {current} ppm ({source}); el objetivo son {target} "
+        "ppm: {rise} ppm más, {grams} g de cloro activo en {volume} m³.",
+    ),
+    (
+        "byhand_ph_acid",
+        "First lower the pH (now {ph}): add {amount} {unit} of acid by hand, "
+        "half now and the rest after measuring again ({why}). With a high pH "
+        "the chlorine does little and the ORP reads low.",
+        "Primero baja el pH (ahora {ph}): añade {amount} {unit} de ácido a mano, "
+        "la mitad ahora y el resto tras volver a medir ({why}). Con el pH alto "
+        "el cloro rinde poco y el ORP sale bajo.",
+    ),
+    (
+        "byhand_acid_only",
+        "Lower the pH by hand (now {ph}): add {amount} {unit} of acid, half now "
+        "and the rest after measuring again: {why}.",
+        "Baja el pH a mano (ahora {ph}): añade {amount} {unit} de ácido, la "
+        "mitad ahora y el resto tras volver a medir: {why}.",
+    ),
+    (
+        "byhand_ph_wait",
+        "The pH is high ({ph}) and PoolWise is lowering it. With a high pH the "
+        "chlorine does little and the ORP reads low, so part of the low ORP is "
+        "the pH.",
+        "El pH está alto ({ph}) y PoolWise lo está bajando. Con el pH alto el "
+        "cloro rinde poco y el ORP sale bajo, así que parte del ORP bajo es "
+        "por el pH.",
+    ),
+    (
+        "byhand_step_chlorine",
+        "Add {amount} {unit} of {product}.",
+        "Añade {amount} {unit} de {product}.",
+    ),
+    (
+        "byhand_step_chlorine_after_acid",
+        "At least 30 minutes later, and at another point of the pool, add the "
+        "chlorine: {amount} {unit} of {product}.",
+        "Al menos 30 minutos después, y por otro punto de la piscina, añade el "
+        "cloro: {amount} {unit} de {product}.",
+    ),
+    (
+        "byhand_alt_granular",
+        "Instead of the liquid chlorine: {grams} g of {product} granules, "
+        "dissolved in a bucket of water first.",
+        "En lugar del cloro líquido: {grams} g de {product} granulado, disuelto "
+        "antes en un cubo de agua.",
+    ),
+    (
+        "byhand_alt_tablets",
+        "Afterwards, to keep it up: {count} {product} tablets in the floater.",
+        "Después, como mantenimiento: {count} pastillas de {product} en el flotador.",
+    ),
+    (
+        "byhand_alt_tablets_one",
+        "Afterwards, to keep it up: one {product} tablet in the floater.",
+        "Después, como mantenimiento: una pastilla de {product} en el flotador.",
+    ),
+    (
+        "byhand_no_stabilised",
+        "No stabilised granules or tablets (trichlor, dichlor): the cyanuric "
+        "acid is about {cya} ppm, over the limit of {limit}.",
+        "Sin granulado ni pastillas estabilizados (tricloro, dicloro): el ácido "
+        "cianúrico está en unos {cya} ppm, por encima del límite de {limit}.",
+    ),
+    (
+        "byhand_how",
+        "With the pump running, spread it around the edge of the pool or pour "
+        "it in front of the returns.",
+        "Con la bomba en marcha, repártelo por el perímetro o échalo frente a "
+        "las impulsiones.",
+    ),
+    (
+        "byhand_apart",
+        "Never mix chlorine and acid: leave at least 30 minutes between them "
+        "and add them at different points.",
+        "No mezcles nunca cloro y ácido: sepáralos al menos 30 minutos y "
+        "échalos por puntos distintos.",
+    ),
+    (
+        "byhand_swim",
+        "Nobody in the water until Safe to swim says so.",
+        "Sin bañistas hasta que lo diga «Apta para el baño».",
+    ),
+    (
+        "byhand_log",
+        "Log what you added with the action poolwise.log_manual_dose: this "
+        "notice closes then, or when the reading is back in its range.",
+        "Anota lo añadido con la acción poolwise.log_manual_dose: el aviso se "
+        "cierra entonces, o cuando la lectura vuelva a su rango.",
+    ),
+    (
+        "manual_chlorine_title",
+        "PoolWise: add chlorine by hand",
+        "PoolWise: añade cloro a mano",
+    ),
+    (
+        "manual_acid_title",
+        "PoolWise: lower the pH by hand",
+        "PoolWise: baja el pH a mano",
+    ),
+    (
+        "manual_reminder_title",
+        "PoolWise: still waiting for the product by hand",
+        "PoolWise: sigue pendiente el producto a mano",
+    ),
+)
+for _key, _english, _spanish in (*_TEXTS_0_8, *_TEXTS_0_8_1, *_TEXTS_0_8_2):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish
 

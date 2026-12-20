@@ -164,7 +164,6 @@ from .model.products import (
     ChlorineProduct,
     ageing_factor,
     bottle_litres,
-    chlorine_dose,
     to_kg,
     to_ml,
 )
@@ -1044,8 +1043,11 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """
         now = dt_util.utcnow()
         volume, source = self.pool_volume()
-        free, measured_at, free_source = self.free_chlorine(now)
+        info = self.care.chlorine_by_hand(now)
+        free, free_source, measured_at = self.care.free_chlorine_now(now)
         target = float(self.options[CONF_FREE_CHLORINE_TARGET])
+        if info is not None:
+            target = info["target"]
         product = self.learning.chlorine_product(now)
         ratio = self.learning.ratio(PRODUCT_CHLORINE, now)
         ageing = self.chlorine_ageing()
@@ -1077,13 +1079,34 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         if volume is None:
             result["reason"] = REASON_NO_VOLUME
             return result
-        if free is None:
+        if info is None:
             result["reason"] = REASON_NO_FREE_CHLORINE
             return result
-        amount = chlorine_dose(product, volume, free, target, ageing)
-        # Rounded to what can be measured out: 10 mL or 10 g.
-        result["value"] = round(amount / 10.0) * 10.0
-        result["add_now"] = round(amount / 20.0) * 10.0
+        acid = self.dosing.controller.settings[PRODUCT_ACID]
+        ph_now = info["ph"]
+        result.update(
+            {
+                # Rounded to what can be measured out: 10 mL or 10 g.
+                "value": info["amount"],
+                "add_now": round(info["amount"] / 20.0) * 10.0,
+                "free_chlorine": info["current"],
+                "free_chlorine_estimated": info["estimated"],
+                "free_chlorine_minimum": info["minimum"],
+                "rise_ppm": info["rise"],
+                "active_chlorine_g": info["grams"],
+                "granular_g": info["granular_g"],
+                "granular_type": info["granular_type"],
+                "tablets": info["tablets"],
+                "tablet_type": info["tablet_type"],
+                "orp": info["orp"],
+                "ph": ph_now,
+                "ph_first": ph_now is not None and ph_now > acid.band_high,
+                "needed": info["needed"],
+                "dosed_by_poolwise": self.care.unavailable(PRODUCT_CHLORINE) is None,
+                "unavailable_reason": self.care.unavailable(PRODUCT_CHLORINE),
+                "steps": list(self.care.advice.get("steps", [])),
+            }
+        )
         return result
 
     def bottle_attributes(self, product: str) -> dict[str, Any]:
@@ -1343,6 +1366,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self, product: str, volume: float, at: datetime | None = None
     ) -> None:
         """A dose poured by hand, tablets put in the floater or granules."""
+        # Chlorine in any of its forms answers the suggestion to add it.
+        self.care.on_manual_logged(
+            PRODUCT_ACID if product == PRODUCT_ACID else PRODUCT_CHLORINE, at
+        )
         if product in MANUAL_PRODUCTS:
             await self.care.async_log_manual(product, volume, at)
             return
@@ -1422,6 +1449,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             self.dosing.controller.reset_learning()
             self.learning.reset()
             self.learned_volume.reset()
+            self.care.curve.reset()
             for flow_rate in self.flow_rates.values():
                 flow_rate.samples.clear()
             for health in self.probes.health.values():

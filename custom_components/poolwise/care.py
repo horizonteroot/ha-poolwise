@@ -40,7 +40,6 @@ from .const import (
     CONF_FROST_PROTECTION,
     CONF_FROST_TEMPERATURE,
     CONF_GRANULAR_CONCENTRATION,
-    CONF_GRANULAR_ORP,
     CONF_GRANULAR_TYPE,
     CONF_KIT_REMINDER_DAYS,
     CONF_ORP_ALARM_HIGH,
@@ -64,6 +63,7 @@ from .const import (
     CONF_TABLET_TYPE,
     CONF_TABLET_WEIGHT,
     CONF_WATER_TEST_DAYS,
+    CONF_ZERO_CHLORINE_ORP,
     DOMAIN,
     PROBE_PRODUCT,
     PROBES,
@@ -86,7 +86,16 @@ from .model.filter_power import (
     FilterMonitor,
     FilterSettings,
 )
+from .model.manual_chlorine import (
+    SOURCE_KIT,
+    SOURCE_ORP_VERY_LOW,
+    OrpCurve,
+    chlorine_need,
+    measure,
+)
 from .model.manual_products import (
+    ADVICE_ACID,
+    ADVICE_ACID_THEN_CHLORINE,
     ADVICE_GRANULAR,
     ADVICE_LIQUID,
     ADVICE_TABLETS,
@@ -94,6 +103,7 @@ from .model.manual_products import (
     MANUAL_TABLETS,
     Floater,
     TabletSettings,
+    allowed,
     grams_for,
     granular_choice,
     ppm_from,
@@ -152,6 +162,15 @@ AWAY_DAYS = 3.0
 TABLETS_REPLENISH_DAYS = 1.0
 DEFAULT_DAILY_DEMAND = 1.5  # ppm of chlorine a day, when nothing better is known
 SUN_ENTITY = "sun.sun"
+
+# A suggestion to add chlorine by hand: reminded while nothing changes, kept
+# quiet after a dose was logged until it has mixed, and one incident across a
+# reading that comes and goes around the edge of its range.
+SUGGESTION_REMINDER = timedelta(hours=12)
+MANUAL_SETTLE = timedelta(hours=4)
+SUGGESTION_CLEAR = timedelta(hours=1)
+# Reasons the acid pump is out for, for which acid alone is suggested by hand.
+ACID_FAULTS = ("out_of_service", "blocked", "unconfirmed", "bottle")
 
 SHOCK_IDLE = "idle"
 SHOCK_PENDING = "pending"
@@ -243,6 +262,12 @@ class CareManager:
         self.unconfirmed_scale: dict[str, dict[str, Any]] = {}
         self.dose_hours: dict[str, dict[str, float]] = {}
         self.suggestions: list[dict[str, Any]] = []
+        # Chlorine by hand: the curve of the ORP, the open suggestion and
+        # when a product was last logged as added by hand.
+        self.curve = OrpCurve()
+        self.incident: dict[str, Any] | None = None
+        self.manual_logged: dict[str, str] = {}
+        self.advice: dict[str, Any] = {}
         self.swim: list[str] = []
 
     # --- persistence -------------------------------------------------------
@@ -272,6 +297,9 @@ class CareManager:
             "unconfirmed_scale": dict(self.unconfirmed_scale),
             "dose_hours": {k: dict(v) for k, v in self.dose_hours.items()},
             "safety": self._coordinator.link.safety,
+            "orp_curve": self.curve.as_dict(),
+            "suggestion_incident": self.incident,
+            "manual_logged": dict(self.manual_logged),
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -304,6 +332,9 @@ class CareManager:
         self.dose_hours = {
             k: dict(v) for k, v in (data.get("dose_hours") or {}).items()
         }
+        self.curve.load(data.get("orp_curve"))
+        self.incident = data.get("suggestion_incident") or None
+        self.manual_logged = dict(data.get("manual_logged") or {})
         if data.get("safety"):
             # A pump stopped for safety stays stopped across a restart.
             self._coordinator.link.safety = str(data["safety"])
@@ -430,6 +461,15 @@ class CareManager:
             self.cya_added = 0.0
         if REFERENCE_CALCIUM_HARDNESS in readings:
             self.hardness_added = 0.0
+        if REFERENCE_FREE_CHLORINE in readings:
+            # A test taken while the probes read places the curve of the ORP.
+            orp = self._coordinator.dosing.values.get(PRODUCT_CHLORINE)
+            if orp is not None:
+                self.curve.add(
+                    orp,
+                    self._coordinator.dosing.values.get(PRODUCT_ACID),
+                    float(readings[REFERENCE_FREE_CHLORINE]),
+                )
         self._notified.pop("water_test", None)
         self._notified.pop("balance", None)
         self._notified.pop("cya", None)
@@ -899,16 +939,15 @@ class CareManager:
             return "bottle"
         return None
 
-    def _update_suggestions(self, now: datetime) -> None:
-        """What to add by hand, with the amount."""
+    def _other_suggestions(self, now: datetime) -> list[dict[str, Any]]:
+        """Tablets as a slow supply, and granules for a shock with no pump."""
         coordinator = self._coordinator
         options = self._options
         hass = self._hass
         volume = self._volume()
         suggestions: list[dict[str, Any]] = []
-        self.suggestions = suggestions
         if not volume:
-            return
+            return suggestions
         cya, limit = self.cyanuric_acid, float(options[CONF_CYA_LIMIT])
         unavailable = self._chlorine_unavailable()
         water = coordinator.water.value
@@ -939,6 +978,7 @@ class CareManager:
                 suggestions.append(
                     {
                         "kind": ADVICE_TABLETS,
+                        "product": MANUAL_TABLETS,
                         "reason": reason,
                         "product_type": self.tablets.product_type,
                         "amount": count,
@@ -956,6 +996,7 @@ class CareManager:
                 suggestions.append(
                     {
                         "kind": ADVICE_LIQUID,
+                        "product": None,
                         "reason": reason,
                         "product_type": None,
                         "amount": None,
@@ -968,15 +1009,10 @@ class CareManager:
                         ),
                     }
                 )
-        # Granules: the ORP is very low and no pump can raise it, or a shock
-        # is wanted and there is no chlorine pump.
-        orp = self.reading(PRODUCT_CHLORINE, now)
-        low = orp is not None and orp < float(options[CONF_GRANULAR_ORP])
-        shock = self.shock.get("state") == SHOCK_PENDING and unavailable is not None
-        if (low and unavailable is not None) or shock:
+        # Granules: a shock is wanted and there is no chlorine pump for it.
+        if self.shock.get("state") == SHOCK_PENDING and unavailable is not None:
             free, _, _ = coordinator.free_chlorine(now)
-            goal = shock_target(cya) if shock else target
-            rise = max(goal - (free or 0.0), 0.5)
+            rise = max(shock_target(cya) - (free or 0.0), 0.5)
             product_type, _ = granular_choice(
                 str(options[CONF_GRANULAR_TYPE]), cya, limit
             )
@@ -993,7 +1029,8 @@ class CareManager:
             suggestions.append(
                 {
                     "kind": ADVICE_GRANULAR,
-                    "reason": "shock" if shock else "orp_low",
+                    "product": MANUAL_GRANULAR,
+                    "reason": "shock",
                     "product_type": product_type,
                     "amount": grams,
                     "unit": "g",
@@ -1008,12 +1045,405 @@ class CareManager:
                     ),
                 }
             )
-        token = "|".join(f"{s['kind']}:{s['reason']}" for s in suggestions) or None
+        return suggestions
+
+    # --- chlorine by hand, whenever PoolWise will not dose it --------------
+    def unavailable(self, product: str) -> str | None:
+        """Why PoolWise will not dose a product by itself; None when it will.
+
+        A pump that is out of service, off or in shadow, one that was blocked
+        (its doses did nothing, for one), a dose the scale did not confirm,
+        an empty bottle, or a day whose limit is already spent.
+        """
+        coordinator = self._coordinator
+        dosing = coordinator.dosing
+        if not dosing.configured(product):
+            return "no_pump"
+        if dosing.out_of_service(product):
+            return "out_of_service"
+        if not dosing.master:
+            return "management_off"
+        mode = dosing.mode(product)
+        if mode != MODE_AUTO:
+            return str(mode)
+        if dosing.controller.states[product].blocked is not None:
+            return "blocked"
+        if product in self.unconfirmed_scale:
+            return "unconfirmed"
+        if dosing.has_bottle(product) and coordinator.bottles[product].empty:
+            return "bottle"
+        if dosing.statuses.get(product) == STATUS_DAILY_LIMIT:
+            return "daily_limit"
+        return None
+
+    def _logged(self, product: str) -> datetime | None:
+        return _when(self.manual_logged.get(product))
+
+    def on_manual_logged(self, product: str, at: datetime | None = None) -> None:
+        """Something was added by hand: its suggestion is answered."""
+        now = at or dt_util.utcnow()
+        self.manual_logged[product] = now.isoformat()
+        self.incident = None
+
+    def free_chlorine_now(
+        self, now: datetime
+    ) -> tuple[float | None, str | None, str | None]:
+        """Free chlorine now: value, where it comes from and when measured.
+
+        A recent test or a chlorine probe; else a guess from the ORP and the
+        pH, and nothing at all with a very low ORP. A test older than the
+        last chlorine added by hand no longer tells what the water has.
+        """
+        coordinator = self._coordinator
+        free, at, source = coordinator.free_chlorine(now)
+        logged = self._logged(PRODUCT_CHLORINE)
+        if (
+            free is not None
+            and source == SOURCE_KIT
+            and logged is not None
+            and at is not None
+            and datetime.fromisoformat(at) < logged
+        ):
+            free = None
+        if free is not None:
+            return free, source, at
+        orp = self.reading(PRODUCT_CHLORINE, now)
+        if orp is None:
+            return None, None, None
+        if orp < float(self._options[CONF_ZERO_CHLORINE_ORP]):
+            return 0.0, SOURCE_ORP_VERY_LOW, None
+        value, source = self.curve.estimate(orp, self.reading(PRODUCT_ACID, now))
+        return value, source, None
+
+    def chlorine_by_hand(self, now: datetime | None = None) -> dict[str, Any] | None:
+        """Chlorine the pool is short of and what it is in each product.
+
+        None while the volume of the pool is not known, or with neither a
+        test of the free chlorine nor an ORP to guess it from.
+        """
+        now = now or dt_util.utcnow()
+        coordinator = self._coordinator
+        options = self._options
+        volume = self._volume()
+        if not volume:
+            return None
+        current, source, measured_at = self.free_chlorine_now(now)
+        if current is None or source is None:
+            return None
+        cya, limit = self.cyanuric_acid, float(options[CONF_CYA_LIMIT])
+        minimum = min_free_chlorine(cya)
+        target = max(float(options[CONF_FREE_CHLORINE_TARGET]), minimum)
+        settings = coordinator.dosing.controller.settings[PRODUCT_CHLORINE]
+        orp = self.reading(PRODUCT_CHLORINE, now)
+        orp_low = orp is not None and orp < settings.band_low
+        need = chlorine_need(volume, target, current, source, orp_low)
+        product = coordinator.learning.chlorine_product(now)
+        per_unit = product.grams_per_unit(coordinator.chlorine_ageing())
+        amount = measure(need.grams / per_unit) if per_unit > 0 else 0.0
+        granular_type = str(options[CONF_GRANULAR_TYPE])
+        granular = None
+        if allowed(granular_type, cya, limit):
+            granular = measure(
+                grams_for(
+                    volume,
+                    need.rise,
+                    granular_type,
+                    options.get(CONF_GRANULAR_CONCENTRATION),
+                )
+            )
+        tablets = None
+        if allowed(self.tablets.product_type, cya, limit):
+            tablets = self.tablets.tablets_for(
+                volume, max(target, DEFAULT_DAILY_DEMAND)
+            )
+        return {
+            "needed": need.rise > 0
+            and (orp_low or (not need.estimated and current < minimum)),
+            "volume_m3": round(volume, 1),
+            "orp": orp,
+            "ph": self.reading(PRODUCT_ACID, now),
+            "target": round(target, 2),
+            "minimum": round(minimum, 2),
+            "current": round(current, 2),
+            "source": source,
+            "estimated": need.estimated,
+            "measured_at": measured_at,
+            "rise": round(need.rise, 2),
+            "grams": round(need.grams, 1),
+            "amount": amount,
+            "unit": product.unit,
+            "dry": product.dry,
+            "chlorine_type": product.chlorine_type,
+            "concentration": product.strength,
+            "granular_g": granular,
+            "granular_type": granular_type,
+            "tablets": tablets,
+            "tablet_type": self.tablets.product_type,
+            "stabilised_excluded": granular is None or tablets is None,
+            "cyanuric_acid": cya,
+            "cya_limit": limit,
+        }
+
+    def _why(self, product: str, reason: str) -> str:
+        hass = self._hass
+        return text(
+            hass, f"byhand_why_{reason}", product=text(hass, f"product_{product}")
+        )
+
+    def _acid_by_hand(self, now: datetime) -> dict[str, Any] | None:
+        """The pH is above its range and no pump will lower it: acid by hand."""
+        coordinator = self._coordinator
+        ph = self.reading(PRODUCT_ACID, now)
+        settings = coordinator.dosing.controller.settings[PRODUCT_ACID]
+        if ph is None or ph <= settings.band_high:
+            return None
+        reason = self.unavailable(PRODUCT_ACID)
+        logged = self._logged(PRODUCT_ACID)
+        if reason is None or (logged is not None and now - logged < MANUAL_SETTLE):
+            return None
+        suggested = coordinator.suggested_acid()
+        if not suggested["value"]:
+            return None
+        return {
+            "kind": ADVICE_ACID,
+            "product": PRODUCT_ACID,
+            "product_type": suggested["acid_type"],
+            "reason": reason,
+            "amount": suggested["value"],
+            "add_now": suggested["add_now"],
+            "unit": suggested["unit"],
+            "ph": ph,
+        }
+
+    def _chlorine_suggestions(self, now: datetime) -> list[dict[str, Any]]:
+        """Chlorine by hand while the pool needs it and PoolWise will not dose it."""
+        hass = self._hass
+        self.advice = {}
+        info = self.chlorine_by_hand(now)
+        reason = self.unavailable(PRODUCT_CHLORINE)
+        logged = self._logged(PRODUCT_CHLORINE)
+        settled = logged is None or now - logged >= MANUAL_SETTLE
+        wanted = bool(info and info["needed"] and reason is not None and settled)
+        acid = self._acid_by_hand(now)
+        if acid is not None and not wanted and acid["reason"] not in ACID_FAULTS:
+            acid = None  # acid alone only for a pump that failed
+        if not wanted and acid is None:
+            return []
+
+        def figure(value: float, decimals: int = 0) -> str:
+            return number(hass, value, decimals)
+
+        entries: list[dict[str, Any]] = []
+        steps: list[str] = []
+        safety = [text(hass, "byhand_how"), text(hass, "byhand_apart")]
+        if acid is not None:
+            sentence = text(
+                hass,
+                "byhand_ph_acid" if wanted else "byhand_acid_only",
+                ph=figure(acid["ph"], 2),
+                amount=figure(acid["amount"]),
+                unit=acid["unit"],
+                why=self._why(PRODUCT_ACID, acid["reason"]),
+            )
+            steps.append(sentence)
+            entries.append(
+                {
+                    **acid,
+                    "text": sentence,
+                    "steps": [sentence, text(hass, "acid_safety_note")],
+                }
+            )
+        if not wanted or info is None or reason is None:
+            self.advice = {
+                "state": ADVICE_ACID,
+                "headline": steps[0],
+                "amount": acid["amount"] if acid else None,
+                "unit": acid["unit"] if acid else None,
+                "steps": [*steps, *safety, text(hass, "byhand_log")],
+            }
+            return entries
+        ph = info["ph"]
+        acid_settings = self._coordinator.dosing.controller.settings[PRODUCT_ACID]
+        if acid is None and ph is not None and ph > acid_settings.band_high:
+            steps.append(text(hass, "byhand_ph_wait", ph=figure(ph, 2)))
+        name = text(hass, f"chlorine_{info['chlorine_type']}")
+        kind = ADVICE_GRANULAR if info["dry"] else ADVICE_LIQUID
+        placeholders = {
+            "amount": figure(info["amount"]),
+            "unit": info["unit"],
+            "product": name,
+            "strength": figure(info["concentration"], 1),
+            "why": self._why(PRODUCT_CHLORINE, reason),
+        }
+        headline = text(hass, "byhand_headline", **placeholders)
+        basis = text(
+            hass,
+            "byhand_basis",
+            current=figure(info["current"], 1),
+            source=text(hass, f"byhand_source_{info['source']}"),
+            target=figure(info["target"], 1),
+            rise=figure(info["rise"], 1),
+            grams=figure(info["grams"]),
+            volume=figure(info["volume_m3"], 1),
+        )
+        steps.append(
+            text(
+                hass,
+                "byhand_step_chlorine_after_acid" if acid else "byhand_step_chlorine",
+                **placeholders,
+            )
+        )
+        swim = text(hass, "byhand_swim")
+        entries.append(
+            {
+                "kind": kind,
+                "product": PRODUCT_CHLORINE,
+                "product_type": info["chlorine_type"],
+                "reason": reason,
+                "amount": info["amount"],
+                "unit": info["unit"],
+                "text": f"{headline} {basis}",
+                "steps": [*safety, swim],
+            }
+        )
+        if info["granular_g"] and not (
+            info["dry"] and info["granular_type"] == info["chlorine_type"]
+        ):
+            sentence = text(
+                hass,
+                "byhand_alt_granular",
+                grams=figure(info["granular_g"]),
+                product=text(hass, f"chlorine_{info['granular_type']}"),
+            )
+            steps.append(sentence)
+            entries.append(
+                {
+                    "kind": ADVICE_GRANULAR,
+                    "product": MANUAL_GRANULAR,
+                    "product_type": info["granular_type"],
+                    "reason": reason,
+                    "amount": info["granular_g"],
+                    "unit": "g",
+                    "text": sentence,
+                    "steps": [*safety, swim],
+                }
+            )
+        if info["tablets"] and not self.floater.active(now):
+            sentence = text(
+                hass,
+                "byhand_alt_tablets"
+                if info["tablets"] > 1
+                else "byhand_alt_tablets_one",
+                count=info["tablets"],
+                product=text(hass, f"chlorine_{info['tablet_type']}"),
+            )
+            steps.append(sentence)
+            entries.append(
+                {
+                    "kind": ADVICE_TABLETS,
+                    "product": MANUAL_TABLETS,
+                    "product_type": info["tablet_type"],
+                    "reason": reason,
+                    "amount": info["tablets"],
+                    "unit": "tablets",
+                    "text": sentence,
+                    "steps": [sentence],
+                }
+            )
+        if info["stabilised_excluded"]:
+            steps.append(
+                text(
+                    hass,
+                    "byhand_no_stabilised",
+                    cya=figure(info["cyanuric_acid"] or 0.0),
+                    limit=figure(info["cya_limit"]),
+                )
+            )
+        self.advice = {
+            "state": ADVICE_ACID_THEN_CHLORINE if acid else kind,
+            "headline": headline,
+            "basis": basis,
+            "amount": info["amount"],
+            "unit": info["unit"],
+            "steps": [*steps, *safety, swim, text(hass, "byhand_log")],
+        }
+        return entries
+
+    def _update_incident(self, now: datetime) -> None:
+        """Say a suggestion once, and again every 12 h while it stands."""
+        advice = self.advice
+        incident = self.incident
+        if not advice:
+            if incident is None:
+                return
+            cleared = _when(incident.get("cleared_at"))
+            if cleared is None:
+                incident["cleared_at"] = now.isoformat()
+            elif now - cleared >= SUGGESTION_CLEAR:
+                self.incident = None
+            return
+        title = "manual_acid_title"
+        if advice["state"] != ADVICE_ACID:
+            title = "manual_chlorine_title"
+        if incident is None:
+            incident = self.incident = {"opened_at": now.isoformat(), "reminders": 0}
+        else:
+            incident.pop("cleared_at", None)
+            notified = _when(incident.get("notified_at"))
+            if notified is not None and now - notified < SUGGESTION_REMINDER:
+                return
+            if notified is not None:
+                incident["reminders"] = int(incident.get("reminders", 0)) + 1
+                title = "manual_reminder_title"
+        incident["notified_at"] = now.isoformat()
+        hass = self._hass
+        lines = [advice["headline"]]
+        if advice.get("basis"):
+            lines.append(advice["basis"])
+        lines.extend(
+            f"{index}. {step}" for index, step in enumerate(advice["steps"], start=1)
+        )
+        hass.async_create_task(
+            self._coordinator.notifier.async_send(
+                "manual_product", text(hass, title), "\n".join(lines)
+            )
+        )
+
+    def suggestion_attributes(self) -> dict[str, Any]:
+        """The suggestions, the steps in order and the notice that is open."""
+        advice = self.advice
+        incident = self.incident or {}
+        return {
+            "suggestions": list(self.suggestions),
+            "headline": advice.get("headline"),
+            "amount": advice.get("amount"),
+            "unit": advice.get("unit"),
+            "steps": list(advice.get("steps", [])),
+            "since": incident.get("opened_at"),
+            "notified_at": incident.get("notified_at"),
+        }
+
+    def suggestion_state(self) -> str | None:
+        """What the suggestion is about; None with nothing to add."""
+        if self.advice:
+            return str(self.advice["state"])
+        return self.suggestions[0]["kind"] if self.suggestions else None
+
+    def _update_suggestions(self, now: datetime) -> None:
+        """What to add by hand, with the amount."""
+        chlorine = self._chlorine_suggestions(now)
+        others = self._other_suggestions(now)
+        if any(s["product"] == PRODUCT_CHLORINE for s in chlorine):
+            # The chlorine suggestion already says what to do with tablets.
+            others = [s for s in others if s["reason"] == "shock"]
+        self.suggestions = [*chlorine, *others]
+        self._update_incident(now)
+        token = "|".join(f"{s['kind']}:{s['reason']}" for s in others) or None
         if self._once("suggestions", token):
             self._notify(
                 "manual_product",
                 "manual_suggestion",
-                suggestion=" ".join(s["text"] for s in suggestions),
+                suggestion=" ".join(s["text"] for s in others),
             )
 
     # --- shock -------------------------------------------------------------

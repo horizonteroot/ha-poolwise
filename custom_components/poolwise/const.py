@@ -19,6 +19,15 @@ STORAGE_SAVE_DELAY = 30  # s
 
 UPDATE_INTERVAL_SECONDS = 60
 
+try:  # CONCENTRATION_PARTS_PER_MILLION is removed in Home Assistant 2027.8
+    from homeassistant.const import UnitOfRatio
+
+    PARTS_PER_MILLION: str = UnitOfRatio.PARTS_PER_MILLION
+except ImportError:  # Home Assistant before UnitOfRatio
+    from homeassistant.const import CONCENTRATION_PARTS_PER_MILLION
+
+    PARTS_PER_MILLION = CONCENTRATION_PARTS_PER_MILLION
+
 # Products and probes.
 PRODUCT_ACID = "acid"
 PRODUCT_CHLORINE = "chlorine"
@@ -337,7 +346,8 @@ CONF_TABLET_WEIGHT = "tablet_weight"  # g
 CONF_TABLET_DAYS = "tablet_days"
 CONF_GRANULAR_TYPE = "granular_type"
 CONF_GRANULAR_CONCENTRATION = "granular_concentration"
-CONF_GRANULAR_ORP = "granular_orp"  # mV below which granules are suggested
+# mV below which the water is taken to have no free chlorine at all.
+CONF_ZERO_CHLORINE_ORP = "zero_chlorine_orp"
 
 # Entity inputs: stored as None when not set.
 ENTITY_KEYS: tuple[str, ...] = (
@@ -454,7 +464,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_CHLORINE_TYPE: "sodium_hypochlorite",
     CONF_CHLORINE_DENSITY: None,
     CONF_ACID_PRODUCT_CONFIRMED: True,
-    CONF_FREE_CHLORINE_TARGET: 1.5,
+    CONF_FREE_CHLORINE_TARGET: 2.0,
     CONF_FREE_CHLORINE_MAX_AGE: 24.0,
     CONF_DOSE_FRACTION: 60.0,
     CONF_RESPONSE_MEMORY_DAYS: 14.0,
@@ -570,7 +580,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_TABLET_DAYS: 7.0,
     CONF_GRANULAR_TYPE: "dichlor",
     CONF_GRANULAR_CONCENTRATION: None,
-    CONF_GRANULAR_ORP: 600.0,
+    CONF_ZERO_CHLORINE_ORP: 450.0,
 }
 
 # --- Settings changed from entities (kept in the store, not in options) ----
@@ -588,6 +598,12 @@ SETTING_ENVIRONMENT_MODE = "environment_mode"  # off, shadow or active
 SETTING_DOSE_LEARNING_MODE = "dose_learning_mode"  # off, shadow or active
 SETTING_ENERGY_POLICY = "energy_policy"  # automatic, quality_first or saving
 SETTING_SHOCK_AUTO = "shock_auto"  # shock on its own when the pool asks for it
+SETTING_ACID_OUT_OF_SERVICE = "acid_out_of_service"
+SETTING_CHLORINE_OUT_OF_SERVICE = "chlorine_out_of_service"
+OUT_OF_SERVICE_SETTINGS = {
+    PRODUCT_ACID: SETTING_ACID_OUT_OF_SERVICE,
+    PRODUCT_CHLORINE: SETTING_CHLORINE_OUT_OF_SERVICE,
+}
 MODE_SETTINGS = {
     PRODUCT_ACID: SETTING_ACID_MODE,
     PRODUCT_CHLORINE: SETTING_CHLORINE_MODE,
@@ -597,6 +613,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_MANAGEMENT: True,
     SETTING_ACID_MODE: "shadow",
     SETTING_CHLORINE_MODE: "shadow",
+    SETTING_ACID_OUT_OF_SERVICE: False,
+    SETTING_CHLORINE_OUT_OF_SERVICE: False,
     SETTING_FILTRATION_MODE: "automatic",
     SETTING_FORCED_HOURS: 6.0,
     SETTING_FORCED_DURATION: "until_changed",

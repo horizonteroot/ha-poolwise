@@ -1658,13 +1658,35 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       );
     }
 
-    const suggestions = this.entity("manual_suggestion")?.attributes?.suggestions;
-    for (const suggestion of Array.isArray(suggestions) ? suggestions : []) {
-      if (suggestion?.text) row("warn", t(lang, "by_hand"), String(suggestion.text));
+    // Something to add by hand: the amount first, then the steps in order.
+    // An older integration only gives one sentence for each suggestion.
+    const advice = this.entity("manual_suggestion");
+    const steps = advice?.attributes?.steps;
+    const amount = Number(advice?.attributes?.amount);
+    let byHand: TemplateResult | typeof nothing = nothing;
+    if (advice && Array.isArray(steps) && steps.length && Number.isFinite(amount) && amount > 0) {
+      const kind = ["liquid", "granular", "acid", "acid_then_chlorine"].includes(advice.state)
+        ? advice.state
+        : "liquid";
+      byHand = html`<div class="byhand">
+        <div class="byhand-head">
+          <span class="chip warn"><span class="dot"></span>${t(lang, "by_hand")}</span>
+          <b class="byhand-amount">${num(lang, amount, 0)} ${advice.attributes.unit === "g" ? "g" : "mL"}</b>
+          <span class="byhand-what">${t(lang, `byhand_${kind}` as TextKey)}</span>
+        </div>
+        <ol class="byhand-steps">
+          ${steps.map((step: unknown) => html`<li>${String(step)}</li>`)}
+        </ol>
+      </div>`;
+    } else {
+      const suggestions = advice?.attributes?.suggestions;
+      for (const suggestion of Array.isArray(suggestions) ? suggestions : []) {
+        if (suggestion?.text) row("warn", t(lang, "by_hand"), String(suggestion.text));
+      }
     }
 
-    if (!rows.length) return nothing;
-    return html`<div class="panel probes care">${rows}</div>`;
+    if (!rows.length && byHand === nothing) return nothing;
+    return html`<div class="panel probes care">${rows}${byHand}</div>`;
   }
 
   private _renderExplanation(): TemplateResult | typeof nothing {
@@ -2682,6 +2704,43 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .why.forced {
         color: var(--primary-text-color);
+      }
+      .byhand {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+      }
+      .byhand:first-child {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: 0;
+      }
+      .byhand-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 10px;
+      }
+      .byhand-amount {
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.1;
+        color: var(--primary-text-color);
+        white-space: nowrap;
+      }
+      .byhand-what {
+        font-size: 13px;
+        color: var(--primary-text-color);
+      }
+      .byhand-steps {
+        margin: 6px 0 0;
+        padding-left: 20px;
+        font-size: 12.500px;
+        line-height: 1.4;
+        color: var(--pw-muted);
+      }
+      .byhand-steps li + li {
+        margin-top: 3px;
       }
       .manual-chip {
         padding: 1px 8px;

@@ -177,6 +177,10 @@ const EN = {
   frost_on: "the pump runs so the water does not freeze",
   shock: "Shock",
   by_hand: "By hand",
+  byhand_liquid: "of liquid chlorine",
+  byhand_granular: "of chlorine",
+  byhand_acid: "of acid",
+  byhand_acid_then_chlorine: "of liquid chlorine, after lowering the pH",
 };
 
 type Key = keyof typeof EN;
@@ -356,6 +360,10 @@ const ES: Record<Key, string> = {
   frost_on: "la bomba funciona para que el agua no se hiele",
   shock: "Choque",
   by_hand: "A mano",
+  byhand_liquid: "de cloro líquido",
+  byhand_granular: "de cloro",
+  byhand_acid: "de ácido",
+  byhand_acid_then_chlorine: "de cloro líquido, después de bajar el pH",
 };
 
 /** States of the PoolWise sensors the cards show, as the integration names them. */
