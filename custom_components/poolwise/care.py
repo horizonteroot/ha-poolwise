@@ -169,6 +169,8 @@ SUN_ENTITY = "sun.sun"
 SUGGESTION_REMINDER = timedelta(hours=12)
 MANUAL_SETTLE = timedelta(hours=4)
 SUGGESTION_CLEAR = timedelta(hours=1)
+# Its own key: a notice still on its way is not replaced by another one.
+NOTIFY_BY_HAND = "manual_by_hand"
 # Reasons the acid pump is out for, for which acid alone is suggested by hand.
 ACID_FAULTS = ("out_of_service", "blocked", "unconfirmed", "bottle")
 
@@ -334,6 +336,10 @@ class CareManager:
         }
         self.curve.load(data.get("orp_curve"))
         self.incident = data.get("suggestion_incident") or None
+        if self.incident:
+            # A notice that was still on its way when Home Assistant stopped
+            # is sent again.
+            self.incident.pop("attempted_at", None)
         self.manual_logged = dict(data.get("manual_logged") or {})
         if data.get("safety"):
             # A pump stopped for safety stays stopped across a restart.
@@ -1389,13 +1395,20 @@ class CareManager:
             incident = self.incident = {"opened_at": now.isoformat(), "reminders": 0}
         else:
             incident.pop("cleared_at", None)
-            notified = _when(incident.get("notified_at"))
-            if notified is not None and now - notified < SUGGESTION_REMINDER:
-                return
-            if notified is not None:
-                incident["reminders"] = int(incident.get("reminders", 0)) + 1
-                title = "manual_reminder_title"
-        incident["notified_at"] = now.isoformat()
+        notified = _when(incident.get("notified_at"))
+        # A notice on its way, or one that ended as a persistent notification
+        # because the notify action never worked, is not sent again until the
+        # reminder is due.
+        last = max(
+            (at for at in (notified, _when(incident.get("attempted_at"))) if at),
+            default=None,
+        )
+        if last is not None and now - last < SUGGESTION_REMINDER:
+            return
+        if notified is not None:
+            incident["reminders"] = int(incident.get("reminders", 0)) + 1
+            title = "manual_reminder_title"
+        incident["attempted_at"] = now.isoformat()
         hass = self._hass
         lines = [advice["headline"]]
         if advice.get("basis"):
@@ -1403,9 +1416,17 @@ class CareManager:
         lines.extend(
             f"{index}. {step}" for index, step in enumerate(advice["steps"], start=1)
         )
+
+        def _sent() -> None:
+            # Only a notice that was really delivered counts as notified.
+            if self.incident is not incident:
+                return
+            incident["notified_at"] = dt_util.utcnow().isoformat()
+            self._coordinator.async_notice_delivered()
+
         hass.async_create_task(
             self._coordinator.notifier.async_send(
-                "manual_product", text(hass, title), "\n".join(lines)
+                NOTIFY_BY_HAND, text(hass, title), "\n".join(lines), on_sent=_sent
             )
         )
 

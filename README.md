@@ -1350,7 +1350,12 @@ The state of the sensor is `liquid`, `granular`, `tablets`, `acid` or
 amount, unit, reason and steps of each), the `steps` in order, the `amount`
 and `unit` of the main one and since when it stands. The notice goes to the
 configured notify action once per incident (*Add 560 mL of liquid
-chlorine…*), with a reminder every 12 hours while nothing changes. It closes
+chlorine…*), with a reminder every 12 hours while nothing changes. Notices
+are never sent while Home Assistant is starting: they wait until it has
+started, and a notify action that is not there yet or that fails is tried
+again after 30 seconds, 2 minutes and 10 minutes before the notice falls
+back to a persistent notification; `notified_at` is set only once the notice
+has been delivered. The suggestion closes
 when you log the dose with `poolwise.log_manual_dose` (`product: chlorine`
 with `volume` in mL, `granular` or `tablets`) or when the ORP is back in its
 range; after a logged dose nothing is suggested for 4 hours, the time it

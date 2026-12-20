@@ -510,6 +510,13 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 )
             )
         self.config_entry.async_on_unload(self.boost.async_shutdown)
+        self.config_entry.async_on_unload(self.notifier.async_close)
+
+    @callback
+    def async_notice_delivered(self) -> None:
+        """A notice that was waiting has been delivered: keep and show it."""
+        self._schedule_save()
+        self.async_update_listeners()
 
     @callback
     def _handle_source_event(self, _event: Event[EventStateChangedData]) -> None:

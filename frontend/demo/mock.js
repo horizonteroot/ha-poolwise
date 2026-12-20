@@ -153,7 +153,7 @@ const SOURCES = {
 const config = {
   entry_id: "demo",
   title: "PoolWise",
-  version: "0.8.2",
+  version: "0.8.3",
   entities,
   sources: SOURCES,
   settings: {

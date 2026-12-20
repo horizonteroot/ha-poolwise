@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-20
+
+### Fixed
+
+- **A notice raised while Home Assistant was starting could be lost.** With
+  a script or a phone as the notify action, PoolWise could send the notice
+  before that action was loaded: the log said *Notify action … does not
+  exist* and the notice was marked as sent, so nothing arrived until the
+  reminder 12 hours later. Now every notice waits until Home Assistant has
+  started. A notify action that does not exist yet or that fails is tried
+  again after 30 seconds, 2 minutes and 10 minutes; only then the notice is
+  shown as a persistent notification, with one warning in the log.
+- **`notified_at` of `sensor.poolwise_manual_suggestion` is set only once
+  the notice has been delivered.** After a notice that ended as a persistent
+  notification it stays empty, and the next try is the reminder.
+
+### Changed
+
+- The notify action is called and waited for, so an error inside it (a
+  script that fails) also counts as a failed delivery.
+- The suggestion to add chlorine by hand has its own persistent notification
+  instead of sharing one with the tablets and shock suggestions.
+
 ## [0.8.2] - 2026-12-20
 
 Whenever the water needs chlorine and PoolWise is not going to dose it by
