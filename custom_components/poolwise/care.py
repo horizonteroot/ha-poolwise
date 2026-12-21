@@ -1752,6 +1752,9 @@ class CareManager:
             "amount": advice.get("amount"),
             "unit": advice.get("unit"),
             "steps": list(advice.get("steps", [])),
+            "cost_eur": advice.get("cost_eur"),
+            "cheapest": advice.get("cheapest"),
+            "currency": self._coordinator.cost.currency,
             "since": incident.get("opened_at"),
             "notified_at": incident.get("notified_at"),
         }
@@ -1761,6 +1764,82 @@ class CareManager:
         if self.advice:
             return str(self.advice["state"])
         return self.suggestions[0]["kind"] if self.suggestions else None
+
+    def _price_suggestions(self) -> None:
+        """What every suggestion costs, and the cheapest way to add chlorine.
+
+        The liquid and the granular chlorine of a suggestion raise the free
+        chlorine by the same amount: with their prices the cheapest is
+        marked, in the attributes and in the steps. The tablets that follow
+        keep the chlorine up afterwards, so they have their cost but are not
+        compared. Without prices nothing changes.
+        """
+        hass = self._hass
+        cost = self._coordinator.cost
+        currency = cost.currency
+        costs: dict[int, float | None] = {}
+        for index, entry in enumerate(self.suggestions):
+            product, amount = entry.get("product"), entry.get("amount")
+            price = cost.of(product, amount) if product and amount else None
+            entry["cost_eur"] = price
+            entry["cheapest"] = False
+            if (
+                price is not None
+                and entry["kind"] in (ADVICE_LIQUID, ADVICE_GRANULAR)
+                and entry.get("reason") != "shock"
+                and bool(self.advice)
+            ):
+                costs[index] = price
+        if self.advice:
+            self.advice["cost_eur"] = next(
+                (
+                    entry["cost_eur"]
+                    for entry in self.suggestions
+                    if entry.get("amount") is not None
+                    and entry.get("amount") == self.advice.get("amount")
+                    and entry.get("unit") == self.advice.get("unit")
+                ),
+                None,
+            )
+        if len(costs) < 2:
+            return
+        best = min(costs, key=lambda index: costs[index])
+        entry = self.suggestions[best]
+        entry["cheapest"] = True
+        product_type = entry.get("product_type")
+        sentence = text(
+            hass,
+            "byhand_cheapest",
+            amount=number(hass, float(entry["amount"]), 0),
+            unit=entry["unit"],
+            product=text(hass, f"chlorine_{product_type}"),
+            cost=number(hass, float(costs[best] or 0.0), 2),
+            currency=currency,
+            others=", ".join(
+                text(
+                    hass,
+                    "byhand_cost_other",
+                    product=text(
+                        hass, f"chlorine_{self.suggestions[index].get('product_type')}"
+                    ),
+                    cost=number(hass, float(costs[index] or 0.0), 2),
+                    currency=currency,
+                )
+                for index in costs
+                if index != best
+            ),
+        )
+        self.advice["cheapest"] = {
+            "kind": entry["kind"],
+            "product": entry["product"],
+            "product_type": product_type,
+            "amount": entry["amount"],
+            "unit": entry["unit"],
+            "cost_eur": costs[best],
+            "text": sentence,
+        }
+        if self.advice.get("steps"):
+            self.advice["steps"] = [*self.advice["steps"], sentence]
 
     def refresh_suggestions(self, now: datetime) -> None:
         """Work the suggestions out again, from the readings of this moment."""
@@ -1781,6 +1860,7 @@ class CareManager:
                 if s["reason"] in ("shock", "ph_low", CHECK_BIG_CORRECTION)
             ]
         self.suggestions = [*chlorine, *others]
+        self._price_suggestions()
         self._update_incident(now)
         token = "|".join(f"{s['kind']}:{s['reason']}" for s in others) or None
         if self._once("suggestions", token):
@@ -2020,7 +2100,13 @@ class CareManager:
             "total_ml": self.shock.get("total_ml"),
             "last_shock_at": _iso(self.last_shock_at),
             "target_free_chlorine": shock_target(self.cyanuric_acid),
+            "estimated_cost": self.shock_cost(),
         }
+
+    def shock_cost(self) -> float | None:
+        """What a shock costs in chlorine: the one under way, else one now."""
+        volume = self.shock.get("total_ml") or self.shock_volume(dt_util.utcnow())
+        return self._coordinator.cost.of(PRODUCT_CHLORINE, volume)
 
     # --- safe to swim ------------------------------------------------------
     def _last_dose(self, now: datetime) -> datetime | None:
@@ -2202,6 +2288,16 @@ class CareManager:
             sentences.append(text(hass, "explain_frost"))
         if self.shock_state != SHOCK_IDLE:
             sentences.append(text(hass, f"explain_shock_{self.shock_state}"))
+            cost = self.shock_cost()
+            if cost is not None and self.shock.get("cause") != "granular":
+                sentences.append(
+                    text(
+                        hass,
+                        "explain_shock_cost",
+                        cost=number(hass, cost, 2),
+                        currency=self._coordinator.cost.currency,
+                    )
+                )
         for product, info in self.unconfirmed_scale.items():
             sentences.append(
                 text(

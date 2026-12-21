@@ -1211,6 +1211,7 @@ The default theme is dark glass, made for a dark tablet dashboard;
 | `language` | `auto` | `auto` (user profile, then server, then English), `es` or `en` |
 | `show_pool`, `show_gauges`, `show_sparklines`, `show_timeline`, `show_bottles`, `show_probes`, `show_care`, `show_explanation` | `true` | Blocks of the card |
 | `show_weather` | `true` | The line with the air temperature, the UV index and the weather |
+| `show_cost` | `true` | The cost line: today and this month, electricity and product, solar share. Shown only with prices |
 | `show_pump_button` | `true` | The pump pill is a button; `false` leaves a plain pill |
 | `dosing_animation` | `simple` | `off` (the pill only), `simple` (bubbles at the injector) or `full` (a doser per product as well) |
 | `force_animation` | `false` | *Always animate at this level (no slow-device check)* in the visual editor: the level of `dosing_animation` is kept whatever the frames of the device say |
@@ -1808,6 +1809,32 @@ whole story is in [Weather episodes and the cleaning mode](docs/weather.md).
 - What each episode did to the water is measured and sizes the next
   adjustments.
 
+## Cost
+
+PoolWise keeps the water in its best state first and, among the ways of
+doing so, chooses the cheapest. Cost never lowers quality. All of it is
+optional, set in *Options → Cost* and in the price numbers of the device;
+the whole story is in [Cost](docs/cost.md).
+
+- **Prices**: a sensor or a fixed price for the electricity you buy and for
+  your surplus (sensors with `price_00h` … `price_23h` give the whole day),
+  and a price and a package size for each product. The solar energy the
+  pump uses is valued at the surplus price.
+- **What it costs**: `sensor.poolwise_cost_today`, `…_cost_month` and
+  `…_cost_year`, with electricity and product apart, the energy of the pump
+  and its solar share, and the mean daily cost. Every automatic dose, every
+  product logged by hand and every task marked as done is counted.
+- **Cheapest hours**: the guaranteed hours never go down; those the sun
+  does not cover go in the cheapest hours before the deadline. SolarSplit
+  places them when it runs the pump (the protocol is unchanged); without
+  it, `sensor.poolwise_cheapest_hours` and
+  `binary_sensor.poolwise_cheap_hour` give the plan to whoever runs it.
+- **By hand**: the cost of each alternative for the same chlorine, with the
+  cheapest marked.
+- **Hours against chlorine**: once there is enough data, more hours when
+  they cost less than the chlorine they save; never fewer than the water
+  needs.
+
 ## Cleaning mode
 
 A guided cleaning for a manual vacuum on its own suction line and a filter
@@ -1908,6 +1935,13 @@ translated.
 | `button.poolwise_cleaning_next`, `_cleaning_stop`, `_cleaning_floor_clean` | Next step of the cleaning (or more time to vacuum), stop it, and say the floor is clean |
 | `button.poolwise_mud_rain_happened` | It rained mud: starts the recovery and the task of vacuuming |
 | `sensor.poolwise_acid_best_time`, `sensor.poolwise_chlorine_best_time` | Part of the day when the doses of each product work best, learned from the doses checked (diagnostic) |
+| `sensor.poolwise_cost_today`, `sensor.poolwise_cost_month`, `sensor.poolwise_cost_year` | What the pool costs: electricity of the pump and products (attributes: `electricity`, `electricity_grid`, `electricity_solar`, `product`, `products`, `amounts`, `energy_kwh`, `solar_share`…) |
+| `sensor.poolwise_electricity_cost_today`, `sensor.poolwise_product_cost_today` | The two parts of the cost of today |
+| `sensor.poolwise_pump_energy_today`, `sensor.poolwise_pump_solar_share` | Energy of the pump today and the share of it that came from the sun |
+| `sensor.poolwise_cost_daily_average` | Mean daily cost of the last 30 days |
+| `sensor.poolwise_cheapest_hours`, `binary_sensor.poolwise_cheap_hour` | The cheapest hours for the guaranteed hours the sun does not cover (attributes: `source`, `slots`, `hours_to_buy`, `mean_price`, `prices`) |
+| `sensor.poolwise_hours_chlorine_balance` | What has been learned about filtration hours against chlorine (diagnostic) |
+| `number.poolwise_<product>_price`, `number.poolwise_<product>_package` | Price and size of the package of the acid, the chlorine, the granular chlorine, the tablets and the pH increaser (attributes: `unit_price`, `unit`, `price_source`) |
 
 The pool is one device; each probe and each bottle is a device of its own
 under it. *Download diagnostics* on the integration gives the configuration
@@ -1960,6 +1994,8 @@ under it. *Download diagnostics* on the integration gives the configuration
 - [Weather episodes and the cleaning mode](docs/weather.md): the sources
   and which of them work today, what counts as an episode, what changes in
   the plan, and the guided vacuum, backwash and rinse.
+- [Cost](docs/cost.md): the prices, what is counted, the cheapest hours,
+  the cheapest alternative by hand and the balance of hours and chlorine.
 - [Migrating from automations and helpers](docs/migration.md): shadow,
   comparison and activation, step by step.
 - [Changelog](CHANGELOG.md).

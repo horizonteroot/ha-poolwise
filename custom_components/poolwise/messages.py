@@ -2085,6 +2085,48 @@ _TEXTS_0_8_8: tuple[tuple[str, str, str], ...] = (
         "Cuando anotes el kit, PoolWise te dirá cuánto añadir, si hace falta.",
     ),
 )
+_TEXTS_0_8_9: tuple[tuple[str, str, str], ...] = (
+    (
+        "explain_cheap_hours",
+        "The {hours} h the sun is not expected to cover go in the cheapest hours before the deadline: {periods}, at {price} {currency}/kWh on average.",
+        "Las {hours} h que no se espera que cubra el sol van en las horas más baratas antes de la hora límite: {periods}, a {price} {currency}/kWh de media.",
+    ),
+    (
+        "explain_cheap_hours_coordinator",
+        "SolarSplit buys the {hours} h the sun does not cover in the cheapest hours before the deadline: {periods}, at {price} {currency}/kWh on average.",
+        "SolarSplit compra las {hours} h que no cubre el sol en las horas más baratas antes de la hora límite: {periods}, a {price} {currency}/kWh de media.",
+    ),
+    (
+        "explain_cheap_hours_unpriced",
+        "The {hours} h the sun is not expected to cover go in the cheapest hours before the deadline: {periods}.",
+        "Las {hours} h que no se espera que cubra el sol van en las horas más baratas antes de la hora límite: {periods}.",
+    ),
+    (
+        "explain_cheap_hours_coordinator_unpriced",
+        "SolarSplit buys the {hours} h the sun does not cover in the cheapest hours before the deadline: {periods}.",
+        "SolarSplit compra las {hours} h que no cubre el sol en las horas más baratas antes de la hora límite: {periods}.",
+    ),
+    (
+        "byhand_cheapest",
+        "The cheapest: {amount} {unit} of {product}, about {cost} {currency} ({others}).",
+        "Lo más barato: {amount} {unit} de {product}, unos {cost} {currency} ({others}).",
+    ),
+    (
+        "byhand_cost_other",
+        "{product}: {cost} {currency}",
+        "{product}: {cost} {currency}",
+    ),
+    (
+        "explain_shock_cost",
+        "The shock takes about {cost} {currency} of chlorine.",
+        "El choque gasta unos {cost} {currency} de cloro.",
+    ),
+    (
+        "summary_cost_balance",
+        "{hours} h more because they cost less than the chlorine they save",
+        "{hours} h más porque cuestan menos que el cloro que ahorran",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2093,6 +2135,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_5,
     *_TEXTS_0_8_7,
     *_TEXTS_0_8_8,
+    *_TEXTS_0_8_9,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

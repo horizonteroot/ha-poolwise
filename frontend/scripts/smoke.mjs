@@ -398,6 +398,29 @@ const TASKS_PROBE = `(function () {
   return JSON.stringify(out);
 })()`;
 
+const COST_PROBE = `(function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
+  var frame = root.querySelector("ha-card").getBoundingClientRect();
+  var out = { card: Math.round(frame.width), over: [], scroll: 0 };
+  if (window.innerWidth >= frame.width + 60) out.scroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  var nodes = root.querySelectorAll(".cost, .cost *, .byhand, .byhand *, .care-row, .care-row *");
+  Array.prototype.forEach.call(nodes, function (node) {
+    var box = node.getBoundingClientRect();
+    if (!box.width) return;
+    if (box.right > frame.right + 0.5 || box.left < frame.left - 0.5) {
+      out.over.push((node.className && node.className.baseVal === undefined ? node.className : node.tagName) + " " + Math.round(box.left - frame.left) + ".." + Math.round(box.right - frame.left));
+    }
+  });
+  out.blocks = root.querySelectorAll(".cost").length;
+  out.rows = Array.prototype.map.call(root.querySelectorAll(".cost-row"), text);
+  out.cheapest = Array.prototype.map.call(root.querySelectorAll(".byhand-cheapest"), text);
+  out.steps = Array.prototype.map.call(root.querySelectorAll(".byhand-steps li"), text);
+  out.care = Array.prototype.map.call(root.querySelectorAll(".care-row"), text);
+  return JSON.stringify(out);
+})()`;
+
 async function probe(query, expression) {
   const extra = bundle ? `&bundle=${encodeURIComponent(bundle)}` : "";
   const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}${extra}`;
@@ -835,6 +858,27 @@ async function main() {
       check(`its button still marks it as done on ${where}`, dose.buttons.length === 1 && long.calls.join() === "todo.update_item chlorine" && long.plan.length > 100, [dose.buttons, long.calls]);
     }
   }
+
+  console.log("Cost");
+  let money = await probe("view=status&dose=none&care=byhand", COST_PROBE);
+  check("today and this month, with the split and the solar share", money.blocks === 1 && money.rows.length === 2 && /^Today €0\.42 electricity €0\.30 · product €0\.12 · 64 % solar$/.test(money.rows[0]) && /^This month €9\.80 electricity €6\.90 · product €2\.90 · 58 % solar$/.test(money.rows[1]), money.rows);
+  check("the cheapest way by hand stands apart from the steps", money.cheapest.length === 1 && /^The cheapest: 160 g of dichlor granules, about 0\.48 EUR/.test(money.cheapest[0]) && money.steps.length === 8 && !money.steps.some((step) => /The cheapest/.test(step)), [money.cheapest, money.steps.length]);
+  money = await probe("view=status&dose=none&care=byhand&lang=es", COST_PROBE);
+  check("in Spanish", /^Hoy 0,42\s€ electricidad 0,30\s€ · producto 0,12\s€ · 64 % solar$/.test(money.rows[0]) && /^Este mes 9,80\s€/.test(money.rows[1]) && /^Lo más barato: 160 g/.test(money.cheapest[0]), [money.rows, money.cheapest]);
+  money = await probe("view=status&dose=none&care=issues", COST_PROBE);
+  check("a single suggestion says what it costs", money.care.some((row) => /Add 120 g of granular dichlor.*\(about €0\.36, the cheapest\)$/.test(row)), money.care);
+  money = await probe("view=status&dose=none&care=byhand&cost=none", COST_PROBE);
+  check("no prices: no cost line and nothing marked", money.blocks === 0 && money.cheapest.length === 0 && money.steps.length === 8, [money.blocks, money.cheapest]);
+  money = await probe("view=status&dose=none&show_cost=false", COST_PROBE);
+  check("hidden by its option", money.blocks === 0, money.blocks);
+  for (const [name, width] of [["a phone", 320], ["a tablet", 600], ["a desktop", 1000]]) {
+    for (const lang of ["en", "es"]) {
+      money = await probe(`view=status&dose=none&care=byhand&cost=long&width=${width}&lang=${lang}`, COST_PROBE);
+      check(`large amounts stay inside the card on ${name} (${width} px, ${lang})`, money.rows.length === 2 && money.over.length === 0 && money.scroll <= 0 && money.card <= width, [money.card, money.scroll, money.over.slice(0, 6)]);
+    }
+  }
+  summary = await load("view=editor");
+  check("the editor offers it", card(summary, "poolwise-card-editor").sections.includes("Cost (today and this month)"), card(summary, "poolwise-card-editor").sections);
 
   console.log("Failure while drawing");
   summary = await load("view=status&fail=1");

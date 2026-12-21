@@ -63,6 +63,9 @@ const suggest = params.get("suggest") || "on";
 // the filter clogged, tablets and something to add by hand) | none (an
 // integration older than the pool care sensors).
 const care = params.get("care") || "on";
+// What the pool costs: on | long (large amounts in a long currency) | none
+// (no prices, or an older integration: no block).
+const cost = params.get("cost") || "on";
 // hours: auto (default: the automatic mode tells why today has its hours) |
 // manual (hours forced for three days) | forced (forced until changed) |
 // none (an integration older than the breakdown of the hours).
@@ -118,6 +121,7 @@ const KEYS = {
     "orp_calibration_due", "ph_probe_life", "orp_probe_life",
     "model_confidence", "smart_hours", "acid_suggested_dose", "irradiance",
     "irradiation_today", "forecast_24h",
+    ...(cost === "none" ? [] : ["cost_today", "cost_month"]),
     ...((kit === "on" || kit === "none") && weather === "none" && tasksMode !== "long" ? [] : ["open_tasks"]),
     ...(weather === "none" ? [] : ["cleaning_assistant"]),
     ...(weather === "none" && tasksMode !== "long" ? [] : ["weather_risk"]),
@@ -338,6 +342,19 @@ const BY_HAND = {
       ],
   suggestions: [],
 };
+if (cost !== "none") {
+  // With prices, the cheapest way to add the same chlorine is marked.
+  const cheapest = spanish
+    ? "Lo más barato: 160 g de dicloro granulado, unos 0,48 EUR (cloro líquido: 0,62 EUR)."
+    : "The cheapest: 160 g of dichlor granules, about 0.48 EUR (liquid chlorine: 0.62 EUR).";
+  BY_HAND.steps = [...BY_HAND.steps, cheapest];
+  BY_HAND.cost_eur = 0.62;
+  BY_HAND.currency = "EUR";
+  BY_HAND.cheapest = {
+    kind: "granular", product: "granular", product_type: "dichlor", amount: 160,
+    unit: "g", cost_eur: 0.48, text: cheapest,
+  };
+}
 const CARE_STATES = {
   safe_to_swim: [careIssues ? "off" : "on", { reasons: careIssues ? ["recent_dose", "ph_out_of_range"] : [], wait_minutes: 30 }],
   safety_stop: ["off", { reason: null, stopped_by: "solarsplit" }],
@@ -369,6 +386,7 @@ const CARE_STATES = {
     suggestions: careIssues
       ? [{
           kind: "granular", reason: "orp_low", product_type: "dichlor", amount: 120, unit: "g",
+          cost_eur: cost === "none" ? null : 0.36, cheapest: cost !== "none",
           text: spanish
             ? "Echa 120 g de dicloro granulado (sube el cloro libre unos 1,5 ppm) y espera 1 h antes de bañarte."
             : "Add 120 g of granular dichlor (raises the free chlorine by about 1.5 ppm) and wait 1 h before swimming.",
@@ -377,6 +395,18 @@ const CARE_STATES = {
   }],
 };
 Object.assign(STATES, CARE_STATES);
+const costLong = cost === "long";
+STATES.cost_today = [costLong ? "1234.56" : "0.42", {
+  electricity: costLong ? 1000.5 : 0.3, electricity_grid: costLong ? 900.25 : 0.21,
+  electricity_solar: costLong ? 100.25 : 0.09, product: costLong ? 234.06 : 0.12,
+  energy_kwh: 3.1, grid_kwh: 1.1, solar_kwh: 2.0, solar_share: costLong ? 100 : 64,
+  currency: costLong ? "CHF" : "EUR", unit_of_measurement: costLong ? "CHF" : "EUR",
+}];
+STATES.cost_month = [costLong ? "23456.78" : "9.8", {
+  electricity: costLong ? 20000.5 : 6.9, product: costLong ? 3456.28 : 2.9,
+  solar_share: costLong ? 100 : 58,
+  currency: costLong ? "CHF" : "EUR", unit_of_measurement: costLong ? "CHF" : "EUR",
+}];
 STATES.open_tasks = [
   "1",
   {

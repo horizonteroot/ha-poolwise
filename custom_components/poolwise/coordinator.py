@@ -117,6 +117,7 @@ from .const import (
     STATUS_RUNNING,
     UPDATE_INTERVAL_SECONDS,
 )
+from .cost import CostManager
 from .dose_learning import DoseLearning
 from .dosing import DosingManager
 from .environment import EnvironmentManager
@@ -368,6 +369,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.episodes = EpisodeManager(hass, self)
         self.cleaning = CleaningAssistant(hass, self)
         self.hours = HoursManager(hass, self)
+        self.cost = CostManager(hass, self)
         self.tasks = TaskManager(hass, self)
         self.kit_photo = KitPhotoManager(hass, self)
         self._evaluating = False
@@ -469,6 +471,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.cleaning.load(data.get("cleaning"))
         self.cleaning.restore_safety()
         self.hours.load(data.get("hours"))
+        self.cost.load(data.get("cost"))
         self.tasks.load(data.get("tasks"))
         self.kit_photo.load(data.get("kit_photo"))
 
@@ -493,6 +496,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "episodes": self.episodes.as_dict(),
             "cleaning": self.cleaning.as_dict(),
             "hours": self.hours.as_dict(),
+            "cost": self.cost.as_dict(),
             "tasks": self.tasks.as_dict(),
             "kit_photo": self.kit_photo.as_dict(),
         }
@@ -607,6 +611,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         day = filtration_day(local, self.day_start)
         self._update_pump(now)
         self.runtime.update(now, day, self.pump_running is True)
+        self.cost.evaluate(now)
         self._update_water(now)
         self._update_bottles(now, local.date())
         self.dosing.evaluate(now, local.date())
@@ -935,7 +940,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 counted = self.dosing.on_volume(product, now, today, delta)
                 if counted > 0:
                     self.smart.on_dose(product, counted)
+                    self.cost.on_dose(product, counted)
             weighed = self.scale_remaining_ml(product)
+            self.cost.on_scale(product, weighed)
             if weighed is not None:
                 # With a scale what is left is what the bottle weighs.
                 bottle.consumed_ml = min(
@@ -1366,6 +1373,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 planned + max(episode - counted, 0.0),
                 max(settings.max_hours, planned),
             )
+        if planned is not None and automatic:
+            # Hours that cost less than the chlorine they save, once that has
+            # been learned: only ever more hours, within the maximum.
+            planned += self.cost.extra_hours(now, day, planned, settings.max_hours)
         rain = 0.0 if automatic else max(observed, episode)
         extra_reason = REASON_WEATHER if episode > observed else REASON_RAIN
         if (
@@ -1460,6 +1471,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 "amount": volume,
                 "at": (at or dt_util.utcnow()).isoformat(),
             }
+            self.cost.on_dose(MANUAL_PH_INCREASER, volume)
             await self.async_save_now()
             self.async_evaluate()
             return
@@ -1468,6 +1480,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             PRODUCT_ACID if product == PRODUCT_ACID else PRODUCT_CHLORINE, at
         )
         if product in MANUAL_PRODUCTS:
+            self.cost.on_dose(product, volume)
             await self.care.async_log_manual(product, volume, at)
             return
         self.dosing.log_manual_dose(product, volume, at)
@@ -1769,6 +1782,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         if self.cleaning.active:
             sentences.insert(0, text(self.hass, "explain_cleaning"))
         sentences.extend(self._explain_link())
+        sentences.extend(self.cost.describe(dt_util.utcnow()))
         sentences.extend(self.care.describe())
         sentences.extend(
             sentence

@@ -679,6 +679,9 @@ class EnvironmentManager:
             and now - self._forecast_requested < FORECAST_INTERVAL
         ):
             return
+        hass = self._hass
+        if not hass.is_running or hass.states.get(self.weather_entity) is None:
+            return  # just started: the weather entity is not loaded yet
         self._forecast_requested = now
         self._coordinator.config_entry.async_create_background_task(
             self._hass, self.async_fetch_forecast(), "poolwise environment forecast"

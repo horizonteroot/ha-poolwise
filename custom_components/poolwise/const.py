@@ -369,6 +369,28 @@ CONF_WEATHER_LEAD_HOURS = "weather_lead_hours"  # h before, when the plan starts
 CONF_WEATHER_EXTRA_HOURS = "weather_extra_hours"  # h of a usual episode
 CONF_WEATHER_STORM_STOP = "weather_storm_stop"
 CONF_POOL_COVER = "pool_cover"  # the pool has a cover to put on
+# Cost: the prices of the electricity and of the products
+CONF_PRICE_BUY_SENSOR = "price_buy_sensor"  # currency/kWh, may carry price_00h…
+CONF_PRICE_SELL_SENSOR = "price_sell_sensor"  # what the surplus is paid at
+CONF_PRICE_BUY_FIXED = "price_buy_fixed"  # currency/kWh, without a sensor
+CONF_PRICE_SELL_FIXED = "price_sell_fixed"
+CONF_GRID_POWER_SENSOR = "grid_power_sensor"  # W: positive bought, negative sold
+CONF_PUMP_NOMINAL_POWER = "pump_nominal_power"  # W, without a power sensor
+CONF_COST_BALANCE = "cost_balance"  # more hours when cheaper than the chlorine
+CONF_ACID_PRICE_SENSOR = "acid_price_sensor"  # price of a package, of the user
+CONF_CHLORINE_PRICE_SENSOR = "chlorine_price_sensor"
+CONF_GRANULAR_PRICE_SENSOR = "granular_price_sensor"
+CONF_TABLETS_PRICE_SENSOR = "tablets_price_sensor"
+CONF_PH_INCREASER_PRICE_SENSOR = "ph_increaser_price_sensor"
+# The products that cost money: the two dosed by a pump and those by hand.
+COST_PRODUCTS = (PRODUCT_ACID, PRODUCT_CHLORINE, "granular", "tablets", "ph_increaser")
+PRODUCT_PRICE_SENSORS = {
+    PRODUCT_ACID: CONF_ACID_PRICE_SENSOR,
+    PRODUCT_CHLORINE: CONF_CHLORINE_PRICE_SENSOR,
+    "granular": CONF_GRANULAR_PRICE_SENSOR,
+    "tablets": CONF_TABLETS_PRICE_SENSOR,
+    "ph_increaser": CONF_PH_INCREASER_PRICE_SENSOR,
+}
 # Cleaning mode: the pool vacuum and the backwash of the filter
 CONF_CLEANING_HOLD_HOURS = "cleaning_hold_hours"
 CONF_BACKWASH_SECONDS = "backwash_seconds"
@@ -457,6 +479,9 @@ SUGGESTED_ENTITIES: dict[str, str] = {
     CONF_SECONDARY_ORP_SENSOR: "sensor.ble_yc01_orp",
     CONF_SECONDARY_CHLORINE_SENSOR: "sensor.ble_yc01_cl",
     CONF_SECONDARY_TEMPERATURE_SENSOR: "sensor.ble_yc01_temperature",
+    # The hourly prices of the Spanish market (ESIOS), when they are there.
+    CONF_PRICE_BUY_SENSOR: "sensor.pvpc",
+    CONF_PRICE_SELL_SENSOR: "sensor.esios_injection_price",
 }
 SUGGESTED_ACTIONS: dict[str, str] = {
     CONF_ACID_DOSE_ACTION: "esphome.pool_controller_ph_dose_volume_over_time",
@@ -654,6 +679,18 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_WEATHER_EXTRA_HOURS: 1.0,
     CONF_WEATHER_STORM_STOP: True,
     CONF_POOL_COVER: False,
+    CONF_PRICE_BUY_SENSOR: None,
+    CONF_PRICE_SELL_SENSOR: None,
+    CONF_PRICE_BUY_FIXED: None,
+    CONF_PRICE_SELL_FIXED: None,
+    CONF_GRID_POWER_SENSOR: None,
+    CONF_PUMP_NOMINAL_POWER: None,
+    CONF_COST_BALANCE: True,
+    CONF_ACID_PRICE_SENSOR: None,
+    CONF_CHLORINE_PRICE_SENSOR: None,
+    CONF_GRANULAR_PRICE_SENSOR: None,
+    CONF_TABLETS_PRICE_SENSOR: None,
+    CONF_PH_INCREASER_PRICE_SENSOR: None,
     CONF_CLEANING_HOLD_HOURS: 3.0,
     CONF_BACKWASH_SECONDS: 120.0,
     CONF_RINSE_SECONDS: 30.0,
@@ -704,7 +741,17 @@ MODE_SETTINGS = {
     PRODUCT_ACID: SETTING_ACID_MODE,
     PRODUCT_CHLORINE: SETTING_CHLORINE_MODE,
 }
+# Price of a package of each product and its size (L, kg or tablets).
+SETTING_PRICE = {product: f"{product}_price" for product in COST_PRODUCTS}
+SETTING_PACKAGE = {product: f"{product}_package" for product in COST_PRODUCTS}
 DEFAULT_SETTINGS: dict[str, Any] = {
+    **dict.fromkeys(SETTING_PRICE.values()),
+    # The liquids default to the bottle in use; the rest to a usual package.
+    SETTING_PACKAGE[PRODUCT_ACID]: None,
+    SETTING_PACKAGE[PRODUCT_CHLORINE]: None,
+    SETTING_PACKAGE["granular"]: 5.0,  # kg
+    SETTING_PACKAGE["tablets"]: 25.0,  # tablets
+    SETTING_PACKAGE["ph_increaser"]: 5.0,  # kg
     SETTING_BOOST_DURATION: 2.0,
     SETTING_MANAGEMENT: True,
     SETTING_ACID_MODE: "shadow",

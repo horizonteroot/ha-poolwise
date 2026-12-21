@@ -5149,3 +5149,258 @@ EXCEPTIONS.update(
         ),
     }
 )
+
+# --- 0.8.9: what the pool costs, and the cheapest way to keep the water well -
+STEPS["cost"] = (
+    ("Cost", "Coste"),
+    (
+        "PoolWise keeps the water as well as it can, and among the ways of doing so it chooses the cheapest. Give it the prices of the electricity (what you pay and what your surplus is paid at) and it counts what the pump and every product cost, values the solar energy the pump uses at the price of the surplus, and shows the cheapest hours for what the sun does not cover. The prices of the products are set in their own numbers (price and size of the package), or with a sensor of yours here. Cost never lowers the quality: the guaranteed hours, the minimum circulation and the frost protection stay as they are. Everything here is optional; without prices the cost sensors have no value.",
+        "PoolWise mantiene el agua lo mejor posible y, entre las formas de conseguirlo, elige la más barata. Dale los precios de la electricidad (lo que pagas y lo que te pagan por los excedentes) y cuenta lo que cuestan la bomba y cada producto, valora la energía solar que usa la bomba al precio de los excedentes y muestra las horas más baratas para lo que no cubre el sol. Los precios de los productos se ponen en sus propios números (precio y tamaño del envase), o con un sensor tuyo aquí. El coste nunca baja la calidad: las horas garantizadas, la recirculación mínima y la protección antiheladas siguen como están. Todo es opcional; sin precios, los sensores de coste quedan sin valor.",
+    ),
+)
+MENU_STEPS = (*MENU_STEPS, "cost")
+FIELDS.update(
+    {
+        "price_buy_sensor": (
+            ("Electricity price sensor", "Sensor del precio de la electricidad"),
+            (
+                "Optional. What you pay for a kWh from the grid, in your currency per kWh. If the sensor has the attributes price_00h … price_23h (as the ESIOS/PVPC ones do), they are used as the prices of every hour of the day; otherwise only its value now.",
+                "Opcional. Lo que pagas por un kWh de la red, en tu moneda por kWh. Si el sensor tiene los atributos price_00h … price_23h (como los de ESIOS/PVPC), se usan como precios de cada hora del día; si no, solo su valor actual.",
+            ),
+        ),
+        "price_buy_fixed": (
+            ("Fixed electricity price", "Precio fijo de la electricidad"),
+            (
+                "Optional. Used when there is no price sensor, or while it has no value. In your currency per kWh.",
+                "Opcional. Se usa cuando no hay sensor de precio, o mientras no tenga valor. En tu moneda por kWh.",
+            ),
+        ),
+        "price_sell_sensor": (
+            ("Surplus price sensor", "Sensor del precio de los excedentes"),
+            (
+                "Optional. What your solar surplus is paid at, in your currency per kWh. The solar energy the pump uses is valued at this price (what you no longer earn), not at zero. Hourly attributes are used as for the electricity price.",
+                "Opcional. Lo que te pagan por los excedentes solares, en tu moneda por kWh. La energía solar que usa la bomba se valora a este precio (lo que dejas de cobrar), no a cero. Los atributos por hora se usan igual que en el precio de la electricidad.",
+            ),
+        ),
+        "price_sell_fixed": (
+            ("Fixed surplus price", "Precio fijo de los excedentes"),
+            (
+                "Optional. Used when there is no surplus price sensor, or while it has no value. In your currency per kWh.",
+                "Opcional. Se usa cuando no hay sensor del precio de los excedentes, o mientras no tenga valor. En tu moneda por kWh.",
+            ),
+        ),
+        "grid_power_sensor": (
+            ("Grid power sensor", "Sensor de potencia de red"),
+            (
+                "Optional. Power at the meter: positive when you buy, negative when you export. While you export with the pump running, the pump runs on the sun; while you buy less than the pump takes, the rest of it does. Without it PoolWise uses what SolarSplit says about the pump, and without either all its energy counts as bought.",
+                "Opcional. Potencia en el contador: positiva cuando compras, negativa cuando viertes. Mientras viertes con la bomba en marcha, la bomba funciona con el sol; mientras compras menos de lo que gasta la bomba, el resto es solar. Sin él PoolWise usa lo que SolarSplit dice de la bomba, y sin ninguno de los dos toda su energía cuenta como comprada.",
+            ),
+        ),
+        "pump_nominal_power": (
+            ("Nominal pump power", "Potencia nominal de la bomba"),
+            (
+                "Optional. Used to count the energy when there is no pump power sensor, or while it has no value.",
+                "Opcional. Se usa para contar la energía cuando no hay sensor de potencia de la bomba, o mientras no tenga valor.",
+            ),
+        ),
+        "cost_balance": (
+            ("Balance hours and chlorine", "Equilibrar horas y cloro"),
+            (
+                "PoolWise keeps, every day, the hours filtered, the chlorine dosed, the water temperature and the UV. Once there is enough to tell how much chlorine an hour more of filtration saves, it adds hours when they cost less than that chlorine. It only ever adds hours, within the maximum; it never takes any from what the water needs. Off: it only keeps the data. Default: on.",
+                "PoolWise guarda cada día las horas filtradas, el cloro dosificado, la temperatura del agua y el UV. Cuando hay datos suficientes para saber cuánto cloro ahorra una hora más de filtrado, añade horas si cuestan menos que ese cloro. Solo añade horas, dentro del máximo; nunca quita de las que necesita el agua. Desactivado: solo guarda los datos. Por defecto: activado.",
+            ),
+        ),
+        "acid_price_sensor": (
+            ("Price sensor: acid", "Sensor de precio: ácido"),
+            (
+                "Optional. An entity of yours with the price of a bottle of acid, used instead of PoolWise's own number. The size of the bottle stays in its number.",
+                "Opcional. Una entidad tuya con el precio de un garrafa de ácido, que se usa en vez del número propio de PoolWise. El tamaño del garrafa sigue en su número.",
+            ),
+        ),
+        "chlorine_price_sensor": (
+            ("Price sensor: chlorine", "Sensor de precio: cloro"),
+            (
+                "Optional. An entity of yours with the price of a bottle of chlorine, used instead of PoolWise's own number. The size of the bottle stays in its number.",
+                "Opcional. Una entidad tuya con el precio de un garrafa de cloro, que se usa en vez del número propio de PoolWise. El tamaño del garrafa sigue en su número.",
+            ),
+        ),
+        "granular_price_sensor": (
+            ("Price sensor: granular chlorine", "Sensor de precio: cloro granulado"),
+            (
+                "Optional. An entity of yours with the price of a tub of granular chlorine, used instead of PoolWise's own number. The size of the tub stays in its number.",
+                "Opcional. Una entidad tuya con el precio de un bote de cloro granulado, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
+            ),
+        ),
+        "tablets_price_sensor": (
+            ("Price sensor: tablets", "Sensor de precio: pastillas"),
+            (
+                "Optional. An entity of yours with the price of a tub of tablets, used instead of PoolWise's own number. The size of the tub stays in its number.",
+                "Opcional. Una entidad tuya con el precio de un bote de pastillas, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
+            ),
+        ),
+        "ph_increaser_price_sensor": (
+            ("Price sensor: pH increaser", "Sensor de precio: incrementador de pH"),
+            (
+                "Optional. An entity of yours with the price of a tub of pH increaser, used instead of PoolWise's own number. The size of the tub stays in its number.",
+                "Opcional. Una entidad tuya con el precio de un bote de incrementador de pH, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
+            ),
+        ),
+    }
+)
+_PRICE_ATTRIBUTES: dict[str, Any] = {
+    "unit_price": ("Price per unit", "Precio por unidad"),
+    "unit": ("Unit", "Unidad"),
+    "price_source": {
+        "name": ("Price from", "Precio tomado de"),
+        "state": {
+            "own": ("This number", "Este número"),
+            "sensor": ("Your sensor", "Tu sensor"),
+        },
+    },
+}
+ENTITIES["number"].update(
+    {
+        "acid_price": {
+            "name": ("Acid price", "Precio de ácido"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "acid_package": {
+            "name": ("Acid package size", "Tamaño del envase de ácido"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "chlorine_price": {
+            "name": ("Chlorine price", "Precio de cloro"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "chlorine_package": {
+            "name": ("Chlorine package size", "Tamaño del envase de cloro"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "granular_price": {
+            "name": ("Granular chlorine price", "Precio de cloro granulado"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "granular_package": {
+            "name": ("Granular chlorine package size", "Tamaño del envase de cloro granulado"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "tablets_price": {
+            "name": ("Tablets price", "Precio de pastillas"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "tablets_package": {
+            "name": ("Tablets package size", "Tamaño del envase de pastillas"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "ph_increaser_price": {
+            "name": ("pH increaser price", "Precio de incrementador de pH"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "ph_increaser_package": {
+            "name": ("pH increaser package size", "Tamaño del envase de incrementador de pH"),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+    }
+)
+_COST_ATTRIBUTES: dict[str, Any] = {
+    "electricity": ("Electricity", "Electricidad"),
+    "electricity_grid": ("Electricity from the grid", "Electricidad de la red"),
+    "electricity_solar": ("Solar energy used", "Energía solar usada"),
+    "product": ("Products", "Productos"),
+    "products": ("Cost by product", "Coste por producto"),
+    "amounts": ("Amount by product", "Cantidad por producto"),
+    "energy_kwh": ("Pump energy", "Energía de la bomba"),
+    "grid_kwh": ("Energy from the grid", "Energía de la red"),
+    "solar_kwh": ("Solar energy", "Energía solar"),
+    "solar_share": ("Solar share", "Parte solar"),
+    "currency": ("Currency", "Moneda"),
+}
+ENTITIES["sensor"].update(
+    {
+        "cost_today": {
+            "name": ("Cost today", "Coste de hoy"),
+            "attributes": {
+                **_COST_ATTRIBUTES,
+                "buy_price": ("Electricity price now", "Precio de la electricidad ahora"),
+                "sell_price": ("Surplus price now", "Precio de los excedentes ahora"),
+                "month": ("This month", "Este mes"),
+                "daily_average": ("Daily average", "Media diaria"),
+                "now": ("Pump energy now", "Energía de la bomba ahora"),
+                "unit_prices": ("Prices per unit", "Precios por unidad"),
+            },
+        },
+        "cost_month": {
+            "name": ("Cost this month", "Coste de este mes"),
+            "attributes": _COST_ATTRIBUTES,
+        },
+        "cost_year": {
+            "name": ("Cost this year", "Coste de este año"),
+            "attributes": _COST_ATTRIBUTES,
+        },
+        "electricity_cost_today": {
+            "name": ("Electricity cost today", "Coste de electricidad de hoy")
+        },
+        "product_cost_today": {
+            "name": ("Product cost today", "Coste de producto de hoy")
+        },
+        "pump_energy_today": {
+            "name": ("Pump energy today", "Energía de la bomba hoy")
+        },
+        "pump_solar_share": {
+            "name": ("Pump solar share", "Parte solar de la bomba")
+        },
+        "cost_daily_average": {
+            "name": ("Average daily cost", "Coste medio diario")
+        },
+        "cheapest_hours": {
+            "name": ("Cheapest hours", "Horas más baratas"),
+            "attributes": {
+                "source": {
+                    "name": ("Plan from", "Plan de"),
+                    "state": {
+                        "prices": ("The prices of the day", "Los precios del día"),
+                        "energy_coordinator": ("SolarSplit", "SolarSplit"),
+                    },
+                },
+                "hours_missing": ("Guaranteed hours missing", "Horas garantizadas que faltan"),
+                "hours_solar_expected": ("Hours expected from the sun", "Horas esperadas del sol"),
+                "hours_to_buy": ("Hours to buy", "Horas a comprar"),
+                "deadline": ("Deadline", "Hora límite"),
+                "slots": ("Cheapest periods", "Periodos más baratos"),
+                "mean_price": ("Mean price", "Precio medio"),
+                "cheap_now": ("Cheap hour now", "Hora barata ahora"),
+                "prices": ("Prices of the day", "Precios del día"),
+            },
+        },
+        "hours_chlorine_balance": {
+            "name": ("Hours and chlorine balance", "Equilibrio de horas y cloro"),
+            "state": {
+                "none": ("Not enough data", "Datos insuficientes"),
+                "low": ("Learning", "Aprendiendo"),
+                "high": ("Learned", "Aprendido"),
+            },
+            "attributes": {
+                "days": ("Days of data", "Días de datos"),
+                "saved_ml_per_hour": ("Chlorine saved per hour more", "Cloro ahorrado por hora más"),
+                "t_value": ("Strength of the effect", "Claridad del efecto"),
+                "hours_spread": ("Spread of the hours", "Variación de las horas"),
+                "confidence": ("Confidence", "Confianza"),
+                "reason": ("State of the learning", "Estado del aprendizaje"),
+                "enabled": ("Decides", "Decide"),
+                "extra_hours": ("Hours added today", "Horas añadidas hoy"),
+                "hour_cost": ("Cost of an hour more", "Coste de una hora más"),
+                "chlorine_saved_cost": ("Chlorine an hour more saves", "Cloro que ahorra una hora más"),
+                "choice": ("Choice of today", "Decisión de hoy"),
+            },
+        },
+    }
+)
+ENTITIES["binary_sensor"]["cheap_hour"] = {
+    "name": ("Cheap hour", "Hora barata"),
+    "attributes": {
+        "source": ("Plan from", "Plan de"),
+        "hours_to_buy": ("Hours to buy", "Horas a comprar"),
+        "slots": ("Cheapest periods", "Periodos más baratos"),
+        "mean_price": ("Mean price", "Precio medio"),
+    },
+}

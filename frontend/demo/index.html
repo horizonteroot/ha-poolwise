@@ -146,6 +146,7 @@
         if (params.get("force") === "1") status.force_animation = true;
         if (params.get("show_weather") === "false") status.show_weather = false;
         if (params.get("show_care") === "false") status.show_care = false;
+        if (params.get("show_cost") === "false") status.show_cost = false;
         if (params.get("pump_button") === "false") status.show_pump_button = false;
         if (view !== "charts" && view !== "editor") add("poolwise-card", status);
         if (view !== "status" && view !== "editor") {

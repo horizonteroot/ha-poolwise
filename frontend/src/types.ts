@@ -159,6 +159,8 @@ export interface StatusCardConfig {
   /** Swimming, SolarSplit, water balance, filter, chlorine by hand. */
   show_care?: boolean;
   show_weather?: boolean;
+  /** What the pool costs: today and this month, electricity and product. */
+  show_cost?: boolean;
   /** The pump pill as a button: boost, cancel the boost, or why it runs. */
   show_pump_button?: boolean;
   background_effects?: BackgroundEffects;

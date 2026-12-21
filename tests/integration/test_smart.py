@@ -223,6 +223,7 @@ async def test_forecast_of_tomorrow_from_the_weather_entity(
     )
     set_sources(hass, pump="on", water="22.0")
     _environment(hass, air="26")
+    hass.states.async_set(WEATHER, "sunny")
     await setup_entry(hass, mock_entry)
     await run(hass, freezer, 15)
     await hass.async_block_till_done(wait_background_tasks=True)

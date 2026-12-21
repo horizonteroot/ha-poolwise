@@ -87,6 +87,7 @@ QUIET_ENDS = (END_CANCELLED, END_RELEASED, END_COMPLETED, "expired")
 
 READING_MARGIN_MINUTES = 10.0
 READING_RETRY = timedelta(minutes=30)
+DOSE_RUN_WAIT = timedelta(hours=3)  # the most a dose run waits for a cheaper hour
 DOSE_RUN_RETRY = timedelta(hours=2)
 PLAN_SOON = timedelta(hours=3)  # a planned run this close is waited for
 LINK_GRACE = timedelta(minutes=2)  # a session may come back (a reload)
@@ -564,7 +565,9 @@ class PumpLink:
 
         Only when the energy policy lets the grid be used now, or for the
         chlorine kept for the evening. Never with the saving policy: the
-        correction then waits for the next run of the pump.
+        correction then waits for the next run of the pump. With the prices
+        of the day, and unless the water is very bad, the run waits for an
+        hour clearly cheaper that comes soon.
         """
         coordinator = self._coordinator
         dosing = coordinator.dosing
@@ -586,6 +589,12 @@ class PumpLink:
             return
         if self.pump_expected(now):
             return
+        if (
+            not self.very_bad
+            and not evening
+            and coordinator.cost.cheaper_soon(now, DOSE_RUN_WAIT)
+        ):
+            return  # not that urgent: the run waits for a cheaper hour
         product = wanted[0]
         settings = dosing.controller.settings[product]
         minutes = (

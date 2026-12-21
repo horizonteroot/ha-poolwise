@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-21
+
+What the pool costs, and the cheapest way of keeping the water well. Cost
+never lowers quality: safety, hot water and the quality of the water still
+come first, and among the ways of keeping the water well PoolWise chooses
+the cheapest. With no prices nothing changes. The whole story is in
+[Cost](docs/cost.md).
+
+### Added
+
+- **Electricity prices** (*Options → Cost*): a sensor, or a fixed price,
+  for what you pay and for what your surplus is paid at. Sensors with the
+  attributes `price_00h` … `price_23h` give the prices of the whole day.
+  The solar energy the pump uses is valued at the surplus price, not at
+  zero. The split between grid and sun comes from an optional grid power
+  sensor, or from what SolarSplit says about the pump.
+- **Product prices**: a price and a package size number for the acid, the
+  liquid chlorine, the granular chlorine, the tablets and the pH increaser,
+  with the price per unit in their attributes; or an entity of yours with
+  the price.
+- **Cost sensors** with long-term statistics: cost today, this month and
+  this year, electricity and product of today, energy of the pump and its
+  solar share, and the mean daily cost of the last 30 days. Every dose of a
+  dosing pump, every product logged by hand and every task marked as done
+  is counted. The diagnostics carry the breakdown.
+- **Cheapest hours**: the guaranteed hours the sun does not cover go in the
+  cheapest hours before the deadline, and the explanation says which. With
+  SolarSplit the protocol is unchanged: SolarSplit places them and PoolWise
+  prices and explains its plan. Without it,
+  `sensor.poolwise_cheapest_hours` and `binary_sensor.poolwise_cheap_hour`
+  give the plan to whoever runs the pump.
+- **The cheapest alternative by hand**: liquid and granular chlorine for
+  the same rise carry their cost (`cost_eur`) and the cheapest is marked.
+  The estimated cost of a shock is in its explanation.
+- **Hours against chlorine**: PoolWise records hours, chlorine, temperature
+  and UV every day and, once it can tell how much chlorine an hour more
+  saves, adds hours when they are cheaper than that chlorine. It only adds,
+  within the maximum (`sensor.poolwise_hours_chlorine_balance`).
+- **Status card**: a cost line (today and this month, electricity and
+  product, solar share; `show_cost`) and the cheapest alternative in the
+  block of what to add by hand.
+
+### Changed
+
+- A pump run asked for only to dose waits for a cheaper hour when one comes
+  within three hours and the reading is not far out of range.
+
+### Fixed
+
+- **The forecast at startup.** After a restart the weather forecast was
+  asked for before the weather entity was loaded, and not again until an
+  hour later. PoolWise now waits for Home Assistant to start and for the
+  entity to exist, and a query that fails is tried again after 30 seconds,
+  2 minutes and 10 minutes, with a single warning in the log.
+
 ## [0.8.8] - 2026-12-21
 
 Two fixes: long tasks no longer run past the status card, and a large dose

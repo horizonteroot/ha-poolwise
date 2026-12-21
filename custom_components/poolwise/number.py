@@ -20,10 +20,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    COST_PRODUCTS,
     PARTS_PER_MILLION,
     SETTING_BOOST_DURATION,
     SETTING_FORCED_DAYS,
     SETTING_FORCED_HOURS,
+    SETTING_PACKAGE,
+    SETTING_PRICE,
 )
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, DEVICE_ORP_PROBE, DEVICE_PH_PROBE, PoolWiseEntity
@@ -37,6 +40,8 @@ class PoolWiseNumberDescription(NumberEntityDescription):
 
     setting: str
     device: str = DEVICE_MAIN
+    product: str | None = None  # for the price and the size of its package
+    package: bool = False  # the size of the package, not its price
 
 
 NUMBERS: tuple[PoolWiseNumberDescription, ...] = (
@@ -76,6 +81,40 @@ NUMBERS: tuple[PoolWiseNumberDescription, ...] = (
 )
 
 
+def _price_numbers() -> tuple[PoolWiseNumberDescription, ...]:
+    """Price and size of the package of every product that costs money."""
+    return tuple(
+        description
+        for product in COST_PRODUCTS
+        for description in (
+            PoolWiseNumberDescription(
+                key=SETTING_PRICE[product],
+                setting=SETTING_PRICE[product],
+                product=product,
+                native_min_value=0,
+                native_max_value=1000,
+                native_step=0.01,
+                mode=NumberMode.BOX,
+                entity_category=EntityCategory.CONFIG,
+            ),
+            PoolWiseNumberDescription(
+                key=SETTING_PACKAGE[product],
+                setting=SETTING_PACKAGE[product],
+                product=product,
+                package=True,
+                native_min_value=0.1 if product != "tablets" else 1,
+                native_max_value=1000,
+                native_step=0.1 if product != "tablets" else 1,
+                mode=NumberMode.BOX,
+                entity_category=EntityCategory.CONFIG,
+            ),
+        )
+    )
+
+
+PRICE_NUMBERS = _price_numbers()
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: PoolWiseConfigEntry,
@@ -86,6 +125,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             *(PoolWiseSettingNumber(coordinator, d) for d in NUMBERS),
+            *(PoolWisePriceNumber(coordinator, d) for d in PRICE_NUMBERS),
             *(PoolWiseReferenceNumber(coordinator, d) for d in REFERENCES),
         ]
     )
@@ -234,3 +274,39 @@ class PoolWiseSettingNumber(PoolWiseEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Change the setting."""
         self.coordinator.set_live(self.entity_description.setting, value)
+
+
+class PoolWisePriceNumber(PoolWiseSettingNumber):
+    """Price of a package of a product, or the size of that package.
+
+    The price is in the currency of Home Assistant; the size in litres,
+    kilograms or tablets, as the product is sold. The price of one unit is
+    worked out from both and shown in the attributes.
+    """
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        """Return the currency, or the unit the package is measured in."""
+        description = self.entity_description
+        cost = self.coordinator.cost
+        if not description.package:
+            return cost.currency
+        unit = cost.package_unit(str(description.product))
+        return None if unit == "tablets" else unit
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the price or the size; the size defaults to the bottle."""
+        description = self.entity_description
+        product = str(description.product)
+        if description.package:
+            return self.coordinator.cost.package_size(product)
+        value = self.coordinator.live.get(description.setting)
+        return None if value is None else float(value)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the price of a litre, a kilogram or a tablet."""
+        return self.coordinator.cost.price_attributes(
+            str(self.entity_description.product)
+        )

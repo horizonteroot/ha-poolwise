@@ -29,9 +29,10 @@ from homeassistant.const import (
     UnitOfSpeed,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import (
     DistanceConverter,
@@ -67,6 +68,10 @@ INTERVALS = {
     SOURCE_AEMET: timedelta(minutes=30),
     SOURCE_DUST: timedelta(hours=3),
 }
+# A source that fails is asked again soon, then at its usual pace.
+RETRIES = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
+# How long the weather entity is waited for after a start before asking anyway.
+ENTITY_WAIT = timedelta(minutes=10)
 MAX_AGE = {
     SOURCE_FORECAST: timedelta(hours=6),
     SOURCE_AEMET: timedelta(hours=6),
@@ -181,6 +186,8 @@ class WeatherSources:
         self.status: dict[str, dict[str, Any]] = {}
         self._asked: dict[str, datetime] = {}
         self._failed: set[str] = set()
+        self._failures: dict[str, int] = {}  # in a row, of each source
+        self._waiting_since: datetime | None = None  # for the weather entity
         self._refreshing = False
         self.changed = True  # something new to detect episodes from
 
@@ -310,8 +317,12 @@ class WeatherSources:
         now: datetime,
         error: str | None = None,
         items: int = 0,
+        quiet: bool = False,
     ) -> None:
-        """Keep how a source did; the log is told only when that changes."""
+        """Keep how a source did; the log is told only when that changes.
+
+        ``quiet``: a failure that is about to be tried again is not told.
+        """
         previous = self.status.get(source) or {}
         self.status[source] = {
             "ok": ok,
@@ -324,6 +335,8 @@ class WeatherSources:
             if source in self._failed:
                 self._failed.discard(source)
                 _LOGGER.info("Weather source %s works again", source)
+        elif quiet:
+            _LOGGER.debug("Weather source %s failed (%s): retried soon", source, error)
         elif source not in self._failed:
             self._failed.add(source)
             _LOGGER.warning(
@@ -348,8 +361,31 @@ class WeatherSources:
         """Whether a source should be asked again."""
         if not self.configured(source):
             return False
+        if source == SOURCE_FORECAST and not self._entity_ready(now):
+            return False
         asked = self._asked.get(source)
-        return asked is None or now - asked >= INTERVALS[source]
+        if asked is None:
+            return True
+        failures = self._failures.get(source, 0)
+        if 0 < failures <= len(RETRIES):
+            return now - asked >= RETRIES[failures - 1]
+        return now - asked >= INTERVALS[source]
+
+    def _entity_ready(self, now: datetime) -> bool:
+        """Whether the weather entity can be asked for its forecast.
+
+        Right after a start it may not be loaded yet: the first question
+        waits for Home Assistant to be running and for the entity to exist,
+        for a while; after that it is asked anyway, and the failure is told.
+        """
+        state = self._hass.states.get(str(self._options[CONF_WEATHER_ENTITY]))
+        ready = self._hass.is_running and state is not None
+        if ready and state is not None and state.state != "unavailable":
+            self._waiting_since = None
+            return True
+        if self._waiting_since is None:
+            self._waiting_since = now
+        return now - self._waiting_since >= ENTITY_WAIT
 
     def request(self, now: datetime) -> None:
         """Ask in the background for whatever is due."""
@@ -387,8 +423,19 @@ class WeatherSources:
                     KeyError,
                     TypeError,
                 ) as err:
-                    self._result(source, False, now, f"{type(err).__name__}: {err}")
+                    failures = self._failures.get(source, 0) + 1
+                    self._failures[source] = failures
+                    self._result(
+                        source,
+                        False,
+                        now,
+                        f"{type(err).__name__}: {err}",
+                        quiet=failures <= len(RETRIES),
+                    )
+                    if failures <= len(RETRIES):
+                        self._retry_in(RETRIES[failures - 1])
                     continue
+                self._failures.pop(source, None)
                 self.fetched[source] = now
                 self.changed = True
                 self._result(source, True, now, items=items)
@@ -396,6 +443,17 @@ class WeatherSources:
             self._refreshing = False
         self._coordinator.async_schedule_save()
         self._coordinator.async_evaluate_soon()
+
+    def _retry_in(self, delay: timedelta) -> None:
+        """Look again once a retry is due, without waiting for the next minute."""
+
+        @callback
+        def _again(_: datetime) -> None:
+            self._coordinator.async_evaluate()
+
+        self._coordinator.config_entry.async_on_unload(
+            async_call_later(self._hass, delay + timedelta(seconds=1), _again)
+        )
 
     async def _async_forecast(self, now: datetime) -> int:
         entity_id = self._options[CONF_WEATHER_ENTITY]

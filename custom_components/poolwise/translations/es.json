@@ -215,7 +215,8 @@
           "filter": "Filtro y consumo de la bomba",
           "cleaning": "Modo limpieza",
           "manual_products": "Cloro añadido a mano",
-          "verify_probe": "Verificar una sonda con solución patrón"
+          "verify_probe": "Verificar una sonda con solución patrón",
+          "cost": "Coste"
         }
       },
       "pump": {
@@ -827,6 +828,38 @@
           "cleaning_hold_hours": "Horas que la bomba se mantiene en marcha mientras pasas el limpiafondos. Pulsa Siguiente para tener otra vez el mismo tiempo. Por defecto: 3 h.",
           "backwash_seconds": "Segundos que la bomba funciona con la válvula selectora en lavado. Por defecto: 120 s.",
           "rinse_seconds": "Segundos que la bomba funciona con la válvula selectora en enjuague. Por defecto: 30 s."
+        }
+      },
+      "cost": {
+        "title": "Coste",
+        "description": "PoolWise mantiene el agua lo mejor posible y, entre las formas de conseguirlo, elige la más barata. Dale los precios de la electricidad (lo que pagas y lo que te pagan por los excedentes) y cuenta lo que cuestan la bomba y cada producto, valora la energía solar que usa la bomba al precio de los excedentes y muestra las horas más baratas para lo que no cubre el sol. Los precios de los productos se ponen en sus propios números (precio y tamaño del envase), o con un sensor tuyo aquí. El coste nunca baja la calidad: las horas garantizadas, la recirculación mínima y la protección antiheladas siguen como están. Todo es opcional; sin precios, los sensores de coste quedan sin valor.",
+        "data": {
+          "price_buy_sensor": "Sensor del precio de la electricidad",
+          "price_buy_fixed": "Precio fijo de la electricidad",
+          "price_sell_sensor": "Sensor del precio de los excedentes",
+          "price_sell_fixed": "Precio fijo de los excedentes",
+          "grid_power_sensor": "Sensor de potencia de red",
+          "pump_nominal_power": "Potencia nominal de la bomba",
+          "cost_balance": "Equilibrar horas y cloro",
+          "acid_price_sensor": "Sensor de precio: ácido",
+          "chlorine_price_sensor": "Sensor de precio: cloro",
+          "granular_price_sensor": "Sensor de precio: cloro granulado",
+          "tablets_price_sensor": "Sensor de precio: pastillas",
+          "ph_increaser_price_sensor": "Sensor de precio: incrementador de pH"
+        },
+        "data_description": {
+          "price_buy_sensor": "Opcional. Lo que pagas por un kWh de la red, en tu moneda por kWh. Si el sensor tiene los atributos price_00h … price_23h (como los de ESIOS/PVPC), se usan como precios de cada hora del día; si no, solo su valor actual.",
+          "price_buy_fixed": "Opcional. Se usa cuando no hay sensor de precio, o mientras no tenga valor. En tu moneda por kWh.",
+          "price_sell_sensor": "Opcional. Lo que te pagan por los excedentes solares, en tu moneda por kWh. La energía solar que usa la bomba se valora a este precio (lo que dejas de cobrar), no a cero. Los atributos por hora se usan igual que en el precio de la electricidad.",
+          "price_sell_fixed": "Opcional. Se usa cuando no hay sensor del precio de los excedentes, o mientras no tenga valor. En tu moneda por kWh.",
+          "grid_power_sensor": "Opcional. Potencia en el contador: positiva cuando compras, negativa cuando viertes. Mientras viertes con la bomba en marcha, la bomba funciona con el sol; mientras compras menos de lo que gasta la bomba, el resto es solar. Sin él PoolWise usa lo que SolarSplit dice de la bomba, y sin ninguno de los dos toda su energía cuenta como comprada.",
+          "pump_nominal_power": "Opcional. Se usa para contar la energía cuando no hay sensor de potencia de la bomba, o mientras no tenga valor.",
+          "cost_balance": "PoolWise guarda cada día las horas filtradas, el cloro dosificado, la temperatura del agua y el UV. Cuando hay datos suficientes para saber cuánto cloro ahorra una hora más de filtrado, añade horas si cuestan menos que ese cloro. Solo añade horas, dentro del máximo; nunca quita de las que necesita el agua. Desactivado: solo guarda los datos. Por defecto: activado.",
+          "acid_price_sensor": "Opcional. Una entidad tuya con el precio de un garrafa de ácido, que se usa en vez del número propio de PoolWise. El tamaño del garrafa sigue en su número.",
+          "chlorine_price_sensor": "Opcional. Una entidad tuya con el precio de un garrafa de cloro, que se usa en vez del número propio de PoolWise. El tamaño del garrafa sigue en su número.",
+          "granular_price_sensor": "Opcional. Una entidad tuya con el precio de un bote de cloro granulado, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
+          "tablets_price_sensor": "Opcional. Una entidad tuya con el precio de un bote de pastillas, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
+          "ph_increaser_price_sensor": "Opcional. Una entidad tuya con el precio de un bote de incrementador de pH, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número."
         }
       },
       "manual_products": {
@@ -3367,6 +3400,232 @@
             "name": "Última limpieza"
           }
         }
+      },
+      "cost_today": {
+        "name": "Coste de hoy",
+        "state_attributes": {
+          "electricity": {
+            "name": "Electricidad"
+          },
+          "electricity_grid": {
+            "name": "Electricidad de la red"
+          },
+          "electricity_solar": {
+            "name": "Energía solar usada"
+          },
+          "product": {
+            "name": "Productos"
+          },
+          "products": {
+            "name": "Coste por producto"
+          },
+          "amounts": {
+            "name": "Cantidad por producto"
+          },
+          "energy_kwh": {
+            "name": "Energía de la bomba"
+          },
+          "grid_kwh": {
+            "name": "Energía de la red"
+          },
+          "solar_kwh": {
+            "name": "Energía solar"
+          },
+          "solar_share": {
+            "name": "Parte solar"
+          },
+          "currency": {
+            "name": "Moneda"
+          },
+          "buy_price": {
+            "name": "Precio de la electricidad ahora"
+          },
+          "sell_price": {
+            "name": "Precio de los excedentes ahora"
+          },
+          "month": {
+            "name": "Este mes"
+          },
+          "daily_average": {
+            "name": "Media diaria"
+          },
+          "now": {
+            "name": "Energía de la bomba ahora"
+          },
+          "unit_prices": {
+            "name": "Precios por unidad"
+          }
+        }
+      },
+      "cost_month": {
+        "name": "Coste de este mes",
+        "state_attributes": {
+          "electricity": {
+            "name": "Electricidad"
+          },
+          "electricity_grid": {
+            "name": "Electricidad de la red"
+          },
+          "electricity_solar": {
+            "name": "Energía solar usada"
+          },
+          "product": {
+            "name": "Productos"
+          },
+          "products": {
+            "name": "Coste por producto"
+          },
+          "amounts": {
+            "name": "Cantidad por producto"
+          },
+          "energy_kwh": {
+            "name": "Energía de la bomba"
+          },
+          "grid_kwh": {
+            "name": "Energía de la red"
+          },
+          "solar_kwh": {
+            "name": "Energía solar"
+          },
+          "solar_share": {
+            "name": "Parte solar"
+          },
+          "currency": {
+            "name": "Moneda"
+          }
+        }
+      },
+      "cost_year": {
+        "name": "Coste de este año",
+        "state_attributes": {
+          "electricity": {
+            "name": "Electricidad"
+          },
+          "electricity_grid": {
+            "name": "Electricidad de la red"
+          },
+          "electricity_solar": {
+            "name": "Energía solar usada"
+          },
+          "product": {
+            "name": "Productos"
+          },
+          "products": {
+            "name": "Coste por producto"
+          },
+          "amounts": {
+            "name": "Cantidad por producto"
+          },
+          "energy_kwh": {
+            "name": "Energía de la bomba"
+          },
+          "grid_kwh": {
+            "name": "Energía de la red"
+          },
+          "solar_kwh": {
+            "name": "Energía solar"
+          },
+          "solar_share": {
+            "name": "Parte solar"
+          },
+          "currency": {
+            "name": "Moneda"
+          }
+        }
+      },
+      "electricity_cost_today": {
+        "name": "Coste de electricidad de hoy"
+      },
+      "product_cost_today": {
+        "name": "Coste de producto de hoy"
+      },
+      "pump_energy_today": {
+        "name": "Energía de la bomba hoy"
+      },
+      "pump_solar_share": {
+        "name": "Parte solar de la bomba"
+      },
+      "cost_daily_average": {
+        "name": "Coste medio diario"
+      },
+      "cheapest_hours": {
+        "name": "Horas más baratas",
+        "state_attributes": {
+          "source": {
+            "name": "Plan de",
+            "state": {
+              "prices": "Los precios del día",
+              "energy_coordinator": "SolarSplit"
+            }
+          },
+          "hours_missing": {
+            "name": "Horas garantizadas que faltan"
+          },
+          "hours_solar_expected": {
+            "name": "Horas esperadas del sol"
+          },
+          "hours_to_buy": {
+            "name": "Horas a comprar"
+          },
+          "deadline": {
+            "name": "Hora límite"
+          },
+          "slots": {
+            "name": "Periodos más baratos"
+          },
+          "mean_price": {
+            "name": "Precio medio"
+          },
+          "cheap_now": {
+            "name": "Hora barata ahora"
+          },
+          "prices": {
+            "name": "Precios del día"
+          }
+        }
+      },
+      "hours_chlorine_balance": {
+        "name": "Equilibrio de horas y cloro",
+        "state": {
+          "none": "Datos insuficientes",
+          "low": "Aprendiendo",
+          "high": "Aprendido"
+        },
+        "state_attributes": {
+          "days": {
+            "name": "Días de datos"
+          },
+          "saved_ml_per_hour": {
+            "name": "Cloro ahorrado por hora más"
+          },
+          "t_value": {
+            "name": "Claridad del efecto"
+          },
+          "hours_spread": {
+            "name": "Variación de las horas"
+          },
+          "confidence": {
+            "name": "Confianza"
+          },
+          "reason": {
+            "name": "Estado del aprendizaje"
+          },
+          "enabled": {
+            "name": "Decide"
+          },
+          "extra_hours": {
+            "name": "Horas añadidas hoy"
+          },
+          "hour_cost": {
+            "name": "Coste de una hora más"
+          },
+          "chlorine_saved_cost": {
+            "name": "Cloro que ahorra una hora más"
+          },
+          "choice": {
+            "name": "Decisión de hoy"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -3517,6 +3776,23 @@
       },
       "filter_needs_cleaning": {
         "name": "El filtro necesita limpieza"
+      },
+      "cheap_hour": {
+        "name": "Hora barata",
+        "state_attributes": {
+          "source": {
+            "name": "Plan de"
+          },
+          "hours_to_buy": {
+            "name": "Horas a comprar"
+          },
+          "slots": {
+            "name": "Periodos más baratos"
+          },
+          "mean_price": {
+            "name": "Precio medio"
+          }
+        }
       }
     },
     "button": {
@@ -3675,6 +3951,186 @@
       },
       "forced_days": {
         "name": "Días de forzado"
+      },
+      "acid_price": {
+        "name": "Precio de ácido",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "acid_package": {
+        "name": "Tamaño del envase de ácido",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "chlorine_price": {
+        "name": "Precio de cloro",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "chlorine_package": {
+        "name": "Tamaño del envase de cloro",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "granular_price": {
+        "name": "Precio de cloro granulado",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "granular_package": {
+        "name": "Tamaño del envase de cloro granulado",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "tablets_price": {
+        "name": "Precio de pastillas",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "tablets_package": {
+        "name": "Tamaño del envase de pastillas",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "ph_increaser_price": {
+        "name": "Precio de incrementador de pH",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "ph_increaser_package": {
+        "name": "Tamaño del envase de incrementador de pH",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
       }
     },
     "select": {

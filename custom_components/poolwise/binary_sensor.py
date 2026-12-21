@@ -161,6 +161,15 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
         },
     ),
     PoolWiseBinarySensorDescription(
+        key="cheap_hour",
+        value_fn=lambda c: c.cost.cheap_hour(),
+        attributes_fn=lambda c: {
+            key: value
+            for key, value in c.cost.plan().items()
+            if key in ("source", "hours_to_buy", "slots", "mean_price")
+        },
+    ),
+    PoolWiseBinarySensorDescription(
         key="filter_needs_cleaning",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda c: c.care.filter_state() in ("clogged", "no_flow"),

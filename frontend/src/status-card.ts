@@ -371,6 +371,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         ${this._renderKitPhoto()}
         ${this._show("show_probes") ? this._renderProbes() : nothing}
         ${this._show("show_care") ? this._renderCare() : nothing}
+        ${this._show("show_cost") ? this._renderCost() : nothing}
         ${this._show("show_explanation") ? this._renderExplanation() : nothing}
       </div>
     </ha-card>`;
@@ -1914,7 +1915,13 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     // Something to add by hand: the amount first, then the steps in order.
     // An older integration only gives one sentence for each suggestion.
     const advice = this.entity("manual_suggestion");
-    const steps = advice?.attributes?.steps;
+    // The cheapest way to add the same chlorine stands apart from the steps.
+    const cheapest = advice?.attributes?.cheapest?.text
+      ? String(advice.attributes.cheapest.text)
+      : null;
+    const steps = Array.isArray(advice?.attributes?.steps)
+      ? advice!.attributes.steps.filter((step: unknown) => String(step) !== cheapest)
+      : advice?.attributes?.steps;
     const amount = Number(advice?.attributes?.amount);
     let byHand: TemplateResult | typeof nothing = nothing;
     if (advice && Array.isArray(steps) && steps.length && Number.isFinite(amount) && amount > 0) {
@@ -1930,6 +1937,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         <ol class="byhand-steps">
           ${steps.map((step: unknown) => html`<li>${String(step)}</li>`)}
         </ol>
+        ${cheapest ? html`<p class="byhand-cheapest">${cheapest}</p>` : nothing}
       </div>`;
     } else if (advice?.state === "measure" && Array.isArray(steps) && steps.length) {
       // A probe that is not trusted: no amount, only what to measure.
@@ -1945,12 +1953,73 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     } else {
       const suggestions = advice?.attributes?.suggestions;
       for (const suggestion of Array.isArray(suggestions) ? suggestions : []) {
-        if (suggestion?.text) row("warn", t(lang, "by_hand"), String(suggestion.text));
+        if (!suggestion?.text) continue;
+        const price = Number(suggestion.cost_eur);
+        const cost =
+          suggestion.cost_eur !== null && suggestion.cost_eur !== undefined && Number.isFinite(price)
+            ? ` (${t(lang, suggestion.cheapest ? "byhand_cost_cheapest" : "byhand_cost", {
+                cost: this._money(price, advice?.attributes?.currency),
+              })})`
+            : "";
+        row("warn", t(lang, "by_hand"), `${String(suggestion.text)}${cost}`);
       }
     }
 
     if (!rows.length && byHand === nothing) return nothing;
     return html`<div class="panel probes care">${rows}${byHand}</div>`;
+  }
+
+  /** An amount of money in the currency of Home Assistant. */
+  private _money(value: number, currency: unknown): string {
+    const code = typeof currency === "string" && currency ? currency : "EUR";
+    try {
+      return new Intl.NumberFormat(this._lang === "es" ? "es-ES" : "en-GB", {
+        style: "currency",
+        currency: code,
+      }).format(value);
+    } catch {
+      return `${num(this._lang, value, 2)} ${code}`;
+    }
+  }
+
+  /**
+   * What the pool costs today and this month: the total, its electricity and
+   * its product, and how much of the energy of the pump came from the sun.
+   * Nothing without prices, or with an integration that has no cost sensors.
+   */
+  private _renderCost(): TemplateResult | typeof nothing {
+    const lang = this._lang;
+    const line = (key: string, label: TextKey): TemplateResult | typeof nothing => {
+      const state = this.entity(key);
+      const total = this.value(key);
+      if (!state || total === null) return nothing;
+      const attributes = state.attributes;
+      const currency = attributes.currency ?? attributes.unit_of_measurement;
+      const parts: string[] = [];
+      const part = (value: unknown, text: TextKey): void => {
+        const amount = Number(value);
+        if (value === null || value === undefined || !Number.isFinite(amount)) return;
+        parts.push(t(lang, text, { cost: this._money(amount, currency) }));
+      };
+      part(attributes.electricity, "cost_electricity");
+      part(attributes.product, "cost_product");
+      const share = Number(attributes.solar_share);
+      if (attributes.solar_share !== null && attributes.solar_share !== undefined && Number.isFinite(share)) {
+        parts.push(t(lang, "cost_solar", { share: num(lang, share, 0) }));
+      }
+      return html`<div class="cost-row">
+        <span class="cost-label">${t(lang, label)}</span>
+        <b class="cost-total">${this._money(total, currency)}</b>
+        ${parts.length ? html`<span class="cost-parts">${parts.join(" · ")}</span>` : nothing}
+      </div>`;
+    };
+    const today = line("cost_today", "cost_today");
+    const month = line("cost_month", "cost_month");
+    if (today === nothing && month === nothing) return nothing;
+    return html`<div class="panel cost">
+      <span class="chip"><span class="dot"></span>${t(lang, "cost")}</span>
+      <div class="cost-rows">${today}${month}</div>
+    </div>`;
   }
 
   private _renderExplanation(): TemplateResult | typeof nothing {
@@ -3009,6 +3078,58 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .byhand-steps li + li {
         margin-top: 3px;
+      }
+      .byhand-cheapest {
+        margin: 6px 0 0;
+        padding: 6px 10px;
+        border-radius: 10px;
+        font-size: 12.500px;
+        line-height: 1.4;
+        color: var(--primary-text-color);
+        background: var(--pw-accent-12, rgba(127, 127, 127, 0.12));
+        overflow-wrap: anywhere;
+      }
+
+      /* Cost */
+      .cost {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 6px 12px;
+      }
+      .cost > .chip {
+        flex: none;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .cost-rows {
+        flex: 1 1 200px;
+        min-width: 0;
+        display: grid;
+        gap: 4px;
+      }
+      .cost-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 2px 8px;
+        min-width: 0;
+        font-size: 12.500px;
+        line-height: 1.4;
+      }
+      .cost-label {
+        color: var(--pw-muted);
+      }
+      .cost-total {
+        font-size: 14px;
+        color: var(--primary-text-color);
+        font-variant-numeric: tabular-nums;
+      }
+      .cost-parts {
+        flex: 1 1 auto;
+        min-width: 0;
+        color: var(--pw-muted);
+        overflow-wrap: anywhere;
       }
       .manual-chip {
         padding: 1px 8px;

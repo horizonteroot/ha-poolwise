@@ -215,7 +215,8 @@
           "filter": "Filter and pump power",
           "cleaning": "Cleaning mode",
           "manual_products": "Chlorine added by hand",
-          "verify_probe": "Check a probe in a standard solution"
+          "verify_probe": "Check a probe in a standard solution",
+          "cost": "Cost"
         }
       },
       "pump": {
@@ -827,6 +828,38 @@
           "cleaning_hold_hours": "Hours the pump is kept running while you vacuum. Press Next for the same time again. Default: 3 h.",
           "backwash_seconds": "Seconds the pump runs with the multiport valve on backwash. Default: 120 s.",
           "rinse_seconds": "Seconds the pump runs with the multiport valve on rinse. Default: 30 s."
+        }
+      },
+      "cost": {
+        "title": "Cost",
+        "description": "PoolWise keeps the water as well as it can, and among the ways of doing so it chooses the cheapest. Give it the prices of the electricity (what you pay and what your surplus is paid at) and it counts what the pump and every product cost, values the solar energy the pump uses at the price of the surplus, and shows the cheapest hours for what the sun does not cover. The prices of the products are set in their own numbers (price and size of the package), or with a sensor of yours here. Cost never lowers the quality: the guaranteed hours, the minimum circulation and the frost protection stay as they are. Everything here is optional; without prices the cost sensors have no value.",
+        "data": {
+          "price_buy_sensor": "Electricity price sensor",
+          "price_buy_fixed": "Fixed electricity price",
+          "price_sell_sensor": "Surplus price sensor",
+          "price_sell_fixed": "Fixed surplus price",
+          "grid_power_sensor": "Grid power sensor",
+          "pump_nominal_power": "Nominal pump power",
+          "cost_balance": "Balance hours and chlorine",
+          "acid_price_sensor": "Price sensor: acid",
+          "chlorine_price_sensor": "Price sensor: chlorine",
+          "granular_price_sensor": "Price sensor: granular chlorine",
+          "tablets_price_sensor": "Price sensor: tablets",
+          "ph_increaser_price_sensor": "Price sensor: pH increaser"
+        },
+        "data_description": {
+          "price_buy_sensor": "Optional. What you pay for a kWh from the grid, in your currency per kWh. If the sensor has the attributes price_00h … price_23h (as the ESIOS/PVPC ones do), they are used as the prices of every hour of the day; otherwise only its value now.",
+          "price_buy_fixed": "Optional. Used when there is no price sensor, or while it has no value. In your currency per kWh.",
+          "price_sell_sensor": "Optional. What your solar surplus is paid at, in your currency per kWh. The solar energy the pump uses is valued at this price (what you no longer earn), not at zero. Hourly attributes are used as for the electricity price.",
+          "price_sell_fixed": "Optional. Used when there is no surplus price sensor, or while it has no value. In your currency per kWh.",
+          "grid_power_sensor": "Optional. Power at the meter: positive when you buy, negative when you export. While you export with the pump running, the pump runs on the sun; while you buy less than the pump takes, the rest of it does. Without it PoolWise uses what SolarSplit says about the pump, and without either all its energy counts as bought.",
+          "pump_nominal_power": "Optional. Used to count the energy when there is no pump power sensor, or while it has no value.",
+          "cost_balance": "PoolWise keeps, every day, the hours filtered, the chlorine dosed, the water temperature and the UV. Once there is enough to tell how much chlorine an hour more of filtration saves, it adds hours when they cost less than that chlorine. It only ever adds hours, within the maximum; it never takes any from what the water needs. Off: it only keeps the data. Default: on.",
+          "acid_price_sensor": "Optional. An entity of yours with the price of a bottle of acid, used instead of PoolWise's own number. The size of the bottle stays in its number.",
+          "chlorine_price_sensor": "Optional. An entity of yours with the price of a bottle of chlorine, used instead of PoolWise's own number. The size of the bottle stays in its number.",
+          "granular_price_sensor": "Optional. An entity of yours with the price of a tub of granular chlorine, used instead of PoolWise's own number. The size of the tub stays in its number.",
+          "tablets_price_sensor": "Optional. An entity of yours with the price of a tub of tablets, used instead of PoolWise's own number. The size of the tub stays in its number.",
+          "ph_increaser_price_sensor": "Optional. An entity of yours with the price of a tub of pH increaser, used instead of PoolWise's own number. The size of the tub stays in its number."
         }
       },
       "manual_products": {
@@ -3367,6 +3400,232 @@
             "name": "Last cleaning"
           }
         }
+      },
+      "cost_today": {
+        "name": "Cost today",
+        "state_attributes": {
+          "electricity": {
+            "name": "Electricity"
+          },
+          "electricity_grid": {
+            "name": "Electricity from the grid"
+          },
+          "electricity_solar": {
+            "name": "Solar energy used"
+          },
+          "product": {
+            "name": "Products"
+          },
+          "products": {
+            "name": "Cost by product"
+          },
+          "amounts": {
+            "name": "Amount by product"
+          },
+          "energy_kwh": {
+            "name": "Pump energy"
+          },
+          "grid_kwh": {
+            "name": "Energy from the grid"
+          },
+          "solar_kwh": {
+            "name": "Solar energy"
+          },
+          "solar_share": {
+            "name": "Solar share"
+          },
+          "currency": {
+            "name": "Currency"
+          },
+          "buy_price": {
+            "name": "Electricity price now"
+          },
+          "sell_price": {
+            "name": "Surplus price now"
+          },
+          "month": {
+            "name": "This month"
+          },
+          "daily_average": {
+            "name": "Daily average"
+          },
+          "now": {
+            "name": "Pump energy now"
+          },
+          "unit_prices": {
+            "name": "Prices per unit"
+          }
+        }
+      },
+      "cost_month": {
+        "name": "Cost this month",
+        "state_attributes": {
+          "electricity": {
+            "name": "Electricity"
+          },
+          "electricity_grid": {
+            "name": "Electricity from the grid"
+          },
+          "electricity_solar": {
+            "name": "Solar energy used"
+          },
+          "product": {
+            "name": "Products"
+          },
+          "products": {
+            "name": "Cost by product"
+          },
+          "amounts": {
+            "name": "Amount by product"
+          },
+          "energy_kwh": {
+            "name": "Pump energy"
+          },
+          "grid_kwh": {
+            "name": "Energy from the grid"
+          },
+          "solar_kwh": {
+            "name": "Solar energy"
+          },
+          "solar_share": {
+            "name": "Solar share"
+          },
+          "currency": {
+            "name": "Currency"
+          }
+        }
+      },
+      "cost_year": {
+        "name": "Cost this year",
+        "state_attributes": {
+          "electricity": {
+            "name": "Electricity"
+          },
+          "electricity_grid": {
+            "name": "Electricity from the grid"
+          },
+          "electricity_solar": {
+            "name": "Solar energy used"
+          },
+          "product": {
+            "name": "Products"
+          },
+          "products": {
+            "name": "Cost by product"
+          },
+          "amounts": {
+            "name": "Amount by product"
+          },
+          "energy_kwh": {
+            "name": "Pump energy"
+          },
+          "grid_kwh": {
+            "name": "Energy from the grid"
+          },
+          "solar_kwh": {
+            "name": "Solar energy"
+          },
+          "solar_share": {
+            "name": "Solar share"
+          },
+          "currency": {
+            "name": "Currency"
+          }
+        }
+      },
+      "electricity_cost_today": {
+        "name": "Electricity cost today"
+      },
+      "product_cost_today": {
+        "name": "Product cost today"
+      },
+      "pump_energy_today": {
+        "name": "Pump energy today"
+      },
+      "pump_solar_share": {
+        "name": "Pump solar share"
+      },
+      "cost_daily_average": {
+        "name": "Average daily cost"
+      },
+      "cheapest_hours": {
+        "name": "Cheapest hours",
+        "state_attributes": {
+          "source": {
+            "name": "Plan from",
+            "state": {
+              "prices": "The prices of the day",
+              "energy_coordinator": "SolarSplit"
+            }
+          },
+          "hours_missing": {
+            "name": "Guaranteed hours missing"
+          },
+          "hours_solar_expected": {
+            "name": "Hours expected from the sun"
+          },
+          "hours_to_buy": {
+            "name": "Hours to buy"
+          },
+          "deadline": {
+            "name": "Deadline"
+          },
+          "slots": {
+            "name": "Cheapest periods"
+          },
+          "mean_price": {
+            "name": "Mean price"
+          },
+          "cheap_now": {
+            "name": "Cheap hour now"
+          },
+          "prices": {
+            "name": "Prices of the day"
+          }
+        }
+      },
+      "hours_chlorine_balance": {
+        "name": "Hours and chlorine balance",
+        "state": {
+          "none": "Not enough data",
+          "low": "Learning",
+          "high": "Learned"
+        },
+        "state_attributes": {
+          "days": {
+            "name": "Days of data"
+          },
+          "saved_ml_per_hour": {
+            "name": "Chlorine saved per hour more"
+          },
+          "t_value": {
+            "name": "Strength of the effect"
+          },
+          "hours_spread": {
+            "name": "Spread of the hours"
+          },
+          "confidence": {
+            "name": "Confidence"
+          },
+          "reason": {
+            "name": "State of the learning"
+          },
+          "enabled": {
+            "name": "Decides"
+          },
+          "extra_hours": {
+            "name": "Hours added today"
+          },
+          "hour_cost": {
+            "name": "Cost of an hour more"
+          },
+          "chlorine_saved_cost": {
+            "name": "Chlorine an hour more saves"
+          },
+          "choice": {
+            "name": "Choice of today"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -3517,6 +3776,23 @@
       },
       "filter_needs_cleaning": {
         "name": "Filter needs cleaning"
+      },
+      "cheap_hour": {
+        "name": "Cheap hour",
+        "state_attributes": {
+          "source": {
+            "name": "Plan from"
+          },
+          "hours_to_buy": {
+            "name": "Hours to buy"
+          },
+          "slots": {
+            "name": "Cheapest periods"
+          },
+          "mean_price": {
+            "name": "Mean price"
+          }
+        }
       }
     },
     "button": {
@@ -3675,6 +3951,186 @@
       },
       "forced_days": {
         "name": "Forced hours days"
+      },
+      "acid_price": {
+        "name": "Acid price",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "acid_package": {
+        "name": "Acid package size",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "chlorine_price": {
+        "name": "Chlorine price",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "chlorine_package": {
+        "name": "Chlorine package size",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "granular_price": {
+        "name": "Granular chlorine price",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "granular_package": {
+        "name": "Granular chlorine package size",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "tablets_price": {
+        "name": "Tablets price",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "tablets_package": {
+        "name": "Tablets package size",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "ph_increaser_price": {
+        "name": "pH increaser price",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "ph_increaser_package": {
+        "name": "pH increaser package size",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
       }
     },
     "select": {

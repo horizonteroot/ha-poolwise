@@ -274,6 +274,7 @@ class SmartManager:
                 }
                 self._score_predictions(sample)
                 coordinator.hours.on_day_closed(sample)
+                coordinator.cost.on_day_closed(sample)
             accumulator.start(iso)
 
         target = coordinator.target
@@ -425,6 +426,8 @@ class SmartManager:
             and now - self._forecast_requested < FORECAST_INTERVAL
         ):
             return
+        if not self._hass.is_running or self._hass.states.get(entity_id) is None:
+            return  # just started: the weather entity is not loaded yet
         self._forecast_requested = now
         self._coordinator.config_entry.async_create_background_task(
             self._hass,

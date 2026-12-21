@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import itertools
 import logging
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
@@ -916,3 +919,102 @@ async def test_without_a_cover_nobody_asks_to_cover_the_pool(
     await setup_entry(hass, mock_entry)
     await _settle(hass, freezer)
     assert not [t for t in _tasks(hass) if t["title"].startswith("Cover the pool")]
+
+
+# --- the forecast right after a start ----------------------------------------
+
+
+async def test_the_first_forecast_waits_for_the_weather_entity(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The weather entity loads a little after PoolWise: asked once it exists."""
+    freezer.move_to(START)
+    calls = _forecast(hass, {5: {"precipitation": 12.0, "condition": "pouring"}})
+    hass.states.async_remove(WEATHER)  # not loaded yet
+    set_sources(hass, pump="on")
+    with caplog.at_level(logging.DEBUG, logger="custom_components.poolwise"):
+        await setup_entry(hass, mock_entry)
+        await run(hass, freezer, 2)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert calls == []  # nothing asked of an entity that is not there
+
+        _sky(hass, "sunny")  # it appears a few seconds later
+        await run(hass, freezer, 1)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert {call.data["type"] for call in calls} == {"hourly", "daily"}
+    sources = mock_entry.runtime_data.episodes.sources
+    assert sources.status["forecast"]["ok"] is True
+    assert sources.forecast(dt_util.utcnow())[0]
+    assert not [
+        r
+        for r in caplog.records
+        if r.name.startswith("custom_components") and "failed" in r.getMessage()
+    ]
+
+
+async def test_a_forecast_that_fails_at_the_start_is_asked_again_soon(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Not an hour later: after 30 s, 2 min and 10 min, and quietly."""
+    freezer.move_to(START)
+    asked: list[datetime] = []
+    working = False
+
+    async def _forecasts(call: ServiceCall) -> dict[str, Any]:
+        # The environment asks for its own forecast too, at the same minute.
+        if call.data["type"] == "hourly" and dt_util.utcnow() not in asked:
+            asked.append(dt_util.utcnow())
+        if not working:
+            raise ServiceValidationError("did not match any entities")
+        return {
+            WEATHER: {
+                "forecast": [
+                    {
+                        "datetime": (START + timedelta(hours=offset)).isoformat(),
+                        "temperature": 24.0,
+                        "precipitation": 0.0,
+                        "wind_speed": 10.0,
+                        "condition": "sunny",
+                    }
+                    for offset in range(48)
+                ]
+            }
+        }
+
+    hass.services.async_register(
+        "weather", "get_forecasts", _forecasts, supports_response=SupportsResponse.ONLY
+    )
+    _sky(hass, "sunny")
+    _rain(hass, 0.0)
+    set_sources(hass, pump="on")
+    with caplog.at_level(logging.DEBUG, logger="custom_components.poolwise"):
+        await setup_entry(hass, mock_entry)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        for _ in range(16):
+            await run(hass, freezer, 1)
+            await hass.async_block_till_done(wait_background_tasks=True)
+        # The first try and three more: about 30 s, 2 min and 10 min later.
+        gaps = [(b - a).total_seconds() for a, b in itertools.pairwise(asked)]
+        assert len(asked) == 4, asked
+        assert gaps[0] <= 90 and 100 <= gaps[1] <= 190 and 590 <= gaps[2] <= 680
+        warnings = [
+            r
+            for r in caplog.records
+            if "failed" in r.getMessage() and r.levelno >= logging.WARNING
+        ]
+        # Quiet while it is retried; told once, when the last retry fails too.
+        assert len(warnings) == 1
+        assert warnings[0].created >= asked[-1].timestamp()
+
+        working = True
+        freezer.tick(timedelta(minutes=61))
+        await run(hass, freezer, 1)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    sources = mock_entry.runtime_data.episodes.sources
+    assert sources.status["forecast"]["ok"] is True

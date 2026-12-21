@@ -522,6 +522,15 @@ class HoursManager:
         )
         if target.chemistry_guaranteed > 0:
             parts.append(text(hass, "summary_chemistry"))
+        choice = coordinator.cost.balance_choice
+        if choice.get("day") == target.day.isoformat() and choice.get("extra_hours"):
+            parts.append(
+                text(
+                    hass,
+                    "summary_cost_balance",
+                    hours=number(hass, float(choice["extra_hours"])),
+                )
+            )
         if self.result is not None and self.result.limit is not None:
             parts.append(text(hass, f"summary_limit_{self.result.limit}"))
         if len(parts) > 1:

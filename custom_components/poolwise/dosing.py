@@ -1660,6 +1660,7 @@ class DosingManager:
             at=at,
         )
         self._coordinator.smart.on_dose(product, volume)
+        self._coordinator.cost.on_dose(product, volume)
         self._coordinator.probes.on_dose_ended(product, at or now)
 
     # --- the dose in progress, for the entities ------------------------------

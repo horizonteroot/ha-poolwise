@@ -56,6 +56,7 @@ from .const import (
     CONF_ACID_MIN_DOSE,
     CONF_ACID_MIN_EFFECT,
     CONF_ACID_MIXING_MINUTES,
+    CONF_ACID_PRICE_SENSOR,
     CONF_ACID_PRODUCT_CONFIRMED,
     CONF_ACID_PUMP_STATE,
     CONF_ACID_RULE_PH,
@@ -102,6 +103,7 @@ from .const import (
     CONF_CHLORINE_MIN_EFFECT,
     CONF_CHLORINE_MIXING_MINUTES,
     CONF_CHLORINE_PH_EFFECT,
+    CONF_CHLORINE_PRICE_SENSOR,
     CONF_CHLORINE_PUMP_STATE,
     CONF_CHLORINE_SCALE,
     CONF_CHLORINE_SCALE_TARE,
@@ -110,6 +112,7 @@ from .const import (
     CONF_CLEANING_HOLD_HOURS,
     CONF_CLOUD_SENSOR,
     CONF_COOPERATIVE,
+    CONF_COST_BALANCE,
     CONF_CYA_LIMIT,
     CONF_DAY_START,
     CONF_DEADLINE,
@@ -133,7 +136,9 @@ from .const import (
     CONF_FROST_PROTECTION,
     CONF_FROST_TEMPERATURE,
     CONF_GRANULAR_CONCENTRATION,
+    CONF_GRANULAR_PRICE_SENSOR,
     CONF_GRANULAR_TYPE,
+    CONF_GRID_POWER_SENSOR,
     CONF_HEALTH_RESPONSE_FAIR,
     CONF_HEALTH_RESPONSE_GOOD,
     CONF_HEALTH_SLOPE_FAIR,
@@ -184,6 +189,7 @@ from .const import (
     CONF_PH_CALIBRATION_BUTTONS,
     CONF_PH_HYSTERESIS,
     CONF_PH_INCREASER_DOSE,
+    CONF_PH_INCREASER_PRICE_SENSOR,
     CONF_PH_INCREASER_TYPE,
     CONF_PH_NATURAL_DRIFT,
     CONF_PH_PROBE_INSTALLED,
@@ -214,10 +220,15 @@ from .const import (
     CONF_POOL_SURFACE,
     CONF_POOL_VOLUME,
     CONF_POOL_WIDTH,
+    CONF_PRICE_BUY_FIXED,
+    CONF_PRICE_BUY_SENSOR,
+    CONF_PRICE_SELL_FIXED,
+    CONF_PRICE_SELL_SENSOR,
     CONF_PROBE_REMINDER_HOURS,
     CONF_PROBE_WARNING_DAYS,
     CONF_PRODUCT_GAP,
     CONF_PUMP_FLOW,
+    CONF_PUMP_NOMINAL_POWER,
     CONF_PUMP_POWER_SENSOR,
     CONF_PUMP_POWER_THRESHOLD,
     CONF_PUMP_RUNNING_ENTITY,
@@ -248,6 +259,7 @@ from .const import (
     CONF_TABLET_DAYS,
     CONF_TABLET_TYPE,
     CONF_TABLET_WEIGHT,
+    CONF_TABLETS_PRICE_SENSOR,
     CONF_TASK_REMINDER_HOURS,
     CONF_TEMPERATURE_MAX_AGE,
     CONF_TEMPERATURE_MIN_RUN,
@@ -326,7 +338,7 @@ def _entity(domains: list[str] | str, multiple: bool = False) -> Selector:
 
 
 def _number(
-    minimum: float, maximum: float, step: float, unit: str | None = None
+    minimum: float, maximum: float, step: float | str, unit: str | None = None
 ) -> Selector:
     config = NumberSelectorConfig(
         min=minimum, max=maximum, step=step, mode=NumberSelectorMode.BOX
@@ -590,6 +602,21 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_KIT_PHOTO_AI_TASK: lambda: _entity("ai_task"),
     CONF_KIT_PHOTO_AUTO_LOG: BooleanSelector,
     CONF_KIT_PHOTO_KEEP_MINUTES: lambda: _number(0, 1440, 1, MINUTES),
+    # Cost
+    CONF_PRICE_BUY_SENSOR: lambda: _entity(["sensor", "input_number", "number"]),
+    CONF_PRICE_SELL_SENSOR: lambda: _entity(["sensor", "input_number", "number"]),
+    CONF_PRICE_BUY_FIXED: lambda: _number(0, 5, "any"),
+    CONF_PRICE_SELL_FIXED: lambda: _number(0, 5, "any"),
+    CONF_GRID_POWER_SENSOR: lambda: _entity("sensor"),
+    CONF_PUMP_NOMINAL_POWER: lambda: _number(0, 5000, 10, "W"),
+    CONF_COST_BALANCE: BooleanSelector,
+    CONF_ACID_PRICE_SENSOR: lambda: _entity(["sensor", "input_number", "number"]),
+    CONF_CHLORINE_PRICE_SENSOR: lambda: _entity(["sensor", "input_number", "number"]),
+    CONF_GRANULAR_PRICE_SENSOR: lambda: _entity(["sensor", "input_number", "number"]),
+    CONF_TABLETS_PRICE_SENSOR: lambda: _entity(["sensor", "input_number", "number"]),
+    CONF_PH_INCREASER_PRICE_SENSOR: lambda: _entity(
+        ["sensor", "input_number", "number"]
+    ),
     # Weather episodes
     CONF_WEATHER_ALERT_ENTITIES: lambda: _entity(
         ["binary_sensor", "sensor"], multiple=True
@@ -1007,6 +1034,20 @@ STEP_WEATHER = (
     CONF_WEATHER_STORM_STOP,
     CONF_POOL_COVER,
 )
+STEP_COST = (
+    CONF_PRICE_BUY_SENSOR,
+    CONF_PRICE_BUY_FIXED,
+    CONF_PRICE_SELL_SENSOR,
+    CONF_PRICE_SELL_FIXED,
+    CONF_GRID_POWER_SENSOR,
+    CONF_PUMP_NOMINAL_POWER,
+    CONF_COST_BALANCE,
+    CONF_ACID_PRICE_SENSOR,
+    CONF_CHLORINE_PRICE_SENSOR,
+    CONF_GRANULAR_PRICE_SENSOR,
+    CONF_TABLETS_PRICE_SENSOR,
+    CONF_PH_INCREASER_PRICE_SENSOR,
+)
 STEP_CLEANING = (
     CONF_CLEANING_HOLD_HOURS,
     CONF_BACKWASH_SECONDS,
@@ -1033,6 +1074,7 @@ OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "weather": STEP_WEATHER,
     "filter": STEP_FILTER,
     "cleaning": STEP_CLEANING,
+    "cost": STEP_COST,
     "manual_products": STEP_MANUAL_PRODUCTS,
 }
 
@@ -1486,6 +1528,11 @@ class PoolWiseOptionsFlow(OptionsFlowWithReload):
             return await self._async_products(user_input)
         keys = OPTIONS_STEPS[step_id]
         current = {**DEFAULT_PARAMETERS, **self.config_entry.options}
+        if step_id == "cost":
+            # The usual price sensors, offered while none has been chosen.
+            for key, entity_id in suggested_sources(self.hass).items():
+                if key in keys and current.get(key) is None:
+                    current[key] = entity_id
         errors: dict[str, str] = {}
         if user_input is not None:
             values = step_values(keys, user_input)

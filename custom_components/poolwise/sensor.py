@@ -17,6 +17,7 @@ from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
     UnitOfElectricPotential,
+    UnitOfEnergy,
     UnitOfIrradiance,
     UnitOfLength,
     UnitOfPower,
@@ -81,6 +82,8 @@ class PoolWiseSensorDescription(SensorEntityDescription):
     attributes_fn: Callable[[PoolWiseCoordinator], Mapping[str, Any]] | None = None
     unit_fn: Callable[[PoolWiseCoordinator], str | None] | None = None
     device: str = DEVICE_MAIN
+    # For a total that starts again: "day", "month" or "year".
+    resets: str | None = None
 
 
 def _rounded(value: float | None, digits: int = 2) -> float | None:
@@ -987,8 +990,106 @@ TASK_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
 )
 
 
+def _currency(c: PoolWiseCoordinator) -> str:
+    return c.cost.currency
+
+
+def _plan_attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
+    plan = c.cost.plan()
+    return {key: value for key, value in plan.items() if key != "next_start"}
+
+
+COST_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
+    PoolWiseSensorDescription(
+        key="cost_today",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        resets="day",
+        value_fn=lambda c: c.cost.value("today"),
+        unit_fn=_currency,
+        attributes_fn=lambda c: c.cost.today_attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="cost_month",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        resets="month",
+        value_fn=lambda c: c.cost.value("month"),
+        unit_fn=_currency,
+        attributes_fn=lambda c: c.cost.attributes("month"),
+    ),
+    PoolWiseSensorDescription(
+        key="cost_year",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        resets="year",
+        value_fn=lambda c: c.cost.value("year"),
+        unit_fn=_currency,
+        attributes_fn=lambda c: c.cost.attributes("year"),
+    ),
+    PoolWiseSensorDescription(
+        key="electricity_cost_today",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        resets="day",
+        value_fn=lambda c: c.cost.value("today", "electricity"),
+        unit_fn=_currency,
+    ),
+    PoolWiseSensorDescription(
+        key="product_cost_today",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        resets="day",
+        value_fn=lambda c: c.cost.value("today", "product"),
+        unit_fn=_currency,
+    ),
+    PoolWiseSensorDescription(
+        key="pump_energy_today",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=2,
+        value_fn=lambda c: c.cost.energy_today(),
+    ),
+    PoolWiseSensorDescription(
+        key="pump_solar_share",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda c: c.cost.solar_share(),
+    ),
+    PoolWiseSensorDescription(
+        key="cost_daily_average",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda c: c.cost.daily_average(),
+        unit_fn=lambda c: f"{c.cost.currency}/d",
+    ),
+    PoolWiseSensorDescription(
+        key="cheapest_hours",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda c: c.cost.plan()["next_start"],
+        attributes_fn=_plan_attributes,
+    ),
+    PoolWiseSensorDescription(
+        key="hours_chlorine_balance",
+        device_class=SensorDeviceClass.ENUM,
+        options=["none", "low", "high"],
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.cost.fit.confidence,
+        attributes_fn=lambda c: c.cost.balance_attributes(),
+    ),
+)
+
+
 SENSORS: tuple[PoolWiseSensorDescription, ...] = (
     *MAIN_SENSORS,
+    *COST_SENSORS,
     *TASK_SENSORS,
     *POOL_SENSORS,
     *ENVIRONMENT_SENSORS,
@@ -1039,6 +1140,19 @@ class PoolWiseSensor(PoolWiseEntity, SensorEntity):
         if self.entity_description.unit_fn is not None:
             return self.entity_description.unit_fn(self.coordinator)
         return self.entity_description.native_unit_of_measurement
+
+    @property
+    def last_reset(self) -> datetime | None:
+        """Return when a total started again: the day, the month or the year."""
+        resets = self.entity_description.resets
+        if resets is None:
+            return None
+        start = dt_util.start_of_local_day()
+        if resets == "month":
+            start = start.replace(day=1)
+        elif resets == "year":
+            start = start.replace(month=1, day=1)
+        return start
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any] | None:

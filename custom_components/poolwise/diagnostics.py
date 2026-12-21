@@ -102,6 +102,7 @@ async def async_get_config_entry_diagnostics(
             **coordinator.hours.attributes(),
             "weather_sources": coordinator.environment.sources(),
         },
+        "cost": coordinator.cost.diagnostics(),
         "tasks": coordinator.tasks.as_dict(),
         "calibration_assistant": coordinator.calibration.attributes(),
         "weather_episodes": coordinator.episodes.diagnostics(),
