@@ -1598,8 +1598,12 @@ _TEXTS_0_8_5: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "check_why_big_correction",
-        "The {probe} probe asks for a large correction: it is checked first.",
-        "La sonda de {probe} pide una corrección grande: primero se comprueba.",
+        "The {probe} probe asks for a large correction and nothing has "
+        "confirmed its reading in the last 24 hours: it is checked first, "
+        "and no amount is given until then.",
+        "La sonda de {probe} pide una corrección grande y nada ha confirmado su "
+        "lectura en las últimas 24 horas: primero se comprueba, y hasta "
+        "entonces no se da ninguna cantidad.",
     ),
     (
         "check_why_interval",
@@ -2069,6 +2073,18 @@ _TEXTS_0_8_7: tuple[tuple[str, str, str], ...] = (
         "La potencia de la bomba ha caído un {percent} % al pasar el limpiafondos, como con el filtro sucio. Cuando termines, haz un lavado guiado.",
     ),
 )
+_TEXTS_0_8_8: tuple[tuple[str, str, str], ...] = (
+    (
+        "byhand_probe_big_correction",
+        "the {probe} probe asks for a large dose by hand and nothing has confirmed its reading in the last 24 hours",
+        "la sonda de {probe} pide una dosis grande a mano y nada ha confirmado su lectura en las últimas 24 horas",
+    ),
+    (
+        "byhand_then_amount",
+        "Once the kit is logged, PoolWise tells you how much to add, if anything.",
+        "Cuando anotes el kit, PoolWise te dirá cuánto añadir, si hace falta.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2076,6 +2092,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_4,
     *_TEXTS_0_8_5,
     *_TEXTS_0_8_7,
+    *_TEXTS_0_8_8,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

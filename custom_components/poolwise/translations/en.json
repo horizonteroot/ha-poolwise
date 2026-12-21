@@ -4552,6 +4552,12 @@
     },
     "dose_cleaning": {
       "message": "Nothing is dosed during the cleaning mode."
+    },
+    "task_dose_withdrawn": {
+      "message": "PoolWise no longer asks for this dose, so nothing was logged. If you did add product, log it with poolwise.log_manual_dose."
+    },
+    "task_dose_changed": {
+      "message": "The amount has changed and nothing was logged. The task now says: {task}. Mark it as done again if that is what you added, or log what you added with poolwise.log_manual_dose."
     }
   },
   "issues": {

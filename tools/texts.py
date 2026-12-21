@@ -5135,3 +5135,17 @@ EXCEPTIONS.update(
         ),
     }
 )
+
+# --- 0.8.8: large doses by hand wait for a reference ------------------------
+EXCEPTIONS.update(
+    {
+        "task_dose_withdrawn": (
+            "PoolWise no longer asks for this dose, so nothing was logged. If you did add product, log it with poolwise.log_manual_dose.",
+            "PoolWise ya no pide esta dosis, así que no se ha anotado nada. Si has añadido producto, anótalo con poolwise.log_manual_dose.",
+        ),
+        "task_dose_changed": (
+            "The amount has changed and nothing was logged. The task now says: {task}. Mark it as done again if that is what you added, or log what you added with poolwise.log_manual_dose.",
+            "La cantidad ha cambiado y no se ha anotado nada. La tarea dice ahora: {task}. Márcala otra vez como hecha si eso es lo que has añadido, o anota lo que has añadido con poolwise.log_manual_dose.",
+        ),
+    }
+)

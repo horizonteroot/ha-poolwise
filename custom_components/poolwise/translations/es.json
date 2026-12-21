@@ -4552,6 +4552,12 @@
     },
     "dose_cleaning": {
       "message": "No se dosifica nada durante el modo limpieza."
+    },
+    "task_dose_withdrawn": {
+      "message": "PoolWise ya no pide esta dosis, así que no se ha anotado nada. Si has añadido producto, anótalo con poolwise.log_manual_dose."
+    },
+    "task_dose_changed": {
+      "message": "La cantidad ha cambiado y no se ha anotado nada. La tarea dice ahora: {task}. Márcala otra vez como hecha si eso es lo que has añadido, o anota lo que has añadido con poolwise.log_manual_dose."
     }
   },
   "issues": {

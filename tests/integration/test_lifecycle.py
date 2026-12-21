@@ -24,7 +24,16 @@ from custom_components.poolwise.const import (
     DOMAIN,
 )
 
-from .conftest import PH, POOL, FakeDoser, run, set_mode, set_sources, setup_entry
+from .conftest import (
+    PH,
+    POOL,
+    FakeDoser,
+    checked,
+    run,
+    set_mode,
+    set_sources,
+    setup_entry,
+)
 
 START = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
 PH7 = "button.g1_ph_calibration_7_00"
@@ -426,6 +435,7 @@ async def test_raise_the_ph_by_hand(
     notifications = async_mock_service(hass, "notify", "phone")
     set_sources(hass, pump="on", ph="7.0")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await run(hass, freezer, 20, ph=7.0)
 
     suggestion = _sensor(hass, "manual_suggestion")
@@ -467,6 +477,7 @@ async def test_tasks_close_by_themselves_and_are_not_repeated(
     async_mock_service(hass, "notify", "phone")
     set_sources(hass, pump="on", ph="7.0")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await run(hass, freezer, 20, ph=7.0)
     tasks = _sensor(hass, "open_tasks").attributes["tasks"]
     assert [t["kind"] for t in tasks].count("raise_ph") == 1

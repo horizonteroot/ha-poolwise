@@ -1421,10 +1421,11 @@ var t,e,i,a,o,s;const n=globalThis,r=n.ShadowRoot&&(void 0===n.ShadyCSS||n.Shady
             </span>
           </div>`:Q}
       ${s.length?K`<div class="tasks-title">${Vt(i,"tasks_title")}</div>
-            ${s.map(t=>{var e;return K`<div class="probe care-row">
-                <span class="chip warn"><span class="dot"></span>${t.title}</span>
-                <span class="probe-text">
-                  <span class="task-description">${t.description}</span>
+            ${s.map(t=>{var e;return K`<div class="probe care-row task">
+                <span class="task-mark"><span class="dot"></span></span>
+                <span class="probe-text task-body">
+                  <span class="task-title">${t.title}</span>
+                  ${this._taskDescription(t)?K`<span class="task-description">${this._taskDescription(t)}</span>`:Q}
                   ${d||this._kitTask(t)||this._taskStarts(t,l).length?K`<span class="task-actions">
                         ${this._kitTask(t)?this._renderKitButton():Q}
                         ${this._taskStarts(t,l).map(t=>K`<button class="task-button" @click=${()=>this._press(t)}>
@@ -1439,7 +1440,7 @@ var t,e,i,a,o,s;const n=globalThis,r=n.ShadowRoot&&(void 0===n.ShadyCSS||n.Shady
                       </span>`:Q}
                 </span>
               </div>`})}`:Q}
-    </div>`}_cleaning(){const t=this.entity("cleaning_assistant");return t&&!["idle","done","cancelled"].includes(t.state)?t:void 0}_renderCleaning(t){var e;const i=this._lang,a=t.attributes,o="vacuuming"===t.state,s="vacuum"===a.mode||"vacuum_to_waste"===a.mode;return K`<div class="probe care-row cleaning">
+    </div>`}_taskDescription(t){var e,i;const a=t=>t.replace(/^\d+\.\s*/,"").replace(/[\s.]+$/,"").replace(/\s+/g," ").trim().toLowerCase(),o=a(String(null!==(e=t.title)&&void 0!==e?e:"")),s=String(null!==(i=t.description)&&void 0!==i?i:"").split("\n");for(;s.length&&(!s[0].trim()||a(s[0])===o);)s.shift();return s.join("\n")}_cleaning(){const t=this.entity("cleaning_assistant");return t&&!["idle","done","cancelled"].includes(t.state)?t:void 0}_renderCleaning(t){var e;const i=this._lang,a=t.attributes,o="vacuuming"===t.state,s="vacuum"===a.mode||"vacuum_to_waste"===a.mode;return K`<div class="probe care-row cleaning">
       <span class="chip accent"><span class="dot"></span>${Vt(i,"cleaning_title")}</span>
       <span class="probe-text">
         <span class="task-description">${null!==(e=a.instructions)&&void 0!==e?e:""}</span>
@@ -2522,7 +2523,11 @@ var t,e,i,a,o,s;const n=globalThis,r=n.ShadowRoot&&(void 0===n.ShadyCSS||n.Shady
         font-weight: 700;
         line-height: 1.1;
         color: var(--primary-text-color);
-        white-space: nowrap;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .byhand-steps {
+        overflow-wrap: anywhere;
       }
       .byhand-what {
         font-size: 13px;
@@ -2684,6 +2689,15 @@ var t,e,i,a,o,s;const n=globalThis,r=n.ShadowRoot&&(void 0===n.ShadyCSS||n.Shady
       .probe-text {
         font-size: 12.500px;
         min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      /* A name too long for its chip is cut short, never past the card. */
+      .probe > .chip,
+      .byhand-head > .chip {
+        max-width: 100%;
+        box-sizing: border-box;
+        white-space: normal;
+        overflow-wrap: anywhere;
       }
 
       /* Tasks for the user */
@@ -2692,12 +2706,40 @@ var t,e,i,a,o,s;const n=globalThis,r=n.ShadowRoot&&(void 0===n.ShadyCSS||n.Shady
         font-weight: 600;
         color: var(--pw-muted);
       }
+      /* A task: a mark, then its title and what to do, on as many lines
+         as they need. */
+      .probe.task {
+        flex-wrap: nowrap;
+        align-items: flex-start;
+      }
+      .task-mark {
+        display: flex;
+        align-items: center;
+        flex: none;
+        height: 18px;
+        color: var(--pw-warn);
+      }
+      .task-body {
+        flex: 1 1 0;
+      }
+      .task-title {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 18px;
+        color: var(--pw-text);
+      }
       .task-description {
         display: block;
         white-space: pre-line;
       }
+      .task-title + .task-description {
+        margin-top: 2px;
+        color: var(--pw-muted);
+      }
       .task-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         margin-top: 6px;
       }

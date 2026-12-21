@@ -18,7 +18,11 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.poolwise.const import CONF_NOTIFY_SERVICE, CONF_POOL_VOLUME
+from custom_components.poolwise.const import (
+    CONF_BIG_CORRECTION_SHARE,
+    CONF_NOTIFY_SERVICE,
+    CONF_POOL_VOLUME,
+)
 from custom_components.poolwise.notifier import RETRY_DELAYS, Notifier
 
 from .conftest import run, set_sources, setup_entry
@@ -37,6 +41,9 @@ def entry_options(entry_options: dict[str, Any]) -> dict[str, Any]:
         **entry_options,
         CONF_NOTIFY_SERVICE: "script.notify_all",
         CONF_POOL_VOLUME: 43.7,
+        # The notices of these tests are about a dose by hand from the
+        # probes alone, at the very start: no reference is asked for first.
+        CONF_BIG_CORRECTION_SHARE: 0.0,
     }
 
 

@@ -1566,10 +1566,13 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       ${tasks.length
         ? html`<div class="tasks-title">${t(lang, "tasks_title")}</div>
             ${tasks.map(
-              (task) => html`<div class="probe care-row">
-                <span class="chip warn"><span class="dot"></span>${task.title}</span>
-                <span class="probe-text">
-                  <span class="task-description">${task.description}</span>
+              (task) => html`<div class="probe care-row task">
+                <span class="task-mark"><span class="dot"></span></span>
+                <span class="probe-text task-body">
+                  <span class="task-title">${task.title}</span>
+                  ${this._taskDescription(task)
+                    ? html`<span class="task-description">${this._taskDescription(task)}</span>`
+                    : nothing}
                   ${list || this._kitTask(task) || this._taskStarts(task, cleaning).length
                     ? html`<span class="task-actions">
                         ${this._kitTask(task) ? this._renderKitButton() : nothing}
@@ -1595,6 +1598,24 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             )}`
         : nothing}
     </div>`;
+  }
+
+  /**
+   * The description of a task without what its title already says: a first
+   * line that repeats the title is left out.
+   */
+  private _taskDescription(task: Record<string, any>): string {
+    const plain = (text: string) =>
+      text
+        .replace(/^\d+\.\s*/, "")
+        .replace(/[\s.]+$/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    const title = plain(String(task.title ?? ""));
+    const lines = String(task.description ?? "").split("\n");
+    while (lines.length && (!lines[0].trim() || plain(lines[0]) === title)) lines.shift();
+    return lines.join("\n");
   }
 
   /** The cleaning mode while a cleaning is under way. */
@@ -2969,7 +2990,11 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         font-weight: 700;
         line-height: 1.1;
         color: var(--primary-text-color);
-        white-space: nowrap;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .byhand-steps {
+        overflow-wrap: anywhere;
       }
       .byhand-what {
         font-size: 13px;
@@ -3131,6 +3156,15 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       .probe-text {
         font-size: 12.500px;
         min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      /* A name too long for its chip is cut short, never past the card. */
+      .probe > .chip,
+      .byhand-head > .chip {
+        max-width: 100%;
+        box-sizing: border-box;
+        white-space: normal;
+        overflow-wrap: anywhere;
       }
 
       /* Tasks for the user */
@@ -3139,12 +3173,40 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         font-weight: 600;
         color: var(--pw-muted);
       }
+      /* A task: a mark, then its title and what to do, on as many lines
+         as they need. */
+      .probe.task {
+        flex-wrap: nowrap;
+        align-items: flex-start;
+      }
+      .task-mark {
+        display: flex;
+        align-items: center;
+        flex: none;
+        height: 18px;
+        color: var(--pw-warn);
+      }
+      .task-body {
+        flex: 1 1 0;
+      }
+      .task-title {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 18px;
+        color: var(--pw-text);
+      }
       .task-description {
         display: block;
         white-space: pre-line;
       }
+      .task-title + .task-description {
+        margin-top: 2px;
+        color: var(--pw-muted);
+      }
       .task-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         margin-top: 6px;
       }

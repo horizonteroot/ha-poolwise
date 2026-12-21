@@ -256,7 +256,15 @@ and goes back to 14 when one does not.
 
 A large correction (more than half the daily limit of the product, by
 default) waits with the status `awaiting_check` until the probe has a
-reference of the last 24 hours. The comparison with a kit allows for the
+reference of the last 24 hours. A dose by hand follows the same rule: when
+its amount comes from the probe alone (the pH for acid and pH increaser, the
+free chlorine guessed from the ORP for chlorine in any form) and is that
+large, the suggestion is `measure`, with no amount, and the check of the
+probe is the task; an amount worked out from a kit reading never waits. For
+the pH increaser, which has no daily limit, the share is taken of the most
+that is suggested at once (0.3 pH). Marking a dose task as done logs only
+the amount that stands at that moment: nothing if the suggestion is gone or
+its amount has changed. The comparison with a kit allows for the
 doubt of the kit: the tolerance of the probe and that of the kit (0.2 pH)
 are combined as `√(probe² + kit²)`; for the ORP the free chlorine of the kit
 is taken within ±0.5 ppm and the closest error decides.

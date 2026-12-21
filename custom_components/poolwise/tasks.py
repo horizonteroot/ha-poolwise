@@ -25,11 +25,13 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .care import MANUAL_PH_INCREASER
 from .const import (
     CONF_TASK_REMINDER_HOURS,
+    DOMAIN,
     PROBE_ORP,
     PROBE_PH,
     PROBE_SENSOR_KEYS,
@@ -142,6 +144,13 @@ QUIET_CHECK_REASONS = {"anomaly", "unreliable"}
 DONE_KEPT = timedelta(days=2)  # a completed task stays visible this long
 DISMISSED = timedelta(hours=12)  # a dismissed task comes back after this
 
+DOSE_KINDS = (
+    KIND_ADD_ACID,
+    KIND_ADD_CHLORINE,
+    KIND_ADD_GRANULAR,
+    KIND_ADD_TABLETS,
+    KIND_RAISE_PH,
+)
 CHECK_KIND = {PROBE_PH: KIND_CHECK_STANDARD, PROBE_ORP: KIND_MEASURE_KIT}
 
 
@@ -627,18 +636,30 @@ class TaskManager:
             item.get("amount"),
             item.get("unit"),
         )
-        if (
-            kind
-            in (
-                KIND_ADD_ACID,
-                KIND_ADD_CHLORINE,
-                KIND_ADD_GRANULAR,
-                KIND_ADD_TABLETS,
-                KIND_RAISE_PH,
+        if kind in DOSE_KINDS and product and amount:
+            # Only the dose that stands now is logged: never one PoolWise
+            # has withdrawn, nor an amount that is no longer the one asked.
+            coordinator.care.refresh_suggestions(now)
+            live = next(
+                (w for w in self._from_suggestions() if w.key == item["key"]), None
             )
-            and product
-            and amount
-        ):
+            if live is None:
+                self._complete(item, now, BY_POOLWISE)
+                await coordinator.async_save_now()
+                coordinator.async_evaluate()
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="task_dose_withdrawn"
+                )
+            if (live.product, live.amount, live.unit) != (product, amount, unit):
+                self._fill(item, live, now)
+                item["updated"] = now.isoformat()
+                await coordinator.async_save_now()
+                coordinator.async_evaluate()
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="task_dose_changed",
+                    translation_placeholders={"task": live.title},
+                )
             volume = float(amount)
             if unit == "L":
                 volume *= 1000.0

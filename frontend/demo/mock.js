@@ -72,6 +72,10 @@ const hoursMode = params.get("hours") || "auto";
 // well, and agrees) | disagree (it does not agree) | retake (a reflection on
 // the photo) | none (an integration older than the photo of the kit).
 const kit = params.get("kit") || "on";
+// tasks: default (those of the other parameters) | long (a dose by hand
+// with a very long title, a task whose description repeats its title, and
+// a long line of the weather plan: nothing may run past the card).
+const tasksMode = params.get("tasks") || "default";
 // weather: none (default) | mud (mud rain tomorrow: the plan is adjusted and
 // the vacuum is asked for) | cleaning (the cleaning mode, vacuuming).
 const weather = params.get("weather") || "none";
@@ -114,8 +118,9 @@ const KEYS = {
     "orp_calibration_due", "ph_probe_life", "orp_probe_life",
     "model_confidence", "smart_hours", "acid_suggested_dose", "irradiance",
     "irradiation_today", "forecast_24h",
-    ...((kit === "on" || kit === "none") && weather === "none" ? [] : ["open_tasks"]),
-    ...(weather === "none" ? [] : ["weather_risk", "cleaning_assistant"]),
+    ...((kit === "on" || kit === "none") && weather === "none" && tasksMode !== "long" ? [] : ["open_tasks"]),
+    ...(weather === "none" ? [] : ["cleaning_assistant"]),
+    ...(weather === "none" && tasksMode !== "long" ? [] : ["weather_risk"]),
     ...(suggest === "absent" ? [] : ["chlorine_suggested_dose"]),
     ...(ratio === "none" ? [] : ["acid_response", "chlorine_response"]),
     ...(sky === "none" || sky === "legacy" ? [] : ["air_temperature", "uv_index"]),
@@ -139,7 +144,7 @@ const KEYS = {
           "orp_probe_decalibrated", "frost_protection",
         ]),
   ],
-  todo: (kit === "on" || kit === "none") && weather === "none" ? [] : ["tasks"],
+  todo: (kit === "on" || kit === "none") && weather === "none" && tasksMode !== "long" ? [] : ["tasks"],
   button: [
     "boost", "cancel_boost",
     ...(weather === "none"
@@ -390,6 +395,53 @@ STATES.open_tasks = [
     ],
   },
 ];
+if (tasksMode === "long") {
+  const tablets = spanish
+    ? "Pon 2 pastillas de tricloro en el dosificador flotante: el cloro tiene el tope diario alcanzado."
+    : "Put 2 trichlor tablets in the floating dispenser: the chlorine has reached its daily limit.";
+  STATES.open_tasks = [
+    "2",
+    {
+      tasks: [
+        {
+          uid: "chlorine",
+          kind: "add_chlorine",
+          title: spanish
+            ? "Añade 560 mL de cloro líquido (13 %) a mano: la peristáltica de cloro está fuera de servicio y el ORP lee por debajo de su rango"
+            : "Add 560 mL of liquid chlorine (13 %) by hand: the chlorine dosing pump is out of service and the ORP reads below its range",
+          description: spanish
+            ? "1. Añade 560 mL de cloro líquido (13 %) a mano: la peristáltica de cloro está fuera de servicio y el ORP lee por debajo de su rango.\n2. Con la bomba en marcha, repártelo delante de los impulsores.\n3. Anótalo con poolwise.log_manual_dose_con_un_nombre_de_servicio_muy_largo_que_no_se_puede_partir."
+            : "1. Add 560 mL of liquid chlorine (13 %) by hand: the chlorine dosing pump is out of service and the ORP reads below its range.\n2. With the pump running, pour it in front of the return jets.\n3. Log it with poolwise.log_manual_dose_with_a_very_long_service_name_that_cannot_be_broken.",
+          product: "chlorine",
+          amount: 560,
+          unit: "mL",
+          reason: "out_of_service",
+          since: at(9),
+        },
+        {
+          uid: "tablets",
+          kind: "add_tablets",
+          title: tablets,
+          description: tablets,
+          product: "tablets",
+          amount: 2,
+          unit: "tablets",
+          reason: "demand",
+          since: at(9),
+        },
+      ],
+    },
+  ];
+  STATES.weather_risk = [
+    "high",
+    {
+      summary: spanish
+        ? "Plan ajustado: aviso naranja de lluvia y tormenta esta tarde, lluvia de barro mañana y viento fuerte el jueves; la filtración se adelanta y la dosificación espera a que pase."
+        : "Plan adjusted: orange warning of rain and storm this afternoon, mud rain tomorrow and strong wind on Thursday; the filtration is brought forward and the dosing waits for it to pass.",
+      episodes: [],
+    },
+  ];
+}
 if (weather !== "none") {
   STATES.open_tasks = [
     "1",

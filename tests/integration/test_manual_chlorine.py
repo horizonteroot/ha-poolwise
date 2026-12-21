@@ -22,7 +22,7 @@ from custom_components.poolwise.const import (
     DOMAIN,
 )
 
-from .conftest import FakeDoser, run, set_mode, set_sources, setup_entry
+from .conftest import FakeDoser, checked, run, set_mode, set_sources, setup_entry
 
 START = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
 
@@ -89,6 +89,7 @@ async def test_low_orp_and_high_ph_with_chlorine_in_shadow(
     freezer.move_to(START)
     set_sources(hass, pump="on", water="14.0", ph="8.31", orp="289")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await set_mode(hass, "acid", "auto")
     _block(mock_entry, "acid", "no_effect")
     await run(hass, freezer, 30, ph=8.31, orp=289)
@@ -169,6 +170,7 @@ async def test_reminder_after_twelve_hours_and_closed_by_the_logged_dose(
     freezer.move_to(START)
     set_sources(hass, pump="on", ph="7.4", orp="289")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await run(hass, freezer, 30, ph=7.4, orp=289)
     assert _sensor(hass, "manual_suggestion").state == "liquid"
     assert len(_by_hand(notifications)) == 1
@@ -271,6 +273,7 @@ async def test_no_stabilised_products_with_a_high_cyanuric_acid(
     freezer.move_to(START)
     set_sources(hass, pump="on", ph="7.4", orp="289")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await _call(hass, "log_water_test", cyanuric_acid=70)
     await run(hass, freezer, 30, ph=7.4, orp=289)
 
@@ -456,6 +459,7 @@ async def test_the_suggestion_is_in_spanish(
     freezer.move_to(START)
     set_sources(hass, pump="on", ph="7.4", orp="289")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await run(hass, freezer, 30, ph=7.4, orp=289)
     said = _by_hand(notifications) or notifications
     assert said[0].data["title"] == "PoolWise: añade cloro a mano"

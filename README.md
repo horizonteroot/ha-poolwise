@@ -905,7 +905,9 @@ and says which in the task:
   a flat or noisy reading, two probes that disagree;
 - a large correction: more than half the daily limit of the product (by
   default) waits, as `awaiting_check`, until the probe has been checked in
-  the last 24 hours;
+  the last 24 hours. The same goes for a dose **by hand** worked out from
+  the probe alone: you are asked to measure with the kit, with no amount,
+  until then;
 - a probe that is not trusted, with no recent reading that stands in for it;
 - a long time without a reference: 14 days at first, doubling every time the
   probe agrees, up to 60 days for a laboratory or industrial probe and 30 for

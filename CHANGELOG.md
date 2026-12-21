@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-21
+
+Two fixes: long tasks no longer run past the status card, and a large dose
+by hand is never suggested from a probe that nothing has confirmed.
+
+### Changed
+
+- **A large dose by hand waits for a reference.** A suggestion to add
+  chlorine (liquid, granular or tablets), acid or pH increaser by hand that
+  is worked out from a probe alone, and is larger than the share of the
+  daily limit that makes a correction a large one (*Large correction from*,
+  50 % by default), now becomes "measure with the kit", with no amount,
+  unless that probe has a reference of the last 24 hours (a kit reading or
+  a check that agreed). The task is the check of the probe, and it says
+  why. With a recent reference, or for a small dose, the amount is given as
+  before; an amount worked out from the kit itself never waits. Automatic
+  corrections already waited since 0.8.5; suggestions by hand did not, so
+  an ORP probe that read low with the chlorine in range could ask for a
+  large dose once the last kit reading was more than a day old. The pH
+  increaser has no daily limit: the same share of the most that is
+  suggested at once (0.3 pH) is used. Setting *Large correction from* to 0
+  turns this off, as for the automatic corrections.
+- **Done only logs the dose that stands.** Marking a task to add a product
+  as done works the suggestion out again first. If PoolWise no longer asks
+  for that dose, nothing is logged and the task is closed; if the amount
+  has changed, nothing is logged, the task shows the new amount and you
+  are asked to mark it again. Both say so in the error shown by Home
+  Assistant. What you did add can always be logged with
+  `poolwise.log_manual_dose`.
+
+### Fixed
+
+- **Tasks on the status card.** The title of a task was drawn inside a chip
+  that could not wrap, so a long one ran past the right edge of the card,
+  on a phone and on a desktop. The title is now plain text that wraps, with
+  a coloured mark on its left and the description under it. A first line of
+  the description that repeats the title is left out. The other rows with
+  text that can be long (weather plan, calibration, cleaning mode, pool
+  care, by hand) break long words, and no chip is wider than the card.
+
 ## [0.8.7] - 2026-12-21
 
 Weather episodes and a cleaning mode: PoolWise sees heavy rain, storms, mud

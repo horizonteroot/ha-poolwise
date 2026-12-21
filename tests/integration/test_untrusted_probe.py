@@ -24,7 +24,7 @@ from custom_components.poolwise.const import (
     DOMAIN,
 )
 
-from .conftest import FakeDoser, run, set_mode, set_sources, setup_entry
+from .conftest import FakeDoser, checked, run, set_mode, set_sources, setup_entry
 
 START = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
 PUMP = "switch.pool_pump"
@@ -100,6 +100,7 @@ async def test_a_decalibrated_ph_probe_never_suggests_acid(
     freezer.move_to(START)
     set_sources(hass, pump="on", water="14.0", ph="8.28", orp="700")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await _out_of_service(hass, "acid", "chlorine")
     await run(hass, freezer, 30, ph=8.28, orp=700)
 
@@ -152,6 +153,7 @@ async def test_a_kit_above_the_range_gives_the_dose_of_the_kit(
     freezer.move_to(START)
     set_sources(hass, pump="on", water="14.0", ph="8.9", orp="700")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await _out_of_service(hass, "acid", "chlorine")
     await run(hass, freezer, 30, ph=8.9, orp=700)
     from_probe = _sensor(hass, "manual_suggestion").attributes["amount"]
@@ -177,6 +179,7 @@ async def test_without_a_recent_kit_the_suggestion_is_to_measure(
     freezer.move_to(START)
     set_sources(hass, pump="on", water="14.0", ph="8.28", orp="700")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await _out_of_service(hass, "acid", "chlorine")
     await run(hass, freezer, 30, ph=8.28, orp=700)
     assert _sensor(hass, "manual_suggestion").state == "acid"
@@ -295,6 +298,7 @@ async def test_the_kit_tells_a_decalibrated_orp_probe(
     freezer.move_to(START)
     set_sources(hass, pump="on", water="14.0", ph="8.28", orp="294")
     await setup_entry(hass, mock_entry)
+    checked(mock_entry)
     await _out_of_service(hass, "acid", "chlorine")
     await run(hass, freezer, 30, ph=8.28, orp=294)
     assert _binary(hass, "orp_probe_decalibrated").state == "off"

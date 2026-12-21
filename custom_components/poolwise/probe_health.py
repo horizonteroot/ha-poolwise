@@ -607,7 +607,8 @@ class ProbeManager:
         return self.lifecycle[probe].check_reason(
             now,
             self.health[probe],
-            coordinator.big_correction(PROBE_PRODUCT[probe]),
+            coordinator.big_correction(PROBE_PRODUCT[probe])
+            or probe in coordinator.care.big_by_hand,
             self.unreliable(probe),
             self.has_reference(probe, now),
         )

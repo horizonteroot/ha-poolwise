@@ -10,6 +10,7 @@ from unittest.mock import PropertyMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -227,6 +228,26 @@ async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+
+
+def checked(entry: MockConfigEntry, *probes: str) -> None:
+    """Say the probes agreed with a reference just now.
+
+    A large dose by hand from a probe alone waits for a reference of the
+    last 24 hours: with this the amount is given, as after a real check.
+    """
+    now = dt_util.utcnow().isoformat()
+    for probe in probes or ("ph", "orp"):
+        entry.runtime_data.probes.lifecycle[probe].checks.append(
+            {
+                "at": now,
+                "source": "kit",
+                "value": None,
+                "reading": None,
+                "deviation": 0.0,
+                "agreed": True,
+            }
+        )
 
 
 async def advance(

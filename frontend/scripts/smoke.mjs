@@ -359,6 +359,45 @@ const WEATHER_PROBE = `(function () {
   return JSON.stringify(out);
 })()`;
 
+// Reads the tasks and every row of the status card next to them: how far
+// each one reaches against the card, and what a task says.
+const TASKS_PROBE = `(function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
+  var frame = root.querySelector("ha-card").getBoundingClientRect();
+  var out = { card: Math.round(frame.width), over: [], scroll: 0 };
+  // The page itself must not scroll sideways either, in a window wide enough.
+  if (window.innerWidth >= frame.width + 60) out.scroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  var nodes = root.querySelectorAll(".tasks .probe, .tasks .probe *, .probes .probe, .probes .probe *, .byhand, .byhand *, .explanation, .explanation *");
+  Array.prototype.forEach.call(nodes, function (node) {
+    var box = node.getBoundingClientRect();
+    if (!box.width) return;
+    if (box.right > frame.right + 0.5 || box.left < frame.left - 0.5) {
+      out.over.push((node.className && node.className.baseVal === undefined ? node.className : node.tagName) + " " + Math.round(box.left - frame.left) + ".." + Math.round(box.right - frame.left));
+    }
+  });
+  out.tasks = Array.prototype.map.call(root.querySelectorAll(".tasks .task"), function (row) {
+    var title = row.querySelector(".task-title");
+    var box = title.getBoundingClientRect();
+    return {
+      title: text(title),
+      inChip: Boolean(title.closest(".chip")) || Boolean(row.querySelector(".chip")),
+      mark: Boolean(row.querySelector(".task-mark .dot")),
+      lines: Math.round(box.height / parseFloat(getComputedStyle(title).lineHeight)),
+      width: Math.round(row.getBoundingClientRect().width),
+      description: text(row.querySelector(".task-description")),
+      buttons: Array.prototype.map.call(row.querySelectorAll(".task-button"), text),
+    };
+  });
+  out.plan = text(root.querySelector(".weather-plan .probe-text"));
+  window.poolwiseServiceCalls.length = 0;
+  var done = root.querySelector(".tasks .task .task-button");
+  if (done) done.click();
+  out.calls = window.poolwiseServiceCalls.map(function (call) { return call.domain + "." + call.service + " " + call.data.item; });
+  return JSON.stringify(out);
+})()`;
+
 async function probe(query, expression) {
   const extra = bundle ? `&bundle=${encodeURIComponent(bundle)}` : "";
   const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}${extra}`;
@@ -783,6 +822,19 @@ async function main() {
   weather = await probe("view=status&weather=cleaning&lang=es", WEATHER_PROBE);
   check("the step of the cleaning with its buttons, in Spanish", /Modo limpieza\s*Pasa el limpiafondos.*paso 2 de 3/s.test(weather.cleaning) && weather.cleaningButtons.join() === "Más tiempo,Parar,El fondo está limpio", [weather.cleaning, weather.cleaningButtons]);
   check("no second cleaning can be started meanwhile", weather.buttons.join() === "El fondo está limpio", weather.buttons);
+
+  console.log("Long tasks");
+  for (const [name, width] of [["a phone", 320], ["a tablet", 600], ["a desktop", 1000]]) {
+    for (const lang of ["en", "es"]) {
+      const long = await probe(`view=status&tasks=long&care=issues&width=${width}&lang=${lang}`, TASKS_PROBE);
+      const where = `${name} (${width} px, ${lang})`;
+      const [dose, tablets] = long.tasks;
+      check(`nothing runs past the card on ${where}`, long.over.length === 0 && long.scroll <= 0 && long.card <= width, [long.card, long.scroll, long.over.slice(0, 6)]);
+      check(`the long title of a task wraps on ${where}`, long.tasks.length === 2 && /560 mL/.test(dose.title) && !dose.inChip && dose.mark && dose.width <= long.card && (width > 600 || dose.lines >= 2), dose);
+      check(`what the title says is not said twice on ${where}`, !/^1\./.test(dose.description) && /^2\./.test(dose.description) && tablets.description === null, [dose.description, tablets.description]);
+      check(`its button still marks it as done on ${where}`, dose.buttons.length === 1 && long.calls.join() === "todo.update_item chlorine" && long.plan.length > 100, [dose.buttons, long.calls]);
+    }
+  }
 
   console.log("Failure while drawing");
   summary = await load("view=status&fail=1");

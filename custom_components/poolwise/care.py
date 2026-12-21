@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 from .boost import START_FROST, START_SHOCK
 from .const import (
     CONF_BATHERS_ENTITY,
+    CONF_BIG_CORRECTION_SHARE,
     CONF_CYA_LIMIT,
     CONF_FILTER_CLOG_DROP,
     CONF_FILTER_HOURS,
@@ -66,6 +67,8 @@ from .const import (
     CONF_WATER_TEST_DAYS,
     CONF_ZERO_CHLORINE_ORP,
     DOMAIN,
+    PROBE_ORP,
+    PROBE_PH,
     PROBE_PRODUCT,
     PROBES,
     PRODUCT_ACID,
@@ -74,9 +77,10 @@ from .const import (
     SETTING_SHOCK_AUTO,
 )
 from .inputs import get_state, parse_float, read_bool
+from .lifecycle import CHECK_BIG_CORRECTION
 from .messages import number, text
 from .model.acid import DEFAULT_CYANURIC_ACID, DEFAULT_TOTAL_ALKALINITY
-from .model.calibration import increaser_grams
+from .model.calibration import INCREASER_MAX_STEP, increaser_grams
 from .model.chemistry import CONFIDENCE_LOW, MODE_AUTO, STATUS_DAILY_LIMIT
 from .model.filter_power import (
     EVENT_CLOGGED,
@@ -280,6 +284,8 @@ class CareManager:
         self.incident: dict[str, Any] | None = None
         self.manual_logged: dict[str, str] = {}
         self.advice: dict[str, Any] = {}
+        # Probes whose large dose by hand waits for a reference.
+        self.big_by_hand: dict[str, dict[str, Any]] = {}
         self.swim: list[str] = []
 
     # --- persistence -------------------------------------------------------
@@ -1069,6 +1075,19 @@ class CareManager:
         )
         if grams <= 0:
             return []
+        if known["source"] == SOURCE_PROBE:
+            # No daily limit for a product with no pump: the same share of
+            # the most that is ever suggested at once.
+            share = float(self._options[CONF_BIG_CORRECTION_SHARE]) / 100.0
+            most = increaser_grams(
+                volume,
+                target - INCREASER_MAX_STEP,
+                target,
+                product_type,
+                float(dose) if dose else None,
+            )
+            if self._waits(PROBE_PH, MANUAL_PH_INCREASER, grams, share * most, now):
+                return self._measure_suggestions(now, (PROBE_PH,))
         product = text(hass, f"increaser_{product_type}")
         sentence = text(
             hass,
@@ -1213,7 +1232,35 @@ class CareManager:
         reason = coordinator.probes.unreliable("orp")
         if reason is not None and self.free_chlorine_now(now)[0] is None:
             wanted["orp"] = reason
+        for probe in self.big_by_hand:
+            wanted.setdefault(probe, CHECK_BIG_CORRECTION)
         return wanted
+
+    def _big(self, probe: str, product: str, amount: float, now: datetime) -> bool:
+        """Whether a dose by hand from a probe is too large to give unchecked.
+
+        Larger than the share of the daily limit of the product that makes a
+        correction a large one, with no reference of the probe newer than a
+        day. It is then kept in ``big_by_hand``: the probe is checked first.
+        """
+        coordinator = self._coordinator
+        share = float(self._options[CONF_BIG_CORRECTION_SHARE]) / 100.0
+        limit = coordinator.dosing.controller.settings[product].daily_limit
+        return self._waits(probe, product, amount, share * limit, now)
+
+    def _waits(
+        self, probe: str, product: str, amount: float, threshold: float, now: datetime
+    ) -> bool:
+        if threshold <= 0 or amount <= threshold:
+            return False
+        if self._coordinator.probes.has_reference(probe, now):
+            return False
+        self.big_by_hand[probe] = {
+            "product": product,
+            "amount": amount,
+            "threshold": round(threshold, 1),
+        }
+        return True
 
     def on_manual_logged(self, product: str, at: datetime | None = None) -> None:
         """Something was added by hand: its suggestion is answered."""
@@ -1364,14 +1411,19 @@ class CareManager:
             "ph_source": known["source"],
         }
 
-    def _measure_suggestions(self, now: datetime) -> list[dict[str, Any]]:
+    def _measure_suggestions(
+        self, now: datetime, only: tuple[str, ...] | None = None
+    ) -> list[dict[str, Any]]:
         """Measure with the kit: a probe is not trusted and no test stands in.
 
-        Never an amount: no dose is worked out from such a probe.
+        Never an amount: no dose is worked out from such a probe. The same
+        for a large dose from a probe with no reference of the last day.
         """
         hass = self._hass
         entries: list[dict[str, Any]] = []
         for probe, reason in self.measures_wanted(now).items():
+            if only is not None and probe not in only:
+                continue
             name = text(hass, f"probe_{probe}")
             sentence = text(
                 hass,
@@ -1391,7 +1443,13 @@ class CareManager:
                     "text": sentence,
                     "steps": [
                         sentence,
-                        text(hass, "byhand_recalibrate", probe=name),
+                        text(
+                            hass,
+                            "byhand_then_amount"
+                            if reason == CHECK_BIG_CORRECTION
+                            else "byhand_recalibrate",
+                            probe=name,
+                        ),
                     ],
                 }
             )
@@ -1427,6 +1485,22 @@ class CareManager:
         settled = logged is None or now - logged >= MANUAL_SETTLE
         wanted = bool(info and info["needed"] and reason is not None and settled)
         acid = self._acid_by_hand(now)
+        # A large dose worked out from a probe alone waits for a reference:
+        # a wrong reading would mean a lot of product poured by hand.
+        self.big_by_hand = {}
+        if (
+            wanted
+            and info is not None
+            and info["estimated"]
+            and self._big(PROBE_ORP, PRODUCT_CHLORINE, info["amount"], now)
+        ):
+            wanted = False
+        if (
+            acid is not None
+            and acid["ph_source"] == SOURCE_PROBE
+            and self._big(PROBE_PH, PRODUCT_ACID, acid["amount"], now)
+        ):
+            acid = None
         if acid is not None and not wanted and acid["reason"] not in ACID_FAULTS:
             acid = None  # acid alone only for a pump that failed
         if not wanted and acid is None:
@@ -1688,6 +1762,10 @@ class CareManager:
             return str(self.advice["state"])
         return self.suggestions[0]["kind"] if self.suggestions else None
 
+    def refresh_suggestions(self, now: datetime) -> None:
+        """Work the suggestions out again, from the readings of this moment."""
+        self._update_suggestions(now)
+
     def _update_suggestions(self, now: datetime) -> None:
         """What to add by hand, with the amount."""
         chlorine = self._chlorine_suggestions(now)
@@ -1697,7 +1775,11 @@ class CareManager:
             for s in chlorine
         ):
             # The chlorine suggestion already says what to do with tablets.
-            others = [s for s in others if s["reason"] in ("shock", "ph_low")]
+            others = [
+                s
+                for s in others
+                if s["reason"] in ("shock", "ph_low", CHECK_BIG_CORRECTION)
+            ]
         self.suggestions = [*chlorine, *others]
         self._update_incident(now)
         token = "|".join(f"{s['kind']}:{s['reason']}" for s in others) or None
