@@ -309,7 +309,14 @@ class TestManual:
         await hass.async_block_till_done()
         assert hass.states.get(MODE).state == "automatic"
         assert hass.states.get(GUARANTEED).attributes["reason"] != "manual"
-        assert not notifications  # asked for by the user: nothing to tell
+        # Asked for by the user: nothing to tell (the routine check of the
+        # probes that comes due over these days is a task of its own).
+        assert not [
+            n
+            for n in notifications
+            if n.data["title"]
+            not in ("PoolWise: a task for you", "PoolWise: task still open")
+        ]
 
     async def test_the_duration_can_be_changed_while_forced(
         self,

@@ -191,7 +191,9 @@ async def test_manual_reference_lowers_the_confidence_and_stops_the_dosing(
     assert _sensor(hass, "ph_confidence").state == "high"
     await run(hass, freezer, 5, ph=7.7, orp=700)
     assert [name for name, _ in doser.doses()] == ["acid_dose"]
-    assert len(notifications) == 1
+    # A calibration logged by hand is confirmed with a check: a task.
+    assert [n.data["title"] for n in notifications[1:]] == ["PoolWise: a task for you"]
+    assert "just calibrated" in notifications[1].data["message"]
 
 
 async def test_nothing_is_dosed_on_low_confidence_whatever_was_saved(
@@ -308,8 +310,12 @@ async def test_calibration_and_life_warnings(
     )
     freezer.move_to(datetime(2027, 3, 25, 8, 0, tzinfo=UTC))
     await run(hass, freezer, 2)
-    assert len(notifications) == 2
-    assert "end of its typical life" in notifications[1].data["message"]
+    # Tasks aside (confirm the calibration, the routine checks), one notice
+    # of the end of the life.
+    tasks = ("PoolWise: a task for you", "PoolWise: task still open")
+    warnings = [n for n in notifications if n.data["title"] not in tasks]
+    assert len(warnings) == 2
+    assert "end of its typical life" in warnings[1].data["message"]
 
     await hass.services.async_call(DOMAIN, "new_probe", {"probe": "ph"}, blocking=True)
     await hass.async_block_till_done()

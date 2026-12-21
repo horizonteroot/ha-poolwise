@@ -66,6 +66,8 @@ STATUS_STOP_SOON = "stop_soon"  # the pump stops before the dose would end
 STATUS_WAITING_EVENING = "waiting_evening"  # chlorine kept for the evening
 STATUS_SCALE_UNCONFIRMED = "scale_unconfirmed"  # the weight did not drop
 STATUS_SAFETY_STOP = "safety_stop"
+# A large correction waits for a check of the probe against a reference.
+STATUS_AWAITING_CHECK = "awaiting_check"
 
 STATUSES = [
     STATUS_OFF,
@@ -97,6 +99,7 @@ STATUSES = [
     STATUS_WAITING_EVENING,
     STATUS_SCALE_UNCONFIRMED,
     STATUS_SAFETY_STOP,
+    STATUS_AWAITING_CHECK,
 ]
 
 # Statuses in which the product is waiting for water to flow to go on.

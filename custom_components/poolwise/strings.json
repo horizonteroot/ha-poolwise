@@ -204,6 +204,7 @@
           "orp": "ORP and chlorine",
           "learning": "Dose ratio and learning",
           "probes": "Probes",
+          "lifecycle": "Probes: calibration, checks and tasks",
           "bottles": "Products and bottles",
           "coordination": "Energy coordination (SolarSplit)",
           "care": "Good practice",
@@ -583,6 +584,50 @@
           "probe_warning_days": "Days before a recalibration is due or the life ends at which the warning is sent."
         }
       },
+      "lifecycle": {
+        "title": "Probes: calibration, checks and tasks",
+        "description": "How the calibration assistant works, when a probe is good, fair or worn, how a new probe is validated, when PoolWise asks for a check against a reference, and how the tasks for you are reminded.",
+        "data": {
+          "calibration_min_wait": "Minimum time in each solution",
+          "calibration_stable_seconds": "Stable for",
+          "ph_stable_tolerance": "pH: stable within",
+          "orp_stable_tolerance": "ORP: stable within",
+          "calibration_max_minutes": "Longest wait in a solution",
+          "orp_standard": "ORP calibration solution",
+          "health_slope_good": "Good probe: slope from",
+          "health_slope_fair": "Fair probe: slope from",
+          "health_response_good": "Good probe: settles within",
+          "health_response_fair": "Fair probe: settles within",
+          "validation_checks": "New probe: checks to trust it",
+          "validation_days": "New probe: over at least",
+          "check_start_days": "First routine check after",
+          "check_max_days": "Longest interval between checks",
+          "big_correction_share": "Large correction from",
+          "kit_ph_uncertainty": "Doubt of the kit: pH",
+          "kit_chlorine_uncertainty": "Doubt of the kit: chlorine",
+          "task_reminder_hours": "Remind open tasks every"
+        },
+        "data_description": {
+          "calibration_min_wait": "Seconds the calibration assistant waits in each solution before it looks for a stable reading. Default 30.",
+          "calibration_stable_seconds": "Seconds the reading must stay within the tolerance to count as stable. Default 30.",
+          "ph_stable_tolerance": "Largest change of the pH reading over that time for it to be stable. Default 0.02.",
+          "orp_stable_tolerance": "Largest change of the ORP reading over that time for it to be stable, in mV. Default 2.",
+          "calibration_max_minutes": "Minutes after which a reading that does not settle is reported as a slow probe: you can go on with it or cancel. Default 10.",
+          "orp_standard": "Value of your ORP calibration solution, in mV. Default 225.",
+          "health_slope_good": "A pH probe whose answer between two standards is at least this share of the ideal one is good. Default 90 %.",
+          "health_slope_fair": "Below this share the probe is worn. Default 80 %.",
+          "health_response_good": "Seconds a good probe takes to settle in a solution. Default 60.",
+          "health_response_fair": "A probe slower than this is worn. Default 180 s.",
+          "validation_checks": "Checks against a reference (test kit or standard solution) within tolerance after its calibration before a new probe doses by itself. Default 2.",
+          "validation_days": "Days from the installation the checks must cover. Default 3.",
+          "check_start_days": "With no other reason, a probe is checked against a reference after this many days; the interval doubles every time it agrees. Default 14.",
+          "check_max_days": "Days. Empty: 60 for laboratory and industrial probes, 30 for any other.",
+          "big_correction_share": "A correction larger than this share of the daily limit of the product waits for a check of the probe made in the last 24 hours. 0: never. Default 50 %.",
+          "kit_ph_uncertainty": "How far a reading of the test kit may be from the truth; it is added to the tolerance of the probe when both are compared. Default 0.2.",
+          "kit_chlorine_uncertainty": "Likewise for the free chlorine, in ppm. Default 0.5.",
+          "task_reminder_hours": "Hours between reminders of a task that is still open. 0: never. Default 24."
+        }
+      },
       "bottles": {
         "title": "Products and bottles",
         "description": "What is in each bottle and how big it is. Choosing a type of product fills its fields with typical values, which you can change: use the ones on the label or the data sheet of your product. Nothing here is fixed.",
@@ -658,7 +703,6 @@
           "rain_threshold": "Heavy rain from",
           "rain_extra_hours": "Extra hours after heavy rain",
           "water_test_days": "Water test reminder",
-          "kit_reminder_days": "Kit check reminder",
           "probe_reminder_hours": "Decalibrated probe reminder",
           "cya_limit": "Cyanuric acid limit",
           "swim_wait_minutes": "Wait after a dose to swim",
@@ -674,7 +718,6 @@
           "rain_threshold": "Rain of the day (from the rain sensor in Environment) from which it counts as heavy: more hours and a fresh pH and ORP reading. 0: off. Default 10 mm.",
           "rain_extra_hours": "Hours added to the day. Default 1.",
           "water_test_days": "Days after which PoolWise reminds you to test the water (poolwise.log_water_test). 0: never. Default 14.",
-          "kit_reminder_days": "Days after which PoolWise reminds you to compare each probe with a test kit. 0: never. Default 7.",
           "probe_reminder_hours": "A probe that is not trusted is notified once and reminded every this many hours until it is recalibrated or acknowledged. 0: no reminders. Default 24.",
           "cya_limit": "Above it PoolWise warns and stops suggesting trichlor or dichlor. Default 50 ppm.",
           "swim_wait_minutes": "Safe to swim is off for this long after any dose. Default 30 min.",
@@ -719,7 +762,9 @@
           "tablet_days": "Tablets: days to dissolve",
           "granular_type": "Granules: product",
           "granular_concentration": "Granules: available chlorine",
-          "zero_chlorine_orp": "No chlorine below"
+          "zero_chlorine_orp": "No chlorine below",
+          "ph_increaser_type": "pH increaser",
+          "ph_increaser_dose": "pH increaser: dose of the label"
         },
         "data_description": {
           "tablet_type": "Trichlor or dichlor.",
@@ -728,7 +773,9 @@
           "tablet_days": "How long a tablet lasts in your floater or skimmer. Default 7 days.",
           "granular_type": "Dichlor or calcium hypochlorite.",
           "granular_concentration": "From the label. Empty: the typical value of the product (dichlor 56 %, calcium hypochlorite 65 %).",
-          "zero_chlorine_orp": "ORP below which the water is taken to have no free chlorine at all when PoolWise works out how much chlorine to add by hand. Above it, and with no recent test of the free chlorine, it is estimated from the ORP and the pH. Default 450 mV."
+          "zero_chlorine_orp": "ORP below which the water is taken to have no free chlorine at all when PoolWise works out how much chlorine to add by hand. Above it, and with no recent test of the free chlorine, it is estimated from the ORP and the pH. Default 450 mV.",
+          "ph_increaser_type": "Product you use to raise the pH by hand.",
+          "ph_increaser_dose": "Grams per 10 m³ that raise the pH by 0.2, as the label says. Empty: a typical value for the product."
         }
       },
       "verify_probe": {
@@ -1273,7 +1320,8 @@
           "stop_soon": "The pump stops soon",
           "waiting_evening": "Waiting for dusk",
           "scale_unconfirmed": "Dose not confirmed by the scale",
-          "safety_stop": "Pump stopped for safety"
+          "safety_stop": "Pump stopped for safety",
+          "awaiting_check": "Waiting for a check of the probe"
         },
         "state_attributes": {
           "mode": {
@@ -1375,7 +1423,8 @@
           "stop_soon": "The pump stops soon",
           "waiting_evening": "Waiting for dusk",
           "scale_unconfirmed": "Dose not confirmed by the scale",
-          "safety_stop": "Pump stopped for safety"
+          "safety_stop": "Pump stopped for safety",
+          "awaiting_check": "Waiting for a check of the probe"
         },
         "state_attributes": {
           "mode": {
@@ -1578,7 +1627,9 @@
             "state": {
               "decalibrated": "Decalibrated",
               "low_confidence": "Low confidence",
-              "calibration_overdue": "Calibration overdue"
+              "calibration_overdue": "Calibration overdue",
+              "validating": "New probe being validated",
+              "calibrating": "Being calibrated"
             }
           },
           "reference_reading": {
@@ -1596,6 +1647,21 @@
               "skipped_no_reading": "Not compared: no reading with flow in 3 hours",
               "skipped_no_ph": "Not compared: no pH that can be trusted"
             }
+          },
+          "wear": {
+            "name": "Wear",
+            "state": {
+              "ok": "OK",
+              "warn": "Warning",
+              "fail": "Failed",
+              "unknown": "Not known"
+            }
+          },
+          "wear_detail": {
+            "name": "Wear: detail"
+          },
+          "wear_value": {
+            "name": "Wear: value"
           }
         }
       },
@@ -1617,7 +1683,21 @@
         }
       },
       "ph_calibration_due": {
-        "name": "Days until recalibration"
+        "name": "Days until recalibration",
+        "state_attributes": {
+          "interval_days": {
+            "name": "Days between calibrations"
+          },
+          "interval_reason": {
+            "name": "Interval set by",
+            "state": {
+              "type": "Usual for the type",
+              "drift": "The probe drifts",
+              "stable": "The probe stays put",
+              "health": "The probe is worn or fair"
+            }
+          }
+        }
       },
       "ph_probe_life": {
         "name": "Life remaining"
@@ -1757,7 +1837,9 @@
             "state": {
               "decalibrated": "Decalibrated",
               "low_confidence": "Low confidence",
-              "calibration_overdue": "Calibration overdue"
+              "calibration_overdue": "Calibration overdue",
+              "validating": "New probe being validated",
+              "calibrating": "Being calibrated"
             }
           },
           "reference_reading": {
@@ -1794,6 +1876,21 @@
           },
           "free_chlorine_expected_orp": {
             "name": "ORP expected from the test"
+          },
+          "wear": {
+            "name": "Wear",
+            "state": {
+              "ok": "OK",
+              "warn": "Warning",
+              "fail": "Failed",
+              "unknown": "Not known"
+            }
+          },
+          "wear_detail": {
+            "name": "Wear: detail"
+          },
+          "wear_value": {
+            "name": "Wear: value"
           }
         }
       },
@@ -1815,7 +1912,21 @@
         }
       },
       "orp_calibration_due": {
-        "name": "Days until recalibration"
+        "name": "Days until recalibration",
+        "state_attributes": {
+          "interval_days": {
+            "name": "Days between calibrations"
+          },
+          "interval_reason": {
+            "name": "Interval set by",
+            "state": {
+              "type": "Usual for the type",
+              "drift": "The probe drifts",
+              "stable": "The probe stays put",
+              "health": "The probe is worn or fair"
+            }
+          }
+        }
       },
       "orp_probe_life": {
         "name": "Life remaining"
@@ -2244,7 +2355,9 @@
             "state": {
               "decalibrated": "Decalibrated",
               "low_confidence": "Low confidence",
-              "calibration_overdue": "Calibration overdue"
+              "calibration_overdue": "Calibration overdue",
+              "validating": "New probe being validated",
+              "calibrating": "Being calibrated"
             }
           },
           "ph_source": {
@@ -2565,7 +2678,9 @@
             "state": {
               "decalibrated": "Decalibrated",
               "low_confidence": "Low confidence",
-              "calibration_overdue": "Calibration overdue"
+              "calibration_overdue": "Calibration overdue",
+              "validating": "New probe being validated",
+              "calibrating": "Being calibrated"
             }
           }
         }
@@ -2774,7 +2889,9 @@
           "liquid": "Liquid chlorine",
           "acid": "Acid",
           "acid_then_chlorine": "Acid, then chlorine",
-          "measure": "Measure with the kit"
+          "measure": "Measure with the kit",
+          "ph_up": "Raise the pH",
+          "remove_tablet": "Remove a tablet"
         },
         "state_attributes": {
           "suggestions": {
@@ -2885,6 +3002,189 @@
           },
           "forecast": {
             "name": "Forecast"
+          }
+        }
+      },
+      "ph_health": {
+        "name": "Health",
+        "state": {
+          "good": "Good",
+          "fair": "Fair",
+          "worn": "Worn",
+          "unknown": "Not known"
+        },
+        "state_attributes": {
+          "offset": {
+            "name": "Offset at the last calibration"
+          },
+          "slope": {
+            "name": "Slope"
+          },
+          "response_s": {
+            "name": "Response time"
+          },
+          "calibrated_at": {
+            "name": "Calibrated at"
+          },
+          "validating": {
+            "name": "Being validated"
+          },
+          "check_reason": {
+            "name": "Check wanted because",
+            "state": {
+              "validation": "Validation of a new probe",
+              "calibrated": "Confirm a calibration",
+              "anomaly": "Something does not add up",
+              "big_correction": "Before a large correction",
+              "interval": "Long without a check",
+              "unreliable": "The probe is not trusted"
+            }
+          },
+          "next_check": {
+            "name": "Next routine check"
+          },
+          "installed": {
+            "name": "Installed"
+          },
+          "last_calibrations": {
+            "name": "Last calibrations"
+          },
+          "last_checks": {
+            "name": "Last checks"
+          },
+          "retired": {
+            "name": "Probes retired"
+          },
+          "validation": {
+            "name": "Validation"
+          },
+          "check_interval_days": {
+            "name": "Days between routine checks"
+          }
+        }
+      },
+      "orp_health": {
+        "name": "Health",
+        "state": {
+          "good": "Good",
+          "fair": "Fair",
+          "worn": "Worn",
+          "unknown": "Not known"
+        },
+        "state_attributes": {
+          "offset": {
+            "name": "Offset at the last calibration"
+          },
+          "slope": {
+            "name": "Slope"
+          },
+          "response_s": {
+            "name": "Response time"
+          },
+          "calibrated_at": {
+            "name": "Calibrated at"
+          },
+          "validating": {
+            "name": "Being validated"
+          },
+          "check_reason": {
+            "name": "Check wanted because",
+            "state": {
+              "validation": "Validation of a new probe",
+              "calibrated": "Confirm a calibration",
+              "anomaly": "Something does not add up",
+              "big_correction": "Before a large correction",
+              "interval": "Long without a check",
+              "unreliable": "The probe is not trusted"
+            }
+          },
+          "next_check": {
+            "name": "Next routine check"
+          },
+          "installed": {
+            "name": "Installed"
+          },
+          "last_calibrations": {
+            "name": "Last calibrations"
+          },
+          "last_checks": {
+            "name": "Last checks"
+          },
+          "retired": {
+            "name": "Probes retired"
+          },
+          "validation": {
+            "name": "Validation"
+          },
+          "check_interval_days": {
+            "name": "Days between routine checks"
+          }
+        }
+      },
+      "open_tasks": {
+        "name": "Tasks for you",
+        "state_attributes": {
+          "tasks": {
+            "name": "Tasks"
+          }
+        }
+      },
+      "calibration_assistant": {
+        "name": "Calibration assistant",
+        "state": {
+          "idle": "Idle",
+          "prepare": "Put the probe in the solution",
+          "settling": "Waiting for a stable reading",
+          "slow": "The probe is slow",
+          "rinse": "Rinse and next solution",
+          "done": "Done",
+          "cancelled": "Cancelled",
+          "failed": "Failed"
+        },
+        "state_attributes": {
+          "probe": {
+            "name": "Probe",
+            "state": {
+              "ph": "pH",
+              "orp": "ORP"
+            }
+          },
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "calibrate": "Calibrate",
+              "check": "Check only"
+            }
+          },
+          "points": {
+            "name": "Solutions"
+          },
+          "point": {
+            "name": "Solution now"
+          },
+          "step": {
+            "name": "Step"
+          },
+          "steps": {
+            "name": "Steps"
+          },
+          "instructions": {
+            "name": "What to do"
+          },
+          "reading": {
+            "name": "Reading"
+          },
+          "elapsed_s": {
+            "name": "Seconds in the solution"
+          },
+          "readings": {
+            "name": "Readings of each solution"
+          },
+          "result": {
+            "name": "Result"
+          },
+          "started_at": {
+            "name": "Started at"
           }
         }
       }
@@ -3099,6 +3399,24 @@
       },
       "cancel_shock": {
         "name": "Cancel the shock"
+      },
+      "ph_calibrate": {
+        "name": "Calibrate probe"
+      },
+      "orp_calibrate": {
+        "name": "Calibrate probe"
+      },
+      "ph_check": {
+        "name": "Check in pH 7"
+      },
+      "orp_check": {
+        "name": "Check in the standard"
+      },
+      "calibration_next": {
+        "name": "Calibration: next step"
+      },
+      "calibration_cancel": {
+        "name": "Calibration: cancel"
       }
     },
     "number": {
@@ -3233,6 +3551,16 @@
       "chlorine_out_of_service": {
         "name": "Chlorine pump out of service"
       }
+    },
+    "todo": {
+      "tasks": {
+        "name": "Pool tasks"
+      }
+    },
+    "calendar": {
+      "maintenance": {
+        "name": "Maintenance"
+      }
     }
   },
   "selector": {
@@ -3351,7 +3679,8 @@
         "acid": "Acid (mL)",
         "chlorine": "Liquid chlorine (mL)",
         "tablets": "Chlorine tablets (count)",
-        "granular": "Granular chlorine (g)"
+        "granular": "Granular chlorine (g)",
+        "ph_increaser": "pH increaser (g)"
       }
     },
     "forced_duration": {
@@ -3359,6 +3688,19 @@
         "until_changed": "Until I change it",
         "today": "Today only",
         "days": "For a number of days"
+      }
+    },
+    "ph_increaser_type": {
+      "options": {
+        "sodium_carbonate": "Sodium carbonate (soda ash)",
+        "sodium_sesquicarbonate": "Sodium sesquicarbonate",
+        "sodium_bicarbonate": "Sodium bicarbonate"
+      }
+    },
+    "calibration_mode": {
+      "options": {
+        "calibrate": "Calibrate",
+        "check": "Check only"
       }
     }
   },
@@ -3542,6 +3884,14 @@
         "probe": {
           "name": "Probe",
           "description": "pH or ORP."
+        },
+        "probe_type": {
+          "name": "Type",
+          "description": "Type of the new probe; it sets its life and its intervals. Empty: the one configured."
+        },
+        "model": {
+          "name": "Model",
+          "description": "Model of the probe, for the history (optional)."
         }
       }
     },
@@ -3704,6 +4054,48 @@
           "description": "Only needed when there is more than one pool."
         }
       }
+    },
+    "calibrate_probe": {
+      "name": "Calibrate a probe",
+      "description": "Starts the calibration assistant: it tells you each step, waits for a stable reading in each solution, presses the calibration button of the controller and works out the health of the probe. The pump is kept stopped and the product is not dosed while it runs. With mode check nothing is calibrated: the reading in the standard is compared with its value.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "probe": {
+          "name": "Probe",
+          "description": "pH or ORP."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Calibrate, or check only."
+        },
+        "points": {
+          "name": "Solutions",
+          "description": "pH solutions to use, the midpoint first. Default 7 and 4; 10 can be added. For ORP, the value of the solution (default the one in the options)."
+        }
+      }
+    },
+    "calibration_next": {
+      "name": "Calibration: next step",
+      "description": "Tells the assistant the probe is in the solution, or goes on with the last reading of a slow probe.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        }
+      }
+    },
+    "calibration_cancel": {
+      "name": "Calibration: cancel",
+      "description": "Stops the calibration or check under way; nothing is kept and the pump is released.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        }
+      }
     }
   },
   "exceptions": {
@@ -3799,6 +4191,27 @@
     },
     "shock_ph_first": {
       "message": "The pH must be at or below {limit} before a shock: chlorine works badly with a high pH."
+    },
+    "calibration_running": {
+      "message": "A calibration is already under way."
+    },
+    "calibration_no_probe": {
+      "message": "The {probe} probe is not configured."
+    },
+    "calibration_no_button": {
+      "message": "There is no calibration button of the controller for {points}: add it in the options (controller)."
+    },
+    "calibration_points": {
+      "message": "Unknown pH solution: {points}. Use 7, 4 or 10."
+    },
+    "calibration_not_waiting": {
+      "message": "The assistant is not waiting for you now."
+    },
+    "calibration_not_running": {
+      "message": "No calibration is under way."
+    },
+    "calibration_no_reading": {
+      "message": "There is no reading to go on with."
     }
   },
   "issues": {

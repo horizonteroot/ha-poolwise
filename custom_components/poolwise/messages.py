@@ -1298,11 +1298,419 @@ _TEXTS_0_8_4: tuple[tuple[str, str, str], ...] = (
         "no es fiable. No la añadas: mide antes con el kit.",
     ),
 )
+_TEXTS_0_8_5: tuple[tuple[str, str, str], ...] = (
+    ("probe_test_wear", "wear", "desgaste"),
+    (
+        "chem_awaiting_check",
+        "{probe} at {value}: the correction is large, so {product} waits for a "
+        "check of the probe (see the tasks).",
+        "{probe} en {value}: la corrección es grande, así que el {product} espera "
+        "a una comprobación de la sonda (mira las tareas).",
+    ),
+    (
+        "byhand_probe_validating",
+        "the {probe} probe is new and not yet validated",
+        "la sonda de {probe} es nueva y aún no está validada",
+    ),
+    (
+        "byhand_probe_calibrating",
+        "the {probe} probe is being calibrated",
+        "la sonda de {probe} se está calibrando",
+    ),
+    ("health_good", "good", "buena"),
+    ("health_fair", "fair", "regular"),
+    ("health_worn", "worn", "gastada"),
+    ("health_unknown", "not known", "sin datos"),
+    ("check_result_ok", "it agrees", "cuadra"),
+    ("check_result_warn", "it is near the limit", "está cerca del límite"),
+    ("check_result_fail", "it is off: calibrate it", "está desviada: calíbrala"),
+    ("check_result_unknown", "not known", "sin datos"),
+    (
+        "probe_validated_title",
+        "PoolWise: new probe validated",
+        "PoolWise: sonda nueva validada",
+    ),
+    (
+        "probe_validated",
+        "The new {probe} probe agreed with the references: PoolWise trusts it "
+        "and doses from it again in the mode it had.",
+        "La sonda nueva de {probe} ha cuadrado con las referencias: PoolWise se "
+        "fía de ella y vuelve a dosificar con ella en el modo que tenía.",
+    ),
+    (
+        "probe_validation_failed_title",
+        "PoolWise: the new probe does not agree",
+        "PoolWise: la sonda nueva no cuadra",
+    ),
+    (
+        "probe_validation_failed",
+        "The new {probe} probe is {deviation} off the reference. Nothing is "
+        "dosed from it yet: calibrate it again and check it once more.",
+        "La sonda nueva de {probe} está desviada {deviation} de la referencia. "
+        "Todavía no se dosifica con ella: vuelve a calibrarla y compruébala otra "
+        "vez.",
+    ),
+    (
+        "calibration_done_title",
+        "PoolWise: probe calibrated",
+        "PoolWise: sonda calibrada",
+    ),
+    (
+        "calibration_done",
+        "The {probe} probe is calibrated. Health: {health} (offset {offset}, "
+        "slope {slope} %, settles in {response} s). Put it back in its place and "
+        "open the valves.",
+        "La sonda de {probe} está calibrada. Salud: {health} (desvío {offset}, "
+        "pendiente {slope} %, se estabiliza en {response} s). Vuelve a ponerla en "
+        "su sitio y abre las válvulas.",
+    ),
+    (
+        "calibration_done_worn_title",
+        "PoolWise: probe calibrated, but worn",
+        "PoolWise: sonda calibrada, pero gastada",
+    ),
+    (
+        "calibration_done_worn",
+        "The {probe} probe is calibrated, but it is worn (offset {offset}, slope "
+        "{slope} %, settles in {response} s): plan to replace it. Meanwhile it is "
+        "trusted less and calibrated more often.",
+        "La sonda de {probe} está calibrada, pero está gastada (desvío {offset}, "
+        "pendiente {slope} %, se estabiliza en {response} s): prevé cambiarla. "
+        "Mientras tanto se confía menos en ella y se calibra más a menudo.",
+    ),
+    ("check_done_title", "PoolWise: probe checked", "PoolWise: sonda comprobada"),
+    (
+        "check_done",
+        "The {probe} probe reads {deviation} off the standard: {result}. Put it "
+        "back in its place and open the valves.",
+        "La sonda de {probe} lee {deviation} de diferencia con el patrón: "
+        "{result}. Vuelve a ponerla en su sitio y abre las válvulas.",
+    ),
+    (
+        "calibration_slow_title",
+        "PoolWise: the probe is slow",
+        "PoolWise: la sonda es lenta",
+    ),
+    (
+        "calibration_slow",
+        "The reading in {solution} does not settle. Go on with the last reading "
+        "(the probe is slow, which is noted) or cancel the calibration.",
+        "La lectura en {solution} no se estabiliza. Sigue con la última lectura "
+        "(la sonda es lenta, y queda anotado) o cancela la calibración.",
+    ),
+    (
+        "calibration_no_button_notice_title",
+        "PoolWise: calibration stopped",
+        "PoolWise: calibración detenida",
+    ),
+    (
+        "calibration_no_button_notice",
+        "The calibration of the {probe} probe stopped: there is no calibration "
+        "button of the controller for that solution.",
+        "La calibración de la sonda de {probe} se ha detenido: no hay botón de "
+        "calibración del controlador para esa solución.",
+    ),
+    (
+        "calibration_press_failed_notice_title",
+        "PoolWise: calibration stopped",
+        "PoolWise: calibración detenida",
+    ),
+    (
+        "calibration_press_failed_notice",
+        "The calibration of the {probe} probe stopped: the calibration button "
+        "of the controller did not answer. Nothing was kept.",
+        "La calibración de la sonda de {probe} se ha detenido: el botón de "
+        "calibración del controlador no respondió. No se ha guardado nada.",
+    ),
+    (
+        "calibration_step_prepare",
+        "Stop the pump and close the valves, take the {probe} probe out, rinse "
+        "it with distilled water, dry it with a paper towel and put it in "
+        "{solution}. Then press Next step.",
+        "Para la bomba y cierra las válvulas, saca la sonda de {probe}, aclárala "
+        "con agua destilada, sécala con papel y métela en {solution}. Después "
+        "pulsa Siguiente paso.",
+    ),
+    (
+        "calibration_step_settling",
+        "Leave the probe still in {solution}: waiting for a stable reading.",
+        "Deja la sonda quieta en {solution}: esperando una lectura estable.",
+    ),
+    (
+        "calibration_step_slow",
+        "The reading in {solution} does not settle. Next step goes on with the "
+        "last reading; cancel stops the calibration.",
+        "La lectura en {solution} no se estabiliza. Siguiente paso sigue con la "
+        "última lectura; cancelar detiene la calibración.",
+    ),
+    (
+        "calibration_step_rinse",
+        "Rinse the {probe} probe with distilled water, dry it and put it in "
+        "{solution}. Then press Next step.",
+        "Aclara la sonda de {probe} con agua destilada, sécala y métela en "
+        "{solution}. Después pulsa Siguiente paso.",
+    ),
+    (
+        "calibration_step_done",
+        "Done. Put the {probe} probe back in its place and open the valves.",
+        "Terminado. Vuelve a poner la sonda de {probe} en su sitio y abre las "
+        "válvulas.",
+    ),
+    (
+        "calibration_step_cancelled",
+        "Cancelled. Put the {probe} probe back in its place and open the valves.",
+        "Cancelado. Vuelve a poner la sonda de {probe} en su sitio y abre las "
+        "válvulas.",
+    ),
+    (
+        "calibration_step_failed",
+        "The calibration of the {probe} probe stopped. Put it back in its place "
+        "and open the valves.",
+        "La calibración de la sonda de {probe} se ha detenido. Vuelve a ponerla en "
+        "su sitio y abre las válvulas.",
+    ),
+    ("increaser_sodium_carbonate", "sodium carbonate", "carbonato sódico"),
+    (
+        "increaser_sodium_sesquicarbonate",
+        "sodium sesquicarbonate",
+        "sesquicarbonato sódico",
+    ),
+    ("increaser_sodium_bicarbonate", "sodium bicarbonate", "bicarbonato sódico"),
+    ("ph_source_reference", "from the test kit", "según el kit"),
+    ("ph_source_probe", "from the probe", "según la sonda"),
+    (
+        "suggest_ph_up",
+        "The pH is low ({ph}, {source}): add {grams} g of {product}.",
+        "El pH está bajo ({ph}, {source}): añade {grams} g de {product}.",
+    ),
+    (
+        "ph_up_step_dissolve",
+        "Dissolve the {grams} g in a bucket of pool water.",
+        "Disuelve los {grams} g en un cubo con agua de la piscina.",
+    ),
+    (
+        "ph_up_step_pour",
+        "With the pump running, pour it slowly in front of the return jets.",
+        "Con la bomba en marcha, viértelo despacio delante de las boquillas de "
+        "impulsión.",
+    ),
+    (
+        "ph_up_step_measure",
+        "Log it with poolwise.log_manual_dose and measure the pH again after a "
+        "few hours of filtration.",
+        "Anótalo con poolwise.log_manual_dose y vuelve a medir el pH tras unas "
+        "horas de filtrado.",
+    ),
+    (
+        "suggest_remove_tablet",
+        "Take one trichlor tablet out of the floater: they lower the pH.",
+        "Retira una pastilla de tricloro del flotador: bajan el pH.",
+    ),
+    ("task_title", "PoolWise: a task for you", "PoolWise: una tarea para ti"),
+    ("task_reminder_title", "PoolWise: task still open", "PoolWise: tarea pendiente"),
+    ("task_add_acid", "Add {amount} {unit} of acid", "Añade {amount} {unit} de ácido"),
+    (
+        "task_raise_ph",
+        "Raise the pH: {grams} g of increaser",
+        "Sube el pH: {grams} g de incrementador",
+    ),
+    (
+        "task_remove_tablet",
+        "Take a tablet out of the floater",
+        "Retira una pastilla del flotador",
+    ),
+    (
+        "task_calibrate_new",
+        "Calibrate the new {probe} probe",
+        "Calibra la sonda nueva de {probe}",
+    ),
+    ("task_calibrate", "Calibrate the {probe} probe", "Calibra la sonda de {probe}"),
+    (
+        "task_calibrate_how_ph",
+        "Press Calibrate probe on the {probe} probe: the assistant tells you "
+        "each step (pH 7, then pH 4) and does the rest.",
+        "Pulsa Calibrar sonda en la sonda de {probe}: el asistente te dice cada "
+        "paso (pH 7 y luego pH 4) y hace el resto.",
+    ),
+    (
+        "task_calibrate_how_orp",
+        "Press Calibrate probe on the {probe} probe: the assistant tells you "
+        "each step (ORP calibration solution) and does the rest.",
+        "Pulsa Calibrar sonda en la sonda de {probe}: el asistente te dice cada "
+        "paso (solución de calibración de ORP) y hace el resto.",
+    ),
+    ("task_replace_probe", "Replace the {probe} probe", "Cambia la sonda de {probe}"),
+    (
+        "task_replace_why_worn",
+        "Its last calibration showed it worn (slow or with little slope). When "
+        "the new one is in, press New probe.",
+        "Su última calibración la mostró gastada (lenta o con poca pendiente). "
+        "Cuando pongas la nueva, pulsa Sonda nueva.",
+    ),
+    (
+        "task_replace_why_age",
+        "It has reached the end of its usual life. When the new one is in, "
+        "press New probe.",
+        "Ha llegado al final de su vida habitual. Cuando pongas la nueva, pulsa "
+        "Sonda nueva.",
+    ),
+    (
+        "task_check_standard",
+        "Check the {probe} probe in pH 7",
+        "Comprueba la sonda de {probe} en pH 7",
+    ),
+    (
+        "task_check_standard_how",
+        "Press Check in pH 7: the assistant tells you what to do (2 minutes in "
+        "the pH 7 solution). Measuring the pH with the kit also counts.",
+        "Pulsa Comprobar en pH 7: el asistente te dice qué hacer (2 minutos en "
+        "la solución de pH 7). Medir el pH con el kit también vale.",
+    ),
+    ("task_measure_kit", "Measure the water with the kit", "Mide el agua con el kit"),
+    (
+        "task_measure_kit_how",
+        "Measure the free chlorine and the pH with the kit, with the pump "
+        "running, and log them with poolwise.log_water_test.",
+        "Mide el cloro libre y el pH con el kit, con la bomba en marcha, y "
+        "anótalos con poolwise.log_water_test.",
+    ),
+    (
+        "check_why_validation",
+        "The {probe} probe is new: it is trusted once it agrees with a reference.",
+        "La sonda de {probe} es nueva: se confía en ella cuando cuadre con una "
+        "referencia.",
+    ),
+    (
+        "check_why_calibrated",
+        "The {probe} probe was just calibrated: a check confirms it.",
+        "La sonda de {probe} se acaba de calibrar: una comprobación lo confirma.",
+    ),
+    (
+        "check_why_anomaly",
+        "Something about the {probe} probe does not add up (a dose with no "
+        "effect, a drift that cannot be, a flat or noisy reading).",
+        "Algo no cuadra en la sonda de {probe} (una dosis sin efecto, una deriva "
+        "imposible, una lectura plana o con ruido).",
+    ),
+    (
+        "check_why_big_correction",
+        "The {probe} probe asks for a large correction: it is checked first.",
+        "La sonda de {probe} pide una corrección grande: primero se comprueba.",
+    ),
+    (
+        "check_why_interval",
+        "The {probe} probe has gone long without a check.",
+        "La sonda de {probe} lleva mucho tiempo sin comprobarse.",
+    ),
+    (
+        "check_why_unreliable",
+        "The {probe} probe is not trusted and no recent reading stands in for it.",
+        "La sonda de {probe} no es fiable y no hay una lectura reciente que la "
+        "sustituya.",
+    ),
+    ("task_clean_filter", "Clean the filter", "Limpia el filtro"),
+    (
+        "task_clean_filter_how",
+        "Clean the basket of the pump (and backwash if your filter has it), "
+        "then press Filter cleaned.",
+        "Limpia el cestillo de la bomba (y haz un lavado si tu filtro lo tiene), "
+        "y pulsa Filtro limpiado.",
+    ),
+    (
+        "task_new_bottle",
+        "Change the {product} bottle",
+        "Cambia la garrafa de {product}",
+    ),
+    (
+        "task_new_bottle_how",
+        "Fit a full bottle of {product} and press New bottle.",
+        "Pon una garrafa llena de {product} y pulsa Garrafa nueva.",
+    ),
+    (
+        "task_check_pump",
+        "Check the {product} pump",
+        "Revisa la peristáltica de {product}",
+    ),
+    (
+        "task_check_pump_how",
+        "Its doses did not reach the water: look for air in the tubes, a worn "
+        "tube or an empty bottle, prime it and press Resume.",
+        "Sus dosis no han llegado al agua: busca aire en los tubos, un tubo "
+        "gastado o la garrafa vacía, cébala y pulsa Reanudar.",
+    ),
+    (
+        "event_calibration",
+        "Calibrate the {probe} probe",
+        "Calibrar la sonda de {probe}",
+    ),
+    ("event_calibration_why", "Interval: {reason}.", "Intervalo: {reason}."),
+    ("interval_type", "usual for the type", "habitual del tipo"),
+    ("interval_drift", "shortened, the probe drifts", "acortado, la sonda deriva"),
+    (
+        "interval_stable",
+        "lengthened, the probe stays put",
+        "alargado, la sonda se mantiene",
+    ),
+    (
+        "interval_health",
+        "shortened, the probe is worn or fair",
+        "acortado, la sonda está gastada o regular",
+    ),
+    (
+        "event_life_end",
+        "End of life of the {probe} probe",
+        "Fin de vida de la sonda de {probe}",
+    ),
+    (
+        "event_life_end_why",
+        "The usual life of the {probe} probe ends: have a new one ready.",
+        "Termina la vida habitual de la sonda de {probe}: ten una nueva a mano.",
+    ),
+    ("event_check", "Check the {probe} probe", "Comprobar la sonda de {probe}"),
+    (
+        "event_check_why",
+        "Routine check against a reference; PoolWise reminds you if it is still needed.",
+        "Comprobación rutinaria con una referencia; PoolWise te avisa si sigue haciendo falta.",
+    ),
+    (
+        "event_validation",
+        "Validation of the new {probe} probe",
+        "Validación de la sonda nueva de {probe}",
+    ),
+    (
+        "event_validation_why",
+        "The new {probe} probe is checked against a reference before it doses by itself.",
+        "La sonda nueva de {probe} se comprueba con una referencia antes de dosificar sola.",
+    ),
+    ("event_filter", "Clean the filter", "Limpiar el filtro"),
+    (
+        "event_filter_why",
+        "From the hours the filter has run and the hours planned a day.",
+        "Según las horas que lleva el filtro y las horas previstas al día.",
+    ),
+    (
+        "event_bottle",
+        "The {product} bottle runs out",
+        "Se acaba la garrafa de {product}",
+    ),
+    (
+        "event_bottle_why",
+        "From what is left and the usual consumption.",
+        "Según lo que queda y el consumo habitual.",
+    ),
+    ("event_tablets", "The tablets run out", "Se acaban las pastillas"),
+    (
+        "event_tablets_why",
+        "The tablets in the floater are gone by then.",
+        "Para entonces se habrán gastado las pastillas del flotador.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
     *_TEXTS_0_8_2,
     *_TEXTS_0_8_4,
+    *_TEXTS_0_8_5,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

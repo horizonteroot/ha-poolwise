@@ -14,11 +14,17 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CALIBRATION_BUTTON_KEYS,
+    CONF_CHECK_MAX_DAYS,
+    CONF_CHECK_START_DAYS,
     CONF_FLAT_HOURS,
+    CONF_KIT_CHLORINE_UNCERTAINTY,
+    CONF_KIT_PH_UNCERTAINTY,
     CONF_ORP_KIT_TOLERANCE,
     CONF_PROBE_WARNING_DAYS,
     CONF_SECONDARY_CHLORINE_SENSOR,
     CONF_SECONDARY_HOURS,
+    CONF_VALIDATION_CHECKS,
+    CONF_VALIDATION_DAYS,
     PROBE_INSTALLED_KEYS,
     PROBE_LIFE_KEYS,
     PROBE_PRODUCT,
@@ -33,8 +39,16 @@ from .const import (
     SECONDARY_THRESHOLD_KEYS,
 )
 from .inputs import INVALID_STATES, read_float
+from .lifecycle import (
+    BIG_CORRECTION_REFERENCE,
+    CHECK_KIT,
+    CHECK_STANDARD,
+    LifecycleSettings,
+    ProbeLifecycle,
+)
 from .messages import number, text
 from .model.alerts import Alerts
+from .model.calibration import check_max_days, combined_tolerance
 from .model.probes import (
     CALIBRATION_CLEAR,
     CONFIDENCE_HIGH,
@@ -45,6 +59,11 @@ from .model.probes import (
     PROBE_PH,
     RESULT_FAIL,
     RESULT_WARN,
+    TEST_MODEL,
+    TEST_SECONDARY,
+    TEST_SIGNAL,
+    UNRELIABLE_CALIBRATING,
+    UNRELIABLE_VALIDATING,
     ProbeHealth,
     ProbeSettings,
     calibration_kind,
@@ -98,6 +117,17 @@ def probe_settings(options: dict[str, Any], probe: str) -> ProbeSettings:
     )
 
 
+def lifecycle_settings(options: dict[str, Any]) -> LifecycleSettings:
+    """Parameters of the life cycle of the probes from the options."""
+    longest = options.get(CONF_CHECK_MAX_DAYS)
+    return LifecycleSettings(
+        validation_checks=int(options[CONF_VALIDATION_CHECKS]),
+        validation_days=float(options[CONF_VALIDATION_DAYS]),
+        check_start_days=float(options[CONF_CHECK_START_DAYS]),
+        check_max_days=float(longest) if longest else None,
+    )
+
+
 class ProbeManager:
     """Health of the probes of one config entry."""
 
@@ -110,6 +140,11 @@ class ProbeManager:
             probe: ProbeHealth(probe_settings(self._options, probe)) for probe in PROBES
         }
         self.alerts = Alerts()
+        self.lifecycle: dict[str, ProbeLifecycle] = {
+            probe: ProbeLifecycle(probe) for probe in PROBES
+        }
+        self.lifecycle_settings = lifecycle_settings(self._options)
+        self.interval_reasons: dict[str, str] = {}
         self.references: dict[str, dict[str, Any]] = {}
         self._installed_seen: dict[str, str | None] = {}
         self._button_seen: dict[str, str] = {}
@@ -125,6 +160,7 @@ class ProbeManager:
             "references": dict(self.references),
             "installed_seen": dict(self._installed_seen),
             "button_seen": dict(self._button_seen),
+            "lifecycle": {probe: self.lifecycle[probe].as_dict() for probe in PROBES},
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -135,6 +171,7 @@ class ProbeManager:
         self._installed_seen = dict(data.get("installed_seen", {}))
         self._button_seen = dict(data.get("button_seen", {}))
         for probe in PROBES:
+            self.lifecycle[probe].load(data.get("lifecycle", {}).get(probe))
             health = self.health[probe]
             health.load(data.get("probes", {}).get(probe))
             configured = self._options.get(PROBE_INSTALLED_KEYS[probe])
@@ -182,25 +219,57 @@ class ProbeManager:
         kind = calibration_kind(probe, entity_id)
         if kind is None:
             return
+        if self._coordinator.calibration.expects(entity_id):
+            return  # pressed by the calibration assistant, which logs it
         self.log_calibration(probe, kind, "button")
         self._coordinator.async_evaluate()
 
     # --- actions -----------------------------------------------------------
     @callback
-    def log_calibration(self, probe: str, kind: str, source: str) -> None:
-        """A calibration was done."""
+    def log_calibration(
+        self,
+        probe: str,
+        kind: str,
+        source: str,
+        details: dict[str, Any] | None = None,
+        history: bool = True,
+    ) -> None:
+        """A calibration was done.
+
+        ``details`` carries what the calibration assistant measured: the
+        readings of each point and the health they show.
+        """
         now = dt_util.utcnow()
         self.health[probe].log_calibration(now, kind, source)
+        if history:
+            self.lifecycle[probe].calibrated(now, kind, source, details)
+        if details and details.get("health") not in (None, "unknown"):
+            self.health[probe].wear = details["health"]
         for key in ("calibration_due", "confidence_low"):
             self.alerts.update(f"{probe}_{key}", False, now, NO_DELAY)
         if kind != CALIBRATION_CLEAR:
             self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
 
     @callback
-    def new_probe(self, probe: str) -> None:
-        """A new probe was fitted."""
+    def new_probe(
+        self, probe: str, probe_type: str | None = None, model: str | None = None
+    ) -> None:
+        """A new probe was fitted: the old one goes to the history.
+
+        The new one is validated before anything is dosed from it.
+        """
         now = dt_util.utcnow()
-        self.health[probe].new_probe(dt_util.now().date())
+        today = dt_util.now().date()
+        health = self.health[probe]
+        self.lifecycle[probe].new_probe(
+            now,
+            today,
+            probe_type or health.settings.probe_type,
+            model,
+            health,
+            self.lifecycle_settings,
+        )
+        health.new_probe(today)
         for key in ("calibration_due", "life_end", "confidence_low"):
             self.alerts.update(f"{probe}_{key}", False, now, NO_DELAY)
         self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
@@ -268,8 +337,16 @@ class ProbeManager:
         entry["compared_at"] = now.isoformat()
         entry["reading"] = reading
         if kind != REFERENCE_FREE_CHLORINE:
-            self.health[kind].add_reference(now, value, reading)
+            health = self.health[kind]
+            tolerance = combined_tolerance(
+                health.settings.reference_tolerance,
+                float(self._options[CONF_KIT_PH_UNCERTAINTY]),
+            )
+            status = health.add_reference(now, value, reading, tolerance)
             entry["comparison"] = COMPARISON_DONE
+            self.record_check(
+                kind, CHECK_KIT, status != RESULT_FAIL, reading - value, value, reading
+            )
             return
         ph = self._reliable_ph(now)
         if ph is None:
@@ -277,19 +354,80 @@ class ProbeManager:
             return
         curve = self._coordinator.care.curve
         error = curve.error(reading, ph, value)
-        if error is None:
+        judged = self._kit_error(curve, reading, ph, value)
+        if error is None or judged is None:
             # Little chlorine and a low ORP: as expected, and no more is known.
             entry["comparison"] = COMPARISON_DONE
             entry["error"] = None
             return
         tolerance = float(self._options[CONF_ORP_KIT_TOLERANCE])
-        status = self.health[PROBE_ORP].add_kit_check(now, error, tolerance)
+        status = self.health[PROBE_ORP].add_kit_check(now, error, tolerance, judged)
         entry["comparison"] = COMPARISON_DONE
         entry["error"] = round(error, 1)
         entry["expected"] = round(reading - error, 1)
+        self.record_check(
+            PROBE_ORP, CHECK_KIT, status != RESULT_FAIL, error, value, reading
+        )
         if status != RESULT_FAIL and self.unreliable(PROBE_ORP) is None:
             # A test taken while a trusted probe reads places its curve.
             curve.add(reading, ph, value)
+
+    def _kit_error(
+        self, curve: Any, reading: float, ph: float, free_chlorine: float
+    ) -> float | None:
+        """How far the ORP reads from what a kit reading stands for.
+
+        The kit itself is only good to half a ppm or so: the error is the
+        smallest one within that doubt (none when the doubt spans it).
+        """
+        doubt = float(self._options[CONF_KIT_CHLORINE_UNCERTAINTY])
+        errors = [
+            curve.error(reading, ph, value)
+            for value in (
+                max(free_chlorine - doubt, 0.0),
+                free_chlorine,
+                free_chlorine + doubt,
+            )
+        ]
+        if errors[1] is None:
+            return None
+        known = [error for error in errors if error is not None]
+        if min(known) <= 0 <= max(known):
+            return 0.0
+        return min(known, key=abs)
+
+    @callback
+    def record_check(
+        self,
+        probe: str,
+        source: str,
+        agreed: bool,
+        deviation: float | None,
+        value: float | None,
+        reading: float | None,
+    ) -> None:
+        """A check against a reference: history, validation and checks."""
+        now = dt_util.utcnow()
+        settings = self.lifecycle_settings
+        health = self.health[probe]
+        longest = settings.check_max_days or check_max_days(health.settings.probe_type)
+        outcome = self.lifecycle[probe].checked(
+            now, source, agreed, deviation, value, reading, settings, longest
+        )
+        name = text(self._hass, f"probe_{probe}")
+        if outcome == "validated":
+            self._notify(probe, "probe_validated", probe=name)
+        elif outcome == "validation_failed":
+            self._notify(
+                probe,
+                "probe_validation_failed",
+                probe=name,
+                deviation=(
+                    "?"
+                    if deviation is None
+                    else number(self._hass, deviation, 2 if probe == PROBE_PH else 0)
+                ),
+            )
 
     def _dosed_since(self, probe: str, at: datetime) -> bool:
         """Whether something that moves a reading was added after a time."""
@@ -332,6 +470,8 @@ class ProbeManager:
     # --- guided check ------------------------------------------------------
     def verifying(self, probe: str) -> bool:
         """Whether the probe is out of the water for a guided check."""
+        if self._coordinator.calibration.active(probe):
+            return True
         until = self._verifying_until.get(probe)
         return until is not None and dt_util.utcnow() < until
 
@@ -367,6 +507,14 @@ class ProbeManager:
         if reading is None:
             return {"stable": False, "standard": standard}
         status = self.health[probe].add_verification(now, standard, reading)
+        self.record_check(
+            probe,
+            CHECK_STANDARD,
+            status != RESULT_FAIL,
+            reading - standard,
+            standard,
+            reading,
+        )
         self._coordinator.async_evaluate()
         return {
             "stable": True,
@@ -410,7 +558,51 @@ class ProbeManager:
                 self._assessed_at[probe] = assessment["at"]
                 if assessment.get("own"):
                     health.dose_assessed(now, assessment["result"])
+            if self.lifecycle[probe].tracked_since is None:
+                self.lifecycle[probe].tracked_since = now
+            self._update_lifecycle(probe, health, now, today)
             self._warn(probe, health, now, today)
+
+    def _update_lifecycle(
+        self, probe: str, health: ProbeHealth, now: datetime, today: date
+    ) -> None:
+        """Anomalies to check, and the interval to the next calibration."""
+        lifecycle = self.lifecycle[probe]
+        results = health.results(now, today)
+        lifecycle.anomaly(
+            now,
+            any(
+                results[test].status in (RESULT_WARN, RESULT_FAIL)
+                for test in (TEST_MODEL, TEST_SIGNAL, TEST_SECONDARY)
+            ),
+        )
+        base = health.settings.recalibration_days
+        days, reason = lifecycle.recalibration(
+            health, base, health.settings.reference_tolerance
+        )
+        health.interval_days = None if days == base else days
+        self.interval_reasons[probe] = reason
+
+    def has_reference(self, probe: str, now: datetime) -> bool:
+        """Whether a reading of a reference newer than a day stands in for it."""
+        kind = REFERENCE_FREE_CHLORINE if probe == PROBE_ORP else probe
+        if self.kit(kind, now, BIG_CORRECTION_REFERENCE) is not None:
+            return True
+        last = self.lifecycle[probe].last_check_at()
+        return last is not None and now - last <= BIG_CORRECTION_REFERENCE
+
+    def check_reason(self, probe: str, now: datetime) -> str | None:
+        """Why a probe should be checked against a reference now; None: no need."""
+        if not self._options.get(PROBE_SENSOR_KEYS[probe]):
+            return None
+        coordinator = self._coordinator
+        return self.lifecycle[probe].check_reason(
+            now,
+            self.health[probe],
+            coordinator.big_correction(PROBE_PRODUCT[probe]),
+            self.unreliable(probe),
+            self.has_reference(probe, now),
+        )
 
     def _warn(
         self, probe: str, health: ProbeHealth, now: datetime, today: date
@@ -473,7 +665,12 @@ class ProbeManager:
         """Why no dose may be worked out from a probe; None when it may."""
         if not self._options.get(PROBE_SENSOR_KEYS[probe]):
             return None
-        return self.health[probe].unreliable(dt_util.utcnow(), dt_util.now().date())
+        if self._coordinator.calibration.active(probe):
+            return UNRELIABLE_CALIBRATING
+        found = self.health[probe].unreliable(dt_util.utcnow(), dt_util.now().date())
+        if found is None and self.lifecycle[probe].validating:
+            return UNRELIABLE_VALIDATING
+        return found
 
     def trusted(self, probe: str) -> bool:
         """Whether the readings of a probe can be learned from."""
@@ -512,6 +709,23 @@ class ProbeManager:
         attributes["last_calibration"] = last["at"] if last else None
         attributes["last_calibration_kind"] = last["kind"] if last else None
         return attributes
+
+    def lifecycle_attributes(self, probe: str) -> dict[str, Any]:
+        """Health, history and checks of a probe, for its health sensor."""
+        now = dt_util.utcnow()
+        lifecycle = self.lifecycle[probe]
+        last = lifecycle.last_calibration_details() or {}
+        planned = lifecycle.next_check(now)
+        return {
+            "offset": last.get("offset"),
+            "slope": last.get("slope"),
+            "response_s": last.get("response_s"),
+            "calibrated_at": last.get("at"),
+            "validating": lifecycle.validating,
+            "check_reason": self.check_reason(probe, now),
+            "next_check": planned.isoformat() if planned else None,
+            **lifecycle.history_attributes(),
+        }
 
     def describe(self, probe: str) -> str | None:
         """Sentence for the explanation when a probe is not fully trusted."""

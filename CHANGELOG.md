@@ -7,6 +7,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-21
+
+PoolWise as an expert that looks after the pool by itself and asks you only
+for what it cannot do: a calibration assistant that also tells how worn a
+probe is, the history of each probe, the validation of a new one, checks
+against a reference only when there is a reason, one list of tasks for you
+and a maintenance calendar.
+
+### When updating
+
+- **The fixed kit reminders are gone** (option *Kit check reminder*). A
+  check against a reference is asked for only when there is a reason: a new
+  or recalibrated probe, something that does not add up, a large correction,
+  or a long time without a reference (14 days at first, doubling every time
+  the probe agrees, up to 60 days for a laboratory probe and 30 for any
+  other).
+- **A large correction waits for a check.** An automatic correction larger
+  than half the daily limit of its product waits, with the status
+  `awaiting_check`, until the probe has been checked in the last 24 hours
+  (the kit or a standard solution). Set *Large correction from* to 0 to turn
+  it off.
+- **A new probe is validated before it doses.** After *New probe* nothing
+  is dosed from it until it is calibrated and has agreed twice with a
+  reference over at least 3 days; the mode it had comes back by itself.
+- **A calibration logged by a button or by hand asks for a check to
+  confirm it.** The assistant reads the probe after each point and does not.
+- **The comparison with the kit allows for its own doubt** (0.2 pH and
+  0.5 ppm by default): a pH reading 0.25 away from the kit is no longer
+  decalibrated, one 0.4 away still is.
+- **A pH below its range now asks for a pH increaser by hand**, with the
+  grams, from a trusted probe or a recent test. Before, a pH of 7.0 with the
+  range at 7.2–7.6 asked for nothing.
+- New options: *Configure → Probes: calibration, checks and tasks*, and the
+  pH increaser in *Manual products*.
+
+### Added
+
+- **Calibration assistant** (`poolwise.calibrate_probe`, buttons
+  *Calibrate probe*, *Check in pH 7*, *Calibration: next step* and
+  *Calibration: cancel*, sensor `calibration_assistant`). It tells each
+  step, waits for a stable reading in each solution (pH 7 first, then 4, and
+  10 if asked; the ORP solution of the options), presses the calibration
+  button of the controller and reads the probe again. A reading that does
+  not settle within 10 minutes is reported as a slow probe: go on with it or
+  cancel. Meanwhile the product is not dosed and the pump is kept stopped
+  (a safety stop `probe_maintenance`, told to SolarSplit in a cooperative
+  session), released at the end or on cancel. The check mode compares the
+  reading in a standard solution with its value, a better reference than any
+  kit.
+- **Health of each probe** (`sensor.poolwise_<probe>_health`: good, fair or
+  worn) from the readings before each point: the offset at the midpoint, the
+  slope between two points and the response time. A worn probe lowers the
+  confidence to medium, is calibrated twice as often and gets the task
+  *Replace the probe*.
+- **History of each probe** in the attributes of its health sensor and in
+  the diagnostics: probes fitted and retired, every calibration with its
+  readings, every check against a reference.
+- **Recalibration interval that follows the probe**: shorter when the checks
+  show a drift, up to half again the usual one when the probe stays put,
+  shorter when it is fair or worn (`interval_days` and `interval_reason` on
+  the days-until-recalibration sensor).
+- **Tasks for you**: `todo.poolwise_tasks` and `sensor.poolwise_open_tasks`.
+  Everything PoolWise needs from you becomes a task that says what, how much,
+  why and how: add acid, chlorine, tablets or a pH increaser by hand, take a
+  tablet out, check or measure, calibrate or replace a probe, clean the
+  filter, change a bottle, look at a dosing pump that does not inject. The
+  tasks close by themselves when PoolWise sees them done; marking one as done
+  logs the suggested amount. A new task is notified once (unless its matter
+  already has a notice) and reminded every 24 hours while open.
+- **Maintenance calendar** (`calendar.poolwise_maintenance`): calibrations,
+  end of life of each probe, the next cleaning of the filter, bottles and
+  tablets that run out, planned checks and the days of a validation.
+- **pH increaser** as a manual product (sodium carbonate, sesquicarbonate
+  or bicarbonate, with the dose of the label), loggable with
+  `poolwise.log_manual_dose`. With trichlor tablets in the floater the
+  suggestion also asks to take one out.
+- `poolwise.new_probe` takes the `probe_type` and the `model` of the new
+  probe.
+- The status card shows the tasks with a *Done* button, the step of the
+  calibration assistant with its buttons, and the health of each probe.
+
 ## [0.8.4] - 2026-12-20
 
 A safety fix: a decalibrated pH probe that read 8.28 in water at pH 7.0 made

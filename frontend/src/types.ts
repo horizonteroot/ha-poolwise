@@ -103,6 +103,8 @@ export interface StatusCardConfig {
   show_timeline?: boolean;
   show_bottles?: boolean;
   show_probes?: boolean;
+  /** What PoolWise needs you to do, and the calibration assistant. */
+  show_tasks?: boolean;
   show_explanation?: boolean;
   /** Swimming, SolarSplit, water balance, filter, chlorine by hand. */
   show_care?: boolean;

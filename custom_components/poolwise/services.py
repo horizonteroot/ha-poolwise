@@ -18,6 +18,8 @@ from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .boost import END_ACTION, START_ACTION
+from .calibration import MODE_CALIBRATE, MODES
+from .care import MANUAL_PH_INCREASER
 from .const import (
     ATTR_AMOUNT,
     ATTR_CALCIUM_HARDNESS,
@@ -35,11 +37,15 @@ from .const import (
     ATTR_IMPORT_HISTORY,
     ATTR_KIND,
     ATTR_MANUFACTURED,
+    ATTR_MODE,
+    ATTR_MODEL,
     ATTR_MODELS,
     ATTR_NOW,
     ATTR_ORP,
     ATTR_PH,
+    ATTR_POINTS,
     ATTR_PROBE,
+    ATTR_PROBE_TYPE,
     ATTR_PRODUCT,
     ATTR_REMAINING,
     ATTR_START,
@@ -56,6 +62,9 @@ from .const import (
     PRODUCTS,
     SERVICE_ADJUST_BOTTLE,
     SERVICE_BOOST,
+    SERVICE_CALIBRATE_PROBE,
+    SERVICE_CALIBRATION_CANCEL,
+    SERVICE_CALIBRATION_NEXT,
     SERVICE_CANCEL_BOOST,
     SERVICE_DISCARD_DOSES,
     SERVICE_DOSE,
@@ -78,7 +87,7 @@ from .const import (
 from .coordinator import PoolWiseCoordinator
 from .model.auto_hours import DURATIONS
 from .model.manual_products import MANUAL_PRODUCTS
-from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL
+from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL, PROBE_TYPES
 from .model.products import AMOUNT_ML, AMOUNT_UNITS
 
 ENTRY_SCHEMA = {vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string}
@@ -129,7 +138,9 @@ DOSE_SCHEMA = vol.Schema(
 LOG_MANUAL_DOSE_SCHEMA = vol.Schema(
     {
         **ENTRY_SCHEMA,
-        vol.Required(ATTR_PRODUCT): vol.In([*PRODUCTS, *MANUAL_PRODUCTS]),
+        vol.Required(ATTR_PRODUCT): vol.In(
+            [*PRODUCTS, *MANUAL_PRODUCTS, MANUAL_PH_INCREASER]
+        ),
         # mL of acid or liquid chlorine poured in.
         vol.Optional(ATTR_VOLUME): vol.All(
             vol.Coerce(float), vol.Range(min=1, max=100000)
@@ -228,6 +239,20 @@ DISCARD_DOSES_SCHEMA = vol.Schema(
     }
 )
 PROBE_SCHEMA = vol.Schema({**ENTRY_SCHEMA, vol.Required(ATTR_PROBE): vol.In(PROBES)})
+NEW_PROBE_SCHEMA = PROBE_SCHEMA.extend(
+    {
+        vol.Optional(ATTR_PROBE_TYPE): vol.In(PROBE_TYPES),
+        vol.Optional(ATTR_MODEL): vol.All(cv.string, vol.Length(max=60)),
+    }
+)
+CALIBRATE_SCHEMA = PROBE_SCHEMA.extend(
+    {
+        vol.Optional(ATTR_MODE, default=MODE_CALIBRATE): vol.In(MODES),
+        vol.Optional(ATTR_POINTS): vol.All(
+            cv.ensure_list, [vol.All(vol.Coerce(float), vol.Range(min=0, max=1000))]
+        ),
+    }
+)
 LOG_CALIBRATION_SCHEMA = PROBE_SCHEMA.extend(
     {vol.Optional(ATTR_KIND, default=CALIBRATION_MANUAL): vol.In(CALIBRATION_KINDS)}
 )
@@ -312,7 +337,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     translation_domain=DOMAIN, translation_key="time_in_future"
                 )
         product = call.data[ATTR_PRODUCT]
-        key = ATTR_AMOUNT if product in MANUAL_PRODUCTS else ATTR_VOLUME
+        key = (
+            ATTR_AMOUNT
+            if product in (*MANUAL_PRODUCTS, MANUAL_PH_INCREASER)
+            else ATTR_VOLUME
+        )
         amount = call.data.get(key)
         if amount is None:
             raise ServiceValidationError(
@@ -438,7 +467,25 @@ def async_setup_services(hass: HomeAssistant) -> None:
         return result if call.return_response else None
 
     async def _new_probe(call: ServiceCall) -> None:
-        await async_get_coordinator(hass, call).async_new_probe(call.data[ATTR_PROBE])
+        await async_get_coordinator(hass, call).async_new_probe(
+            call.data[ATTR_PROBE],
+            call.data.get(ATTR_PROBE_TYPE),
+            call.data.get(ATTR_MODEL),
+        )
+
+    async def _calibrate(call: ServiceCall) -> None:
+        points = call.data.get(ATTR_POINTS)
+        await async_get_coordinator(hass, call).calibration.async_start(
+            call.data[ATTR_PROBE],
+            list(points) if points else None,
+            call.data[ATTR_MODE],
+        )
+
+    async def _calibration_next(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).calibration.async_next()
+
+    async def _calibration_cancel(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).calibration.async_cancel()
 
     hass.services.async_register(
         DOMAIN, SERVICE_REFERENCE_READING, _reference, REFERENCE_SCHEMA
@@ -446,7 +493,18 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_LOG_CALIBRATION, _log_calibration, LOG_CALIBRATION_SCHEMA
     )
-    hass.services.async_register(DOMAIN, SERVICE_NEW_PROBE, _new_probe, PROBE_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_NEW_PROBE, _new_probe, NEW_PROBE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CALIBRATE_PROBE, _calibrate, CALIBRATE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CALIBRATION_NEXT, _calibration_next, CANCEL_BOOST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CALIBRATION_CANCEL, _calibration_cancel, CANCEL_BOOST_SCHEMA
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_RESET_LEARNING, _reset_learning, RESET_LEARNING_SCHEMA
     )

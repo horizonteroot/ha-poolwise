@@ -204,6 +204,7 @@
           "orp": "ORP y cloro",
           "learning": "Ratio de dosis y aprendizaje",
           "probes": "Sondas",
+          "lifecycle": "Sondas: calibración, comprobaciones y tareas",
           "bottles": "Productos y garrafas",
           "coordination": "Coordinación energética (SolarSplit)",
           "care": "Buenas prácticas",
@@ -583,6 +584,50 @@
           "probe_warning_days": "Días antes de que toque recalibrar o acabe la vida a los que se envía el aviso."
         }
       },
+      "lifecycle": {
+        "title": "Sondas: calibración, comprobaciones y tareas",
+        "description": "Cómo funciona el asistente de calibración, cuándo una sonda está bien, regular o gastada, cómo se valida una sonda nueva, cuándo pide PoolWise una comprobación con una referencia y cómo se recuerdan las tareas que tienes que hacer.",
+        "data": {
+          "calibration_min_wait": "Tiempo mínimo en cada solución",
+          "calibration_stable_seconds": "Estable durante",
+          "ph_stable_tolerance": "pH: estable dentro de",
+          "orp_stable_tolerance": "ORP: estable dentro de",
+          "calibration_max_minutes": "Espera máxima en una solución",
+          "orp_standard": "Solución de calibración de ORP",
+          "health_slope_good": "Sonda buena: pendiente desde",
+          "health_slope_fair": "Sonda regular: pendiente desde",
+          "health_response_good": "Sonda buena: se estabiliza en",
+          "health_response_fair": "Sonda regular: se estabiliza en",
+          "validation_checks": "Sonda nueva: comprobaciones para fiarse",
+          "validation_days": "Sonda nueva: durante al menos",
+          "check_start_days": "Primera comprobación rutinaria a los",
+          "check_max_days": "Intervalo máximo entre comprobaciones",
+          "big_correction_share": "Corrección grande a partir de",
+          "kit_ph_uncertainty": "Incertidumbre del kit: pH",
+          "kit_chlorine_uncertainty": "Incertidumbre del kit: cloro",
+          "task_reminder_hours": "Recordar las tareas pendientes cada"
+        },
+        "data_description": {
+          "calibration_min_wait": "Segundos que el asistente de calibración espera en cada solución antes de buscar una lectura estable. Por defecto 30.",
+          "calibration_stable_seconds": "Segundos que la lectura debe mantenerse dentro de la tolerancia para darla por estable. Por defecto 30.",
+          "ph_stable_tolerance": "Variación máxima de la lectura de pH en ese tiempo para darla por estable. Por defecto 0,02.",
+          "orp_stable_tolerance": "Variación máxima de la lectura de ORP en ese tiempo para darla por estable, en mV. Por defecto 2.",
+          "calibration_max_minutes": "Minutos tras los que una lectura que no se estabiliza se avisa como sonda lenta: puedes seguir con ella o cancelar. Por defecto 10.",
+          "orp_standard": "Valor de tu solución de calibración de ORP, en mV. Por defecto 225.",
+          "health_slope_good": "Una sonda de pH cuya respuesta entre dos patrones es al menos este porcentaje de la ideal está bien. Por defecto 90 %.",
+          "health_slope_fair": "Por debajo de este porcentaje la sonda está gastada. Por defecto 80 %.",
+          "health_response_good": "Segundos que tarda una sonda buena en estabilizarse en una solución. Por defecto 60.",
+          "health_response_fair": "Una sonda más lenta que esto está gastada. Por defecto 180 s.",
+          "validation_checks": "Comprobaciones con una referencia (kit o solución patrón) dentro de tolerancia tras su calibración antes de que una sonda nueva dosifique sola. Por defecto 2.",
+          "validation_days": "Días desde la instalación que deben cubrir las comprobaciones. Por defecto 3.",
+          "check_start_days": "Sin otro motivo, una sonda se comprueba con una referencia tras estos días; el intervalo se duplica cada vez que cuadra. Por defecto 14.",
+          "check_max_days": "Días. Vacío: 60 para sondas de laboratorio e industriales, 30 para el resto.",
+          "big_correction_share": "Una corrección mayor que este porcentaje del tope diario del producto espera a una comprobación de la sonda de las últimas 24 horas. 0: nunca. Por defecto 50 %.",
+          "kit_ph_uncertainty": "Cuánto puede alejarse de la realidad una lectura del kit; se suma a la tolerancia de la sonda al compararlas. Por defecto 0,2.",
+          "kit_chlorine_uncertainty": "Lo mismo para el cloro libre, en ppm. Por defecto 0,5.",
+          "task_reminder_hours": "Horas entre recordatorios de una tarea que sigue pendiente. 0: nunca. Por defecto 24."
+        }
+      },
       "bottles": {
         "title": "Productos y garrafas",
         "description": "Qué hay en cada garrafa y de qué tamaño es. Al elegir un tipo de producto se rellenan sus campos con valores típicos, que puedes cambiar: pon los de la etiqueta o la ficha técnica de tu producto. Nada de esto es fijo.",
@@ -658,7 +703,6 @@
           "rain_threshold": "Lluvia fuerte a partir de",
           "rain_extra_hours": "Horas extra tras lluvia fuerte",
           "water_test_days": "Recordatorio de análisis del agua",
-          "kit_reminder_days": "Recordatorio de comprobación con kit",
           "probe_reminder_hours": "Recordatorio de sonda descalibrada",
           "cya_limit": "Límite de ácido cianúrico",
           "swim_wait_minutes": "Espera tras una dosis para bañarse",
@@ -674,7 +718,6 @@
           "rain_threshold": "Lluvia del día (del sensor de lluvia de Entorno) a partir de la cual cuenta como fuerte: más horas y una lectura fresca de pH y ORP. 0: desactivado. Por defecto 10 mm.",
           "rain_extra_hours": "Horas que se añaden al día. Por defecto 1.",
           "water_test_days": "Días tras los que PoolWise te recuerda analizar el agua (poolwise.log_water_test). 0: nunca. Por defecto 14.",
-          "kit_reminder_days": "Días tras los que PoolWise te recuerda comparar cada sonda con un kit. 0: nunca. Por defecto 7.",
           "probe_reminder_hours": "Una sonda no fiable se avisa una vez y se recuerda cada estas horas hasta recalibrarla o reconocer el aviso. 0: sin recordatorios. Por defecto 24.",
           "cya_limit": "Por encima PoolWise avisa y deja de sugerir tricloro o dicloro. Por defecto 50 ppm.",
           "swim_wait_minutes": "Apta para el baño se apaga este tiempo tras cualquier dosis. Por defecto 30 min.",
@@ -719,7 +762,9 @@
           "tablet_days": "Pastillas: días en disolverse",
           "granular_type": "Granulado: producto",
           "granular_concentration": "Granulado: cloro activo",
-          "zero_chlorine_orp": "Sin cloro por debajo de"
+          "zero_chlorine_orp": "Sin cloro por debajo de",
+          "ph_increaser_type": "Incrementador de pH",
+          "ph_increaser_dose": "Incrementador de pH: dosis de la etiqueta"
         },
         "data_description": {
           "tablet_type": "Tricloro o dicloro.",
@@ -728,7 +773,9 @@
           "tablet_days": "Cuánto dura una pastilla en tu flotador o skimmer. Por defecto 7 días.",
           "granular_type": "Dicloro o hipoclorito cálcico.",
           "granular_concentration": "De la etiqueta. Vacío: el valor típico del producto (dicloro 56 %, hipoclorito cálcico 65 %).",
-          "zero_chlorine_orp": "ORP por debajo del cual se supone que el agua no tiene nada de cloro libre al calcular cuánto cloro añadir a mano. Por encima, y sin un análisis reciente del cloro libre, se estima con el ORP y el pH. Por defecto 450 mV."
+          "zero_chlorine_orp": "ORP por debajo del cual se supone que el agua no tiene nada de cloro libre al calcular cuánto cloro añadir a mano. Por encima, y sin un análisis reciente del cloro libre, se estima con el ORP y el pH. Por defecto 450 mV.",
+          "ph_increaser_type": "Producto que usas para subir el pH a mano.",
+          "ph_increaser_dose": "Gramos por 10 m³ que suben el pH 0,2, según la etiqueta. Vacío: un valor típico del producto."
         }
       },
       "verify_probe": {
@@ -1273,7 +1320,8 @@
           "stop_soon": "La bomba se para pronto",
           "waiting_evening": "Esperando al atardecer",
           "scale_unconfirmed": "Dosis sin confirmar por la báscula",
-          "safety_stop": "Bomba parada por seguridad"
+          "safety_stop": "Bomba parada por seguridad",
+          "awaiting_check": "Esperando una comprobación de la sonda"
         },
         "state_attributes": {
           "mode": {
@@ -1375,7 +1423,8 @@
           "stop_soon": "La bomba se para pronto",
           "waiting_evening": "Esperando al atardecer",
           "scale_unconfirmed": "Dosis sin confirmar por la báscula",
-          "safety_stop": "Bomba parada por seguridad"
+          "safety_stop": "Bomba parada por seguridad",
+          "awaiting_check": "Esperando una comprobación de la sonda"
         },
         "state_attributes": {
           "mode": {
@@ -1578,7 +1627,9 @@
             "state": {
               "decalibrated": "Descalibrada",
               "low_confidence": "Confianza baja",
-              "calibration_overdue": "Recalibración vencida"
+              "calibration_overdue": "Recalibración vencida",
+              "validating": "Sonda nueva en validación",
+              "calibrating": "Calibrándose"
             }
           },
           "reference_reading": {
@@ -1596,6 +1647,21 @@
               "skipped_no_reading": "Sin comparar: sin lectura con caudal en 3 horas",
               "skipped_no_ph": "Sin comparar: sin un pH fiable"
             }
+          },
+          "wear": {
+            "name": "Desgaste",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "wear_detail": {
+            "name": "Desgaste: detalle"
+          },
+          "wear_value": {
+            "name": "Desgaste: valor"
           }
         }
       },
@@ -1617,7 +1683,21 @@
         }
       },
       "ph_calibration_due": {
-        "name": "Días hasta recalibrar"
+        "name": "Días hasta recalibrar",
+        "state_attributes": {
+          "interval_days": {
+            "name": "Días entre calibraciones"
+          },
+          "interval_reason": {
+            "name": "Intervalo según",
+            "state": {
+              "type": "Habitual del tipo",
+              "drift": "La sonda deriva",
+              "stable": "La sonda se mantiene",
+              "health": "La sonda está gastada o regular"
+            }
+          }
+        }
       },
       "ph_probe_life": {
         "name": "Vida restante"
@@ -1757,7 +1837,9 @@
             "state": {
               "decalibrated": "Descalibrada",
               "low_confidence": "Confianza baja",
-              "calibration_overdue": "Recalibración vencida"
+              "calibration_overdue": "Recalibración vencida",
+              "validating": "Sonda nueva en validación",
+              "calibrating": "Calibrándose"
             }
           },
           "reference_reading": {
@@ -1794,6 +1876,21 @@
           },
           "free_chlorine_expected_orp": {
             "name": "ORP esperable según el análisis"
+          },
+          "wear": {
+            "name": "Desgaste",
+            "state": {
+              "ok": "Correcta",
+              "warn": "Aviso",
+              "fail": "Fallo",
+              "unknown": "Sin datos"
+            }
+          },
+          "wear_detail": {
+            "name": "Desgaste: detalle"
+          },
+          "wear_value": {
+            "name": "Desgaste: valor"
           }
         }
       },
@@ -1815,7 +1912,21 @@
         }
       },
       "orp_calibration_due": {
-        "name": "Días hasta recalibrar"
+        "name": "Días hasta recalibrar",
+        "state_attributes": {
+          "interval_days": {
+            "name": "Días entre calibraciones"
+          },
+          "interval_reason": {
+            "name": "Intervalo según",
+            "state": {
+              "type": "Habitual del tipo",
+              "drift": "La sonda deriva",
+              "stable": "La sonda se mantiene",
+              "health": "La sonda está gastada o regular"
+            }
+          }
+        }
       },
       "orp_probe_life": {
         "name": "Vida restante"
@@ -2244,7 +2355,9 @@
             "state": {
               "decalibrated": "Descalibrada",
               "low_confidence": "Confianza baja",
-              "calibration_overdue": "Recalibración vencida"
+              "calibration_overdue": "Recalibración vencida",
+              "validating": "Sonda nueva en validación",
+              "calibrating": "Calibrándose"
             }
           },
           "ph_source": {
@@ -2565,7 +2678,9 @@
             "state": {
               "decalibrated": "Descalibrada",
               "low_confidence": "Confianza baja",
-              "calibration_overdue": "Recalibración vencida"
+              "calibration_overdue": "Recalibración vencida",
+              "validating": "Sonda nueva en validación",
+              "calibrating": "Calibrándose"
             }
           }
         }
@@ -2774,7 +2889,9 @@
           "liquid": "Cloro líquido",
           "acid": "Ácido",
           "acid_then_chlorine": "Ácido y después cloro",
-          "measure": "Mide con el kit"
+          "measure": "Mide con el kit",
+          "ph_up": "Sube el pH",
+          "remove_tablet": "Retira una pastilla"
         },
         "state_attributes": {
           "suggestions": {
@@ -2885,6 +3002,189 @@
           },
           "forecast": {
             "name": "Previsión"
+          }
+        }
+      },
+      "ph_health": {
+        "name": "Salud",
+        "state": {
+          "good": "Buena",
+          "fair": "Regular",
+          "worn": "Gastada",
+          "unknown": "Sin datos"
+        },
+        "state_attributes": {
+          "offset": {
+            "name": "Desvío en la última calibración"
+          },
+          "slope": {
+            "name": "Pendiente"
+          },
+          "response_s": {
+            "name": "Tiempo de respuesta"
+          },
+          "calibrated_at": {
+            "name": "Calibrada el"
+          },
+          "validating": {
+            "name": "En validación"
+          },
+          "check_reason": {
+            "name": "Comprobación pedida por",
+            "state": {
+              "validation": "Validación de una sonda nueva",
+              "calibrated": "Confirmar una calibración",
+              "anomaly": "Algo no cuadra",
+              "big_correction": "Antes de una corrección grande",
+              "interval": "Mucho tiempo sin comprobar",
+              "unreliable": "La sonda no es fiable"
+            }
+          },
+          "next_check": {
+            "name": "Próxima comprobación rutinaria"
+          },
+          "installed": {
+            "name": "Instalada"
+          },
+          "last_calibrations": {
+            "name": "Últimas calibraciones"
+          },
+          "last_checks": {
+            "name": "Últimas comprobaciones"
+          },
+          "retired": {
+            "name": "Sondas retiradas"
+          },
+          "validation": {
+            "name": "Validación"
+          },
+          "check_interval_days": {
+            "name": "Días entre comprobaciones rutinarias"
+          }
+        }
+      },
+      "orp_health": {
+        "name": "Salud",
+        "state": {
+          "good": "Buena",
+          "fair": "Regular",
+          "worn": "Gastada",
+          "unknown": "Sin datos"
+        },
+        "state_attributes": {
+          "offset": {
+            "name": "Desvío en la última calibración"
+          },
+          "slope": {
+            "name": "Pendiente"
+          },
+          "response_s": {
+            "name": "Tiempo de respuesta"
+          },
+          "calibrated_at": {
+            "name": "Calibrada el"
+          },
+          "validating": {
+            "name": "En validación"
+          },
+          "check_reason": {
+            "name": "Comprobación pedida por",
+            "state": {
+              "validation": "Validación de una sonda nueva",
+              "calibrated": "Confirmar una calibración",
+              "anomaly": "Algo no cuadra",
+              "big_correction": "Antes de una corrección grande",
+              "interval": "Mucho tiempo sin comprobar",
+              "unreliable": "La sonda no es fiable"
+            }
+          },
+          "next_check": {
+            "name": "Próxima comprobación rutinaria"
+          },
+          "installed": {
+            "name": "Instalada"
+          },
+          "last_calibrations": {
+            "name": "Últimas calibraciones"
+          },
+          "last_checks": {
+            "name": "Últimas comprobaciones"
+          },
+          "retired": {
+            "name": "Sondas retiradas"
+          },
+          "validation": {
+            "name": "Validación"
+          },
+          "check_interval_days": {
+            "name": "Días entre comprobaciones rutinarias"
+          }
+        }
+      },
+      "open_tasks": {
+        "name": "Tareas para ti",
+        "state_attributes": {
+          "tasks": {
+            "name": "Tareas"
+          }
+        }
+      },
+      "calibration_assistant": {
+        "name": "Asistente de calibración",
+        "state": {
+          "idle": "En reposo",
+          "prepare": "Pon la sonda en la solución",
+          "settling": "Esperando una lectura estable",
+          "slow": "La sonda es lenta",
+          "rinse": "Aclara y siguiente solución",
+          "done": "Terminado",
+          "cancelled": "Cancelado",
+          "failed": "Ha fallado"
+        },
+        "state_attributes": {
+          "probe": {
+            "name": "Sonda",
+            "state": {
+              "ph": "pH",
+              "orp": "ORP"
+            }
+          },
+          "mode": {
+            "name": "Modo",
+            "state": {
+              "calibrate": "Calibrar",
+              "check": "Solo comprobar"
+            }
+          },
+          "points": {
+            "name": "Soluciones"
+          },
+          "point": {
+            "name": "Solución actual"
+          },
+          "step": {
+            "name": "Paso"
+          },
+          "steps": {
+            "name": "Pasos"
+          },
+          "instructions": {
+            "name": "Qué hacer"
+          },
+          "reading": {
+            "name": "Lectura"
+          },
+          "elapsed_s": {
+            "name": "Segundos en la solución"
+          },
+          "readings": {
+            "name": "Lecturas de cada solución"
+          },
+          "result": {
+            "name": "Resultado"
+          },
+          "started_at": {
+            "name": "Empezado a las"
           }
         }
       }
@@ -3099,6 +3399,24 @@
       },
       "cancel_shock": {
         "name": "Cancelar el choque"
+      },
+      "ph_calibrate": {
+        "name": "Calibrar sonda"
+      },
+      "orp_calibrate": {
+        "name": "Calibrar sonda"
+      },
+      "ph_check": {
+        "name": "Comprobar en pH 7"
+      },
+      "orp_check": {
+        "name": "Comprobar en el patrón"
+      },
+      "calibration_next": {
+        "name": "Calibración: siguiente paso"
+      },
+      "calibration_cancel": {
+        "name": "Calibración: cancelar"
       }
     },
     "number": {
@@ -3233,6 +3551,16 @@
       "chlorine_out_of_service": {
         "name": "Peristáltica de cloro fuera de servicio"
       }
+    },
+    "todo": {
+      "tasks": {
+        "name": "Tareas de la piscina"
+      }
+    },
+    "calendar": {
+      "maintenance": {
+        "name": "Mantenimiento"
+      }
     }
   },
   "selector": {
@@ -3351,7 +3679,8 @@
         "acid": "Ácido (mL)",
         "chlorine": "Cloro líquido (mL)",
         "tablets": "Pastillas de cloro (unidades)",
-        "granular": "Cloro granulado (g)"
+        "granular": "Cloro granulado (g)",
+        "ph_increaser": "Incrementador de pH (g)"
       }
     },
     "forced_duration": {
@@ -3359,6 +3688,19 @@
         "until_changed": "Hasta que lo cambie",
         "today": "Solo hoy",
         "days": "Durante N días"
+      }
+    },
+    "ph_increaser_type": {
+      "options": {
+        "sodium_carbonate": "Carbonato sódico",
+        "sodium_sesquicarbonate": "Sesquicarbonato sódico",
+        "sodium_bicarbonate": "Bicarbonato sódico"
+      }
+    },
+    "calibration_mode": {
+      "options": {
+        "calibrate": "Calibrar",
+        "check": "Solo comprobar"
       }
     }
   },
@@ -3542,6 +3884,14 @@
         "probe": {
           "name": "Sonda",
           "description": "pH u ORP."
+        },
+        "probe_type": {
+          "name": "Tipo",
+          "description": "Tipo de la sonda nueva; fija su vida y sus intervalos. Vacío: el configurado."
+        },
+        "model": {
+          "name": "Modelo",
+          "description": "Modelo de la sonda, para el historial (opcional)."
         }
       }
     },
@@ -3704,6 +4054,48 @@
           "description": "Solo hace falta cuando hay más de una piscina."
         }
       }
+    },
+    "calibrate_probe": {
+      "name": "Calibrar una sonda",
+      "description": "Inicia el asistente de calibración: te dice cada paso, espera una lectura estable en cada solución, pulsa el botón de calibración del controlador y calcula la salud de la sonda. Mientras dura, la bomba se mantiene parada y no se dosifica el producto. Con el modo comprobar no se calibra nada: se compara la lectura en el patrón con su valor.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "probe": {
+          "name": "Sonda",
+          "description": "pH u ORP."
+        },
+        "mode": {
+          "name": "Modo",
+          "description": "Calibrar, o solo comprobar."
+        },
+        "points": {
+          "name": "Soluciones",
+          "description": "Soluciones de pH a usar, empezando por el punto medio. Por defecto 7 y 4; se puede añadir 10. Para ORP, el valor de la solución (por defecto el de las opciones)."
+        }
+      }
+    },
+    "calibration_next": {
+      "name": "Calibración: siguiente paso",
+      "description": "Indica al asistente que la sonda está en la solución, o sigue con la última lectura de una sonda lenta.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        }
+      }
+    },
+    "calibration_cancel": {
+      "name": "Calibración: cancelar",
+      "description": "Detiene la calibración o comprobación en curso; no se guarda nada y la bomba queda libre.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        }
+      }
     }
   },
   "exceptions": {
@@ -3799,6 +4191,27 @@
     },
     "shock_ph_first": {
       "message": "El pH tiene que estar en {limit} o menos antes de un choque: el cloro trabaja mal con el pH alto."
+    },
+    "calibration_running": {
+      "message": "Ya hay una calibración en curso."
+    },
+    "calibration_no_probe": {
+      "message": "La sonda {probe} no está configurada."
+    },
+    "calibration_no_button": {
+      "message": "No hay botón de calibración del controlador para {points}: añádelo en las opciones (controlador)."
+    },
+    "calibration_points": {
+      "message": "Solución de pH desconocida: {points}. Usa 7, 4 o 10."
+    },
+    "calibration_not_waiting": {
+      "message": "El asistente no te está esperando ahora."
+    },
+    "calibration_not_running": {
+      "message": "No hay ninguna calibración en curso."
+    },
+    "calibration_no_reading": {
+      "message": "No hay ninguna lectura con la que seguir."
     }
   },
   "issues": {

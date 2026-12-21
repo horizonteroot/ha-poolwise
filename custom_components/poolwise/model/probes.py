@@ -67,6 +67,7 @@ TEST_SIGNAL = "signal"
 TEST_VERIFICATION = "verification"
 TEST_CALIBRATION = "calibration"
 TEST_LIFE = "life"
+TEST_WEAR = "wear"  # what the last calibration showed of the probe
 TESTS = [
     TEST_REFERENCE,
     TEST_SECONDARY,
@@ -75,6 +76,7 @@ TESTS = [
     TEST_VERIFICATION,
     TEST_CALIBRATION,
     TEST_LIFE,
+    TEST_WEAR,
 ]
 
 CALIBRATION_CLEAR = "clear"
@@ -96,6 +98,8 @@ CALIBRATION_KINDS = [
 UNRELIABLE_DECALIBRATED = "decalibrated"
 UNRELIABLE_LOW_CONFIDENCE = "low_confidence"
 UNRELIABLE_OVERDUE = "calibration_overdue"
+UNRELIABLE_VALIDATING = "validating"  # a new probe not yet confirmed
+UNRELIABLE_CALIBRATING = "calibrating"  # out of the water for a calibration
 
 CHECK_VALID_DAYS = 30  # a reference reading or a guided check counts this long
 SECONDARY_VALID_DAYS = 7
@@ -264,6 +268,11 @@ class ProbeHealth:
 
     def _reset(self) -> None:
         self.installed_on: date | None = None
+        # Good, fair or worn, from the last calibration with its readings.
+        self.wear: str | None = None
+        # Days between calibrations worked out from the history; None: the
+        # usual interval of the type.
+        self.interval_days: float | None = None
         self.calibrations: list[dict[str, Any]] = []
         self.tests: dict[str, TestResult] = {
             name: TestResult()
@@ -303,6 +312,8 @@ class ProbeHealth:
             "last_distinct": self._last_distinct,
             "flat_seconds": self._flat_seconds,
             "settling": list(self.settling),
+            "wear": self.wear,
+            "interval_days": self.interval_days,
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -320,6 +331,9 @@ class ProbeHealth:
         self._last_distinct = data.get("last_distinct")
         self._flat_seconds = float(data.get("flat_seconds", 0.0))
         self.settling = [float(v) for v in data.get("settling", [])]
+        self.wear = data.get("wear")
+        interval = data.get("interval_days")
+        self.interval_days = float(interval) if interval else None
 
     # --- life and calibrations ---------------------------------------------
     def new_probe(self, today: date) -> None:
@@ -368,7 +382,8 @@ class ProbeHealth:
         since = self.calibrated_on()
         if since is None:
             return None
-        return self.settings.recalibration_days - (today - since).days
+        interval = self.interval_days or self.settings.recalibration_days
+        return interval - (today - since).days
 
     def log_calibration(self, now: datetime, kind: str, source: str) -> None:
         """A calibration was done (or cleared)."""
@@ -384,29 +399,50 @@ class ProbeHealth:
         self._trend_ref = None
 
     # --- tests -------------------------------------------------------------
-    def _check(self, error: float) -> str:
-        tolerance = self.settings.reference_tolerance
+    def _check(self, error: float, tolerance: float | None = None) -> str:
+        if tolerance is None:
+            tolerance = self.settings.reference_tolerance
         if abs(error) > tolerance:
             return RESULT_FAIL
         if abs(error) > tolerance / 2:
             return RESULT_WARN
         return RESULT_OK
 
-    def add_reference(self, now: datetime, reference: float, reading: float) -> str:
-        """Test 1: a manual reading against what the probe reads now."""
+    def add_reference(
+        self,
+        now: datetime,
+        reference: float,
+        reading: float,
+        tolerance: float | None = None,
+    ) -> str:
+        """Test 1: a manual reading against what the probe reads now.
+
+        ``tolerance`` widens the one of the probe with the doubt of the kit.
+        """
         error = reading - reference
-        status = self._check(error)
+        status = self._check(error, tolerance)
         self.tests[TEST_REFERENCE] = TestResult(status, "deviation", error, now)
         return status
 
-    def add_kit_check(self, now: datetime, error: float, tolerance: float) -> str:
+    def add_kit_check(
+        self,
+        now: datetime,
+        error: float,
+        tolerance: float,
+        judged: float | None = None,
+    ) -> str:
         """Test 1 for an ORP probe: its reading against the ORP that the free
         chlorine and the pH of a test kit stand for.
 
         The curve between both is rough, so it only tells a probe that is far
         off: nothing in between is a warning.
         """
-        status = RESULT_FAIL if abs(error) > tolerance else RESULT_OK
+        # ``judged``: the error once the doubt of the kit is allowed for.
+        status = (
+            RESULT_FAIL
+            if abs(error if judged is None else judged) > tolerance
+            else RESULT_OK
+        )
         self.tests[TEST_REFERENCE] = TestResult(status, "free_chlorine", error, now)
         return status
 
@@ -568,6 +604,12 @@ class ProbeHealth:
             results[TEST_LIFE] = TestResult(RESULT_WARN, "expired", left, now)
         else:
             results[TEST_LIFE] = TestResult(RESULT_OK, "in_life", left, now)
+        if self.wear == "worn":
+            results[TEST_WEAR] = TestResult(RESULT_WARN, "worn", at=now)
+        elif self.wear in ("good", "fair"):
+            results[TEST_WEAR] = TestResult(RESULT_OK, self.wear, at=now)
+        else:
+            results[TEST_WEAR] = TestResult()
         return results
 
     def confidence(self, now: datetime, today: date) -> str:

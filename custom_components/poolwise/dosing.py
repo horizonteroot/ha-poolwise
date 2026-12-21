@@ -120,6 +120,7 @@ from .model.chemistry import (
     ORIGIN_AUTO,
     ORIGIN_EXTERNAL,
     ORIGIN_MANUAL,
+    STATUS_AWAITING_CHECK,
     STATUS_HOLD_REJECTED,
     STATUS_LOW_CONFIDENCE,
     STATUS_OFF,
@@ -1024,6 +1025,14 @@ class DosingManager:
             if value is not None:
                 self.last_valid[product] = (value, now)
         for command in result.commands:
+            probe = PRODUCT_PROBE[command.product]
+            if coordinator.big_correction(
+                command.product
+            ) and not coordinator.probes.has_reference(probe, now):
+                # A large correction: the probe is checked first (see the
+                # task list); a wrong reading would mean a lot of product.
+                self.statuses[command.product] = STATUS_AWAITING_CHECK
+                continue
             gate = self._hold_gate(command.product, command.volume_ml, now)
             if gate is not None:
                 # Not started: the loop proposes it again at the next step.

@@ -41,7 +41,6 @@ from .const import (
     CONF_FROST_TEMPERATURE,
     CONF_GRANULAR_CONCENTRATION,
     CONF_GRANULAR_TYPE,
-    CONF_KIT_REMINDER_DAYS,
     CONF_ORP_ALARM_HIGH,
     CONF_ORP_ALARM_LOW,
     CONF_ORP_BAND_HIGH,
@@ -49,6 +48,8 @@ from .const import (
     CONF_ORP_SENSOR,
     CONF_PH_BAND_HIGH,
     CONF_PH_BAND_LOW,
+    CONF_PH_INCREASER_DOSE,
+    CONF_PH_INCREASER_TYPE,
     CONF_PH_SENSOR,
     CONF_PROBE_REMINDER_HOURS,
     CONF_PUMP_POWER_SENSOR,
@@ -75,6 +76,7 @@ from .const import (
 from .inputs import get_state, parse_float, read_bool
 from .messages import number, text
 from .model.acid import DEFAULT_CYANURIC_ACID, DEFAULT_TOTAL_ALKALINITY
+from .model.calibration import increaser_grams
 from .model.chemistry import CONFIDENCE_LOW, MODE_AUTO, STATUS_DAILY_LIMIT
 from .model.filter_power import (
     EVENT_CLOGGED,
@@ -174,6 +176,9 @@ MANUAL_SETTLE = timedelta(hours=4)
 SUGGESTION_CLEAR = timedelta(hours=1)
 # Its own key: a notice still on its way is not replaced by another one.
 NOTIFY_BY_HAND = "manual_by_hand"
+# A pH increaser added by hand, and the suggestion that asks for it.
+MANUAL_PH_INCREASER = "ph_increaser"
+ADVICE_PH_UP = "ph_up"
 # Reasons the acid pump is out for, for which acid alone is suggested by hand.
 ACID_FAULTS = ("out_of_service", "blocked", "unconfirmed", "bottle")
 
@@ -517,24 +522,8 @@ class CareManager:
         due = days > 0 and last is not None and now - last > timedelta(days=days)
         if due and last is not None and self._once("water_test", last.isoformat()):
             self._notify("water_test", "water_test_due", days=number(hass, days, 0))
-        kit = float(self._options[CONF_KIT_REMINDER_DAYS])
-        if kit > 0:
-            for probe in PROBES:
-                if not self._options.get(
-                    CONF_PH_SENSOR if probe == "ph" else CONF_ORP_SENSOR
-                ):
-                    continue
-                kind = probe if probe == "ph" else REFERENCE_FREE_CHLORINE
-                checked = _when(self.reference(kind)[1])
-                if checked is None or now - checked <= timedelta(days=kit):
-                    continue
-                if self._once(f"kit_{probe}", checked.isoformat()):
-                    self._notify(
-                        f"kit_{probe}",
-                        "kit_check_due",
-                        probe=text(hass, f"probe_{probe}"),
-                        days=number(hass, kit, 0),
-                    )
+        # The probes are checked against the kit only when there is a reason:
+        # see ``ProbeLifecycle.check_reason`` and the task list.
 
     # --- probes ------------------------------------------------------------
     def decalibrated(self, probe: str) -> bool:
@@ -1043,7 +1032,76 @@ class CareManager:
                     ),
                 }
             )
+        suggestions.extend(self._ph_up_suggestions(now, volume))
         return suggestions
+
+    def _ph_up_suggestions(self, now: datetime, volume: float) -> list[dict[str, Any]]:
+        """The pH is below its range: a pH increaser by hand, never from a guess.
+
+        Only from a pH that can be trusted (a trusted probe or a recent test);
+        with trichlor tablets in the floater, which lower the pH, one of them
+        should come out too.
+        """
+        hass = self._hass
+        known = self.ph_known(now)
+        ph = known["value"]
+        settings = self._coordinator.dosing.controller.settings[PRODUCT_ACID]
+        if ph is None or ph >= settings.band_low:
+            return []
+        logged = self._logged(MANUAL_PH_INCREASER)
+        if logged is not None and now - logged < MANUAL_SETTLE:
+            return []
+        stale = logged is not None and known["at"] < logged
+        if known["source"] == SOURCE_KIT and stale:
+            return []
+        product_type = str(self._options[CONF_PH_INCREASER_TYPE])
+        dose = self._options.get(CONF_PH_INCREASER_DOSE)
+        target = max(settings.setpoint, settings.band_low)
+        grams = increaser_grams(
+            volume, ph, target, product_type, float(dose) if dose else None
+        )
+        if grams <= 0:
+            return []
+        product = text(hass, f"increaser_{product_type}")
+        sentence = text(
+            hass,
+            "suggest_ph_up",
+            ph=number(hass, ph, 2),
+            grams=number(hass, grams, 0),
+            product=product,
+            source=text(hass, f"ph_source_{known['source']}"),
+        )
+        entries: list[dict[str, Any]] = [
+            {
+                "kind": ADVICE_PH_UP,
+                "product": MANUAL_PH_INCREASER,
+                "product_type": product_type,
+                "reason": "ph_low",
+                "amount": grams,
+                "unit": "g",
+                "ph": ph,
+                "text": sentence,
+                "steps": [
+                    text(hass, "ph_up_step_dissolve", grams=number(hass, grams, 0)),
+                    text(hass, "ph_up_step_pour"),
+                    text(hass, "ph_up_step_measure"),
+                ],
+            }
+        ]
+        if self.floater.active(now) and self.tablets.product_type == "trichlor":
+            entries.append(
+                {
+                    "kind": "remove_tablet",
+                    "product": MANUAL_TABLETS,
+                    "product_type": self.tablets.product_type,
+                    "reason": "ph_low",
+                    "amount": 1,
+                    "unit": "tablets",
+                    "text": text(hass, "suggest_remove_tablet"),
+                    "steps": [text(hass, "suggest_remove_tablet")],
+                }
+            )
+        return entries
 
     # --- chlorine by hand, whenever PoolWise will not dose it --------------
     def unavailable(self, product: str) -> str | None:
@@ -1632,7 +1690,7 @@ class CareManager:
             for s in chlorine
         ):
             # The chlorine suggestion already says what to do with tablets.
-            others = [s for s in others if s["reason"] == "shock"]
+            others = [s for s in others if s["reason"] in ("shock", "ph_low")]
         self.suggestions = [*chlorine, *others]
         self._update_incident(now)
         token = "|".join(f"{s['kind']}:{s['reason']}" for s in others) or None

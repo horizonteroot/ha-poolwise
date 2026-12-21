@@ -99,6 +99,7 @@ log_manual_dose:
             - chlorine
             - tablets
             - granular
+            - ph_increaser
     amount:
       required: false
       selector:
@@ -226,6 +227,21 @@ new_probe:
   fields:
     config_entry_id: *entry
     probe: *probe
+    probe_type:
+      required: false
+      selector:
+        select:
+          translation_key: probe_type
+          options:
+            - atlas_consumer
+            - atlas_lab
+            - atlas_industrial
+            - other
+    model:
+      required: false
+      example: ENV-40-pH
+      selector:
+        text:
 
 reset_learning:
   fields:
@@ -374,5 +390,37 @@ set_filtration_hours:
           mode: box
 
 resume_auto:
+  fields:
+    config_entry_id: *entry
+
+calibrate_probe:
+  fields:
+    config_entry_id: *entry
+    probe: *probe
+    mode:
+      required: false
+      default: calibrate
+      selector:
+        select:
+          translation_key: calibration_mode
+          options:
+            - calibrate
+            - check
+    points:
+      required: false
+      example: "[7, 4]"
+      selector:
+        select:
+          multiple: true
+          options:
+            - "7"
+            - "4"
+            - "10"
+
+calibration_next:
+  fields:
+    config_entry_id: *entry
+
+calibration_cancel:
   fields:
     config_entry_id: *entry

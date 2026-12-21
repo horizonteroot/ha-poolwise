@@ -253,6 +253,18 @@
       },
       "weather_source": {
         "default": "mdi:source-branch"
+      },
+      "ph_health": {
+        "default": "mdi:heart-pulse"
+      },
+      "orp_health": {
+        "default": "mdi:heart-pulse"
+      },
+      "open_tasks": {
+        "default": "mdi:clipboard-check-outline"
+      },
+      "calibration_assistant": {
+        "default": "mdi:tune-vertical"
       }
     },
     "binary_sensor": {
@@ -371,6 +383,24 @@
       },
       "cancel_shock": {
         "default": "mdi:lightning-bolt-outline"
+      },
+      "ph_calibrate": {
+        "default": "mdi:tune-variant"
+      },
+      "orp_calibrate": {
+        "default": "mdi:tune-variant"
+      },
+      "ph_check": {
+        "default": "mdi:test-tube"
+      },
+      "orp_check": {
+        "default": "mdi:test-tube"
+      },
+      "calibration_next": {
+        "default": "mdi:skip-next"
+      },
+      "calibration_cancel": {
+        "default": "mdi:close-circle-outline"
       }
     },
     "number": {
@@ -458,6 +488,16 @@
           "on": "mdi:wrench-clock"
         }
       }
+    },
+    "todo": {
+      "tasks": {
+        "default": "mdi:clipboard-list-outline"
+      }
+    },
+    "calendar": {
+      "maintenance": {
+        "default": "mdi:calendar-wrench"
+      }
     }
   },
   "services": {
@@ -511,6 +551,15 @@
     },
     "resume_auto": {
       "service": "mdi:brain"
+    },
+    "calibrate_probe": {
+      "service": "mdi:tune-variant"
+    },
+    "calibration_next": {
+      "service": "mdi:skip-next"
+    },
+    "calibration_cancel": {
+      "service": "mdi:close-circle-outline"
     }
   }
 }

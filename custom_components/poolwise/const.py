@@ -326,7 +326,28 @@ CONF_FROST_PROTECTION = "frost_protection"
 CONF_FROST_TEMPERATURE = "frost_temperature"  # °C
 CONF_FROST_HYSTERESIS = "frost_hysteresis"
 CONF_WATER_TEST_DAYS = "water_test_days"  # 0: no reminder
-CONF_KIT_REMINDER_DAYS = "kit_reminder_days"
+CONF_KIT_REMINDER_DAYS = "kit_reminder_days"  # replaced by checks on demand
+# --- 0.8.5: life cycle of the probes, tasks for the user, checks on demand --
+CONF_CALIBRATION_MIN_WAIT = "calibration_min_wait"  # s in each solution
+CONF_CALIBRATION_STABLE_SECONDS = "calibration_stable_seconds"
+CONF_PH_STABLE_TOLERANCE = "ph_stable_tolerance"
+CONF_ORP_STABLE_TOLERANCE = "orp_stable_tolerance"  # mV
+CONF_CALIBRATION_MAX_MINUTES = "calibration_max_minutes"
+CONF_ORP_STANDARD = "orp_standard"  # mV of the ORP calibration solution
+CONF_HEALTH_SLOPE_GOOD = "health_slope_good"  # %
+CONF_HEALTH_SLOPE_FAIR = "health_slope_fair"
+CONF_HEALTH_RESPONSE_GOOD = "health_response_good"  # s
+CONF_HEALTH_RESPONSE_FAIR = "health_response_fair"
+CONF_VALIDATION_CHECKS = "validation_checks"
+CONF_VALIDATION_DAYS = "validation_days"
+CONF_CHECK_START_DAYS = "check_start_days"
+CONF_CHECK_MAX_DAYS = "check_max_days"  # None: by the type of probe
+CONF_BIG_CORRECTION_SHARE = "big_correction_share"  # % of the daily limit
+CONF_KIT_PH_UNCERTAINTY = "kit_ph_uncertainty"
+CONF_KIT_CHLORINE_UNCERTAINTY = "kit_chlorine_uncertainty"  # ppm
+CONF_TASK_REMINDER_HOURS = "task_reminder_hours"
+CONF_PH_INCREASER_TYPE = "ph_increaser_type"
+CONF_PH_INCREASER_DOSE = "ph_increaser_dose"  # g per 10 m3 for +0.2
 CONF_PROBE_REMINDER_HOURS = "probe_reminder_hours"
 CONF_CYA_LIMIT = "cya_limit"  # ppm
 CONF_SWIM_WAIT_MINUTES = "swim_wait_minutes"
@@ -567,6 +588,26 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_FROST_HYSTERESIS: 1.0,
     CONF_WATER_TEST_DAYS: 14.0,
     CONF_KIT_REMINDER_DAYS: 7.0,
+    CONF_CALIBRATION_MIN_WAIT: 30.0,
+    CONF_CALIBRATION_STABLE_SECONDS: 30.0,
+    CONF_PH_STABLE_TOLERANCE: 0.02,
+    CONF_ORP_STABLE_TOLERANCE: 2.0,
+    CONF_CALIBRATION_MAX_MINUTES: 10.0,
+    CONF_ORP_STANDARD: 225.0,
+    CONF_HEALTH_SLOPE_GOOD: 90.0,
+    CONF_HEALTH_SLOPE_FAIR: 80.0,
+    CONF_HEALTH_RESPONSE_GOOD: 60.0,
+    CONF_HEALTH_RESPONSE_FAIR: 180.0,
+    CONF_VALIDATION_CHECKS: 2.0,
+    CONF_VALIDATION_DAYS: 3.0,
+    CONF_CHECK_START_DAYS: 14.0,
+    CONF_CHECK_MAX_DAYS: None,
+    CONF_BIG_CORRECTION_SHARE: 50.0,
+    CONF_KIT_PH_UNCERTAINTY: 0.2,
+    CONF_KIT_CHLORINE_UNCERTAINTY: 0.5,
+    CONF_TASK_REMINDER_HOURS: 24.0,
+    CONF_PH_INCREASER_TYPE: "sodium_carbonate",
+    CONF_PH_INCREASER_DOSE: None,
     CONF_PROBE_REMINDER_HOURS: 24.0,
     CONF_CYA_LIMIT: 50.0,
     CONF_SWIM_WAIT_MINUTES: 30.0,
@@ -648,6 +689,13 @@ SERVICE_TABLETS_REMOVED = "tablets_removed"
 SERVICE_FILTER_CLEANED = "filter_cleaned"
 SERVICE_SET_FILTRATION_HOURS = "set_filtration_hours"
 SERVICE_RESUME_AUTO = "resume_auto"
+SERVICE_CALIBRATE_PROBE = "calibrate_probe"
+SERVICE_CALIBRATION_NEXT = "calibration_next"
+SERVICE_CALIBRATION_CANCEL = "calibration_cancel"
+ATTR_POINTS = "points"
+ATTR_MODE = "mode"
+ATTR_PROBE_TYPE = "probe_type"
+ATTR_MODEL = "model"
 ATTR_HOURS = "hours"
 ATTR_DAYS = "days"
 ATTR_CALCIUM_HARDNESS = "calcium_hardness"

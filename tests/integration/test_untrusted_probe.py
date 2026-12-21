@@ -119,10 +119,11 @@ async def test_a_decalibrated_ph_probe_never_suggests_acid(
     assert confidence.attributes["unreliable"] == "decalibrated"
     assert confidence.attributes["reference_comparison"] == "compared"
 
-    # The kit says the pH is in its range: nothing to add, and no amount.
+    # The kit says 7.0: no acid at all, and no amount of it. Below the range
+    # (7.2) it is a pH increaser that is suggested, from the kit.
     suggestion = _sensor(hass, "manual_suggestion")
-    assert suggestion.state == "none"
-    assert suggestion.attributes["suggestions"] == []
+    assert suggestion.state == "ph_up"
+    assert [s["kind"] for s in suggestion.attributes["suggestions"]] == ["ph_up"]
     assert suggestion.attributes["amount"] is None
     dose = _sensor(hass, "acid_suggested_dose")
     assert float(dose.state) == 0
@@ -137,8 +138,8 @@ async def test_a_decalibrated_ph_probe_never_suggests_acid(
 
     # And it stays so while the probe reads high.
     await _live(hass, freezer, 120, 8.28, 700)
-    assert _sensor(hass, "manual_suggestion").state == "none"
-    assert len([t for t in _titles(notifications) if "by hand" in t]) == 1
+    assert _sensor(hass, "manual_suggestion").state == "ph_up"
+    assert len([t for t in _titles(notifications) if "lower the pH" in t]) == 1
 
 
 async def test_a_kit_above_the_range_gives_the_dose_of_the_kit(
@@ -321,16 +322,17 @@ async def test_the_kit_tells_a_decalibrated_orp_probe(
     assert "reference reading" in about_orp[0].data["message"]
     assert "chlorine" in about_orp[0].data["message"]
 
-    # The kit is in range: neither chlorine nor acid, whatever the probes read.
+    # The kit is in range for the chlorine: neither chlorine nor acid,
+    # whatever the probes read; a pH of 7.0 asks for a pH increaser.
     suggestion = _sensor(hass, "manual_suggestion")
-    assert suggestion.state == "none"
-    assert suggestion.attributes["suggestions"] == []
+    assert suggestion.state == "ph_up"
+    assert [s["kind"] for s in suggestion.attributes["suggestions"]] == ["ph_up"]
     dose = _sensor(hass, "chlorine_suggested_dose")
     assert float(dose.state) == 0
     assert dose.attributes["free_chlorine_source"] == "reference"
     assert dose.attributes["needed"] is False
     await _live(hass, freezer, 120, 8.28, 294)
-    assert _sensor(hass, "manual_suggestion").state == "none"
+    assert _sensor(hass, "manual_suggestion").state == "ph_up"
 
 
 async def test_little_chlorine_and_a_low_orp_agree(

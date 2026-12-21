@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .boost import END_BUTTON, START_BUTTON
+from .calibration import MODE_CHECK
 from .const import (
     PROBE_ORP,
     PROBE_PH,
@@ -129,6 +130,34 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
         device=DEVICE_ORP_PROBE,
         entity_category=EntityCategory.CONFIG,
         press_fn=lambda c: c.care.async_acknowledge_probe(PROBE_ORP),
+    ),
+    PoolWiseButtonDescription(
+        key="ph_calibrate",
+        device=DEVICE_PH_PROBE,
+        press_fn=lambda c: c.calibration.async_start(PROBE_PH),
+    ),
+    PoolWiseButtonDescription(
+        key="orp_calibrate",
+        device=DEVICE_ORP_PROBE,
+        press_fn=lambda c: c.calibration.async_start(PROBE_ORP),
+    ),
+    PoolWiseButtonDescription(
+        key="ph_check",
+        device=DEVICE_PH_PROBE,
+        press_fn=lambda c: c.calibration.async_start(PROBE_PH, [7.0], MODE_CHECK),
+    ),
+    PoolWiseButtonDescription(
+        key="orp_check",
+        device=DEVICE_ORP_PROBE,
+        press_fn=lambda c: c.calibration.async_start(PROBE_ORP, None, MODE_CHECK),
+    ),
+    PoolWiseButtonDescription(
+        key="calibration_next",
+        press_fn=lambda c: c.calibration.async_next(),
+    ),
+    PoolWiseButtonDescription(
+        key="calibration_cancel",
+        press_fn=lambda c: c.calibration.async_cancel(),
     ),
     PoolWiseButtonDescription(
         key="shock",

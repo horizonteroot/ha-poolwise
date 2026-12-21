@@ -352,6 +352,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           : nothing}
         ${this._show("show_timeline") ? this._renderTimeline() : nothing}
         ${this._show("show_bottles") ? this._renderBottles() : nothing}
+        ${this._show("show_tasks") ? this._renderTasks() : nothing}
         ${this._show("show_probes") ? this._renderProbes() : nothing}
         ${this._show("show_care") ? this._renderCare() : nothing}
         ${this._show("show_explanation") ? this._renderExplanation() : nothing}
@@ -1464,6 +1465,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             ${life !== null
               ? html`<span class="muted"> · ${t(lang, "life_left", { percent: num(lang, life, 0) })}</span>`
               : nothing}
+            ${this._healthText(probe)}
           </span>
         </div>`;
       })}
@@ -1474,6 +1476,103 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           </div>`
         : nothing}
     </div>`;
+  }
+
+  /** "· in good shape", "· worn" or "· new, being validated". */
+  private _healthText(probe: "ph" | "orp"): TemplateResult | typeof nothing {
+    const health = this.entity(`${probe}_health`);
+    if (!health) return nothing;
+    const lang = this._lang;
+    if (health.attributes.validating) {
+      return html`<span class="muted"> · ${t(lang, "validating")}</span>`;
+    }
+    const state = health.state;
+    if (state === "good" || state === "fair") {
+      return html`<span class="muted"> · ${t(lang, state === "good" ? "health_good" : "health_fair")}</span>`;
+    }
+    if (state === "worn") return html`<span class="warn-text"> · ${t(lang, "health_worn")}</span>`;
+    return nothing;
+  }
+
+  /**
+   * What PoolWise needs the user to do, with a button to say it is done, and
+   * the step of the calibration assistant while it runs.
+   */
+  private _renderTasks(): TemplateResult | typeof nothing {
+    const lang = this._lang;
+    const assistant = this.entity("calibration_assistant");
+    const running =
+      assistant && ["prepare", "settling", "slow", "rinse"].includes(assistant.state);
+    const tasks: Array<Record<string, any>> = Array.isArray(
+      this.entity("open_tasks")?.attributes.tasks,
+    )
+      ? this.entity("open_tasks")!.attributes.tasks
+      : [];
+    if (!running && !tasks.length) return nothing;
+    const list = this.eid("tasks");
+    const reading = assistant?.attributes.reading;
+    return html`<div class="panel probes tasks">
+      ${running
+        ? html`<div class="probe care-row">
+            <span class="chip accent"><span class="dot"></span>${t(lang, "calib_title")}</span>
+            <span class="probe-text">
+              ${assistant!.attributes.instructions ?? ""}
+              ${typeof reading === "number"
+                ? html`<span class="muted"> · ${t(lang, "calib_reading", { value: num(lang, reading, assistant!.attributes.probe === "ph" ? 2 : 0) })}</span>`
+                : nothing}
+              <span class="task-actions">
+                ${assistant!.state !== "settling"
+                  ? html`<button class="task-button" @click=${() => this._press("calibration_next")}>
+                      ${t(lang, "calib_next")}
+                    </button>`
+                  : nothing}
+                <button class="task-button" @click=${() => this._press("calibration_cancel")}>
+                  ${t(lang, "calib_cancel")}
+                </button>
+              </span>
+            </span>
+          </div>`
+        : nothing}
+      ${tasks.length
+        ? html`<div class="tasks-title">${t(lang, "tasks_title")}</div>
+            ${tasks.map(
+              (task) => html`<div class="probe care-row">
+                <span class="chip warn"><span class="dot"></span>${task.title}</span>
+                <span class="probe-text">
+                  <span class="task-description">${task.description}</span>
+                  ${list
+                    ? html`<span class="task-actions">
+                        <button class="task-button" @click=${() => this._taskDone(list, task.uid)}>
+                          ${t(lang, "task_done")}
+                        </button>
+                      </span>`
+                    : nothing}
+                </span>
+              </div>`,
+            )}`
+        : nothing}
+    </div>`;
+  }
+
+  /** Press one of the buttons of PoolWise by its key. */
+  private _press(key: string): void {
+    const entityId = this.eid(key);
+    if (!this.hass || !entityId) return;
+    Promise.resolve(this.hass.callService("button", "press", { entity_id: entityId })).catch(
+      () => undefined,
+    );
+  }
+
+  /** Tell PoolWise a task is done, through its to-do list. */
+  private _taskDone(list: string, uid: string): void {
+    if (!this.hass) return;
+    Promise.resolve(
+      this.hass.callService("todo", "update_item", {
+        entity_id: list,
+        item: uid,
+        status: "completed",
+      }),
+    ).catch(() => undefined);
   }
 
   /** Local time of an ISO date, as HH:MM. */
@@ -2899,6 +2998,32 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       .probe-text {
         font-size: 12.500px;
         min-width: 0;
+      }
+
+      /* Tasks for the user */
+      .tasks-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--pw-muted);
+      }
+      .task-description {
+        display: block;
+        white-space: pre-line;
+      }
+      .task-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .task-button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--pw-accent-25);
+        background: var(--pw-accent-12);
+        color: var(--pw-text);
+        cursor: pointer;
       }
 
       /* Explanation */

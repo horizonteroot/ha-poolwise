@@ -4243,3 +4243,401 @@ for _dose in ("acid_suggested_dose", "chlorine_suggested_dose"):
     )
     ENTITIES["sensor"][_dose]["attributes"]["probe_unreliable"] = _UNRELIABLE_ATTRIBUTE
 ENTITIES["sensor"]["acid_suggested_dose"]["attributes"]["ph_source"] = _PH_SOURCE
+
+# --- 0.8.5: life cycle of the probes, tasks for the user, checks on demand --
+STEPS["lifecycle"] = (
+    (
+        "Probes: calibration, checks and tasks",
+        "Sondas: calibración, comprobaciones y tareas",
+    ),
+    (
+        "How the calibration assistant works, when a probe is good, fair or worn, how a new probe is validated, when PoolWise asks for a check against a reference, and how the tasks for you are reminded.",
+        "Cómo funciona el asistente de calibración, cuándo una sonda está bien, regular o gastada, cómo se valida una sonda nueva, cuándo pide PoolWise una comprobación con una referencia y cómo se recuerdan las tareas que tienes que hacer.",
+    ),
+)
+MENU_STEPS = (
+    *MENU_STEPS[: MENU_STEPS.index("probes") + 1],
+    "lifecycle",
+    *MENU_STEPS[MENU_STEPS.index("probes") + 1 :],
+)
+FIELDS.pop("kit_reminder_days", None)
+FIELDS.update(
+    {
+        "calibration_min_wait": (
+            ("Minimum time in each solution", "Tiempo mínimo en cada solución"),
+            (
+                "Seconds the calibration assistant waits in each solution before it looks for a stable reading. Default 30.",
+                "Segundos que el asistente de calibración espera en cada solución antes de buscar una lectura estable. Por defecto 30.",
+            ),
+        ),
+        "calibration_stable_seconds": (
+            ("Stable for", "Estable durante"),
+            (
+                "Seconds the reading must stay within the tolerance to count as stable. Default 30.",
+                "Segundos que la lectura debe mantenerse dentro de la tolerancia para darla por estable. Por defecto 30.",
+            ),
+        ),
+        "ph_stable_tolerance": (
+            ("pH: stable within", "pH: estable dentro de"),
+            (
+                "Largest change of the pH reading over that time for it to be stable. Default 0.02.",
+                "Variación máxima de la lectura de pH en ese tiempo para darla por estable. Por defecto 0,02.",
+            ),
+        ),
+        "orp_stable_tolerance": (
+            ("ORP: stable within", "ORP: estable dentro de"),
+            (
+                "Largest change of the ORP reading over that time for it to be stable, in mV. Default 2.",
+                "Variación máxima de la lectura de ORP en ese tiempo para darla por estable, en mV. Por defecto 2.",
+            ),
+        ),
+        "calibration_max_minutes": (
+            ("Longest wait in a solution", "Espera máxima en una solución"),
+            (
+                "Minutes after which a reading that does not settle is reported as a slow probe: you can go on with it or cancel. Default 10.",
+                "Minutos tras los que una lectura que no se estabiliza se avisa como sonda lenta: puedes seguir con ella o cancelar. Por defecto 10.",
+            ),
+        ),
+        "orp_standard": (
+            ("ORP calibration solution", "Solución de calibración de ORP"),
+            (
+                "Value of your ORP calibration solution, in mV. Default 225.",
+                "Valor de tu solución de calibración de ORP, en mV. Por defecto 225.",
+            ),
+        ),
+        "health_slope_good": (
+            ("Good probe: slope from", "Sonda buena: pendiente desde"),
+            (
+                "A pH probe whose answer between two standards is at least this share of the ideal one is good. Default 90 %.",
+                "Una sonda de pH cuya respuesta entre dos patrones es al menos este porcentaje de la ideal está bien. Por defecto 90 %.",
+            ),
+        ),
+        "health_slope_fair": (
+            ("Fair probe: slope from", "Sonda regular: pendiente desde"),
+            (
+                "Below this share the probe is worn. Default 80 %.",
+                "Por debajo de este porcentaje la sonda está gastada. Por defecto 80 %.",
+            ),
+        ),
+        "health_response_good": (
+            ("Good probe: settles within", "Sonda buena: se estabiliza en"),
+            (
+                "Seconds a good probe takes to settle in a solution. Default 60.",
+                "Segundos que tarda una sonda buena en estabilizarse en una solución. Por defecto 60.",
+            ),
+        ),
+        "health_response_fair": (
+            ("Fair probe: settles within", "Sonda regular: se estabiliza en"),
+            (
+                "A probe slower than this is worn. Default 180 s.",
+                "Una sonda más lenta que esto está gastada. Por defecto 180 s.",
+            ),
+        ),
+        "validation_checks": (
+            (
+                "New probe: checks to trust it",
+                "Sonda nueva: comprobaciones para fiarse",
+            ),
+            (
+                "Checks against a reference (test kit or standard solution) within tolerance after its calibration before a new probe doses by itself. Default 2.",
+                "Comprobaciones con una referencia (kit o solución patrón) dentro de tolerancia tras su calibración antes de que una sonda nueva dosifique sola. Por defecto 2.",
+            ),
+        ),
+        "validation_days": (
+            ("New probe: over at least", "Sonda nueva: durante al menos"),
+            (
+                "Days from the installation the checks must cover. Default 3.",
+                "Días desde la instalación que deben cubrir las comprobaciones. Por defecto 3.",
+            ),
+        ),
+        "check_start_days": (
+            ("First routine check after", "Primera comprobación rutinaria a los"),
+            (
+                "With no other reason, a probe is checked against a reference after this many days; the interval doubles every time it agrees. Default 14.",
+                "Sin otro motivo, una sonda se comprueba con una referencia tras estos días; el intervalo se duplica cada vez que cuadra. Por defecto 14.",
+            ),
+        ),
+        "check_max_days": (
+            (
+                "Longest interval between checks",
+                "Intervalo máximo entre comprobaciones",
+            ),
+            (
+                "Days. Empty: 60 for laboratory and industrial probes, 30 for any other.",
+                "Días. Vacío: 60 para sondas de laboratorio e industriales, 30 para el resto.",
+            ),
+        ),
+        "big_correction_share": (
+            ("Large correction from", "Corrección grande a partir de"),
+            (
+                "A correction larger than this share of the daily limit of the product waits for a check of the probe made in the last 24 hours. 0: never. Default 50 %.",
+                "Una corrección mayor que este porcentaje del tope diario del producto espera a una comprobación de la sonda de las últimas 24 horas. 0: nunca. Por defecto 50 %.",
+            ),
+        ),
+        "kit_ph_uncertainty": (
+            ("Doubt of the kit: pH", "Incertidumbre del kit: pH"),
+            (
+                "How far a reading of the test kit may be from the truth; it is added to the tolerance of the probe when both are compared. Default 0.2.",
+                "Cuánto puede alejarse de la realidad una lectura del kit; se suma a la tolerancia de la sonda al compararlas. Por defecto 0,2.",
+            ),
+        ),
+        "kit_chlorine_uncertainty": (
+            ("Doubt of the kit: chlorine", "Incertidumbre del kit: cloro"),
+            (
+                "Likewise for the free chlorine, in ppm. Default 0.5.",
+                "Lo mismo para el cloro libre, en ppm. Por defecto 0,5.",
+            ),
+        ),
+        "task_reminder_hours": (
+            ("Remind open tasks every", "Recordar las tareas pendientes cada"),
+            (
+                "Hours between reminders of a task that is still open. 0: never. Default 24.",
+                "Horas entre recordatorios de una tarea que sigue pendiente. 0: nunca. Por defecto 24.",
+            ),
+        ),
+        "ph_increaser_type": (
+            ("pH increaser", "Incrementador de pH"),
+            (
+                "Product you use to raise the pH by hand.",
+                "Producto que usas para subir el pH a mano.",
+            ),
+        ),
+        "ph_increaser_dose": (
+            (
+                "pH increaser: dose of the label",
+                "Incrementador de pH: dosis de la etiqueta",
+            ),
+            (
+                "Grams per 10 m³ that raise the pH by 0.2, as the label says. Empty: a typical value for the product.",
+                "Gramos por 10 m³ que suben el pH 0,2, según la etiqueta. Vacío: un valor típico del producto.",
+            ),
+        ),
+    }
+)
+SELECTORS["ph_increaser_type"] = {
+    "sodium_carbonate": ("Sodium carbonate (soda ash)", "Carbonato sódico"),
+    "sodium_sesquicarbonate": ("Sodium sesquicarbonate", "Sesquicarbonato sódico"),
+    "sodium_bicarbonate": ("Sodium bicarbonate", "Bicarbonato sódico"),
+}
+SELECTORS["calibration_mode"] = {
+    "calibrate": ("Calibrate", "Calibrar"),
+    "check": ("Check only", "Solo comprobar"),
+}
+SELECTORS["manual_product"]["ph_increaser"] = (
+    "pH increaser (g)",
+    "Incrementador de pH (g)",
+)
+CHEMISTRY_STATUS_STATES["awaiting_check"] = (
+    "Waiting for a check of the probe",
+    "Esperando una comprobación de la sonda",
+)
+ENTITIES["sensor"]["manual_suggestion"]["state"].update(
+    {
+        "ph_up": ("Raise the pH", "Sube el pH"),
+        "remove_tablet": ("Remove a tablet", "Retira una pastilla"),
+    }
+)
+_UNRELIABLE_STATES.update(
+    {
+        "validating": ("New probe being validated", "Sonda nueva en validación"),
+        "calibrating": ("Being calibrated", "Calibrándose"),
+    }
+)
+_HEALTH_STATES: dict[str, Pair] = {
+    "good": ("Good", "Buena"),
+    "fair": ("Fair", "Regular"),
+    "worn": ("Worn", "Gastada"),
+    "unknown": ("Not known", "Sin datos"),
+}
+_INTERVAL_STATES: dict[str, Pair] = {
+    "type": ("Usual for the type", "Habitual del tipo"),
+    "drift": ("The probe drifts", "La sonda deriva"),
+    "stable": ("The probe stays put", "La sonda se mantiene"),
+    "health": ("The probe is worn or fair", "La sonda está gastada o regular"),
+}
+_CHECK_REASON_STATES: dict[str, Pair] = {
+    "validation": ("Validation of a new probe", "Validación de una sonda nueva"),
+    "calibrated": ("Confirm a calibration", "Confirmar una calibración"),
+    "anomaly": ("Something does not add up", "Algo no cuadra"),
+    "big_correction": ("Before a large correction", "Antes de una corrección grande"),
+    "interval": ("Long without a check", "Mucho tiempo sin comprobar"),
+    "unreliable": ("The probe is not trusted", "La sonda no es fiable"),
+}
+for _probe in ("ph", "orp"):
+    ENTITIES["sensor"][f"{_probe}_confidence"]["attributes"].update(
+        {
+            "wear": {"name": ("Wear", "Desgaste"), "state": RESULT_STATES},
+            "wear_detail": ("Wear: detail", "Desgaste: detalle"),
+            "wear_value": ("Wear: value", "Desgaste: valor"),
+        }
+    )
+    ENTITIES["sensor"][f"{_probe}_calibration_due"]["attributes"] = {
+        "interval_days": ("Days between calibrations", "Días entre calibraciones"),
+        "interval_reason": {
+            "name": ("Interval set by", "Intervalo según"),
+            "state": _INTERVAL_STATES,
+        },
+    }
+    ENTITIES["sensor"][f"{_probe}_health"] = {
+        "name": ("Health", "Salud"),
+        "state": _HEALTH_STATES,
+        "attributes": {
+            "offset": (
+                "Offset at the last calibration",
+                "Desvío en la última calibración",
+            ),
+            "slope": ("Slope", "Pendiente"),
+            "response_s": ("Response time", "Tiempo de respuesta"),
+            "calibrated_at": ("Calibrated at", "Calibrada el"),
+            "validating": ("Being validated", "En validación"),
+            "check_reason": {
+                "name": ("Check wanted because", "Comprobación pedida por"),
+                "state": _CHECK_REASON_STATES,
+            },
+            "next_check": ("Next routine check", "Próxima comprobación rutinaria"),
+            "installed": ("Installed", "Instalada"),
+            "last_calibrations": ("Last calibrations", "Últimas calibraciones"),
+            "last_checks": ("Last checks", "Últimas comprobaciones"),
+            "retired": ("Probes retired", "Sondas retiradas"),
+            "validation": ("Validation", "Validación"),
+            "check_interval_days": (
+                "Days between routine checks",
+                "Días entre comprobaciones rutinarias",
+            ),
+        },
+    }
+ENTITIES["sensor"]["open_tasks"] = {
+    "name": ("Tasks for you", "Tareas para ti"),
+    "attributes": {"tasks": ("Tasks", "Tareas")},
+}
+ENTITIES["sensor"]["calibration_assistant"] = {
+    "name": ("Calibration assistant", "Asistente de calibración"),
+    "state": {
+        "idle": ("Idle", "En reposo"),
+        "prepare": ("Put the probe in the solution", "Pon la sonda en la solución"),
+        "settling": ("Waiting for a stable reading", "Esperando una lectura estable"),
+        "slow": ("The probe is slow", "La sonda es lenta"),
+        "rinse": ("Rinse and next solution", "Aclara y siguiente solución"),
+        "done": ("Done", "Terminado"),
+        "cancelled": ("Cancelled", "Cancelado"),
+        "failed": ("Failed", "Ha fallado"),
+    },
+    "attributes": {
+        "probe": {"name": ("Probe", "Sonda"), "state": SELECTORS["probe"]},
+        "mode": {"name": ("Mode", "Modo"), "state": SELECTORS["calibration_mode"]},
+        "points": ("Solutions", "Soluciones"),
+        "point": ("Solution now", "Solución actual"),
+        "step": ("Step", "Paso"),
+        "steps": ("Steps", "Pasos"),
+        "instructions": ("What to do", "Qué hacer"),
+        "reading": ("Reading", "Lectura"),
+        "elapsed_s": ("Seconds in the solution", "Segundos en la solución"),
+        "readings": ("Readings of each solution", "Lecturas de cada solución"),
+        "result": ("Result", "Resultado"),
+        "started_at": ("Started at", "Empezado a las"),
+    },
+}
+ENTITIES["button"].update(
+    {
+        "ph_calibrate": {"name": ("Calibrate probe", "Calibrar sonda")},
+        "orp_calibrate": {"name": ("Calibrate probe", "Calibrar sonda")},
+        "ph_check": {"name": ("Check in pH 7", "Comprobar en pH 7")},
+        "orp_check": {"name": ("Check in the standard", "Comprobar en el patrón")},
+        "calibration_next": {
+            "name": ("Calibration: next step", "Calibración: siguiente paso")
+        },
+        "calibration_cancel": {
+            "name": ("Calibration: cancel", "Calibración: cancelar")
+        },
+    }
+)
+ENTITIES["todo"] = {"tasks": {"name": ("Pool tasks", "Tareas de la piscina")}}
+ENTITIES["calendar"] = {"maintenance": {"name": ("Maintenance", "Mantenimiento")}}
+SERVICES["new_probe"]["fields"].update(
+    {
+        "probe_type": (
+            ("Type", "Tipo"),
+            (
+                "Type of the new probe; it sets its life and its intervals. Empty: the one configured.",
+                "Tipo de la sonda nueva; fija su vida y sus intervalos. Vacío: el configurado.",
+            ),
+        ),
+        "model": (
+            ("Model", "Modelo"),
+            (
+                "Model of the probe, for the history (optional).",
+                "Modelo de la sonda, para el historial (opcional).",
+            ),
+        ),
+    }
+)
+SERVICES["calibrate_probe"] = {
+    "name": ("Calibrate a probe", "Calibrar una sonda"),
+    "description": (
+        "Starts the calibration assistant: it tells you each step, waits for a stable reading in each solution, presses the calibration button of the controller and works out the health of the probe. The pump is kept stopped and the product is not dosed while it runs. With mode check nothing is calibrated: the reading in the standard is compared with its value.",
+        "Inicia el asistente de calibración: te dice cada paso, espera una lectura estable en cada solución, pulsa el botón de calibración del controlador y calcula la salud de la sonda. Mientras dura, la bomba se mantiene parada y no se dosifica el producto. Con el modo comprobar no se calibra nada: se compara la lectura en el patrón con su valor.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "probe": PROBE_FIELD,
+        "mode": (
+            ("Mode", "Modo"),
+            ("Calibrate, or check only.", "Calibrar, o solo comprobar."),
+        ),
+        "points": (
+            ("Solutions", "Soluciones"),
+            (
+                "pH solutions to use, the midpoint first. Default 7 and 4; 10 can be added. For ORP, the value of the solution (default the one in the options).",
+                "Soluciones de pH a usar, empezando por el punto medio. Por defecto 7 y 4; se puede añadir 10. Para ORP, el valor de la solución (por defecto el de las opciones).",
+            ),
+        ),
+    },
+}
+SERVICES["calibration_next"] = {
+    "name": ("Calibration: next step", "Calibración: siguiente paso"),
+    "description": (
+        "Tells the assistant the probe is in the solution, or goes on with the last reading of a slow probe.",
+        "Indica al asistente que la sonda está en la solución, o sigue con la última lectura de una sonda lenta.",
+    ),
+    "fields": {"config_entry_id": ENTRY_FIELD},
+}
+SERVICES["calibration_cancel"] = {
+    "name": ("Calibration: cancel", "Calibración: cancelar"),
+    "description": (
+        "Stops the calibration or check under way; nothing is kept and the pump is released.",
+        "Detiene la calibración o comprobación en curso; no se guarda nada y la bomba queda libre.",
+    ),
+    "fields": {"config_entry_id": ENTRY_FIELD},
+}
+EXCEPTIONS.update(
+    {
+        "calibration_running": (
+            "A calibration is already under way.",
+            "Ya hay una calibración en curso.",
+        ),
+        "calibration_no_probe": (
+            "The {probe} probe is not configured.",
+            "La sonda {probe} no está configurada.",
+        ),
+        "calibration_no_button": (
+            "There is no calibration button of the controller for {points}: add it in the options (controller).",
+            "No hay botón de calibración del controlador para {points}: añádelo en las opciones (controlador).",
+        ),
+        "calibration_points": (
+            "Unknown pH solution: {points}. Use 7, 4 or 10.",
+            "Solución de pH desconocida: {points}. Usa 7, 4 o 10.",
+        ),
+        "calibration_not_waiting": (
+            "The assistant is not waiting for you now.",
+            "El asistente no te está esperando ahora.",
+        ),
+        "calibration_not_running": (
+            "No calibration is under way.",
+            "No hay ninguna calibración en curso.",
+        ),
+        "calibration_no_reading": (
+            "There is no reading to go on with.",
+            "No hay ninguna lectura con la que seguir.",
+        ),
+    }
+)

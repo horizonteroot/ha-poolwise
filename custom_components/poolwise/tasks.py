@@ -1,0 +1,597 @@
+"""Tasks for the user: everything PoolWise needs a person to do, in one list.
+
+PoolWise looks after the pool by itself as far as it can. What it cannot do
+(add a product by hand, measure with the kit, check or calibrate a probe,
+clean the filter, change a bottle...) becomes a task with a short title and
+a description that says what to do, how much, why and how.
+
+The tasks are worked out again at every evaluation from what the pool needs
+now, so there is one source and no duplicates: a task whose amount changes is
+updated, and one that is no longer needed is completed on its own (the dose
+was logged, the probe calibrated, the filter cleaned...). A task marked as
+done by the user logs what it can (the suggested amount of a product, a
+clean filter); a check marked as done without a reading comes back later.
+
+Each new task is notified once, unless the matter already has a notice of
+its own, and is reminded while it stays open.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+import logging
+from typing import TYPE_CHECKING, Any
+from uuid import uuid4
+
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+
+from .care import MANUAL_PH_INCREASER
+from .const import (
+    CONF_TASK_REMINDER_HOURS,
+    PROBE_ORP,
+    PROBE_PH,
+    PROBE_SENSOR_KEYS,
+    PROBES,
+    PRODUCT_ACID,
+    PRODUCT_CHLORINE,
+    PRODUCTS,
+)
+from .messages import number, text
+from .model.manual_products import (
+    ADVICE_ACID,
+    ADVICE_ACID_THEN_CHLORINE,
+    ADVICE_GRANULAR,
+    ADVICE_LIQUID,
+    ADVICE_TABLETS,
+    MANUAL_GRANULAR,
+    MANUAL_TABLETS,
+)
+from .model.probes import CALIBRATION_CLEAR
+
+if TYPE_CHECKING:
+    from .coordinator import PoolWiseCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+STATUS_OPEN = "needs_action"
+STATUS_DONE = "completed"
+
+BY_POOLWISE = "poolwise"  # no longer needed: PoolWise saw it done
+BY_USER = "user"
+BY_DISMISS = "dismissed"
+
+KIND_ADD_ACID = "add_acid"
+KIND_ADD_CHLORINE = "add_chlorine"
+KIND_ADD_TABLETS = "add_tablets"
+KIND_ADD_GRANULAR = "add_granular"
+KIND_RAISE_PH = "raise_ph"
+KIND_REMOVE_TABLET = "remove_tablet"
+KIND_CHECK_STANDARD = "check_standard"  # the pH probe in a pH 7 solution
+KIND_MEASURE_KIT = "measure_kit"
+KIND_CALIBRATE = "calibrate"
+KIND_CALIBRATE_NEW = "calibrate_new"
+KIND_REPLACE_PROBE = "replace_probe"
+KIND_CLEAN_FILTER = "clean_filter"
+KIND_NEW_BOTTLE = "new_bottle"
+KIND_CHECK_PUMP = "check_pump"
+KINDS = [
+    KIND_ADD_ACID,
+    KIND_ADD_CHLORINE,
+    KIND_ADD_TABLETS,
+    KIND_ADD_GRANULAR,
+    KIND_RAISE_PH,
+    KIND_REMOVE_TABLET,
+    KIND_CHECK_STANDARD,
+    KIND_MEASURE_KIT,
+    KIND_CALIBRATE,
+    KIND_CALIBRATE_NEW,
+    KIND_REPLACE_PROBE,
+    KIND_CLEAN_FILTER,
+    KIND_NEW_BOTTLE,
+    KIND_CHECK_PUMP,
+]
+# Matters that already have a notice of their own: their task is not
+# notified again (one notice per matter).
+OWN_NOTICE = {
+    KIND_ADD_ACID,
+    KIND_ADD_CHLORINE,
+    KIND_ADD_TABLETS,
+    KIND_ADD_GRANULAR,
+    KIND_RAISE_PH,
+    KIND_REMOVE_TABLET,
+    KIND_CALIBRATE,
+    KIND_CLEAN_FILTER,
+    KIND_NEW_BOTTLE,
+    KIND_CHECK_PUMP,
+}
+# Checks whose cause is already told by a notice of the probe or the dose.
+QUIET_CHECK_REASONS = {"anomaly", "unreliable"}
+DONE_KEPT = timedelta(days=2)  # a completed task stays visible this long
+DISMISSED = timedelta(hours=12)  # a dismissed task comes back after this
+
+CHECK_KIND = {PROBE_PH: KIND_CHECK_STANDARD, PROBE_ORP: KIND_MEASURE_KIT}
+
+
+@dataclass
+class Wanted:
+    """A task as the pool asks for it now."""
+
+    key: str
+    kind: str
+    title: str
+    description: str
+    product: str | None = None  # what a "done" logs
+    amount: float | None = None
+    unit: str | None = None
+    probe: str | None = None
+    reason: str | None = None
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _when(value: Any) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
+class TaskManager:
+    """The list of tasks for the user."""
+
+    def __init__(self, hass: HomeAssistant, coordinator: PoolWiseCoordinator) -> None:
+        """Initialise."""
+        self._hass = hass
+        self._coordinator = coordinator
+        self._options = coordinator.options
+        self.items: dict[str, dict[str, Any]] = {}  # key -> task
+        self.dismissed: dict[str, str] = {}  # key -> until
+
+    # --- persistence -------------------------------------------------------
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise."""
+        return {
+            "items": {key: dict(item) for key, item in self.items.items()},
+            "dismissed": dict(self.dismissed),
+        }
+
+    def load(self, data: dict[str, Any] | None) -> None:
+        """Restore."""
+        data = data or {}
+        self.items = {k: dict(v) for k, v in (data.get("items") or {}).items()}
+        self.dismissed = dict(data.get("dismissed") or {})
+
+    # --- list --------------------------------------------------------------
+    def open_items(self) -> list[dict[str, Any]]:
+        """Tasks still to do, the oldest first."""
+        return sorted(
+            (item for item in self.items.values() if item["status"] == STATUS_OPEN),
+            key=lambda item: item["created"],
+        )
+
+    def ordered(self) -> list[dict[str, Any]]:
+        """Every task: the open ones first, then the completed ones."""
+        done = sorted(
+            (item for item in self.items.values() if item["status"] == STATUS_DONE),
+            key=lambda item: item.get("completed_at") or "",
+            reverse=True,
+        )
+        return [*self.open_items(), *done]
+
+    def by_uid(self, uid: str) -> dict[str, Any] | None:
+        """A task by its unique id."""
+        return next((i for i in self.items.values() if i["uid"] == uid), None)
+
+    def attributes(self) -> dict[str, Any]:
+        """The open tasks, for the attributes of the count sensor and the card."""
+        return {
+            "tasks": [
+                {
+                    "uid": item["uid"],
+                    "kind": item["kind"],
+                    "title": item["title"],
+                    "description": item["description"],
+                    "amount": item.get("amount"),
+                    "unit": item.get("unit"),
+                    "probe": item.get("probe"),
+                    "reason": item.get("reason"),
+                    "since": item["created"],
+                }
+                for item in self.open_items()
+            ]
+        }
+
+    # --- evaluation --------------------------------------------------------
+    def evaluate(self, now: datetime, today: date) -> None:
+        """Bring the list in line with what the pool needs now."""
+        wanted = {w.key: w for w in self._wanted(now, today)}
+        for key, until in list(self.dismissed.items()):
+            if key not in wanted or now >= datetime.fromisoformat(until):
+                self.dismissed.pop(key)
+        for key, item in list(self.items.items()):
+            if item["status"] == STATUS_DONE:
+                done = _when(item.get("completed_at"))
+                if done is None or now - done > DONE_KEPT:
+                    self.items.pop(key)
+                continue
+            if key not in wanted:
+                self._complete(item, now, BY_POOLWISE)
+        for key, want in wanted.items():
+            if key in self.dismissed:
+                continue
+            item = self.items.get(key)
+            if item is None or item["status"] == STATUS_DONE:
+                item = self.items[key] = {
+                    "uid": uuid4().hex,
+                    "key": key,
+                    "created": now.isoformat(),
+                    "status": STATUS_OPEN,
+                    "notified_at": None,
+                }
+                self._fill(item, want, now)
+                self._notify(item, now, first=True)
+                continue
+            if self._fill(item, want, now):
+                item["updated"] = now.isoformat()
+            self._remind(item, now)
+
+    def _fill(self, item: dict[str, Any], want: Wanted, now: datetime) -> bool:
+        """Copy what is wanted into a task; True when something changed."""
+        values = {
+            "kind": want.kind,
+            "title": want.title,
+            "description": want.description,
+            "product": want.product,
+            "amount": want.amount,
+            "unit": want.unit,
+            "probe": want.probe,
+            "reason": want.reason,
+        }
+        changed = any(item.get(k) != v for k, v in values.items())
+        item.update(values)
+        item.setdefault("updated", now.isoformat())
+        return changed
+
+    def _complete(self, item: dict[str, Any], now: datetime, by: str) -> None:
+        item["status"] = STATUS_DONE
+        item["completed_at"] = now.isoformat()
+        item["completed_by"] = by
+
+    @staticmethod
+    def _quiet(item: dict[str, Any]) -> bool:
+        """Whether the matter of a task is already told by another notice."""
+        if item["kind"] in OWN_NOTICE:
+            return True
+        return (
+            item["kind"] in CHECK_KIND.values()
+            and item.get("reason") in QUIET_CHECK_REASONS
+        )
+
+    def _notify(self, item: dict[str, Any], now: datetime, first: bool) -> None:
+        if self._quiet(item):
+            return
+        hass = self._hass
+        title = text(hass, "task_title" if first else "task_reminder_title")
+        item["notified_at"] = now.isoformat()
+        hass.async_create_task(
+            self._coordinator.notifier.async_send(
+                f"task_{item['key']}",
+                title,
+                f"{item['title']}\n{item['description']}",
+            )
+        )
+
+    def _remind(self, item: dict[str, Any], now: datetime) -> None:
+        hours = float(self._options[CONF_TASK_REMINDER_HOURS])
+        if hours <= 0 or self._quiet(item):
+            return
+        last = _when(item.get("notified_at")) or _when(item["created"])
+        if last is not None and now - last >= timedelta(hours=hours):
+            self._notify(item, now, first=False)
+
+    # --- what the pool needs -----------------------------------------------
+    def _wanted(self, now: datetime, today: date) -> list[Wanted]:
+        found: list[Wanted] = []
+        found.extend(self._from_suggestions())
+        found.extend(self._from_probes(now, today))
+        found.extend(self._from_equipment(today))
+        return found
+
+    def _from_suggestions(self) -> list[Wanted]:
+        """Products to add by hand, from the suggestions of the care manager."""
+        care = self._coordinator.care
+        hass = self._hass
+        found: list[Wanted] = []
+        advice = care.advice
+        state = advice.get("state") if advice else None
+        steps = "\n".join(
+            f"{i}. {step}" for i, step in enumerate(advice.get("steps", []), 1)
+        )
+        for suggestion in care.suggestions:
+            kind = suggestion["kind"]
+            product = suggestion.get("product")
+            amount, unit = suggestion.get("amount"), suggestion.get("unit")
+            if kind == ADVICE_ACID and state in (
+                ADVICE_ACID,
+                ADVICE_ACID_THEN_CHLORINE,
+            ):
+                found.append(
+                    Wanted(
+                        key=KIND_ADD_ACID,
+                        kind=KIND_ADD_ACID,
+                        title=text(
+                            hass,
+                            "task_add_acid",
+                            amount=number(hass, float(amount or 0), 0),
+                            unit=unit or "",
+                        ),
+                        description=steps or suggestion["text"],
+                        product=PRODUCT_ACID,
+                        amount=amount,
+                        unit=unit,
+                        reason=suggestion.get("reason"),
+                    )
+                )
+            elif (
+                product == PRODUCT_CHLORINE
+                and kind in (ADVICE_LIQUID, ADVICE_GRANULAR)
+                and state is not None
+            ):
+                found.append(
+                    Wanted(
+                        key=KIND_ADD_CHLORINE,
+                        kind=KIND_ADD_CHLORINE,
+                        title=advice.get("headline") or suggestion["text"],
+                        description=steps or suggestion["text"],
+                        product=MANUAL_GRANULAR
+                        if kind == ADVICE_GRANULAR
+                        else PRODUCT_CHLORINE,
+                        amount=amount,
+                        unit=unit,
+                        reason=suggestion.get("reason"),
+                    )
+                )
+            elif suggestion.get("reason") == "shock" and kind == ADVICE_GRANULAR:
+                found.append(
+                    Wanted(
+                        key=KIND_ADD_GRANULAR,
+                        kind=KIND_ADD_GRANULAR,
+                        title=suggestion["text"],
+                        description=suggestion["text"],
+                        product=MANUAL_GRANULAR,
+                        amount=amount,
+                        unit=unit,
+                        reason="shock",
+                    )
+                )
+            elif kind == ADVICE_TABLETS and product == MANUAL_TABLETS and state is None:
+                found.append(
+                    Wanted(
+                        key=KIND_ADD_TABLETS,
+                        kind=KIND_ADD_TABLETS,
+                        title=suggestion["text"],
+                        description=suggestion["text"],
+                        product=MANUAL_TABLETS,
+                        amount=amount,
+                        unit=unit,
+                        reason=suggestion.get("reason"),
+                    )
+                )
+            elif kind == "ph_up":
+                found.append(
+                    Wanted(
+                        key=KIND_RAISE_PH,
+                        kind=KIND_RAISE_PH,
+                        title=text(
+                            hass,
+                            "task_raise_ph",
+                            grams=number(hass, float(amount or 0), 0),
+                        ),
+                        description="\n".join(
+                            [suggestion["text"], *suggestion.get("steps", [])]
+                        ),
+                        product=MANUAL_PH_INCREASER,
+                        amount=amount,
+                        unit="g",
+                        reason="ph_low",
+                    )
+                )
+            elif kind == "remove_tablet":
+                found.append(
+                    Wanted(
+                        key=KIND_REMOVE_TABLET,
+                        kind=KIND_REMOVE_TABLET,
+                        title=text(hass, "task_remove_tablet"),
+                        description=suggestion["text"],
+                        reason="ph_low",
+                    )
+                )
+        return found
+
+    def _from_probes(self, now: datetime, today: date) -> list[Wanted]:
+        """Checks, calibrations and replacements of the probes."""
+        coordinator = self._coordinator
+        probes = coordinator.probes
+        hass = self._hass
+        found: list[Wanted] = []
+        for probe in PROBES:
+            if not self._options.get(PROBE_SENSOR_KEYS[probe]):
+                continue
+            name = text(hass, f"probe_{probe}")
+            health = probes.health[probe]
+            lifecycle = probes.lifecycle[probe]
+            if coordinator.calibration.active(probe):
+                continue
+            calibrated = any(
+                c["kind"] != CALIBRATION_CLEAR for c in health.calibrations
+            )
+            if lifecycle.validating and not calibrated:
+                found.append(
+                    Wanted(
+                        key=f"{KIND_CALIBRATE_NEW}_{probe}",
+                        kind=KIND_CALIBRATE_NEW,
+                        title=text(hass, "task_calibrate_new", probe=name),
+                        description=text(
+                            hass, f"task_calibrate_how_{probe}", probe=name
+                        ),
+                        probe=probe,
+                    )
+                )
+            else:
+                due = health.calibration_due_days(today)
+                if (due is not None and due <= 0) or health.cleared:
+                    found.append(
+                        Wanted(
+                            key=f"{KIND_CALIBRATE}_{probe}",
+                            kind=KIND_CALIBRATE,
+                            title=text(hass, "task_calibrate", probe=name),
+                            description=text(
+                                hass, f"task_calibrate_how_{probe}", probe=name
+                            ),
+                            probe=probe,
+                        )
+                    )
+            left = health.life_days_left(today)
+            worn = lifecycle.worn(health)
+            if worn or (left is not None and left < 0):
+                found.append(
+                    Wanted(
+                        key=f"{KIND_REPLACE_PROBE}_{probe}",
+                        kind=KIND_REPLACE_PROBE,
+                        title=text(hass, "task_replace_probe", probe=name),
+                        description=text(
+                            hass,
+                            "task_replace_why_worn" if worn else "task_replace_why_age",
+                            probe=name,
+                        ),
+                        probe=probe,
+                        reason="worn" if worn else "age",
+                    )
+                )
+            reason = probes.check_reason(probe, now)
+            if reason is not None:
+                kind = CHECK_KIND[probe]
+                found.append(
+                    Wanted(
+                        key=f"check_{probe}",
+                        kind=kind,
+                        title=text(hass, f"task_{kind}", probe=name),
+                        description="\n".join(
+                            (
+                                text(hass, f"check_why_{reason}", probe=name),
+                                text(hass, f"task_{kind}_how", probe=name),
+                            )
+                        ),
+                        probe=probe,
+                        reason=reason,
+                    )
+                )
+        return found
+
+    def _from_equipment(self, today: date) -> list[Wanted]:
+        """The filter, the bottles and the dosing pumps."""
+        coordinator = self._coordinator
+        hass = self._hass
+        found: list[Wanted] = []
+        if coordinator.care.filter_state() == "clogged":
+            found.append(
+                Wanted(
+                    key=KIND_CLEAN_FILTER,
+                    kind=KIND_CLEAN_FILTER,
+                    title=text(hass, "task_clean_filter"),
+                    description=text(hass, "task_clean_filter_how"),
+                )
+            )
+        dosing = coordinator.dosing
+        for product in PRODUCTS:
+            name = text(hass, f"product_{product}")
+            if dosing.has_bottle(product) and (
+                coordinator.bottles[product].empty
+                or coordinator.bottle_low(product, today)
+            ):
+                found.append(
+                    Wanted(
+                        key=f"{KIND_NEW_BOTTLE}_{product}",
+                        kind=KIND_NEW_BOTTLE,
+                        title=text(hass, "task_new_bottle", product=name),
+                        description=text(hass, "task_new_bottle_how", product=name),
+                        product=product,
+                    )
+                )
+            if not dosing.configured(product):
+                continue
+            blocked = dosing.controller.states[product].blocked
+            if blocked is not None:
+                found.append(
+                    Wanted(
+                        key=f"{KIND_CHECK_PUMP}_{product}",
+                        kind=KIND_CHECK_PUMP,
+                        title=text(hass, "task_check_pump", product=name),
+                        description=text(hass, "task_check_pump_how", product=name),
+                        product=product,
+                        reason=blocked,
+                    )
+                )
+        return found
+
+    # --- answers of the user -----------------------------------------------
+    async def async_complete(self, uid: str) -> None:
+        """The user marked a task as done: log what can be logged."""
+        item = self.by_uid(uid)
+        if item is None or item["status"] == STATUS_DONE:
+            return
+        coordinator = self._coordinator
+        kind, now = item["kind"], dt_util.utcnow()
+        product, amount, unit = (
+            item.get("product"),
+            item.get("amount"),
+            item.get("unit"),
+        )
+        if (
+            kind
+            in (
+                KIND_ADD_ACID,
+                KIND_ADD_CHLORINE,
+                KIND_ADD_GRANULAR,
+                KIND_ADD_TABLETS,
+                KIND_RAISE_PH,
+            )
+            and product
+            and amount
+        ):
+            volume = float(amount)
+            if unit == "L":
+                volume *= 1000.0
+            await coordinator.async_log_manual_dose(product, volume)
+        elif kind == KIND_CLEAN_FILTER:
+            await coordinator.care.async_filter_cleaned()
+        elif kind == KIND_NEW_BOTTLE and product:
+            await coordinator.async_new_bottle(product)
+        elif kind in (KIND_CHECK_STANDARD, KIND_MEASURE_KIT) and item.get("probe"):
+            # Done without a reading: asked again later if still needed.
+            coordinator.probes.lifecycle[item["probe"]].snooze(
+                item.get("reason") or "", now
+            )
+            self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
+        else:
+            self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
+        self._complete(item, now, BY_USER)
+        await coordinator.async_save_now()
+        coordinator.async_evaluate()
+
+    async def async_dismiss(self, uid: str) -> None:
+        """The user removed a task: it comes back later if still needed."""
+        item = self.by_uid(uid)
+        if item is None:
+            return
+        now = dt_util.utcnow()
+        if item["status"] == STATUS_OPEN:
+            self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
+            if item.get("probe") and item["kind"] in CHECK_KIND.values():
+                self._coordinator.probes.lifecycle[item["probe"]].snooze(
+                    item.get("reason") or "", now
+                )
+        self.items.pop(item["key"], None)
+        await self._coordinator.async_save_now()
+        self._coordinator.async_evaluate()

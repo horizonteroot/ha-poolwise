@@ -100,7 +100,15 @@ def unwanted_keys(coordinator: PoolWiseCoordinator) -> set[str]:
         keys.add("frost_protection")
     for probe, sensor in ((PROBE_PH, CONF_PH_SENSOR), (PROBE_ORP, CONF_ORP_SENSOR)):
         if not coordinator.options.get(sensor):
-            keys.update((f"{probe}_probe_decalibrated", f"{probe}_acknowledge_probe"))
+            keys.update(
+                (
+                    f"{probe}_probe_decalibrated",
+                    f"{probe}_acknowledge_probe",
+                    f"{probe}_health",
+                    f"{probe}_calibrate",
+                    f"{probe}_check",
+                )
+            )
     if not dosing.has_pump("chlorine"):
         keys.update(("shock", "cancel_shock", "automatic_shock", "chlorine_best_time"))
     if not dosing.has_pump("acid"):

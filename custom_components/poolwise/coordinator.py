@@ -17,7 +17,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .boost import RUN_ID as BOOST_RUN_ID, BoostManager
-from .care import CareManager
+from .calibration import CalibrationAssistant
+from .care import MANUAL_PH_INCREASER, CareManager
 from .const import (
     CAPACITY_KEYS,
     CAPACITY_UNIT_KEYS,
@@ -29,6 +30,7 @@ from .const import (
     CONF_ACID_RULE_WATER,
     CONF_ACID_TYPE,
     CONF_AWAY_HOURS,
+    CONF_BIG_CORRECTION_SHARE,
     CONF_BOTTLE_LOW_DAYS,
     CONF_BOTTLE_LOW_MIN_HISTORY,
     CONF_BOTTLE_LOW_PERCENT,
@@ -96,7 +98,9 @@ from .const import (
     LEARNED_CHLORINE_RESPONSE,
     LEARNED_PH,
     MAX_FLOW_RATE_KEYS,
+    PROBE_INSTALLED_KEYS,
     PROBE_PH,
+    PROBE_TYPE_KEYS,
     PROBES,
     PRODUCT_ACID,
     PRODUCT_CHLORINE,
@@ -173,6 +177,7 @@ from .probe_health import ProbeManager
 from .pump_link import PumpLink
 from .smart import SmartManager
 from .storage import PoolWiseStore, StoredData
+from .tasks import TaskManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -347,6 +352,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         )
 
         self.dosing = DosingManager(hass, self)
+        self.calibration = CalibrationAssistant(hass, self)
         self.probes = ProbeManager(hass, self)
         self.environment = EnvironmentManager(hass, self)
         self.smart = SmartManager(hass, self)
@@ -354,6 +360,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.dosing.controller.sizer = self.learning.sizer
         self.care = CareManager(hass, self)
         self.hours = HoursManager(hass, self)
+        self.tasks = TaskManager(hass, self)
         self._evaluating = False
         self._soon: asyncio.Handle | None = None
 
@@ -447,7 +454,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.smart.load(data.get("smart"))
         self.learning.load(data.get("dose_learning"))
         self.care.load(data.get("care"))
+        self.calibration.restore_safety()
         self.hours.load(data.get("hours"))
+        self.tasks.load(data.get("tasks"))
 
     def _data_to_save(self) -> StoredData:
         return {
@@ -468,6 +477,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "dose_learning": self.learning.as_dict(),
             "care": self.care.as_dict(),
             "hours": self.hours.as_dict(),
+            "tasks": self.tasks.as_dict(),
         }
 
     def _target_settings(self) -> dict[str, Any]:
@@ -511,6 +521,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 )
             )
         self.config_entry.async_on_unload(self.boost.async_shutdown)
+        self.config_entry.async_on_unload(self.calibration.async_shutdown)
         self.config_entry.async_on_unload(self.notifier.async_close)
 
     @callback
@@ -584,6 +595,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self._update_urgency(now)
         self.link.evaluate(now)
         self.boost.check_link(now)
+        self.tasks.evaluate(now, local.date())
         self._update_issues()
         self._schedule_save()
 
@@ -1393,6 +1405,17 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self, product: str, volume: float, at: datetime | None = None
     ) -> None:
         """A dose poured by hand, tablets put in the floater or granules."""
+        if product == MANUAL_PH_INCREASER:
+            moment = at or dt_util.utcnow()
+            self.care.manual_logged[MANUAL_PH_INCREASER] = moment.isoformat()
+            self.care.last_manual = {
+                "product": MANUAL_PH_INCREASER,
+                "amount": volume,
+                "at": (at or dt_util.utcnow()).isoformat(),
+            }
+            await self.async_save_now()
+            self.async_evaluate()
+            return
         # Chlorine in any of its forms answers the suggestion to add it.
         self.care.on_manual_logged(
             PRODUCT_ACID if product == PRODUCT_ACID else PRODUCT_CHLORINE, at
@@ -1441,11 +1464,42 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         await self.async_save_now()
         self.async_evaluate()
 
-    async def async_new_probe(self, probe: str) -> None:
-        """A new probe was fitted."""
-        self.probes.new_probe(probe)
+    async def async_new_probe(
+        self, probe: str, probe_type: str | None = None, model: str | None = None
+    ) -> None:
+        """A new probe was fitted (of another type, maybe)."""
+        self.probes.new_probe(probe, probe_type, model)
         await self.async_save_now()
         self.async_evaluate()
+        entry = self.config_entry
+        if probe_type and probe_type != entry.options.get(PROBE_TYPE_KEYS[probe]):
+            # The type sets the life and the intervals: the entry reloads.
+            self.hass.config_entries.async_update_entry(
+                entry,
+                options={
+                    **entry.options,
+                    PROBE_TYPE_KEYS[probe]: probe_type,
+                    PROBE_INSTALLED_KEYS[probe]: dt_util.now().date().isoformat(),
+                },
+            )
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    def big_correction(self, product: str) -> bool:
+        """Whether the correction pending is large enough to check the probe first.
+
+        Larger than a share of the daily limit of the product: a wrong
+        reading would then mean a lot of product in the water.
+        """
+        correction = self.corrections.get(product)
+        if correction is None:
+            # Not worked out yet in this evaluation (the first dose of a
+            # correction): from the readings of now.
+            correction = self.dosing.corrections(dt_util.utcnow()).get(product)
+        if correction is None:
+            return False
+        settings = self.dosing.controller.settings[product]
+        share = float(self.options[CONF_BIG_CORRECTION_SHARE]) / 100.0
+        return share > 0 and correction.reading_ml > share * settings.daily_limit
 
     async def async_log_calibration(self, probe: str, kind: str) -> None:
         """A calibration was done by hand."""

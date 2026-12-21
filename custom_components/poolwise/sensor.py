@@ -28,6 +28,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .calibration import STATES as CALIBRATION_STATES
 from .care import BUCKETS, SHOCK_STATES
 from .const import (
     FILTRATION_STATUSES,
@@ -50,6 +51,7 @@ from .entity import (
 )
 from .environment import AIR, IRRADIANCE, SOURCE_NONE, SOURCES, UV
 from .messages import text
+from .model.calibration import HEALTH_UNKNOWN, HEALTHS
 from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
 from .model.filter_power import FILTER_STATES
 from .model.filtration import FILTRATION_REASONS, REASON_SMART
@@ -125,6 +127,8 @@ SUGGESTION_STATES = [
     ADVICE_ACID,
     ADVICE_ACID_THEN_CHLORINE,
     ADVICE_MEASURE,
+    "ph_up",
+    "remove_tablet",
 ]
 
 
@@ -909,6 +913,21 @@ def _probe_sensors(probe: str) -> tuple[PoolWiseSensorDescription, ...]:
             value_fn=lambda c: _rounded(
                 c.probes.health[probe].calibration_due_days(_today()), 0
             ),
+            attributes_fn=lambda c: {
+                "interval_days": round(
+                    c.probes.health[probe].interval_days
+                    or c.probes.health[probe].settings.recalibration_days
+                ),
+                "interval_reason": c.probes.interval_reasons.get(probe, "type"),
+            },
+        ),
+        PoolWiseSensorDescription(
+            key=f"{probe}_health",
+            device=device,
+            device_class=SensorDeviceClass.ENUM,
+            options=HEALTHS,
+            value_fn=lambda c: c.probes.health[probe].wear or HEALTH_UNKNOWN,
+            attributes_fn=lambda c: c.probes.lifecycle_attributes(probe),
         ),
         PoolWiseSensorDescription(
             key=f"{probe}_probe_life",
@@ -935,8 +954,26 @@ def _probe_sensors(probe: str) -> tuple[PoolWiseSensorDescription, ...]:
     )
 
 
+TASK_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
+    PoolWiseSensorDescription(
+        key="open_tasks",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda c: len(c.tasks.open_items()),
+        attributes_fn=lambda c: c.tasks.attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="calibration_assistant",
+        device_class=SensorDeviceClass.ENUM,
+        options=CALIBRATION_STATES,
+        value_fn=lambda c: c.calibration.state,
+        attributes_fn=lambda c: c.calibration.attributes(),
+    ),
+)
+
+
 SENSORS: tuple[PoolWiseSensorDescription, ...] = (
     *MAIN_SENSORS,
+    *TASK_SENSORS,
     *POOL_SENSORS,
     *ENVIRONMENT_SENSORS,
     *CHEMISTRY_SENSORS,

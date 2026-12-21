@@ -164,3 +164,92 @@ or fitting a new one brings the confidence back.
 It only gets the basic checks: a reading counts after the pump has run for 10
 minutes, and the last valid one expires after 48 hours (then the fallback
 hours apply).
+
+## Calibration assistant and health
+
+`poolwise.calibrate_probe` (or the *Calibrate probe* button of a probe)
+guides a calibration point by point, from the midpoint out: pH 7, pH 4 and,
+if asked, pH 10; the ORP solution of the options (225 mV by default). In
+each solution it waits a minimum time (30 s) and then for a reading that
+stays within a tolerance (0.02 pH, 2 mV) for 30 s; it keeps that reading and
+the time it took, presses the calibration button of the controller for that
+point and reads again. A reading that does not settle within 10 minutes
+stops at `slow`: *next step* goes on with the last reading, *cancel* drops
+everything. While it runs the product of the probe is not dosed and the
+pump is kept stopped with a safety stop (`probe_maintenance`), released at
+the end, on cancel, or by a restart of Home Assistant.
+
+The readings before each point tell how the probe is:
+
+- **offset**: the reading in the midpoint less its value;
+- **slope**: the answer between the midpoint and the farthest point as a
+  share of the ideal one (`(reading at 4 − reading at 7) / (4 − 7)`);
+- **response**: the slowest time to settle; a point that never settled
+  counts as slow.
+
+| Health | Slope | Response |
+| --- | --- | --- |
+| good | ≥ 90 % | < 60 s |
+| fair | ≥ 80 % | < 180 s |
+| worn | < 80 % | ≥ 180 s |
+
+The worse of both decides (the thresholds are options). A worn probe adds a
+warning (`wear`) to the confidence, halves the interval to the next
+calibration and gets the task *Replace the probe*.
+
+Example: a consumer pH probe of two and a half years read 8.08 in pH 7.00
+and took more than four minutes to reach 5.73 in pH 4.00: offset +1.08,
+slope 78 %, slow: worn.
+
+The check mode (`mode: check`, *Check in pH 7*) presses nothing: the reading
+in the standard against its value is the verification test, and a check
+against a reference for the life cycle.
+
+## History
+
+Each probe keeps the probes fitted (type, date, model) and retired (age,
+health, last calibration), every calibration with the readings of each point
+and the health they showed, and every check against a reference (kit,
+standard solution) with its deviation. The latest ones are in the attributes
+of `sensor.poolwise_<probe>_health`; all of them in the diagnostics.
+
+## Recalibration interval
+
+The interval starts from the type. With the checks made since the last
+calibration, as (days since it, deviation):
+
+- **drift**: a check that deviates by half the tolerance or more gives a
+  rate; the probe is calibrated when 80 % of the tolerance would be reached,
+  never sooner than 14 days;
+- **stable**: two checks or more, all within half the tolerance, the last
+  one at least a quarter of the interval after the calibration: up to 1.5
+  times the usual interval;
+- **health**: a fair probe at 0.75 of it, a worn one at 0.5.
+
+## Validation of a new probe
+
+*New probe* retires the old probe and starts the validation of the new one.
+Until it is calibrated and has agreed with a reference the configured number
+of times (2) over at least the configured days (3) from its installation,
+the probe counts as not trusted (`validating`): nothing is dosed from it and
+the suggestions by hand use the kit. A check that does not agree starts the
+count again and sends a notice. Once validated, its product is dosed again
+in the mode it had.
+
+## Checks on demand
+
+A check against a reference is a task only when there is a reason, in this
+order: the validation of a new probe, a calibration done with a button or by
+hand, an anomaly (the model, signal or secondary test warns) not checked
+since, a large correction with no reference of the last 24 hours, a probe
+that is not trusted and has nothing standing in for it, and the routine
+interval. The routine interval starts at 14 days, doubles every time a check
+agrees up to 60 days (laboratory and industrial probes) or 30 (any other),
+and goes back to 14 when one does not.
+
+A large correction (more than half the daily limit of the product, by
+default) waits with the status `awaiting_check` until the probe has a
+reference of the last 24 hours. The comparison with a kit allows for the
+doubt of the kit: the tolerance of the probe and that of the kit (0.2 pH)
+are combined as `√(probe² + kit²)`; for the ORP the free chlorine of the kit
+is taken within ±0.5 ppm and the closest error decides.
