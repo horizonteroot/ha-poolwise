@@ -309,7 +309,7 @@ from .const import (
     SUGGESTED_ENTITIES,
 )
 from .model.acid import ACID_TYPES
-from .model.calibration import INCREASER_TYPES
+from .model.calibration import INCREASER_TYPES, increaser_liquid, increaser_unit
 from .model.geometry import (
     PROFILE_FLAT_SLOPE_FLAT,
     PROFILES,
@@ -575,7 +575,7 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     # Chlorine added by hand
     CONF_TABLET_TYPE: lambda: _select(TABLET_TYPES, "manual_chlorine_type"),
     CONF_PH_INCREASER_TYPE: lambda: _select(INCREASER_TYPES, "ph_increaser_type"),
-    CONF_PH_INCREASER_DOSE: lambda: _number(10, 5000, 5, "g/10 m³"),
+    CONF_PH_INCREASER_DOSE: lambda: _increaser_dose(DEFAULT_PARAMETERS),
     # Life cycle of the probes, checks and tasks
     CONF_CALIBRATION_MIN_WAIT: lambda: _number(0, 600, 5, UnitOfTime.SECONDS),
     CONF_CALIBRATION_STABLE_SECONDS: lambda: _number(10, 300, 5, UnitOfTime.SECONDS),
@@ -1083,6 +1083,25 @@ CONF_VERIFY_STANDARD = "standard"
 VERIFY_STANDARDS = {PROBE_PH: 7.0, "orp": 225.0}
 
 
+def _increaser_dose(current: dict[str, Any]) -> Selector:
+    """The label dose of the pH increaser, in the unit of its type."""
+    unit = increaser_unit(str(current.get(CONF_PH_INCREASER_TYPE)))
+    return _number(10, 5000, 5, f"{unit}/10 m³")
+
+
+def increaser_dose_kept(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether the label dose still means the same after a change of type.
+
+    Grams of a powder are not millilitres of a liquid: a dose left as it
+    was when the product changes from one to the other is dropped, and the
+    typical value of the new product is used until the label is entered.
+    """
+    before = increaser_liquid(str(old.get(CONF_PH_INCREASER_TYPE)))
+    after = increaser_liquid(str(new.get(CONF_PH_INCREASER_TYPE)))
+    changed = old.get(CONF_PH_INCREASER_DOSE) != new.get(CONF_PH_INCREASER_DOSE)
+    return before == after or changed
+
+
 def build_schema(keys: tuple[str, ...], current: dict[str, Any]) -> vol.Schema:
     """Schema of a step with the current values as suggestions."""
     schema: dict[Any, Any] = {}
@@ -1090,7 +1109,13 @@ def build_schema(keys: tuple[str, ...], current: dict[str, Any]) -> vol.Schema:
         value = current.get(key)
         description = {"suggested_value": value} if value is not None else None
         marker = vol.Required if key in REQUIRED_FIELDS else vol.Optional
-        schema[marker(key, description=description)] = FIELDS[key]()
+        # The dose of the pH increaser is in grams or in millilitres.
+        selector = (
+            _increaser_dose(current)
+            if key == CONF_PH_INCREASER_DOSE
+            else FIELDS[key]()
+        )
+        schema[marker(key, description=description)] = selector
     return vol.Schema(schema)
 
 
@@ -1538,6 +1563,10 @@ class PoolWiseOptionsFlow(OptionsFlowWithReload):
             values = step_values(keys, user_input)
             errors = validate(keys, values)
             if not errors:
+                if CONF_PH_INCREASER_DOSE in keys and not increaser_dose_kept(
+                    current, values
+                ):
+                    values[CONF_PH_INCREASER_DOSE] = None
                 return self.async_create_entry(
                     data={**self.config_entry.options, **values}
                 )

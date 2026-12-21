@@ -4398,8 +4398,8 @@ FIELDS.update(
         "ph_increaser_type": (
             ("pH increaser", "Incrementador de pH"),
             (
-                "Product you use to raise the pH by hand.",
-                "Producto que usas para subir el pH a mano.",
+                "Product you use to raise the pH by hand: a powder, measured in grams and dissolved first, or a liquid alkaline increaser (a caustic solution such as sodium hydroxide), measured in millilitres and poured as it is. After changing between a powder and a liquid, enter the dose of the new label; the old one is not kept.",
+                "Producto que usas para subir el pH a mano: en polvo, medido en gramos y disuelto antes, o un elevador líquido alcalino (una solución cáustica, como la de hidróxido sódico), medido en mililitros y vertido tal cual. Al cambiar entre polvo y líquido, pon la dosis de la etiqueta nueva; la anterior no se conserva.",
             ),
         ),
         "ph_increaser_dose": (
@@ -4408,8 +4408,8 @@ FIELDS.update(
                 "Incrementador de pH: dosis de la etiqueta",
             ),
             (
-                "Grams per 10 m³ that raise the pH by 0.2, as the label says. Empty: a typical value for the product.",
-                "Gramos por 10 m³ que suben el pH 0,2, según la etiqueta. Vacío: un valor típico del producto.",
+                "Amount per 10 m³ that raises the pH by 0.2, as the label says: grams for a powder, millilitres for the liquid (3.5 L per 100 m³ is 350 mL). Empty: a typical value for the product (350 mL for the liquid).",
+                "Cantidad por 10 m³ que sube el pH 0,2, según la etiqueta: gramos para un producto en polvo, mililitros para el líquido (3,5 L por 100 m³ son 350 mL). Vacío: un valor típico del producto (350 mL para el líquido).",
             ),
         ),
     }
@@ -4418,14 +4418,18 @@ SELECTORS["ph_increaser_type"] = {
     "sodium_carbonate": ("Sodium carbonate (soda ash)", "Carbonato sódico"),
     "sodium_sesquicarbonate": ("Sodium sesquicarbonate", "Sesquicarbonato sódico"),
     "sodium_bicarbonate": ("Sodium bicarbonate", "Bicarbonato sódico"),
+    "liquid_alkaline": (
+        "Liquid alkaline increaser (sodium hydroxide solution)",
+        "Elevador líquido alcalino (solución de hidróxido sódico)",
+    ),
 }
 SELECTORS["calibration_mode"] = {
     "calibrate": ("Calibrate", "Calibrar"),
     "check": ("Check only", "Solo comprobar"),
 }
 SELECTORS["manual_product"]["ph_increaser"] = (
-    "pH increaser (g)",
-    "Incrementador de pH (g)",
+    "pH increaser (g, or mL if liquid)",
+    "Incrementador de pH (g, o mL si es líquido)",
 )
 CHEMISTRY_STATUS_STATES["awaiting_check"] = (
     "Waiting for a check of the probe",
@@ -5214,14 +5218,14 @@ FIELDS.update(
             ("Price sensor: acid", "Sensor de precio: ácido"),
             (
                 "Optional. An entity of yours with the price of a bottle of acid, used instead of PoolWise's own number. The size of the bottle stays in its number.",
-                "Opcional. Una entidad tuya con el precio de un garrafa de ácido, que se usa en vez del número propio de PoolWise. El tamaño del garrafa sigue en su número.",
+                "Opcional. Una entidad tuya con el precio de una garrafa de ácido, que se usa en vez del número propio de PoolWise. El tamaño de la garrafa sigue en su número.",
             ),
         ),
         "chlorine_price_sensor": (
             ("Price sensor: chlorine", "Sensor de precio: cloro"),
             (
                 "Optional. An entity of yours with the price of a bottle of chlorine, used instead of PoolWise's own number. The size of the bottle stays in its number.",
-                "Opcional. Una entidad tuya con el precio de un garrafa de cloro, que se usa en vez del número propio de PoolWise. El tamaño del garrafa sigue en su número.",
+                "Opcional. Una entidad tuya con el precio de una garrafa de cloro, que se usa en vez del número propio de PoolWise. El tamaño de la garrafa sigue en su número.",
             ),
         ),
         "granular_price_sensor": (
@@ -5241,8 +5245,8 @@ FIELDS.update(
         "ph_increaser_price_sensor": (
             ("Price sensor: pH increaser", "Sensor de precio: incrementador de pH"),
             (
-                "Optional. An entity of yours with the price of a tub of pH increaser, used instead of PoolWise's own number. The size of the tub stays in its number.",
-                "Opcional. Una entidad tuya con el precio de un bote de incrementador de pH, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
+                "Optional. An entity of yours with the price of a package of pH increaser, used instead of PoolWise's own number. The size of the package stays in its number.",
+                "Opcional. Una entidad tuya con el precio de un envase de incrementador de pH, que se usa en vez del número propio de PoolWise. El tamaño del envase sigue en su número.",
             ),
         ),
     }
@@ -5404,3 +5408,27 @@ ENTITIES["binary_sensor"]["cheap_hour"] = {
         "mean_price": ("Mean price", "Precio medio"),
     },
 }
+
+# --- 0.8.10: a liquid pH increaser ------------------------------------------
+SERVICES["log_manual_dose"]["description"] = (
+    "Logs a product added by hand: acid or liquid chlorine in mL (volume), chlorine tablets put in the floater (amount, how many), granular chlorine (amount, in grams) or pH increaser (amount: grams of a powder, millilitres of the liquid one). Tablets count as a slow supply of chlorine while they dissolve; stabilised chlorine also raises the estimated cyanuric acid.",
+    "Anota un producto añadido a mano: ácido o cloro líquido en mL (volume), pastillas de cloro puestas en el flotador (amount, cuántas), cloro granulado (amount, en gramos) o incrementador de pH (amount: gramos si es en polvo, mililitros si es el líquido). Las pastillas cuentan como un aporte lento de cloro mientras se disuelven; el cloro estabilizado sube además el ácido cianúrico estimado.",
+)
+SERVICES["log_manual_dose"]["fields"].update(
+    {
+        "product": (
+            ("Product", "Producto"),
+            (
+                "acid, chlorine (liquid), tablets, granular or ph_increaser.",
+                "acid, chlorine (líquido), tablets (pastillas), granular (granulado) o ph_increaser (incrementador de pH).",
+            ),
+        ),
+        "amount": (
+            ("Amount", "Cantidad"),
+            (
+                "Number of tablets, grams of granules, or pH increaser: grams of a powder, millilitres of the liquid one.",
+                "Número de pastillas, gramos de granulado, o incrementador de pH: gramos si es en polvo, mililitros si es el líquido.",
+            ),
+        ),
+    }
+)

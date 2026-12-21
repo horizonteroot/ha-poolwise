@@ -52,19 +52,25 @@ CHECK_START_DAYS = 14.0
 CHECK_MAX_DAYS_LAB = 60.0  # a laboratory or industrial probe
 CHECK_MAX_DAYS = 30.0  # any other
 
-# pH increaser: grams for 10 m3 that raise the pH by 0.2, by product.
+# pH increaser: grams (millilitres for a liquid) for 10 m3 that raise the pH
+# by 0.2, by product.
 INCREASER_CARBONATE = "sodium_carbonate"
 INCREASER_SESQUICARBONATE = "sodium_sesquicarbonate"
 INCREASER_BICARBONATE = "sodium_bicarbonate"
+# A concentrated alkaline solution (sodium hydroxide, typically): poured as
+# it is, never dissolved, and caustic.
+INCREASER_LIQUID = "liquid_alkaline"
 INCREASER_TYPES = [
     INCREASER_CARBONATE,
     INCREASER_SESQUICARBONATE,
     INCREASER_BICARBONATE,
+    INCREASER_LIQUID,
 ]
 INCREASER_GRAMS: dict[str, float] = {
     INCREASER_CARBONATE: 200.0,
     INCREASER_SESQUICARBONATE: 300.0,
     INCREASER_BICARBONATE: 500.0,
+    INCREASER_LIQUID: 350.0,  # mL
 }
 INCREASER_STEP = 0.2  # pH units the label dose is given for
 INCREASER_MAX_STEP = 0.3  # pH raised at a time, then measure again
@@ -262,23 +268,35 @@ def combined_tolerance(probe: float, kit: float) -> float:
     return math.hypot(probe, kit)
 
 
-def increaser_grams(
+def increaser_liquid(product_type: str) -> bool:
+    """Whether a pH increaser is a liquid, measured in millilitres."""
+    return product_type == INCREASER_LIQUID
+
+
+def increaser_unit(product_type: str) -> str:
+    """The unit a pH increaser is measured in: g, or mL for a liquid."""
+    return "mL" if increaser_liquid(product_type) else "g"
+
+
+def increaser_amount(
     volume_m3: float,
     ph: float,
     target: float,
     product_type: str,
-    grams_per_10m3: float | None,
+    per_10m3: float | None,
 ) -> float:
-    """Grams of a pH increaser for this pool, at most 0.3 units at a time.
+    """Amount of a pH increaser for this pool, at most 0.3 units at a time.
 
-    Rounded to 10 g; 0 when the pH is already at the target.
+    Grams rounded to 10 g for a powder, millilitres rounded to 50 mL for a
+    liquid; 0 when the pH is already at the target.
     """
     rise = min(target - ph, INCREASER_MAX_STEP)
     if volume_m3 <= 0 or rise <= 0:
         return 0.0
-    label = grams_per_10m3 or INCREASER_GRAMS[product_type]
-    grams = label * (volume_m3 / 10.0) * (rise / INCREASER_STEP)
-    return max(round(grams / 10.0) * 10.0, 10.0)
+    label = per_10m3 or INCREASER_GRAMS[product_type]
+    amount = label * (volume_m3 / 10.0) * (rise / INCREASER_STEP)
+    step = 50.0 if increaser_liquid(product_type) else 10.0
+    return max(round(amount / step) * step, step)
 
 
 def days_between(start: datetime, end: datetime) -> float:

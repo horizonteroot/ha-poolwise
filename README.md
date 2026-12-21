@@ -1040,10 +1040,21 @@ matter already has a notice of its own, and reminded every 24 hours while
 open.
 
 **pH increaser.** With the pH below its range (from a trusted probe or a
-test of the last 24 hours) the task gives the grams of your pH increaser
+test of the last 24 hours) the task gives the amount of your pH increaser
 (sodium carbonate by default, or the dose of your label in *Manual
-products*), at most 0.3 pH at a time, and the steps. With trichlor tablets
-in the floater, which lower the pH, it also asks to take one out.
+products*), at most 0.3 pH at a time, and the steps. A powder (sodium
+carbonate, sesquicarbonate or bicarbonate) is given in grams and dissolved
+in a bucket first. A **liquid alkaline increaser** (a caustic solution,
+sodium hydroxide typically) is given in millilitres, to the nearest 50 mL
+and in litres from 1 L; the label dose is then in mL per 10 m³ for +0.2
+(350 mL by default, the usual 3.5 L per 100 m³). Its steps are different:
+never dissolved or diluted, poured slowly in front of the return jets with
+the pump running and away from the skimmers, with gloves and goggles, and
+never mixed with the acid or the chlorine nor added at the same time (30
+minutes apart, at different points). `poolwise.log_manual_dose` takes its
+`amount` in millilitres, and its package is priced by the litre. With
+trichlor tablets in the floater, which lower the pH, it also asks to take
+one out.
 
 **Maintenance calendar.** `calendar.poolwise_maintenance` shows what is
 coming: the next calibration of each probe, its end of life, the next
@@ -1957,7 +1968,7 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.resume_auto` | Leave the manual mode for the mode in use before it |
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` with its `unit`: `ml`, `l` or `kg`, optional `manufactured` date) |
 | `poolwise.dose` | Safe manual dose (`product`; `volume` in mL or `use_suggested`, optional `half` and `duration_min`): starts a boost if the pump is stopped, waits for flow, respects the limits |
-| `poolwise.log_manual_dose` | Log a dose poured by hand (`product`: `acid` or `chlorine` with `volume`, `tablets`, `granular` or `ph_increaser` with `amount`; optional `time`) |
+| `poolwise.log_manual_dose` | Log a dose poured by hand (`product`: `acid` or `chlorine` with `volume`, `tablets`, `granular` or `ph_increaser` with `amount`, which for the pH increaser is grams of a powder or millilitres of the liquid one; optional `time`) |
 | `poolwise.log_water_test` | A test of the water (`ph`, `free_chlorine`, `total_alkalinity`, `calcium_hardness`, `cyanuric_acid`, `tds`; all optional; `source`: `kit`, the default, or `photo`) |
 | `poolwise.analyze_kit_photo` | Read the pH and the free chlorine from a photo of the test kit (`entity_id` of an image or camera, or `media`; optional `positions`); returns the reading |
 | `poolwise.shock` | Plan a shock chlorination (optional `now`, and `confirm` to go over the daily limit) |

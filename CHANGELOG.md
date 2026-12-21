@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.10] - 2026-12-22
+
+A liquid pH increaser, which must not be handled as a powder.
+
+### Added
+
+- **Liquid alkaline pH increaser** (*Options → Manual products → pH
+  increaser*), next to the three powders. It is a caustic solution (sodium
+  hydroxide, typically), so everything about it is different:
+  - The label dose is in **mL per 10 m³ for +0.2** (350 mL by default, the
+    usual 3.5 L per 100 m³); the powders stay in grams. The field shows the
+    unit of the type chosen.
+  - The suggestion and the task *Raise the pH* give millilitres, to the
+    nearest 50 mL and in litres from 1 L, at most 0.3 pH at a time as
+    before.
+  - The steps: never dissolved or diluted; with the pump running, poured
+    slowly in front of the return jets, away from the skimmers; gloves and
+    goggles; never mixed with the acid or the chlorine nor added at the
+    same time (at least 30 minutes apart and at different points); measure
+    again after a few hours of filtration.
+  - `poolwise.log_manual_dose` with `ph_increaser` takes its `amount` in
+    millilitres, and a task marked as done logs millilitres.
+  - Cost: the package is in litres and the price per litre. A size already
+    set keeps its number.
+
+### Changed
+
+- Grams are not millilitres: when the pH increaser changes between a powder
+  and the liquid and the label dose is left as it was, that dose is dropped
+  and the typical one of the new product is used until you enter the label.
+
+### Fixed
+
+- Spanish texts of the cost options: the article now agrees with the
+  package (*una garrafa*, *un envase*).
+
 ## [0.8.9] - 2026-12-21
 
 What the pool costs, and the cheapest way of keeping the water well. Cost

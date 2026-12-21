@@ -396,7 +396,7 @@ CONF_CLEANING_HOLD_HOURS = "cleaning_hold_hours"
 CONF_BACKWASH_SECONDS = "backwash_seconds"
 CONF_RINSE_SECONDS = "rinse_seconds"
 CONF_PH_INCREASER_TYPE = "ph_increaser_type"
-CONF_PH_INCREASER_DOSE = "ph_increaser_dose"  # g per 10 m3 for +0.2
+CONF_PH_INCREASER_DOSE = "ph_increaser_dose"  # g (mL, a liquid) per 10 m3 for +0.2
 CONF_PROBE_REMINDER_HOURS = "probe_reminder_hours"
 CONF_CYA_LIMIT = "cya_limit"  # ppm
 CONF_SWIM_WAIT_MINUTES = "swim_wait_minutes"
@@ -751,7 +751,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_PACKAGE[PRODUCT_CHLORINE]: None,
     SETTING_PACKAGE["granular"]: 5.0,  # kg
     SETTING_PACKAGE["tablets"]: 25.0,  # tablets
-    SETTING_PACKAGE["ph_increaser"]: 5.0,  # kg
+    SETTING_PACKAGE["ph_increaser"]: 5.0,  # kg, or L of a liquid
     SETTING_BOOST_DURATION: 2.0,
     SETTING_MANAGEMENT: True,
     SETTING_ACID_MODE: "shadow",

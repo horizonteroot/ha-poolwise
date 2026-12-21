@@ -80,7 +80,12 @@ from .inputs import get_state, parse_float, read_bool
 from .lifecycle import CHECK_BIG_CORRECTION
 from .messages import number, text
 from .model.acid import DEFAULT_CYANURIC_ACID, DEFAULT_TOTAL_ALKALINITY
-from .model.calibration import INCREASER_MAX_STEP, increaser_grams
+from .model.calibration import (
+    INCREASER_MAX_STEP,
+    increaser_amount,
+    increaser_liquid,
+    increaser_unit,
+)
 from .model.chemistry import CONFIDENCE_LOW, MODE_AUTO, STATUS_DAILY_LIMIT
 from .model.filter_power import (
     EVENT_CLOGGED,
@@ -182,6 +187,13 @@ SUGGESTION_CLEAR = timedelta(hours=1)
 NOTIFY_BY_HAND = "manual_by_hand"
 # A pH increaser added by hand, and the suggestion that asks for it.
 MANUAL_PH_INCREASER = "ph_increaser"
+
+
+def increaser_text(hass: HomeAssistant, amount: float, unit: str) -> str:
+    """An amount of pH increaser: grams, millilitres, or litres from 1 L."""
+    if unit == "mL" and amount >= 1000:
+        return f"{number(hass, amount / 1000.0, 1)} L"
+    return f"{number(hass, amount, 0)} {unit}"
 ADVICE_PH_UP = "ph_up"
 # Reasons the acid pump is out for, for which acid alone is suggested by hand.
 ACID_FAULTS = ("out_of_service", "blocked", "unconfirmed", "bottle")
@@ -1070,48 +1082,61 @@ class CareManager:
         product_type = str(self._options[CONF_PH_INCREASER_TYPE])
         dose = self._options.get(CONF_PH_INCREASER_DOSE)
         target = max(settings.setpoint, settings.band_low)
-        grams = increaser_grams(
+        amount = increaser_amount(
             volume, ph, target, product_type, float(dose) if dose else None
         )
-        if grams <= 0:
+        if amount <= 0:
             return []
         if known["source"] == SOURCE_PROBE:
             # No daily limit for a product with no pump: the same share of
             # the most that is ever suggested at once.
             share = float(self._options[CONF_BIG_CORRECTION_SHARE]) / 100.0
-            most = increaser_grams(
+            most = increaser_amount(
                 volume,
                 target - INCREASER_MAX_STEP,
                 target,
                 product_type,
                 float(dose) if dose else None,
             )
-            if self._waits(PROBE_PH, MANUAL_PH_INCREASER, grams, share * most, now):
+            if self._waits(PROBE_PH, MANUAL_PH_INCREASER, amount, share * most, now):
                 return self._measure_suggestions(now, (PROBE_PH,))
-        product = text(hass, f"increaser_{product_type}")
+        liquid = increaser_liquid(product_type)
+        unit = increaser_unit(product_type)
+        shown = increaser_text(hass, amount, unit)
         sentence = text(
             hass,
             "suggest_ph_up",
             ph=number(hass, ph, 2),
-            grams=number(hass, grams, 0),
-            product=product,
+            amount=shown,
+            product=text(hass, f"increaser_{product_type}"),
             source=text(hass, f"ph_source_{known['source']}"),
         )
+        if liquid:
+            # A caustic liquid: poured as it is, away from the skimmers, and
+            # never together with the acid or the chlorine.
+            steps = [
+                text(hass, "ph_up_liquid_step_pour", amount=shown),
+                text(hass, "ph_up_liquid_step_caustic"),
+                text(hass, "ph_up_liquid_step_apart"),
+                text(hass, "ph_up_step_measure"),
+            ]
+        else:
+            steps = [
+                text(hass, "ph_up_step_dissolve", grams=number(hass, amount, 0)),
+                text(hass, "ph_up_step_pour"),
+                text(hass, "ph_up_step_measure"),
+            ]
         entries: list[dict[str, Any]] = [
             {
                 "kind": ADVICE_PH_UP,
                 "product": MANUAL_PH_INCREASER,
                 "product_type": product_type,
                 "reason": "ph_low",
-                "amount": grams,
-                "unit": "g",
+                "amount": amount,
+                "unit": unit,
                 "ph": ph,
                 "text": sentence,
-                "steps": [
-                    text(hass, "ph_up_step_dissolve", grams=number(hass, grams, 0)),
-                    text(hass, "ph_up_step_pour"),
-                    text(hass, "ph_up_step_measure"),
-                ],
+                "steps": steps,
             }
         ]
         if self.floater.active(now) and self.tablets.product_type == "trichlor":

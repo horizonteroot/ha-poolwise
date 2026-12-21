@@ -28,7 +28,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from .care import MANUAL_PH_INCREASER
+from .care import MANUAL_PH_INCREASER, increaser_text
 from .const import (
     CONF_TASK_REMINDER_HOURS,
     DOMAIN,
@@ -474,14 +474,16 @@ class TaskManager:
                         title=text(
                             hass,
                             "task_raise_ph",
-                            grams=number(hass, float(amount or 0), 0),
+                            amount=increaser_text(
+                                hass, float(amount or 0), str(unit or "g")
+                            ),
                         ),
                         description="\n".join(
                             [suggestion["text"], *suggestion.get("steps", [])]
                         ),
                         product=MANUAL_PH_INCREASER,
                         amount=amount,
-                        unit="g",
+                        unit=str(unit or "g"),
                         reason="ph_low",
                     )
                 )

@@ -60,10 +60,11 @@ Each product has two numbers on the device, in the configuration category:
 | `number.poolwise_tablets_price` | none | your currency per tub |
 | `number.poolwise_tablets_package` | 25 | tablets |
 | `number.poolwise_ph_increaser_price` | none | your currency per tub |
-| `number.poolwise_ph_increaser_package` | 5 | kg |
+| `number.poolwise_ph_increaser_package` | 5 | kg, or L with the liquid increaser |
 
-Their attributes give the price per unit (per litre, per kilogram or per
-tablet) and where the price comes from. Instead of the price number you
+With the liquid pH increaser its price is per litre; a size already set
+keeps its number when the type changes. Their attributes give the price
+per unit (per litre, per kilogram or per tablet) and where the price comes from. Instead of the price number you
 can choose, in the options, an entity of yours with the price of the
 package (*Price sensor: …*); it wins over the number while it has a value.
 

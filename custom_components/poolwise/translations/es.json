@@ -855,11 +855,11 @@
           "grid_power_sensor": "Opcional. Potencia en el contador: positiva cuando compras, negativa cuando viertes. Mientras viertes con la bomba en marcha, la bomba funciona con el sol; mientras compras menos de lo que gasta la bomba, el resto es solar. Sin él PoolWise usa lo que SolarSplit dice de la bomba, y sin ninguno de los dos toda su energía cuenta como comprada.",
           "pump_nominal_power": "Opcional. Se usa para contar la energía cuando no hay sensor de potencia de la bomba, o mientras no tenga valor.",
           "cost_balance": "PoolWise guarda cada día las horas filtradas, el cloro dosificado, la temperatura del agua y el UV. Cuando hay datos suficientes para saber cuánto cloro ahorra una hora más de filtrado, añade horas si cuestan menos que ese cloro. Solo añade horas, dentro del máximo; nunca quita de las que necesita el agua. Desactivado: solo guarda los datos. Por defecto: activado.",
-          "acid_price_sensor": "Opcional. Una entidad tuya con el precio de un garrafa de ácido, que se usa en vez del número propio de PoolWise. El tamaño del garrafa sigue en su número.",
-          "chlorine_price_sensor": "Opcional. Una entidad tuya con el precio de un garrafa de cloro, que se usa en vez del número propio de PoolWise. El tamaño del garrafa sigue en su número.",
+          "acid_price_sensor": "Opcional. Una entidad tuya con el precio de una garrafa de ácido, que se usa en vez del número propio de PoolWise. El tamaño de la garrafa sigue en su número.",
+          "chlorine_price_sensor": "Opcional. Una entidad tuya con el precio de una garrafa de cloro, que se usa en vez del número propio de PoolWise. El tamaño de la garrafa sigue en su número.",
           "granular_price_sensor": "Opcional. Una entidad tuya con el precio de un bote de cloro granulado, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
           "tablets_price_sensor": "Opcional. Una entidad tuya con el precio de un bote de pastillas, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
-          "ph_increaser_price_sensor": "Opcional. Una entidad tuya con el precio de un bote de incrementador de pH, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número."
+          "ph_increaser_price_sensor": "Opcional. Una entidad tuya con el precio de un envase de incrementador de pH, que se usa en vez del número propio de PoolWise. El tamaño del envase sigue en su número."
         }
       },
       "manual_products": {
@@ -884,8 +884,8 @@
           "granular_type": "Dicloro o hipoclorito cálcico.",
           "granular_concentration": "De la etiqueta. Vacío: el valor típico del producto (dicloro 56 %, hipoclorito cálcico 65 %).",
           "zero_chlorine_orp": "ORP por debajo del cual se supone que el agua no tiene nada de cloro libre al calcular cuánto cloro añadir a mano. Por encima, y sin un análisis reciente del cloro libre, se estima con el ORP y el pH. Por defecto 450 mV.",
-          "ph_increaser_type": "Producto que usas para subir el pH a mano.",
-          "ph_increaser_dose": "Gramos por 10 m³ que suben el pH 0,2, según la etiqueta. Vacío: un valor típico del producto."
+          "ph_increaser_type": "Producto que usas para subir el pH a mano: en polvo, medido en gramos y disuelto antes, o un elevador líquido alcalino (una solución cáustica, como la de hidróxido sódico), medido en mililitros y vertido tal cual. Al cambiar entre polvo y líquido, pon la dosis de la etiqueta nueva; la anterior no se conserva.",
+          "ph_increaser_dose": "Cantidad por 10 m³ que sube el pH 0,2, según la etiqueta: gramos para un producto en polvo, mililitros para el líquido (3,5 L por 100 m³ son 350 mL). Vacío: un valor típico del producto (350 mL para el líquido)."
         }
       },
       "verify_probe": {
@@ -4337,7 +4337,7 @@
         "chlorine": "Cloro líquido (mL)",
         "tablets": "Pastillas de cloro (unidades)",
         "granular": "Cloro granulado (g)",
-        "ph_increaser": "Incrementador de pH (g)"
+        "ph_increaser": "Incrementador de pH (g, o mL si es líquido)"
       }
     },
     "forced_duration": {
@@ -4351,7 +4351,8 @@
       "options": {
         "sodium_carbonate": "Carbonato sódico",
         "sodium_sesquicarbonate": "Sesquicarbonato sódico",
-        "sodium_bicarbonate": "Bicarbonato sódico"
+        "sodium_bicarbonate": "Bicarbonato sódico",
+        "liquid_alkaline": "Elevador líquido alcalino (solución de hidróxido sódico)"
       }
     },
     "calibration_mode": {
@@ -4573,7 +4574,7 @@
     },
     "log_manual_dose": {
       "name": "Apuntar una dosis manual",
-      "description": "Anota un producto añadido a mano: ácido o cloro líquido en mL (volume), pastillas de cloro puestas en el flotador (amount, cuántas) o cloro granulado (amount, en gramos). Las pastillas cuentan como un aporte lento de cloro mientras se disuelven; el cloro estabilizado sube además el ácido cianúrico estimado.",
+      "description": "Anota un producto añadido a mano: ácido o cloro líquido en mL (volume), pastillas de cloro puestas en el flotador (amount, cuántas), cloro granulado (amount, en gramos) o incrementador de pH (amount: gramos si es en polvo, mililitros si es el líquido). Las pastillas cuentan como un aporte lento de cloro mientras se disuelven; el cloro estabilizado sube además el ácido cianúrico estimado.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -4581,7 +4582,7 @@
         },
         "product": {
           "name": "Producto",
-          "description": "acid, chlorine (líquido), tablets (pastillas) o granular (granulado)."
+          "description": "acid, chlorine (líquido), tablets (pastillas), granular (granulado) o ph_increaser (incrementador de pH)."
         },
         "volume": {
           "name": "Cantidad",
@@ -4593,7 +4594,7 @@
         },
         "amount": {
           "name": "Cantidad",
-          "description": "Número de pastillas, o gramos de granulado."
+          "description": "Número de pastillas, gramos de granulado, o incrementador de pH: gramos si es en polvo, mililitros si es el líquido."
         }
       }
     },

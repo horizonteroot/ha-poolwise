@@ -54,6 +54,7 @@ from .const import (
     CONF_NOTIFY_SERVICE,
     CONF_OCCUPANCY_ENTITY,
     CONF_ORP_BAND_LOW,
+    CONF_PH_INCREASER_TYPE,
     CONF_PH_SETPOINT,
     CONF_POOL_DEEP_PERCENT,
     CONF_POOL_DEPTH_MAX,
@@ -140,6 +141,7 @@ from .model.acid import (
     volume_from_response,
 )
 from .model.bottles import REASON_DAYS, Bottle, FlowRate
+from .model.calibration import increaser_unit
 from .model.chemistry import (
     ASSESSMENT_EFFECTIVE,
     MIXING_STATUSES,
@@ -1469,6 +1471,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             self.care.last_manual = {
                 "product": MANUAL_PH_INCREASER,
                 "amount": volume,
+                "unit": increaser_unit(str(self.options[CONF_PH_INCREASER_TYPE])),
                 "at": (at or dt_util.utcnow()).isoformat(),
             }
             self.cost.on_dose(MANUAL_PH_INCREASER, volume)

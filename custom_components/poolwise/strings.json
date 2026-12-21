@@ -859,7 +859,7 @@
           "chlorine_price_sensor": "Optional. An entity of yours with the price of a bottle of chlorine, used instead of PoolWise's own number. The size of the bottle stays in its number.",
           "granular_price_sensor": "Optional. An entity of yours with the price of a tub of granular chlorine, used instead of PoolWise's own number. The size of the tub stays in its number.",
           "tablets_price_sensor": "Optional. An entity of yours with the price of a tub of tablets, used instead of PoolWise's own number. The size of the tub stays in its number.",
-          "ph_increaser_price_sensor": "Optional. An entity of yours with the price of a tub of pH increaser, used instead of PoolWise's own number. The size of the tub stays in its number."
+          "ph_increaser_price_sensor": "Optional. An entity of yours with the price of a package of pH increaser, used instead of PoolWise's own number. The size of the package stays in its number."
         }
       },
       "manual_products": {
@@ -884,8 +884,8 @@
           "granular_type": "Dichlor or calcium hypochlorite.",
           "granular_concentration": "From the label. Empty: the typical value of the product (dichlor 56 %, calcium hypochlorite 65 %).",
           "zero_chlorine_orp": "ORP below which the water is taken to have no free chlorine at all when PoolWise works out how much chlorine to add by hand. Above it, and with no recent test of the free chlorine, it is estimated from the ORP and the pH. Default 450 mV.",
-          "ph_increaser_type": "Product you use to raise the pH by hand.",
-          "ph_increaser_dose": "Grams per 10 m³ that raise the pH by 0.2, as the label says. Empty: a typical value for the product."
+          "ph_increaser_type": "Product you use to raise the pH by hand: a powder, measured in grams and dissolved first, or a liquid alkaline increaser (a caustic solution such as sodium hydroxide), measured in millilitres and poured as it is. After changing between a powder and a liquid, enter the dose of the new label; the old one is not kept.",
+          "ph_increaser_dose": "Amount per 10 m³ that raises the pH by 0.2, as the label says: grams for a powder, millilitres for the liquid (3.5 L per 100 m³ is 350 mL). Empty: a typical value for the product (350 mL for the liquid)."
         }
       },
       "verify_probe": {
@@ -4337,7 +4337,7 @@
         "chlorine": "Liquid chlorine (mL)",
         "tablets": "Chlorine tablets (count)",
         "granular": "Granular chlorine (g)",
-        "ph_increaser": "pH increaser (g)"
+        "ph_increaser": "pH increaser (g, or mL if liquid)"
       }
     },
     "forced_duration": {
@@ -4351,7 +4351,8 @@
       "options": {
         "sodium_carbonate": "Sodium carbonate (soda ash)",
         "sodium_sesquicarbonate": "Sodium sesquicarbonate",
-        "sodium_bicarbonate": "Sodium bicarbonate"
+        "sodium_bicarbonate": "Sodium bicarbonate",
+        "liquid_alkaline": "Liquid alkaline increaser (sodium hydroxide solution)"
       }
     },
     "calibration_mode": {
@@ -4573,7 +4574,7 @@
     },
     "log_manual_dose": {
       "name": "Log a manual dose",
-      "description": "Logs a product added by hand: acid or liquid chlorine in mL (volume), chlorine tablets put in the floater (amount, how many) or granular chlorine (amount, in grams). Tablets count as a slow supply of chlorine while they dissolve; stabilised chlorine also raises the estimated cyanuric acid.",
+      "description": "Logs a product added by hand: acid or liquid chlorine in mL (volume), chlorine tablets put in the floater (amount, how many), granular chlorine (amount, in grams) or pH increaser (amount: grams of a powder, millilitres of the liquid one). Tablets count as a slow supply of chlorine while they dissolve; stabilised chlorine also raises the estimated cyanuric acid.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -4581,7 +4582,7 @@
         },
         "product": {
           "name": "Product",
-          "description": "acid, chlorine (liquid), tablets or granular."
+          "description": "acid, chlorine (liquid), tablets, granular or ph_increaser."
         },
         "volume": {
           "name": "Amount",
@@ -4593,7 +4594,7 @@
         },
         "amount": {
           "name": "Amount",
-          "description": "Number of tablets, or grams of granules."
+          "description": "Number of tablets, grams of granules, or pH increaser: grams of a powder, millilitres of the liquid one."
         }
       }
     },

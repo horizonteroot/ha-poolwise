@@ -1480,8 +1480,8 @@ _TEXTS_0_8_5: tuple[tuple[str, str, str], ...] = (
     ("ph_source_probe", "from the probe", "según la sonda"),
     (
         "suggest_ph_up",
-        "The pH is low ({ph}, {source}): add {grams} g of {product}.",
-        "El pH está bajo ({ph}, {source}): añade {grams} g de {product}.",
+        "The pH is low ({ph}, {source}): add {amount} of {product}.",
+        "El pH está bajo ({ph}, {source}): añade {amount} de {product}.",
     ),
     (
         "ph_up_step_dissolve",
@@ -1511,8 +1511,8 @@ _TEXTS_0_8_5: tuple[tuple[str, str, str], ...] = (
     ("task_add_acid", "Add {amount} {unit} of acid", "Añade {amount} {unit} de ácido"),
     (
         "task_raise_ph",
-        "Raise the pH: {grams} g of increaser",
-        "Sube el pH: {grams} g de incrementador",
+        "Raise the pH: {amount} of increaser",
+        "Sube el pH: {amount} de incrementador",
     ),
     (
         "task_remove_tablet",
@@ -2127,6 +2127,35 @@ _TEXTS_0_8_9: tuple[tuple[str, str, str], ...] = (
         "{hours} h más porque cuestan menos que el cloro que ahorran",
     ),
 )
+
+# 0.8.10: a liquid pH increaser, poured as it is and caustic.
+_TEXTS_0_8_10: tuple[tuple[str, str, str], ...] = (
+    ("increaser_liquid_alkaline", "liquid pH increaser", "elevador de pH líquido"),
+    (
+        "ph_up_liquid_step_pour",
+        "Do not dissolve or dilute it. With the pump running, pour the {amount} "
+        "slowly in front of the return jets, away from the skimmers.",
+        "No lo disuelvas ni lo diluyas. Con la bomba en marcha, vierte los "
+        "{amount} despacio delante de las boquillas de impulsión, lejos de los "
+        "skimmers.",
+    ),
+    (
+        "ph_up_liquid_step_caustic",
+        "It is caustic: wear gloves and goggles, and rinse any splash with "
+        "plenty of water.",
+        "Es un producto cáustico: usa guantes y gafas, y aclara cualquier "
+        "salpicadura con mucha agua.",
+    ),
+    (
+        "ph_up_liquid_step_apart",
+        "Never mix it with the acid or the chlorine, and do not add them at the "
+        "same time: leave at least 30 minutes between them and use different "
+        "points of the pool.",
+        "No lo mezcles nunca con el ácido ni con el cloro, ni los eches a la "
+        "vez: sepáralos al menos 30 minutos y échalos por puntos distintos de "
+        "la piscina.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2136,6 +2165,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_7,
     *_TEXTS_0_8_8,
     *_TEXTS_0_8_9,
+    *_TEXTS_0_8_10,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

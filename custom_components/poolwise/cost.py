@@ -26,6 +26,7 @@ from .const import (
     CAPACITY_UNIT_KEYS,
     CONF_COST_BALANCE,
     CONF_GRID_POWER_SENSOR,
+    CONF_PH_INCREASER_TYPE,
     CONF_PRICE_BUY_FIXED,
     CONF_PRICE_BUY_SENSOR,
     CONF_PRICE_SELL_FIXED,
@@ -41,6 +42,7 @@ from .const import (
     SETTING_PRICE,
 )
 from .inputs import get_state, parse_float
+from .model.calibration import increaser_liquid
 from .model.cost import (
     BALANCE_KEPT_DAYS,
     BalanceChoice,
@@ -60,6 +62,8 @@ from .model.cost import (
 from .model.manual_products import MANUAL_TABLETS
 from .model.pool import DaySample
 from .model.products import UNIT_L, bottle_litres
+
+PH_INCREASER = "ph_increaser"  # sold by the kilogram, or by the litre
 
 if TYPE_CHECKING:
     from .coordinator import PoolWiseCoordinator
@@ -185,7 +189,12 @@ class CostManager:
             return "kg" if coordinator.acid_product.dry else "L"
         if product == PRODUCT_CHLORINE:
             return "kg" if coordinator.chlorine_product.dry else "L"
-        return "tablets" if product == MANUAL_TABLETS else "kg"
+        if product == MANUAL_TABLETS:
+            return "tablets"
+        if product == PH_INCREASER:
+            liquid = increaser_liquid(str(self._options[CONF_PH_INCREASER_TYPE]))
+            return "L" if liquid else "kg"
+        return "kg"
 
     def default_size(self, product: str) -> float | None:
         """The size of a package nobody has set: that of the bottle in use."""

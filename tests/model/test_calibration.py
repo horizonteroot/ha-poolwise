@@ -21,7 +21,8 @@ from custom_components.poolwise.model.calibration import (
     check_max_days,
     classify,
     combined_tolerance,
-    increaser_grams,
+    increaser_amount,
+    increaser_unit,
     next_check_interval,
     ph_slope,
     recalibration_interval,
@@ -141,10 +142,23 @@ def test_the_doubt_of_the_kit_widens_the_tolerance() -> None:
 
 def test_ph_increaser_for_this_pool() -> None:
     # pH 7.0 to 7.4 in 43.7 m3: 0.3 at a time with 200 g/10 m3 for +0.2.
-    assert increaser_grams(43.7, 7.0, 7.4, "sodium_carbonate", None) == 1310.0
+    assert increaser_amount(43.7, 7.0, 7.4, "sodium_carbonate", None) == 1310.0
     # The dose of the label, when given.
-    assert increaser_grams(43.7, 7.1, 7.2, "sodium_carbonate", 150) == 330.0
+    assert increaser_amount(43.7, 7.1, 7.2, "sodium_carbonate", 150) == 330.0
     # Already there: nothing.
-    assert increaser_grams(43.7, 7.4, 7.4, "sodium_carbonate", None) == 0.0
+    assert increaser_amount(43.7, 7.4, 7.4, "sodium_carbonate", None) == 0.0
     # Bicarbonate moves the pH much less.
-    assert increaser_grams(10, 7.0, 7.2, "sodium_bicarbonate", None) == 500.0
+    assert increaser_amount(10, 7.0, 7.2, "sodium_bicarbonate", None) == 500.0
+
+
+def test_liquid_ph_increaser_in_millilitres() -> None:
+    # 350 mL per 10 m3 for +0.2 (3.5 L per 100 m3): 0.3 at a time, to 50 mL.
+    assert increaser_amount(43.7, 7.0, 7.4, "liquid_alkaline", None) == 2300.0
+    assert increaser_amount(43.7, 7.0, 7.4, "liquid_alkaline", 350) == 2300.0
+    # +0.2 is about a litre and a half in this pool.
+    assert increaser_amount(43.7, 7.2, 7.4, "liquid_alkaline", None) == 1550.0
+    # Never less than a step of 50 mL, and nothing when already there.
+    assert increaser_amount(5, 7.38, 7.4, "liquid_alkaline", None) == 50.0
+    assert increaser_amount(43.7, 7.4, 7.4, "liquid_alkaline", None) == 0.0
+    assert increaser_unit("liquid_alkaline") == "mL"
+    assert increaser_unit("sodium_carbonate") == "g"
