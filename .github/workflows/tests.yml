@@ -24,6 +24,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements_test.txt
+      - name: Apply the Home Assistant version pins
+        # The test plugin brings Home Assistant, whose own constraints file
+        # pins the libraries it was released with. Without it pip takes the
+        # newest of each, which the test fixtures may not know yet.
+        run: |
+          constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
+          pip install -r requirements_test.txt -c "$constraints"
       - name: Lint
         run: ruff check .
       - name: Run tests
