@@ -572,6 +572,8 @@ class PumpLink:
             return
         if self.retry_after(RUN_DOSE, now) or self.policy() == POLICY_SAVING:
             return
+        if coordinator.dosing_pause() is not None:
+            return  # nothing would be dosed in that run
         wanted = [
             product
             for product in self._auto_products()

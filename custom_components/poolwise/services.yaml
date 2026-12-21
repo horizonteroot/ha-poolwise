@@ -453,3 +453,36 @@ calibration_next:
 calibration_cancel:
   fields:
     config_entry_id: *entry
+
+start_cleaning:
+  fields:
+    config_entry_id: *entry
+    mode:
+      default: vacuum
+      selector:
+        select:
+          translation_key: cleaning_mode
+          options:
+            - vacuum
+            - vacuum_to_waste
+            - backwash
+
+cleaning_next:
+  fields:
+    config_entry_id: *entry
+
+stop_cleaning:
+  fields:
+    config_entry_id: *entry
+    floor_clean:
+      default: false
+      selector:
+        boolean:
+
+report_mud_rain:
+  fields:
+    config_entry_id: *entry
+    happened:
+      default: true
+      selector:
+        boolean:

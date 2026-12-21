@@ -65,9 +65,12 @@ from .const import (
     CONF_ACID_SCALE_TARE,
     CONF_ACID_STOP_ACTION,
     CONF_ACID_TYPE,
+    CONF_AEMET_API_KEY,
+    CONF_AEMET_ZONE,
     CONF_AIR_TEMPERATURE_SENSOR,
     CONF_ALARM_DELAY,
     CONF_AWAY_HOURS,
+    CONF_BACKWASH_SECONDS,
     CONF_BATHERS_ENTITY,
     CONF_BIG_CORRECTION_SHARE,
     CONF_BOTTLE_LOW_DAYS,
@@ -104,6 +107,7 @@ from .const import (
     CONF_CHLORINE_SCALE_TARE,
     CONF_CHLORINE_STOP_ACTION,
     CONF_CHLORINE_TYPE,
+    CONF_CLEANING_HOLD_HOURS,
     CONF_CLOUD_SENSOR,
     CONF_COOPERATIVE,
     CONF_CYA_LIMIT,
@@ -194,6 +198,7 @@ from .const import (
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
     CONF_PLAN_SENSOR,
+    CONF_POOL_COVER,
     CONF_POOL_DEEP_PERCENT,
     CONF_POOL_DEPTH_MAX,
     CONF_POOL_DEPTH_MIN,
@@ -229,6 +234,7 @@ from .const import (
     CONF_RECALC_DELTA,
     CONF_RESPONSE_MAX_DEVIATION,
     CONF_RESPONSE_MEMORY_DAYS,
+    CONF_RINSE_SECONDS,
     CONF_SCALE_TOLERANCE,
     CONF_SECONDARY_CHLORINE_SENSOR,
     CONF_SECONDARY_HOURS,
@@ -255,10 +261,22 @@ from .const import (
     CONF_WEATHER_AIR_INCREASE,
     CONF_WEATHER_AIR_MAX_INCREASE,
     CONF_WEATHER_AIR_THRESHOLD,
+    CONF_WEATHER_ALERT_ENTITIES,
+    CONF_WEATHER_DUST,
+    CONF_WEATHER_DUST_THRESHOLD,
     CONF_WEATHER_ENTITY,
+    CONF_WEATHER_EXTRA_HOURS,
+    CONF_WEATHER_GUST,
+    CONF_WEATHER_HEAT,
     CONF_WEATHER_IRRADIATION_HIGH,
     CONF_WEATHER_IRRADIATION_LOW,
+    CONF_WEATHER_LEAD_HOURS,
     CONF_WEATHER_MAX_INCREASE,
+    CONF_WEATHER_MUD_HOURS,
+    CONF_WEATHER_RAIN_DAY,
+    CONF_WEATHER_RAIN_HOUR,
+    CONF_WEATHER_STORM_STOP,
+    CONF_WEATHER_UV,
     CONF_WEATHER_UV_HIGH,
     CONF_WEATHER_UV_LOW,
     CONF_WINTER_HOURS,
@@ -572,6 +590,28 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_KIT_PHOTO_AI_TASK: lambda: _entity("ai_task"),
     CONF_KIT_PHOTO_AUTO_LOG: BooleanSelector,
     CONF_KIT_PHOTO_KEEP_MINUTES: lambda: _number(0, 1440, 1, MINUTES),
+    # Weather episodes
+    CONF_WEATHER_ALERT_ENTITIES: lambda: _entity(
+        ["binary_sensor", "sensor"], multiple=True
+    ),
+    CONF_AEMET_API_KEY: TextSelector,
+    CONF_AEMET_ZONE: TextSelector,
+    CONF_WEATHER_DUST: BooleanSelector,
+    CONF_WEATHER_RAIN_HOUR: lambda: _number(0, 100, 0.5, "mm/h"),
+    CONF_WEATHER_RAIN_DAY: lambda: _number(0, 300, 1, "mm"),
+    CONF_WEATHER_DUST_THRESHOLD: lambda: _number(0, 2000, 5, "µg/m³"),
+    CONF_WEATHER_MUD_HOURS: lambda: _number(0, 24, 1, HOURS),
+    CONF_WEATHER_GUST: lambda: _number(0, 200, 1, "km/h"),
+    CONF_WEATHER_HEAT: lambda: _number(0, 50, 0.5, CELSIUS),
+    CONF_WEATHER_UV: lambda: _number(0, 15, 0.5),
+    CONF_WEATHER_LEAD_HOURS: lambda: _number(1, 72, 1, HOURS),
+    CONF_WEATHER_EXTRA_HOURS: lambda: _number(0, 6, 0.5, HOURS),
+    CONF_WEATHER_STORM_STOP: BooleanSelector,
+    CONF_POOL_COVER: BooleanSelector,
+    # Cleaning mode
+    CONF_CLEANING_HOLD_HOURS: lambda: _number(0.5, 8, 0.5, HOURS),
+    CONF_BACKWASH_SECONDS: lambda: _number(10, 900, 5, UnitOfTime.SECONDS),
+    CONF_RINSE_SECONDS: lambda: _number(5, 600, 5, UnitOfTime.SECONDS),
     CONF_TABLET_CONCENTRATION: lambda: _number(10, 100, 1, "%"),
     CONF_TABLET_WEIGHT: lambda: _number(5, 1000, 5, "g"),
     CONF_TABLET_DAYS: lambda: _number(1, 30, 0.5, UnitOfTime.DAYS),
@@ -950,6 +990,28 @@ STEP_KIT_PHOTO = (
     CONF_KIT_PHOTO_AUTO_LOG,
     CONF_KIT_PHOTO_KEEP_MINUTES,
 )
+STEP_WEATHER = (
+    CONF_WEATHER_ALERT_ENTITIES,
+    CONF_AEMET_API_KEY,
+    CONF_AEMET_ZONE,
+    CONF_WEATHER_DUST,
+    CONF_WEATHER_LEAD_HOURS,
+    CONF_WEATHER_RAIN_HOUR,
+    CONF_WEATHER_RAIN_DAY,
+    CONF_WEATHER_DUST_THRESHOLD,
+    CONF_WEATHER_MUD_HOURS,
+    CONF_WEATHER_GUST,
+    CONF_WEATHER_HEAT,
+    CONF_WEATHER_UV,
+    CONF_WEATHER_EXTRA_HOURS,
+    CONF_WEATHER_STORM_STOP,
+    CONF_POOL_COVER,
+)
+STEP_CLEANING = (
+    CONF_CLEANING_HOLD_HOURS,
+    CONF_BACKWASH_SECONDS,
+    CONF_RINSE_SECONDS,
+)
 
 OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "pump": STEP_PUMP,
@@ -968,7 +1030,9 @@ OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "bottles": STEP_BOTTLES,
     "coordination": STEP_COORDINATION,
     "care": STEP_CARE,
+    "weather": STEP_WEATHER,
     "filter": STEP_FILTER,
+    "cleaning": STEP_CLEANING,
     "manual_products": STEP_MANUAL_PRODUCTS,
 }
 
@@ -1087,6 +1151,12 @@ def validate(keys: tuple[str, ...], values: dict[str, Any]) -> dict[str, str]:
             errors[key] = "invalid_action"
         if key == CONF_NOTIFY_SERVICE and value and "." not in value:
             errors[key] = "invalid_action"
+        if (
+            key == CONF_AEMET_ZONE
+            and value
+            and not (str(value).isdigit() and len(str(value)) == 6)
+        ):
+            errors[key] = "aemet_zone"
         if key in (CONF_KIT_CHLORINE_SCALE, CONF_KIT_PH_SCALE):
             try:
                 parse_scale(value)

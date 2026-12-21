@@ -1022,7 +1022,11 @@ with a *Done* button. Each task says what to do, how much, why and how:
   suggestions as `sensor.poolwise_manual_suggestion`), or take a tablet out;
 - check or measure a probe, calibrate it, or replace it;
 - clean the filter, change a bottle, look at a dosing pump whose doses did
-  not reach the water.
+  not reach the water;
+- around a weather episode: clean the filter before it, empty the skimmer
+  baskets and check the water after it, say whether it rained mud, vacuum
+  the pool and backwash the filter (see
+  [Weather episodes](#weather-episodes)).
 
 The list is worked out again at every step: one task per matter, updated
 when its amount changes, and completed by itself when PoolWise sees it done
@@ -1775,6 +1779,51 @@ after replacing one.
 | Highest flow of the acid / chlorine pump | 105 mL/min | The most the pump can deliver; bounds what the counter can have dosed |
 | History before warning by days | 7 days | Until then the bottle only warns by percentage |
 
+## Weather episodes
+
+PoolWise looks ahead for heavy rain, thunderstorms, mud rain (Saharan dust
+that comes down with the rain), strong wind, heat and frost, and changes its
+plan before, during and after each one. What only a person can do arrives as
+a task. All of it is optional and set in *Options → Weather episodes*; the
+whole story is in [Weather episodes and the cleaning mode](docs/weather.md).
+
+- **Sources**, each on its own and none of them required: the forecast of
+  the weather entity, official warnings from one or more entities (for
+  example MeteoAlarm) and from AEMET OpenData with your own key, and the dust
+  forecast of Open-Meteo Air Quality (CAMS), which needs no key. One that
+  fails is left out and shown in the diagnostics, with one line in the log.
+- **`sensor.poolwise_weather_risk`** (`none`, `low`, `medium`, `high`) lists
+  every episode with its reason and its plan, and the status card shows the
+  change in one line: *Plan adjusted: mud rain tomorrow*. The episodes are in
+  the maintenance calendar too.
+- **Before**: the chlorine setpoint goes towards the top of its range (with a
+  trusted ORP probe), and you are asked to clean a filter that is close to
+  due. **During**: nothing is dosed while it rains, and a thunderstorm stops
+  the pump and the dosing until it is over. **After**: more filtration hours
+  inside the energy policy, *Empty the skimmer baskets*, a check with the kit
+  after the worst ones, and after mud rain *Vacuum the pool* and a closer
+  watch of the pH.
+- What each episode did to the water is measured and sizes the next
+  adjustments.
+
+## Cleaning mode
+
+A guided cleaning for a manual vacuum on its own suction line and a filter
+with a multiport valve, started from the status card, the buttons or
+`poolwise.start_cleaning`:
+
+- **Vacuum**: you set the valves, the pump is kept running for *Time to
+  vacuum* (3 h, renewable) and nothing is dosed. A drop of the pump power
+  like the one of a dirty filter tells you it is time to backwash.
+- **Vacuum to waste**: the same with the multiport valve on waste.
+- **Backwash and rinse**: the pump is stopped before every move of the
+  multiport valve and waits for you; it runs for *Backwash time* (120 s) and
+  *Rinse time* (30 s) and stops by itself. It is logged as a clean filter.
+
+After mud rain the vacuum is asked for again every day until you say the
+floor is clean. See [Weather episodes and the cleaning
+mode](docs/weather.md#cleaning-mode).
+
 ## Entities
 
 Entity IDs are fixed in English (`sensor.poolwise_…`); visible names are
@@ -1851,6 +1900,11 @@ translated.
 | `binary_sensor.poolwise_safety_stop`, `button.poolwise_acknowledge_safety_stop` | The pump was stopped because it moved no water |
 | `sensor.poolwise_tablets`, `button.poolwise_tablets_removed`, `sensor.poolwise_manual_suggestion` | Chlorine added by hand, and what to add by hand now with its steps |
 | `switch.poolwise_acid_out_of_service`, `switch.poolwise_chlorine_out_of_service` | A dosing pump set aside: nothing is dosed by it and its product is suggested by hand |
+| `sensor.poolwise_weather_risk` | Weather risk: `none`, `low`, `medium` or `high` (attributes: `summary`, `episodes`, `alerts`, `adjustments`, `sources`) |
+| `sensor.poolwise_cleaning_assistant` | Step of the cleaning mode (attributes: `mode`, `step`, `steps`, `instructions`, `waiting`, `pump_held_stopped`, `ends_at`, `power_drop`, `vacuum_wanted`, `backwash_due`, `last`) |
+| `button.poolwise_cleaning_start`, `_cleaning_start_waste`, `_backwash_start` | Start vacuuming, vacuuming to waste, or a guided backwash and rinse |
+| `button.poolwise_cleaning_next`, `_cleaning_stop`, `_cleaning_floor_clean` | Next step of the cleaning (or more time to vacuum), stop it, and say the floor is clean |
+| `button.poolwise_mud_rain_happened` | It rained mud: starts the recovery and the task of vacuuming |
 | `sensor.poolwise_acid_best_time`, `sensor.poolwise_chlorine_best_time` | Part of the day when the doses of each product work best, learned from the doses checked (diagnostic) |
 
 The pool is one device; each probe and each bottle is a device of its own
@@ -1878,6 +1932,9 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.new_probe` | A new probe was fitted (`probe`, optional `probe_type` and `model`) |
 | `poolwise.calibrate_probe` | Start the calibration assistant (`probe`, optional `mode`: `calibrate` or `check`, optional `points`) |
 | `poolwise.calibration_next`, `poolwise.calibration_cancel` | Next step of the assistant (the probe is in the solution, or go on with a slow probe); stop it |
+| `poolwise.start_cleaning` | Start the cleaning mode (`mode`: `vacuum`, the default, `vacuum_to_waste` or `backwash`) |
+| `poolwise.cleaning_next`, `poolwise.stop_cleaning` | The step is done (or more time to vacuum); end the cleaning (optional `floor_clean`) |
+| `poolwise.report_mud_rain` | Confirm or discard a mud rain (`happened`, yes by default) |
 | `poolwise.reset_learning` | Forget what was learned (optional `models`: `thermal`, `ph`, `chlorine`, `filtration`, `acid_response`, `chlorine_response`, all of them when empty; optional `import_history`) |
 | `poolwise.discard_doses` | Mark the doses of a period as never given (`product`, optional `start` and `end`): out of the statistics and of the learning, not of the bottle |
 
@@ -1898,6 +1955,9 @@ under it. *Download diagnostics* on the integration gives the configuration
 - [Probes](docs/probes.md): life, calibration, the five tests and the
   confidence, the calibration assistant, health, validation and checks on
   demand.
+- [Weather episodes and the cleaning mode](docs/weather.md): the sources
+  and which of them work today, what counts as an episode, what changes in
+  the plan, and the guided vacuum, backwash and rinse.
 - [Migrating from automations and helpers](docs/migration.md): shadow,
   comparison and activation, step by step.
 - [Changelog](CHANGELOG.md).

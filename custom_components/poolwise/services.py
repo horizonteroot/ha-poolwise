@@ -21,6 +21,7 @@ import voluptuous as vol
 from .boost import END_ACTION, START_ACTION
 from .calibration import MODE_CALIBRATE, MODES
 from .care import MANUAL_PH_INCREASER
+from .cleaning import MODE_VACUUM, MODES as CLEANING_MODES
 from .const import (
     ATTR_AMOUNT,
     ATTR_CALCIUM_HARDNESS,
@@ -32,8 +33,10 @@ from .const import (
     ATTR_DURATION,
     ATTR_DURATION_MIN,
     ATTR_END,
+    ATTR_FLOOR_CLEAN,
     ATTR_FREE_CHLORINE,
     ATTR_HALF,
+    ATTR_HAPPENED,
     ATTR_HOURS,
     ATTR_IMPORT_HISTORY,
     ATTR_KIND,
@@ -71,6 +74,7 @@ from .const import (
     SERVICE_CALIBRATION_CANCEL,
     SERVICE_CALIBRATION_NEXT,
     SERVICE_CANCEL_BOOST,
+    SERVICE_CLEANING_NEXT,
     SERVICE_DISCARD_DOSES,
     SERVICE_DOSE,
     SERVICE_FILTER_CLEANED,
@@ -80,10 +84,13 @@ from .const import (
     SERVICE_NEW_BOTTLE,
     SERVICE_NEW_PROBE,
     SERVICE_REFERENCE_READING,
+    SERVICE_REPORT_MUD_RAIN,
     SERVICE_RESET_LEARNING,
     SERVICE_RESUME_AUTO,
     SERVICE_SET_FILTRATION_HOURS,
     SERVICE_SHOCK,
+    SERVICE_START_CLEANING,
+    SERVICE_STOP_CLEANING,
     SERVICE_TABLETS_REMOVED,
     SETTING_BOOST_DURATION,
     UNCONFIRMED_KEEP,
@@ -117,6 +124,18 @@ BOOST_SCHEMA = vol.Schema(
     }
 )
 CANCEL_BOOST_SCHEMA = vol.Schema(ENTRY_SCHEMA)
+START_CLEANING_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Optional(ATTR_MODE, default=MODE_VACUUM): vol.In(CLEANING_MODES),
+    }
+)
+STOP_CLEANING_SCHEMA = vol.Schema(
+    {**ENTRY_SCHEMA, vol.Optional(ATTR_FLOOR_CLEAN, default=False): cv.boolean}
+)
+REPORT_MUD_RAIN_SCHEMA = vol.Schema(
+    {**ENTRY_SCHEMA, vol.Optional(ATTR_HAPPENED, default=True): cv.boolean}
+)
 NEW_BOTTLE_SCHEMA = vol.Schema(
     {
         **ENTRY_SCHEMA,
@@ -395,9 +414,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 translation_domain=DOMAIN, translation_key="kit_photo_no_image"
             )
         manager = coordinator.kit_photo
-        photo = await manager.async_add(
-            await async_fetch_image(hass, entity_id, media)
-        )
+        photo = await manager.async_add(await async_fetch_image(hass, entity_id, media))
         try:
             result = await manager.async_analyze(
                 photo.photo_id, call.data.get(ATTR_POSITIONS)
@@ -529,6 +546,26 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def _calibration_cancel(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).calibration.async_cancel()
 
+    async def _start_cleaning(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).cleaning.async_start(
+            call.data[ATTR_MODE]
+        )
+
+    async def _cleaning_next(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).cleaning.async_next()
+
+    async def _stop_cleaning(call: ServiceCall) -> None:
+        cleaning = async_get_coordinator(hass, call).cleaning
+        if call.data[ATTR_FLOOR_CLEAN]:
+            await cleaning.async_floor_clean()
+        else:
+            await cleaning.async_stop()
+
+    async def _report_mud_rain(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).episodes.async_report_mud(
+            call.data[ATTR_HAPPENED]
+        )
+
     hass.services.async_register(
         DOMAIN, SERVICE_REFERENCE_READING, _reference, REFERENCE_SCHEMA
     )
@@ -543,6 +580,18 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CALIBRATION_NEXT, _calibration_next, CANCEL_BOOST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_START_CLEANING, _start_cleaning, START_CLEANING_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CLEANING_NEXT, _cleaning_next, CANCEL_BOOST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_STOP_CLEANING, _stop_cleaning, STOP_CLEANING_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_REPORT_MUD_RAIN, _report_mud_rain, REPORT_MUD_RAIN_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CALIBRATION_CANCEL, _calibration_cancel, CANCEL_BOOST_SCHEMA

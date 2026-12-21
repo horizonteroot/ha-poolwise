@@ -4679,7 +4679,10 @@ FIELDS.update(
             ),
         ),
         "kit_photo_ai_task": (
-            ("AI task to read the photo as well", "Tarea de IA que también lee la foto"),
+            (
+                "AI task to read the photo as well",
+                "Tarea de IA que también lee la foto",
+            ),
             (
                 "Optional. An AI Task entity that accepts images: the photo is sent to it and its reading is shown next to the one PoolWise works out by itself. If the two do not agree within the doubt of the kit, the reading cannot be logged and you are asked for another photo. Empty: only the local method, and the photo never leaves Home Assistant.",
                 "Opcional. Una entidad de AI Task que acepte imágenes: se le envía la foto y su lectura se muestra junto a la que calcula PoolWise por sí mismo. Si las dos no coinciden dentro de la incertidumbre del kit, la lectura no se puede anotar y se te pide otra foto. Vacío: solo el método local, y la foto no sale de Home Assistant.",
@@ -4787,6 +4790,348 @@ EXCEPTIONS.update(
         "kit_photo_path_not_allowed": (
             "Home Assistant is not allowed to read {source}: add its folder to allowlist_external_dirs or use the media folder.",
             "Home Assistant no tiene permitido leer {source}: añade su carpeta a allowlist_external_dirs o usa la carpeta de medios.",
+        ),
+    }
+)
+
+# --- 0.8.7: weather episodes and the cleaning mode --------------------------
+STEPS["weather"] = (
+    ("Weather episodes", "Episodios meteorológicos"),
+    (
+        "PoolWise looks ahead for heavy rain, thunderstorms, mud rain, strong wind, heat and frost, and adjusts the plan before, during and after each one. It reads the forecast of the weather entity (set it under Environment), official warnings from the entities given here and, if you give a key, from AEMET OpenData, and the Saharan dust forecast from Open-Meteo (CAMS), which needs no key. Every source is optional: one that fails is left out and shown in the diagnostics. What only you can do (cleaning the filter, emptying the baskets, vacuuming) arrives as a task.",
+        "PoolWise se adelanta a la lluvia fuerte, las tormentas, la lluvia de barro, el viento fuerte, el calor y las heladas, y ajusta el plan antes, durante y después de cada episodio. Lee la previsión de la entidad meteorológica (se elige en Entorno), los avisos oficiales de las entidades indicadas aquí y, si das una clave, de AEMET OpenData, y la previsión de polvo sahariano de Open-Meteo (CAMS), que no necesita clave. Todas las fuentes son opcionales: la que falla se deja fuera y se ve en los diagnósticos. Lo que solo puedes hacer tú (limpiar el filtro, vaciar los cestos, pasar el limpiafondos) te llega como tarea.",
+    ),
+)
+STEPS["cleaning"] = (
+    ("Cleaning mode", "Modo limpieza"),
+    (
+        "The cleaning mode guides you step by step while you vacuum the pool or backwash the filter: it keeps the pump running while you vacuum, stops it before every move of the multiport valve and doses nothing meanwhile. Start it from the card, the buttons or the poolwise.start_cleaning action.",
+        "El modo limpieza te guía paso a paso mientras pasas el limpiafondos o lavas el filtro: mantiene la bomba en marcha mientras aspiras, la para antes de cada cambio de la válvula selectora y no dosifica nada entretanto. Se inicia desde la tarjeta, los botones o la acción poolwise.start_cleaning.",
+    ),
+)
+MENU_STEPS = (
+    *MENU_STEPS[: MENU_STEPS.index("care") + 1],
+    "weather",
+    *MENU_STEPS[MENU_STEPS.index("care") + 1 : MENU_STEPS.index("filter") + 1],
+    "cleaning",
+    *MENU_STEPS[MENU_STEPS.index("filter") + 1 :],
+)
+FIELDS.update(
+    {
+        "weather_alert_entities": (
+            ("Official warning entities", "Entidades de avisos oficiales"),
+            (
+                "Optional. One or more entities with official weather warnings, for example the binary sensor of the MeteoAlarm integration. PoolWise reads the kind, the level and the times of the warning from their attributes. Empty: no warnings from entities.",
+                "Opcional. Una o más entidades con avisos meteorológicos oficiales, por ejemplo el sensor binario de la integración MeteoAlarm. PoolWise lee de sus atributos el tipo, el nivel y las horas del aviso. Vacío: sin avisos de entidades.",
+            ),
+        ),
+        "aemet_api_key": (
+            ("AEMET OpenData key", "Clave de AEMET OpenData"),
+            (
+                "Optional, for Spain. Your own free key from AEMET OpenData: with it PoolWise reads the official warnings every 30 minutes. Empty: AEMET is not asked.",
+                "Opcional, para España. Tu propia clave gratuita de AEMET OpenData: con ella PoolWise lee los avisos oficiales cada 30 minutos. Vacío: no se consulta a AEMET.",
+            ),
+        ),
+        "aemet_zone": (
+            ("AEMET warning zone", "Zona de avisos de AEMET"),
+            (
+                "The six digits of your warning zone in AEMET's warnings (for example 722802). Only the warnings of that zone count. Empty: every warning of the country counts, which is rarely what you want.",
+                "Los seis dígitos de tu zona de avisos de AEMET (por ejemplo 722802). Solo cuentan los avisos de esa zona. Vacío: cuentan todos los avisos del país, que casi nunca es lo que quieres.",
+            ),
+        ),
+        "weather_dust": (
+            ("Saharan dust forecast", "Previsión de polvo sahariano"),
+            (
+                "Reads the dust and the aerosol optical depth forecast from Open-Meteo Air Quality (CAMS) for the location of Home Assistant, rounded to about 1 km, every 3 hours at most and with no key. It needs a weather entity, because mud rain is dust together with rain. On by default.",
+                "Lee la previsión de polvo y de espesor óptico de aerosoles de Open-Meteo Air Quality (CAMS) para la ubicación de Home Assistant, redondeada a 1 km aproximadamente, cada 3 horas como mucho y sin clave. Necesita una entidad meteorológica, porque la lluvia de barro es polvo junto con lluvia. Activado por defecto.",
+            ),
+        ),
+        "weather_lead_hours": (
+            ("Prepare this long before", "Preparar con esta antelación"),
+            (
+                "Hours before an episode at which PoolWise starts to prepare: chlorine towards the top of its range, the task of cleaning the filter, the notice. Default: 24 h.",
+                "Horas antes de un episodio a las que PoolWise empieza a prepararse: cloro hacia la parte alta de su rango, la tarea de limpiar el filtro, el aviso. Por defecto: 24 h.",
+            ),
+        ),
+        "weather_rain_hour": (
+            ("Heavy rain: per hour", "Lluvia fuerte: por hora"),
+            (
+                "Forecast rain in one hour from which it counts as heavy rain. Default: 8 mm/h.",
+                "Lluvia prevista en una hora a partir de la cual cuenta como lluvia fuerte. Por defecto: 8 mm/h.",
+            ),
+        ),
+        "weather_rain_day": (
+            ("Heavy rain: per day", "Lluvia fuerte: por día"),
+            (
+                "Forecast rain in a day from which it counts as heavy rain. Default: 20 mm.",
+                "Lluvia prevista en un día a partir de la cual cuenta como lluvia fuerte. Por defecto: 20 mm.",
+            ),
+        ),
+        "weather_dust_threshold": (
+            ("Mud rain: dust", "Lluvia de barro: polvo"),
+            (
+                "Dust in the air from which rain counts as mud rain. Default: 100 µg/m³.",
+                "Polvo en el aire a partir del cual la lluvia cuenta como lluvia de barro. Por defecto: 100 µg/m³.",
+            ),
+        ),
+        "weather_mud_hours": (
+            (
+                "Mud rain: hours between dust and rain",
+                "Lluvia de barro: horas entre polvo y lluvia",
+            ),
+            (
+                "Rain this close to the dust still brings it down as mud. Dust with no rain near it is not mud rain. Default: 6 h.",
+                "La lluvia así de cerca del polvo todavía lo baja como barro. El polvo sin lluvia cerca no es lluvia de barro. Por defecto: 6 h.",
+            ),
+        ),
+        "weather_gust": (
+            ("Strong wind: gusts", "Viento fuerte: rachas"),
+            (
+                "Forecast gusts from which it counts as strong wind. Default: 60 km/h.",
+                "Rachas previstas a partir de las cuales cuenta como viento fuerte. Por defecto: 60 km/h.",
+            ),
+        ),
+        "weather_heat": (
+            ("Heat: temperature", "Calor: temperatura"),
+            (
+                "Forecast air temperature from which it counts as a heat episode. Default: 35 °C.",
+                "Temperatura del aire prevista a partir de la cual cuenta como episodio de calor. Por defecto: 35 °C.",
+            ),
+        ),
+        "weather_uv": (
+            ("Heat: UV index", "Calor: índice UV"),
+            (
+                "Forecast UV index from which it counts as a heat episode too. Default: 11.",
+                "Índice UV previsto a partir del cual cuenta también como episodio de calor. Por defecto: 11.",
+            ),
+        ),
+        "weather_extra_hours": (
+            ("Extra hours for an episode", "Horas extra por episodio"),
+            (
+                "Filtration hours added for a medium episode: half for a low one, one and a half times for a high one, and corrected with what earlier episodes of the same kind needed. They are added to the hours of the day, so they follow your energy policy. Default: 1 h.",
+                "Horas de filtración que se añaden por un episodio medio: la mitad si es bajo, vez y media si es alto, y corregidas con lo que necesitaron episodios anteriores del mismo tipo. Se suman a las horas del día, así que siguen tu política de energía. Por defecto: 1 h.",
+            ),
+        ),
+        "weather_storm_stop": (
+            ("Stop during a thunderstorm", "Parar durante una tormenta"),
+            (
+                "Stops the pump and the dosing while a thunderstorm is overhead and resumes when it is over. It never replaces a stop set for another reason. On by default.",
+                "Para la bomba y la dosificación mientras hay tormenta encima y reanuda cuando pasa. Nunca sustituye a una parada puesta por otro motivo. Activado por defecto.",
+            ),
+        ),
+        "pool_cover": (
+            ("I have a cover", "Tengo cubierta"),
+            (
+                "With a cover, PoolWise asks you to put it on before heavy rain, mud rain or strong wind. Off by default: you are never asked to cover the pool.",
+                "Con cubierta, PoolWise te pide ponerla antes de la lluvia fuerte, la lluvia de barro o el viento fuerte. Desactivado por defecto: nunca se te pide cubrir la piscina.",
+            ),
+        ),
+        "cleaning_hold_hours": (
+            ("Time to vacuum", "Tiempo para pasar el limpiafondos"),
+            (
+                "Hours the pump is kept running while you vacuum. Press Next for the same time again. Default: 3 h.",
+                "Horas que la bomba se mantiene en marcha mientras pasas el limpiafondos. Pulsa Siguiente para tener otra vez el mismo tiempo. Por defecto: 3 h.",
+            ),
+        ),
+        "backwash_seconds": (
+            ("Backwash time", "Tiempo de lavado"),
+            (
+                "Seconds the pump runs with the multiport valve on backwash. Default: 120 s.",
+                "Segundos que la bomba funciona con la válvula selectora en lavado. Por defecto: 120 s.",
+            ),
+        ),
+        "rinse_seconds": (
+            ("Rinse time", "Tiempo de enjuague"),
+            (
+                "Seconds the pump runs with the multiport valve on rinse. Default: 30 s.",
+                "Segundos que la bomba funciona con la válvula selectora en enjuague. Por defecto: 30 s.",
+            ),
+        ),
+    }
+)
+ERRORS["aemet_zone"] = (
+    "The warning zone is six digits, for example 722802.",
+    "La zona de avisos son seis dígitos, por ejemplo 722802.",
+)
+SELECTORS["cleaning_mode"] = {
+    "vacuum": ("Vacuum through the filter", "Limpiafondos a través del filtro"),
+    "vacuum_to_waste": ("Vacuum to waste", "Limpiafondos a desagüe"),
+    "backwash": ("Backwash and rinse the filter", "Lavado y enjuague del filtro"),
+}
+FILTRATION_REASON_STATES["weather"] = ("Weather episode", "Episodio meteorológico")
+CHEMISTRY_STATUS_STATES.update(
+    {
+        "rain_pause": ("Paused while it rains", "En pausa mientras llueve"),
+        "cleaning": ("Paused for the cleaning", "En pausa por la limpieza"),
+    }
+)
+_RISK_STATES: dict[str, Pair] = {
+    "none": ("None", "Ninguno"),
+    "low": ("Low", "Bajo"),
+    "medium": ("Medium", "Medio"),
+    "high": ("High", "Alto"),
+}
+ENTITIES["sensor"]["weather_risk"] = {
+    "name": ("Weather risk", "Riesgo meteorológico"),
+    "state": _RISK_STATES,
+    "attributes": {
+        "summary": ("Change of plan", "Cambio de plan"),
+        "episodes": ("Episodes", "Episodios"),
+        "alerts": ("Official warnings", "Avisos oficiales"),
+        "adjustments": ("Adjustments", "Ajustes"),
+        "sources": ("Sources", "Fuentes"),
+    },
+}
+ENTITIES["sensor"]["cleaning_assistant"] = {
+    "name": ("Cleaning mode", "Modo limpieza"),
+    "state": {
+        "idle": ("Idle", "En reposo"),
+        "valves": (
+            "Set the valves for the vacuum",
+            "Prepara las válvulas del limpiafondos",
+        ),
+        "to_waste": ("Put the valve on waste", "Pon la válvula en desagüe"),
+        "vacuuming": ("Vacuuming", "Pasando el limpiafondos"),
+        "restore": ("Put the valves back", "Deja las válvulas como estaban"),
+        "from_waste": (
+            "Put the valve back on filter",
+            "Vuelve a poner la válvula en filtración",
+        ),
+        "to_backwash": ("Put the valve on backwash", "Pon la válvula en lavado"),
+        "backwashing": ("Backwashing", "Lavando"),
+        "to_rinse": ("Put the valve on rinse", "Pon la válvula en enjuague"),
+        "rinsing": ("Rinsing", "Enjuagando"),
+        "to_filter": (
+            "Put the valve back on filter",
+            "Vuelve a poner la válvula en filtración",
+        ),
+        "done": ("Done", "Terminado"),
+        "cancelled": ("Cancelled", "Cancelado"),
+    },
+    "attributes": {
+        "mode": {"name": ("Mode", "Modo"), "state": SELECTORS["cleaning_mode"]},
+        "step": ("Step", "Paso"),
+        "steps": ("Steps", "Pasos"),
+        "instructions": ("What to do now", "Qué hacer ahora"),
+        "waiting": ("Waiting for you", "Esperándote"),
+        "pump_held_stopped": ("Pump held stopped", "Bomba retenida parada"),
+        "ends_at": ("Ends at", "Termina a las"),
+        "started_at": ("Started at", "Iniciada a las"),
+        "power_drop": ("Pump power dropped", "Caída de potencia de la bomba"),
+        "problem": ("Problem", "Problema"),
+        "vacuum_wanted": ("Vacuum pending", "Limpiafondos pendiente"),
+        "vacuum_asked_again_at": ("Asked again at", "Se vuelve a pedir"),
+        "backwash_due": ("Backwash due", "Lavado pendiente"),
+        "last": ("Last cleaning", "Última limpieza"),
+    },
+}
+ENTITIES["button"].update(
+    {
+        "cleaning_start": {
+            "name": ("Start the cleaning mode", "Iniciar el modo limpieza")
+        },
+        "cleaning_start_waste": {
+            "name": ("Start vacuuming to waste", "Iniciar limpiafondos a desagüe")
+        },
+        "backwash_start": {
+            "name": ("Start a guided backwash", "Iniciar un lavado guiado")
+        },
+        "cleaning_next": {"name": ("Cleaning: next step", "Limpieza: siguiente paso")},
+        "cleaning_stop": {"name": ("Stop the cleaning", "Parar la limpieza")},
+        "cleaning_floor_clean": {
+            "name": ("The floor is clean", "El fondo está limpio")
+        },
+        "mud_rain_happened": {"name": ("It rained mud", "Ha llovido barro")},
+    }
+)
+SERVICES.update(
+    {
+        "start_cleaning": {
+            "name": ("Start the cleaning mode", "Iniciar el modo limpieza"),
+            "description": (
+                "Starts a guided cleaning: vacuuming through the filter, vacuuming to waste, or a backwash and rinse of the filter. Nothing is dosed until it ends, and the pump is stopped before every move of the multiport valve. While the floor is being vacuumed, calling it again gives the time again.",
+                "Inicia una limpieza guiada: limpiafondos a través del filtro, limpiafondos a desagüe, o lavado y enjuague del filtro. No se dosifica nada hasta que termina, y la bomba se para antes de cada cambio de la válvula selectora. Mientras se pasa el limpiafondos, llamarla otra vez renueva el tiempo.",
+            ),
+            "fields": {
+                "config_entry_id": ENTRY_FIELD,
+                "mode": (
+                    ("Mode", "Modo"),
+                    (
+                        "What to clean. Default: vacuum through the filter.",
+                        "Qué se limpia. Por defecto: limpiafondos a través del filtro.",
+                    ),
+                ),
+            },
+        },
+        "cleaning_next": {
+            "name": ("Cleaning: next step", "Limpieza: siguiente paso"),
+            "description": (
+                "Says that the step the cleaning mode is waiting for is done. While vacuuming, it gives the time to vacuum again.",
+                "Indica que el paso que espera el modo limpieza está hecho. Mientras se pasa el limpiafondos, renueva el tiempo.",
+            ),
+            "fields": {"config_entry_id": ENTRY_FIELD},
+        },
+        "stop_cleaning": {
+            "name": ("Stop the cleaning mode", "Parar el modo limpieza"),
+            "description": (
+                "Ends the cleaning from wherever it is. If the valves were moved, it goes to the step that puts them back, with the pump stopped when the multiport valve is involved, and ends when you confirm it.",
+                "Termina la limpieza desde donde esté. Si se movieron válvulas, pasa al paso que las deja como estaban, con la bomba parada cuando interviene la válvula selectora, y termina cuando lo confirmas.",
+            ),
+            "fields": {
+                "config_entry_id": ENTRY_FIELD,
+                "floor_clean": (
+                    ("The floor is clean", "El fondo está limpio"),
+                    (
+                        "Says the floor is clean, so that vacuuming is not asked again the next day. Default: no.",
+                        "Indica que el fondo está limpio, para que no se vuelva a pedir el limpiafondos al día siguiente. Por defecto: no.",
+                    ),
+                ),
+            },
+        },
+        "report_mud_rain": {
+            "name": ("Report mud rain", "Indicar lluvia de barro"),
+            "description": (
+                "Confirms or discards a mud rain that PoolWise could not confirm by itself, or reports one it did not see coming. If it happened, the recovery and the task of vacuuming follow.",
+                "Confirma o descarta una lluvia de barro que PoolWise no ha podido confirmar por sí mismo, o indica una que no vio venir. Si ocurrió, siguen la recuperación y la tarea de pasar el limpiafondos.",
+            ),
+            "fields": {
+                "config_entry_id": ENTRY_FIELD,
+                "happened": (
+                    ("It happened", "Ha ocurrido"),
+                    (
+                        "Whether it rained mud. Default: yes.",
+                        "Si ha llovido barro. Por defecto: sí.",
+                    ),
+                ),
+            },
+        },
+    }
+)
+EXCEPTIONS.update(
+    {
+        "cleaning_running": (
+            "A cleaning is already under way: finish or stop it first.",
+            "Ya hay una limpieza en marcha: termínala o párala antes.",
+        ),
+        "cleaning_mode": (
+            "That cleaning mode does not exist: use vacuum, vacuum_to_waste or backwash.",
+            "Ese modo de limpieza no existe: usa vacuum, vacuum_to_waste o backwash.",
+        ),
+        "cleaning_safety_stop": (
+            "The pump is stopped for another reason (a safety stop, a storm or a calibration): the cleaning cannot start until it is over.",
+            "La bomba está parada por otro motivo (parada de seguridad, tormenta o calibración): la limpieza no puede empezar hasta que termine.",
+        ),
+        "cleaning_not_waiting": (
+            "The cleaning is not waiting for you now.",
+            "La limpieza no está esperándote ahora.",
+        ),
+        "cleaning_not_running": (
+            "There is no cleaning under way.",
+            "No hay ninguna limpieza en marcha.",
+        ),
+        "dose_cleaning": (
+            "Nothing is dosed during the cleaning mode.",
+            "No se dosifica nada durante el modo limpieza.",
         ),
     }
 )

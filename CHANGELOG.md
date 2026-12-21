@@ -7,6 +7,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-21
+
+Weather episodes and a cleaning mode: PoolWise sees heavy rain, storms, mud
+rain, wind, heat and frost coming, changes its plan before, during and after
+them, and guides you through the vacuum and the backwash.
+
+### When updating
+
+- With a weather entity already set, the episodes work at once with the
+  default thresholds. The dust forecast (Open-Meteo, no key) is on by
+  default and sends the location of Home Assistant rounded to about one
+  kilometre; turn it off in *Options → Weather episodes* if you prefer.
+- **A thunderstorm stops the pump and the dosing** while it lasts (option
+  *Stop during a thunderstorm*, on by default).
+- Official warnings need an entity (for example MeteoAlarm) or your own
+  AEMET OpenData key and warning zone: set them in *Options → Weather
+  episodes*.
+- Without a cover you are never asked to cover the pool. If you have one,
+  turn on *I have a cover*.
+- Set *Time to vacuum*, *Backwash time* and *Rinse time* for your filter in
+  *Options → Cleaning mode* (3 h, 120 s and 30 s by default).
+
+### Added
+
+- **Weather episodes**: heavy rain, thunderstorm, mud rain, strong wind,
+  heat and frost, each with a level, a start, an end, its sources and a
+  reason to read. `sensor.poolwise_weather_risk` lists them, the maintenance
+  calendar shows them and the status card says *Plan adjusted: …*.
+- **Sources**, all optional: the hourly and daily forecast of the weather
+  entity, official warnings from entities and from AEMET OpenData, and dust
+  and aerosol optical depth from Open-Meteo Air Quality (CAMS). A source
+  that fails is left out, shown in the diagnostics and logged once.
+- **Mud rain**: dust above a threshold (100 µg/m³) within a few hours of
+  rain. Dust alone is not mud rain. One that could not be measured is asked
+  about with one touch.
+- **The plan around an episode**: chlorine towards the top of its range
+  before rain or heat, no dosing while it rains, the pump and the dosing
+  stopped during a thunderstorm, more filtration hours afterwards inside the
+  energy policy, and frost protection from the forecast.
+- **Tasks**: clean the filter before, empty the skimmer baskets and check
+  the water after, vacuum the pool after mud rain, backwash the filter, and
+  cover the pool for those who have a cover.
+- **Cleaning mode**: guided vacuuming (through the filter or to waste) with
+  the pump held running and no dosing, and a guided backwash and rinse in
+  which the pump is stopped before every move of the multiport valve.
+  `sensor.poolwise_cleaning_assistant`, seven buttons and the actions
+  `poolwise.start_cleaning`, `poolwise.cleaning_next`,
+  `poolwise.stop_cleaning` and `poolwise.report_mud_rain`.
+- **Learning per episode**: the fall of the ORP, the change of the pH, the
+  rain, the drop of the pump power and the extra hours of each episode are
+  kept, and their mean by kind and level sizes the next adjustments.
+- Status card: the line with the change of plan, the step of the cleaning
+  mode with its buttons, and buttons on the tasks to start the cleaning mode
+  or a guided backwash.
+- Options *Weather episodes* and *Cleaning mode*.
+- [Weather episodes and the cleaning mode](docs/weather.md), with the state
+  of each source today.
+
+### Changed
+
+- After mud rain the pH is watched for three days: a rise of 0.15 asks for a
+  check with the kit.
+- The task to clean the filter points to the guided backwash.
+
 ## [0.8.6] - 2026-12-21
 
 The test kit read from a photo: take a photo of the comparator kit from the

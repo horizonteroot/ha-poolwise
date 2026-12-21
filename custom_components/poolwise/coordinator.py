@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from .boost import RUN_ID as BOOST_RUN_ID, BoostManager
 from .calibration import CalibrationAssistant
 from .care import MANUAL_PH_INCREASER, CareManager
+from .cleaning import CleaningAssistant
 from .const import (
     CAPACITY_KEYS,
     CAPACITY_UNIT_KEYS,
@@ -119,6 +120,7 @@ from .const import (
 from .dose_learning import DoseLearning
 from .dosing import DosingManager
 from .environment import EnvironmentManager
+from .episodes import EpisodeManager
 from .hours import HoursManager
 from .inputs import (
     read_bool,
@@ -152,6 +154,8 @@ from .model.energy_policy import very_bad
 from .model.filtration import (
     REASON_AUTOMATIC,
     REASON_MANUAL,
+    REASON_RAIN,
+    REASON_WEATHER,
     DailyTarget,
     FiltrationSettings,
     RuntimeCounter,
@@ -361,6 +365,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.learning = DoseLearning(hass, self)
         self.dosing.controller.sizer = self.learning.sizer
         self.care = CareManager(hass, self)
+        self.episodes = EpisodeManager(hass, self)
+        self.cleaning = CleaningAssistant(hass, self)
         self.hours = HoursManager(hass, self)
         self.tasks = TaskManager(hass, self)
         self.kit_photo = KitPhotoManager(hass, self)
@@ -458,6 +464,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.learning.load(data.get("dose_learning"))
         self.care.load(data.get("care"))
         self.calibration.restore_safety()
+        self.episodes.load(data.get("episodes"))
+        self.episodes.restore_safety()
+        self.cleaning.load(data.get("cleaning"))
+        self.cleaning.restore_safety()
         self.hours.load(data.get("hours"))
         self.tasks.load(data.get("tasks"))
         self.kit_photo.load(data.get("kit_photo"))
@@ -480,6 +490,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "smart": self.smart.as_dict(),
             "dose_learning": self.learning.as_dict(),
             "care": self.care.as_dict(),
+            "episodes": self.episodes.as_dict(),
+            "cleaning": self.cleaning.as_dict(),
             "hours": self.hours.as_dict(),
             "tasks": self.tasks.as_dict(),
             "kit_photo": self.kit_photo.as_dict(),
@@ -532,6 +544,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             )
         self.config_entry.async_on_unload(self.boost.async_shutdown)
         self.config_entry.async_on_unload(self.calibration.async_shutdown)
+        self.config_entry.async_on_unload(self.cleaning.async_shutdown)
         self.config_entry.async_on_unload(self.notifier.async_close)
         self.config_entry.async_on_unload(self.kit_photo.async_shutdown)
 
@@ -602,6 +615,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.learning.evaluate(now)
         self.smart.evaluate(now, day)
         self.care.evaluate(now, local.date())
+        self.episodes.evaluate(now, day)
+        self.cleaning.evaluate(now)
         self._update_target(now, day, local)
         self._update_urgency(now)
         self.link.evaluate(now)
@@ -628,6 +643,14 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             if self.probes.unreliable(probe) is not None:
                 confidences[product] = CONFIDENCE_LOW
         return confidences
+
+    def dosing_pause(self) -> str | None:
+        """Why nothing is dosed now whatever the readings say; None: it is.
+
+        While the pool is being cleaned, and while it rains hard (the rain
+        dilutes the water and the readings are passing ones).
+        """
+        return self.cleaning.dosing_pause() or self.episodes.dosing_pause()
 
     def probe_confidence(self) -> dict[str, str]:
         """Confidence in the probe of each product, for a dose asked by hand.
@@ -1331,8 +1354,20 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             return
         planned = hours.planned()
         automatic = planned is not None and not self.away
-        # The automatic mode counts the rain itself, in its quality adjustment.
-        rain = 0.0 if automatic else self.care.rain_extra_hours
+        # Hours a weather episode adds: after rain, mud or wind, and ahead of
+        # heat. They go into the hours of the day like any others, so whoever
+        # runs the pump buys them as the energy policy says.
+        episode = self.episodes.extra_hours(now, day)
+        observed = self.care.rain_extra_hours
+        if planned is not None and episode > 0:
+            # The automatic mode already counts the heavy rain it saw.
+            counted = hours.quality_settings.rain_extra if self.care.rain_heavy else 0.0
+            planned = min(
+                planned + max(episode - counted, 0.0),
+                max(settings.max_hours, planned),
+            )
+        rain = 0.0 if automatic else max(observed, episode)
+        extra_reason = REASON_WEATHER if episode > observed else REASON_RAIN
         if (
             target.needs_recalculation(day, temperature, self.away, False, settings)
             or target.manual
@@ -1348,6 +1383,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 floor=floor,
                 rain_extra=rain,
                 planned=planned,
+                extra_reason=extra_reason,
             )
         elif automatic:
             # The day is under way: more hours only as far as they still fit
@@ -1544,6 +1580,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             self.learning.reset()
             self.learned_volume.reset()
             self.care.curve.reset()
+            self.episodes.reset_learning()
             for flow_rate in self.flow_rates.values():
                 flow_rate.samples.clear()
             for health in self.probes.health.values():
@@ -1728,6 +1765,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 sentences.append(slow)
         if (sentence := self._explain_smart()) is not None:
             sentences.insert(0, sentence)
+        sentences[0:0] = self.episodes.describe(dt_util.utcnow())
+        if self.cleaning.active:
+            sentences.insert(0, text(self.hass, "explain_cleaning"))
         sentences.extend(self._explain_link())
         sentences.extend(self.care.describe())
         sentences.extend(

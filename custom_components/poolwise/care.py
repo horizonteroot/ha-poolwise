@@ -189,6 +189,8 @@ SHOCK_ACTIVE = "active"
 SHOCK_STATES = [SHOCK_IDLE, SHOCK_PENDING, SHOCK_DOSING, SHOCK_ACTIVE]
 
 SAFETY_NO_FLOW = "no_flow"
+# Stops that are told in their own words (a storm, a cleaning under way).
+OWN_SAFETY_WORDS = ("storm", "cleaning")
 
 # Hours of the day, in the buckets the response of the chlorine is kept by.
 BUCKETS = {
@@ -617,6 +619,9 @@ class CareManager:
                 float(self._options[CONF_FROST_TEMPERATURE]),
                 float(self._options[CONF_FROST_HYSTERESIS]),
             )
+            if coordinator.episodes.frost_expected(now):
+                # The forecast expects the frost: before the cold arrives.
+                self.frost.active = True
         if not self.frost.active:
             if self._frost_until is not None:
                 self._frost_until = None
@@ -768,7 +773,9 @@ class CareManager:
                 self._notify("filter", "filter_pressure_high")
         else:
             self._once("filter_pressure", None)
-        if not self.power_configured:
+        if not self.power_configured or coordinator.cleaning.active:
+            # With the vacuum on, or the valve on backwash, the power of the
+            # pump says nothing about the filter.
             return
         switch = hass.states.get(str(self._options.get(CONF_PUMP_SWITCH)))
         switched_on = switch is not None and switch.state == STATE_ON
@@ -2107,7 +2114,7 @@ class CareManager:
         hass = self._hass
         sentences: list[str] = []
         link = self._coordinator.link
-        if link.safety is not None:
+        if link.safety is not None and link.safety not in OWN_SAFETY_WORDS:
             sentences.append(text(hass, "explain_safety_stop"))
         if self.frost_active:
             sentences.append(text(hass, "explain_frost"))

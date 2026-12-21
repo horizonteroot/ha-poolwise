@@ -339,6 +339,26 @@ const kitProbe = (log) => `(function () {
     });
 })()`;
 
+// Reads the weather line, the cleaning mode and the buttons of the tasks,
+// and presses the first button of the first task.
+const WEATHER_PROBE = `(function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
+  var labels = function (nodes) { return Array.prototype.map.call(nodes, text); };
+  var out = {};
+  out.plan = text(root.querySelector(".weather-plan"));
+  out.cleaning = text(root.querySelector(".cleaning .chip")) === null ? null
+    : text(root.querySelector(".cleaning .chip")) + " " + text(root.querySelector(".cleaning .probe-text"));
+  out.cleaningButtons = labels(root.querySelectorAll(".cleaning .task-button"));
+  var buttons = root.querySelectorAll(".care-row:not(.cleaning):not(.weather-plan) .task-button");
+  out.buttons = labels(buttons);
+  window.poolwiseServiceCalls.length = 0;
+  if (buttons.length) buttons[0].click();
+  out.calls = window.poolwiseServiceCalls.map(function (call) { return call.domain + "." + call.service + " " + call.data.entity_id; });
+  return JSON.stringify(out);
+})()`;
+
 async function probe(query, expression) {
   const extra = bundle ? `&bundle=${encodeURIComponent(bundle)}` : "";
   const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}${extra}`;
@@ -754,6 +774,15 @@ async function main() {
 
   kit = await probe("view=status&kit=none", kitProbe(true));
   check("an older integration has no photo button", kit.buttons === 0, kit);
+
+  console.log("Weather episodes and the cleaning mode");
+  let weather = await probe("view=status&weather=mud", WEATHER_PROBE);
+  check("the change of plan and why", /Weather\s*Plan adjusted: mud rain tomorrow/.test(weather.plan), weather.plan);
+  check("the vacuum task starts the cleaning mode", weather.buttons.join() === "Start cleaning mode,Vacuum to waste,Floor is clean" && weather.cleaning === null, weather.buttons);
+  check("its button presses the button of the integration", weather.calls.join() === "button.press button.poolwise_cleaning_start", weather.calls);
+  weather = await probe("view=status&weather=cleaning&lang=es", WEATHER_PROBE);
+  check("the step of the cleaning with its buttons, in Spanish", /Modo limpieza\s*Pasa el limpiafondos.*paso 2 de 3/s.test(weather.cleaning) && weather.cleaningButtons.join() === "Más tiempo,Parar,El fondo está limpio", [weather.cleaning, weather.cleaningButtons]);
+  check("no second cleaning can be started meanwhile", weather.buttons.join() === "El fondo está limpio", weather.buttons);
 
   console.log("Failure while drawing");
   summary = await load("view=status&fail=1");

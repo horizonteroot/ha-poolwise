@@ -2,7 +2,8 @@
 
 Calibrations, the end of life of each probe, the next cleaning of the
 filter, bottles and tablets that run out, the checks against a reference
-already planned and the days a new probe is validated. All of them are
+already planned, the days a new probe is validated and the weather
+episodes expected (heavy rain, a storm, mud rain, wind, heat, a frost). All of them are
 worked out from what PoolWise knows now, so they move when it learns more.
 """
 
@@ -152,6 +153,7 @@ def maintenance_events(coordinator: PoolWiseCoordinator) -> list[CalendarEvent]:
                 text(hass, "event_tablets_why"),
             )
         )
+    events.extend(coordinator.episodes.calendar(now))
     events.sort(key=lambda event: (event[0], event[1]))
     return [
         CalendarEvent(

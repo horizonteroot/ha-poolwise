@@ -72,6 +72,9 @@ const hoursMode = params.get("hours") || "auto";
 // well, and agrees) | disagree (it does not agree) | retake (a reflection on
 // the photo) | none (an integration older than the photo of the kit).
 const kit = params.get("kit") || "on";
+// weather: none (default) | mud (mud rain tomorrow: the plan is adjusted and
+// the vacuum is asked for) | cleaning (the cleaning mode, vacuuming).
+const weather = params.get("weather") || "none";
 // ratio: on (default) | none (an integration without the response sensors).
 const ratio = params.get("ratio") || "on";
 
@@ -111,7 +114,8 @@ const KEYS = {
     "orp_calibration_due", "ph_probe_life", "orp_probe_life",
     "model_confidence", "smart_hours", "acid_suggested_dose", "irradiance",
     "irradiation_today", "forecast_24h",
-    ...(kit === "on" || kit === "none" ? [] : ["open_tasks"]),
+    ...((kit === "on" || kit === "none") && weather === "none" ? [] : ["open_tasks"]),
+    ...(weather === "none" ? [] : ["weather_risk", "cleaning_assistant"]),
     ...(suggest === "absent" ? [] : ["chlorine_suggested_dose"]),
     ...(ratio === "none" ? [] : ["acid_response", "chlorine_response"]),
     ...(sky === "none" || sky === "legacy" ? [] : ["air_temperature", "uv_index"]),
@@ -135,8 +139,17 @@ const KEYS = {
           "orp_probe_decalibrated", "frost_protection",
         ]),
   ],
-  todo: kit === "on" || kit === "none" ? [] : ["tasks"],
-  button: ["boost", "cancel_boost", ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose_suggested`)],
+  todo: (kit === "on" || kit === "none") && weather === "none" ? [] : ["tasks"],
+  button: [
+    "boost", "cancel_boost",
+    ...(weather === "none"
+      ? []
+      : [
+          "cleaning_start", "cleaning_start_waste", "backwash_start",
+          "cleaning_next", "cleaning_stop", "cleaning_floor_clean",
+        ]),
+    ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose_suggested`),
+  ],
   number: ["boost_duration"],
 };
 const entities = {};
@@ -377,6 +390,47 @@ STATES.open_tasks = [
     ],
   },
 ];
+if (weather !== "none") {
+  STATES.open_tasks = [
+    "1",
+    {
+      tasks: [
+        {
+          uid: "vacuum",
+          kind: "vacuum",
+          title: spanish ? "Pasa el limpiafondos" : "Vacuum the pool",
+          description: spanish
+            ? "La lluvia de barro ha dejado suciedad en el fondo."
+            : "The mud rain left dirt on the floor.",
+          reason: "mud_rain",
+          since: at(9),
+        },
+      ],
+    },
+  ];
+  STATES.weather_risk = [
+    "medium",
+    {
+      summary: spanish ? "Plan ajustado: lluvia de barro mañana" : "Plan adjusted: mud rain tomorrow",
+      episodes: [],
+    },
+  ];
+  STATES.cleaning_assistant =
+    weather === "cleaning"
+      ? [
+          "vacuuming",
+          {
+            mode: "vacuum",
+            step: 2,
+            steps: 3,
+            waiting: false,
+            instructions: spanish
+              ? "Pasa el limpiafondos: la bomba se mantiene en marcha hasta las 16:40, sin dosificar."
+              : "Vacuum the floor: the pump is kept running until 16:40, with no dosing.",
+          },
+        ]
+      : ["idle", { mode: null, instructions: null }];
+}
 STATES.tasks = ["1", {}];
 if (careIssues) {
   STATES.chlorine_status = ["scale_unconfirmed", { mode: "automatic", proposed_dose: 0 }];

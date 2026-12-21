@@ -43,6 +43,7 @@ from custom_components.poolwise.const import (
     CONF_POOL_WIDTH,
     CONF_PUMP_SWITCH,
     CONF_WATER_TEMPERATURE_SENSOR,
+    CONF_WEATHER_DUST,
     CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     DEFAULT_PARAMETERS,
@@ -120,6 +121,12 @@ def filtration_mode_default(
     if request.node.get_closest_marker("automatic_default"):
         return
     monkeypatch.setitem(DEFAULT_SETTINGS, SETTING_FILTRATION_MODE, "automatic_shadow")
+
+
+@pytest.fixture(autouse=True)
+def no_dust_forecast(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The dust forecast is off unless a test asks for it: no network."""
+    monkeypatch.setitem(DEFAULT_PARAMETERS, CONF_WEATHER_DUST, False)
 
 
 @pytest.fixture(autouse=True)

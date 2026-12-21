@@ -77,10 +77,17 @@ START_MANUAL_DOSE = "manual_dose"  # a manual dose asked with the pump stopped
 START_RESUMED = "resumed_after_restart"  # it was running when stopped
 START_FROST = "frost"  # the frost protection
 START_SHOCK = "shock"  # a shock chlorination
+START_CLEANING = "cleaning"  # the pool vacuum or a backwash of the filter
 END_REQUEST = "request_ended"  # SolarSplit ended the run it had accepted
 END_FROST = "frost_over"
+END_CLEANING = "cleaning_over"
 # Reason of the run request each kind of boost sends to SolarSplit.
-RUN_REASONS = {START_MANUAL_DOSE: "dose", START_FROST: "frost", START_SHOCK: "shock"}
+RUN_REASONS = {
+    START_MANUAL_DOSE: "dose",
+    START_FROST: "frost",
+    START_SHOCK: "shock",
+    START_CLEANING: "cleaning",
+}
 RUN_ID = "boost"
 LINK_GRACE = timedelta(minutes=2)  # a session may come back (a reload)
 END_TIME = "ended"  # its time was up

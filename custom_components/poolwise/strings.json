@@ -186,7 +186,8 @@
       "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
       "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
       "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
-      "kit_scale": "Write two or more values that go up, separated by spaces."
+      "kit_scale": "Write two or more values that go up, separated by spaces.",
+      "aemet_zone": "The warning zone is six digits, for example 722802."
     }
   },
   "options": {
@@ -210,7 +211,9 @@
           "bottles": "Products and bottles",
           "coordination": "Energy coordination (SolarSplit)",
           "care": "Good practice",
+          "weather": "Weather episodes",
           "filter": "Filter and pump power",
+          "cleaning": "Cleaning mode",
           "manual_products": "Chlorine added by hand",
           "verify_probe": "Check a probe in a standard solution"
         }
@@ -748,6 +751,44 @@
           "chlorine_scale_tare": "Weight of the empty bottle. With it, what is left in the bottle comes from the scale."
         }
       },
+      "weather": {
+        "title": "Weather episodes",
+        "description": "PoolWise looks ahead for heavy rain, thunderstorms, mud rain, strong wind, heat and frost, and adjusts the plan before, during and after each one. It reads the forecast of the weather entity (set it under Environment), official warnings from the entities given here and, if you give a key, from AEMET OpenData, and the Saharan dust forecast from Open-Meteo (CAMS), which needs no key. Every source is optional: one that fails is left out and shown in the diagnostics. What only you can do (cleaning the filter, emptying the baskets, vacuuming) arrives as a task.",
+        "data": {
+          "weather_alert_entities": "Official warning entities",
+          "aemet_api_key": "AEMET OpenData key",
+          "aemet_zone": "AEMET warning zone",
+          "weather_dust": "Saharan dust forecast",
+          "weather_lead_hours": "Prepare this long before",
+          "weather_rain_hour": "Heavy rain: per hour",
+          "weather_rain_day": "Heavy rain: per day",
+          "weather_dust_threshold": "Mud rain: dust",
+          "weather_mud_hours": "Mud rain: hours between dust and rain",
+          "weather_gust": "Strong wind: gusts",
+          "weather_heat": "Heat: temperature",
+          "weather_uv": "Heat: UV index",
+          "weather_extra_hours": "Extra hours for an episode",
+          "weather_storm_stop": "Stop during a thunderstorm",
+          "pool_cover": "I have a cover"
+        },
+        "data_description": {
+          "weather_alert_entities": "Optional. One or more entities with official weather warnings, for example the binary sensor of the MeteoAlarm integration. PoolWise reads the kind, the level and the times of the warning from their attributes. Empty: no warnings from entities.",
+          "aemet_api_key": "Optional, for Spain. Your own free key from AEMET OpenData: with it PoolWise reads the official warnings every 30 minutes. Empty: AEMET is not asked.",
+          "aemet_zone": "The six digits of your warning zone in AEMET's warnings (for example 722802). Only the warnings of that zone count. Empty: every warning of the country counts, which is rarely what you want.",
+          "weather_dust": "Reads the dust and the aerosol optical depth forecast from Open-Meteo Air Quality (CAMS) for the location of Home Assistant, rounded to about 1 km, every 3 hours at most and with no key. It needs a weather entity, because mud rain is dust together with rain. On by default.",
+          "weather_lead_hours": "Hours before an episode at which PoolWise starts to prepare: chlorine towards the top of its range, the task of cleaning the filter, the notice. Default: 24 h.",
+          "weather_rain_hour": "Forecast rain in one hour from which it counts as heavy rain. Default: 8 mm/h.",
+          "weather_rain_day": "Forecast rain in a day from which it counts as heavy rain. Default: 20 mm.",
+          "weather_dust_threshold": "Dust in the air from which rain counts as mud rain. Default: 100 µg/m³.",
+          "weather_mud_hours": "Rain this close to the dust still brings it down as mud. Dust with no rain near it is not mud rain. Default: 6 h.",
+          "weather_gust": "Forecast gusts from which it counts as strong wind. Default: 60 km/h.",
+          "weather_heat": "Forecast air temperature from which it counts as a heat episode. Default: 35 °C.",
+          "weather_uv": "Forecast UV index from which it counts as a heat episode too. Default: 11.",
+          "weather_extra_hours": "Filtration hours added for a medium episode: half for a low one, one and a half times for a high one, and corrected with what earlier episodes of the same kind needed. They are added to the hours of the day, so they follow your energy policy. Default: 1 h.",
+          "weather_storm_stop": "Stops the pump and the dosing while a thunderstorm is overhead and resumes when it is over. It never replaces a stop set for another reason. On by default.",
+          "pool_cover": "With a cover, PoolWise asks you to put it on before heavy rain, mud rain or strong wind. Off by default: you are never asked to cover the pool."
+        }
+      },
       "filter": {
         "title": "Filter and pump power",
         "description": "When to clean the filter, and how to tell a clogged filter or a pump that moves no water from the power it draws. All of it is optional.",
@@ -772,6 +813,20 @@
           "filter_no_flow_share": "With the pump on, a power below this share of the clean-filter power means it moves no water. Default 40 %.",
           "filter_no_flow_watts": "With the pump on, a power below this also means no flow, even before a baseline is learned. Default 50 W.",
           "filter_rise": "Sustained rise over the clean-filter power that suggests a mechanical problem. Default 12 %."
+        }
+      },
+      "cleaning": {
+        "title": "Cleaning mode",
+        "description": "The cleaning mode guides you step by step while you vacuum the pool or backwash the filter: it keeps the pump running while you vacuum, stops it before every move of the multiport valve and doses nothing meanwhile. Start it from the card, the buttons or the poolwise.start_cleaning action.",
+        "data": {
+          "cleaning_hold_hours": "Time to vacuum",
+          "backwash_seconds": "Backwash time",
+          "rinse_seconds": "Rinse time"
+        },
+        "data_description": {
+          "cleaning_hold_hours": "Hours the pump is kept running while you vacuum. Press Next for the same time again. Default: 3 h.",
+          "backwash_seconds": "Seconds the pump runs with the multiport valve on backwash. Default: 120 s.",
+          "rinse_seconds": "Seconds the pump runs with the multiport valve on rinse. Default: 30 s."
         }
       },
       "manual_products": {
@@ -841,7 +896,8 @@
       "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
       "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
       "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
-      "kit_scale": "Write two or more values that go up, separated by spaces."
+      "kit_scale": "Write two or more values that go up, separated by spaces.",
+      "aemet_zone": "The warning zone is six digits, for example 722802."
     },
     "progress": {
       "verify_wait": "Waiting for a stable reading in the {standard} solution…"
@@ -891,7 +947,8 @@
               "turnover": "One full turnover",
               "rain": "Heavy rain",
               "automatic": "Automatic: water, weather and quality",
-              "manual": "Hours forced by hand"
+              "manual": "Hours forced by hand",
+              "weather": "Weather episode"
             }
           },
           "temperature": {
@@ -935,7 +992,8 @@
               "turnover": "One full turnover",
               "rain": "Heavy rain",
               "automatic": "Automatic: water, weather and quality",
-              "manual": "Hours forced by hand"
+              "manual": "Hours forced by hand",
+              "weather": "Weather episode"
             }
           },
           "weather_factor": {
@@ -1076,7 +1134,8 @@
               "turnover": "One full turnover",
               "rain": "Heavy rain",
               "automatic": "Automatic: water, weather and quality",
-              "manual": "Hours forced by hand"
+              "manual": "Hours forced by hand",
+              "weather": "Weather episode"
             }
           }
         }
@@ -1095,7 +1154,8 @@
           "turnover": "One full turnover",
           "rain": "Heavy rain",
           "automatic": "Automatic: water, weather and quality",
-          "manual": "Hours forced by hand"
+          "manual": "Hours forced by hand",
+          "weather": "Weather episode"
         }
       },
       "explanation": {
@@ -1344,7 +1404,9 @@
           "waiting_evening": "Waiting for dusk",
           "scale_unconfirmed": "Dose not confirmed by the scale",
           "safety_stop": "Pump stopped for safety",
-          "awaiting_check": "Waiting for a check of the probe"
+          "awaiting_check": "Waiting for a check of the probe",
+          "rain_pause": "Paused while it rains",
+          "cleaning": "Paused for the cleaning"
         },
         "state_attributes": {
           "mode": {
@@ -1447,7 +1509,9 @@
           "waiting_evening": "Waiting for dusk",
           "scale_unconfirmed": "Dose not confirmed by the scale",
           "safety_stop": "Pump stopped for safety",
-          "awaiting_check": "Waiting for a check of the probe"
+          "awaiting_check": "Waiting for a check of the probe",
+          "rain_pause": "Paused while it rains",
+          "cleaning": "Paused for the cleaning"
         },
         "state_attributes": {
           "mode": {
@@ -3210,6 +3274,99 @@
             "name": "Started at"
           }
         }
+      },
+      "weather_risk": {
+        "name": "Weather risk",
+        "state": {
+          "none": "None",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        },
+        "state_attributes": {
+          "summary": {
+            "name": "Change of plan"
+          },
+          "episodes": {
+            "name": "Episodes"
+          },
+          "alerts": {
+            "name": "Official warnings"
+          },
+          "adjustments": {
+            "name": "Adjustments"
+          },
+          "sources": {
+            "name": "Sources"
+          }
+        }
+      },
+      "cleaning_assistant": {
+        "name": "Cleaning mode",
+        "state": {
+          "idle": "Idle",
+          "valves": "Set the valves for the vacuum",
+          "to_waste": "Put the valve on waste",
+          "vacuuming": "Vacuuming",
+          "restore": "Put the valves back",
+          "from_waste": "Put the valve back on filter",
+          "to_backwash": "Put the valve on backwash",
+          "backwashing": "Backwashing",
+          "to_rinse": "Put the valve on rinse",
+          "rinsing": "Rinsing",
+          "to_filter": "Put the valve back on filter",
+          "done": "Done",
+          "cancelled": "Cancelled"
+        },
+        "state_attributes": {
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "vacuum": "Vacuum through the filter",
+              "vacuum_to_waste": "Vacuum to waste",
+              "backwash": "Backwash and rinse the filter"
+            }
+          },
+          "step": {
+            "name": "Step"
+          },
+          "steps": {
+            "name": "Steps"
+          },
+          "instructions": {
+            "name": "What to do now"
+          },
+          "waiting": {
+            "name": "Waiting for you"
+          },
+          "pump_held_stopped": {
+            "name": "Pump held stopped"
+          },
+          "ends_at": {
+            "name": "Ends at"
+          },
+          "started_at": {
+            "name": "Started at"
+          },
+          "power_drop": {
+            "name": "Pump power dropped"
+          },
+          "problem": {
+            "name": "Problem"
+          },
+          "vacuum_wanted": {
+            "name": "Vacuum pending"
+          },
+          "vacuum_asked_again_at": {
+            "name": "Asked again at"
+          },
+          "backwash_due": {
+            "name": "Backwash due"
+          },
+          "last": {
+            "name": "Last cleaning"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -3440,6 +3597,27 @@
       },
       "calibration_cancel": {
         "name": "Calibration: cancel"
+      },
+      "cleaning_start": {
+        "name": "Start the cleaning mode"
+      },
+      "cleaning_start_waste": {
+        "name": "Start vacuuming to waste"
+      },
+      "backwash_start": {
+        "name": "Start a guided backwash"
+      },
+      "cleaning_next": {
+        "name": "Cleaning: next step"
+      },
+      "cleaning_stop": {
+        "name": "Stop the cleaning"
+      },
+      "cleaning_floor_clean": {
+        "name": "The floor is clean"
+      },
+      "mud_rain_happened": {
+        "name": "It rained mud"
       }
     },
     "number": {
@@ -3736,6 +3914,13 @@
       "options": {
         "kit": "Test kit, read by eye",
         "photo": "Photo of the test kit"
+      }
+    },
+    "cleaning_mode": {
+      "options": {
+        "vacuum": "Vacuum through the filter",
+        "vacuum_to_waste": "Vacuum to waste",
+        "backwash": "Backwash and rinse the filter"
       }
     }
   },
@@ -4157,6 +4342,58 @@
           "description": "Centre of each tube and of each strip, as fractions of the width and the height of the photo: under ph and under free_chlorine, a tube [x, y] and a list of strips [[x, y], ...] from the lowest value to the highest. Empty: the ones marked the last time from the card."
         }
       }
+    },
+    "start_cleaning": {
+      "name": "Start the cleaning mode",
+      "description": "Starts a guided cleaning: vacuuming through the filter, vacuuming to waste, or a backwash and rinse of the filter. Nothing is dosed until it ends, and the pump is stopped before every move of the multiport valve. While the floor is being vacuumed, calling it again gives the time again.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "What to clean. Default: vacuum through the filter."
+        }
+      }
+    },
+    "cleaning_next": {
+      "name": "Cleaning: next step",
+      "description": "Says that the step the cleaning mode is waiting for is done. While vacuuming, it gives the time to vacuum again.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        }
+      }
+    },
+    "stop_cleaning": {
+      "name": "Stop the cleaning mode",
+      "description": "Ends the cleaning from wherever it is. If the valves were moved, it goes to the step that puts them back, with the pump stopped when the multiport valve is involved, and ends when you confirm it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "floor_clean": {
+          "name": "The floor is clean",
+          "description": "Says the floor is clean, so that vacuuming is not asked again the next day. Default: no."
+        }
+      }
+    },
+    "report_mud_rain": {
+      "name": "Report mud rain",
+      "description": "Confirms or discards a mud rain that PoolWise could not confirm by itself, or reports one it did not see coming. If it happened, the recovery and the task of vacuuming follow.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "happened": {
+          "name": "It happened",
+          "description": "Whether it rained mud. Default: yes."
+        }
+      }
     }
   },
   "exceptions": {
@@ -4297,6 +4534,24 @@
     },
     "kit_photo_path_not_allowed": {
       "message": "Home Assistant is not allowed to read {source}: add its folder to allowlist_external_dirs or use the media folder."
+    },
+    "cleaning_running": {
+      "message": "A cleaning is already under way: finish or stop it first."
+    },
+    "cleaning_mode": {
+      "message": "That cleaning mode does not exist: use vacuum, vacuum_to_waste or backwash."
+    },
+    "cleaning_safety_stop": {
+      "message": "The pump is stopped for another reason (a safety stop, a storm or a calibration): the cleaning cannot start until it is over."
+    },
+    "cleaning_not_waiting": {
+      "message": "The cleaning is not waiting for you now."
+    },
+    "cleaning_not_running": {
+      "message": "There is no cleaning under way."
+    },
+    "dose_cleaning": {
+      "message": "Nothing is dosed during the cleaning mode."
     }
   },
   "issues": {
@@ -4355,7 +4610,8 @@
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
-          "kit_scale": "Write two or more values that go up, separated by spaces."
+          "kit_scale": "Write two or more values that go up, separated by spaces.",
+          "aemet_zone": "The warning zone is six digits, for example 722802."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -4387,7 +4643,8 @@
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
-          "kit_scale": "Write two or more values that go up, separated by spaces."
+          "kit_scale": "Write two or more values that go up, separated by spaces.",
+          "aemet_zone": "The warning zone is six digits, for example 722802."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -4419,7 +4676,8 @@
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
-          "kit_scale": "Write two or more values that go up, separated by spaces."
+          "kit_scale": "Write two or more values that go up, separated by spaces.",
+          "aemet_zone": "The warning zone is six digits, for example 722802."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -4451,7 +4709,8 @@
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
-          "kit_scale": "Write two or more values that go up, separated by spaces."
+          "kit_scale": "Write two or more values that go up, separated by spaces.",
+          "aemet_zone": "The warning zone is six digits, for example 722802."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."

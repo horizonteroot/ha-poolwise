@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .boost import END_BUTTON, START_BUTTON
 from .calibration import MODE_CHECK
+from .cleaning import MODE_BACKWASH, MODE_VACUUM, MODE_WASTE
 from .const import (
     PROBE_ORP,
     PROBE_PH,
@@ -158,6 +159,34 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
     PoolWiseButtonDescription(
         key="calibration_cancel",
         press_fn=lambda c: c.calibration.async_cancel(),
+    ),
+    PoolWiseButtonDescription(
+        key="cleaning_start",
+        press_fn=lambda c: c.cleaning.async_start(MODE_VACUUM),
+    ),
+    PoolWiseButtonDescription(
+        key="cleaning_start_waste",
+        press_fn=lambda c: c.cleaning.async_start(MODE_WASTE),
+    ),
+    PoolWiseButtonDescription(
+        key="backwash_start",
+        press_fn=lambda c: c.cleaning.async_start(MODE_BACKWASH),
+    ),
+    PoolWiseButtonDescription(
+        key="cleaning_next",
+        press_fn=lambda c: c.cleaning.async_next(),
+    ),
+    PoolWiseButtonDescription(
+        key="cleaning_stop",
+        press_fn=lambda c: c.cleaning.async_stop(),
+    ),
+    PoolWiseButtonDescription(
+        key="cleaning_floor_clean",
+        press_fn=lambda c: c.cleaning.async_floor_clean(),
+    ),
+    PoolWiseButtonDescription(
+        key="mud_rain_happened",
+        press_fn=lambda c: c.episodes.async_report_mud(True),
     ),
     PoolWiseButtonDescription(
         key="shock",

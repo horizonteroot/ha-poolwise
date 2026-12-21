@@ -42,6 +42,18 @@ const MIXING_STATES = new Set(["mixing", "pump_off", "waiting_flow"]);
 const LAST_DOSE_SHOWN = 30 * MINUTE;
 /** A dashboard that is still loading drops frames: the water is not judged before this. */
 const SETTLE_MS = 3000;
+/** The buttons that start the guided cleaning each kind of task asks for. */
+const TASK_STARTS: Record<string, TextKey[]> = {
+  vacuum: ["cleaning_start", "cleaning_start_waste"],
+  backwash: ["backwash_start"],
+  clean_filter: ["backwash_start"],
+  prepare_filter: ["backwash_start"],
+};
+/** What "done" means for the tasks where it says more than done. */
+const TASK_DONE_LABELS: Record<string, TextKey> = {
+  vacuum: "cleaning_floor_clean",
+  confirm_mud: "mud_yes",
+};
 const PRODUCTS: Product[] = ["acid", "chlorine"];
 /** Fixed pools of particles: never created or destroyed while dosing. */
 const BUBBLES = [0, 1, 2, 3, 4, 5, 6];
@@ -1514,10 +1526,22 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     )
       ? this.entity("open_tasks")!.attributes.tasks
       : [];
-    if (!running && !tasks.length) return nothing;
+    const weather = this.entity("weather_risk");
+    const plan = typeof weather?.attributes.summary === "string" ? weather.attributes.summary : "";
+    const cleaning = this._cleaning();
+    if (!running && !tasks.length && !plan && !cleaning) return nothing;
     const list = this.eid("tasks");
     const reading = assistant?.attributes.reading;
     return html`<div class="panel probes tasks">
+      ${plan
+        ? html`<div class="probe care-row weather-plan">
+            <span class="chip ${weather!.state === "high" ? "warn" : "accent"}">
+              <span class="dot"></span>${t(lang, "weather_title")}
+            </span>
+            <span class="probe-text">${plan}</span>
+          </div>`
+        : nothing}
+      ${cleaning ? this._renderCleaning(cleaning) : nothing}
       ${running
         ? html`<div class="probe care-row">
             <span class="chip accent"><span class="dot"></span>${t(lang, "calib_title")}</span>
@@ -1546,12 +1570,22 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
                 <span class="chip warn"><span class="dot"></span>${task.title}</span>
                 <span class="probe-text">
                   <span class="task-description">${task.description}</span>
-                  ${list || this._kitTask(task)
+                  ${list || this._kitTask(task) || this._taskStarts(task, cleaning).length
                     ? html`<span class="task-actions">
                         ${this._kitTask(task) ? this._renderKitButton() : nothing}
+                        ${this._taskStarts(task, cleaning).map(
+                          (key) => html`<button class="task-button" @click=${() => this._press(key)}>
+                            ${t(lang, key)}
+                          </button>`,
+                        )}
                         ${list
                           ? html`<button class="task-button" @click=${() => this._taskDone(list, task.uid)}>
-                              ${t(lang, "task_done")}
+                              ${t(lang, TASK_DONE_LABELS[task.kind] ?? "task_done")}
+                            </button>`
+                          : nothing}
+                        ${task.kind === "confirm_mud"
+                          ? html`<button class="task-button" @click=${() => this._mudRain(false)}>
+                              ${t(lang, "mud_no")}
                             </button>`
                           : nothing}
                       </span>`
@@ -1561,6 +1595,64 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             )}`
         : nothing}
     </div>`;
+  }
+
+  /** The cleaning mode while a cleaning is under way. */
+  private _cleaning(): HassEntity | undefined {
+    const assistant = this.entity("cleaning_assistant");
+    return assistant && !["idle", "done", "cancelled"].includes(assistant.state) ? assistant : undefined;
+  }
+
+  /** The step of the cleaning mode, with what to do and its buttons. */
+  private _renderCleaning(assistant: HassEntity): TemplateResult {
+    const lang = this._lang;
+    const attributes = assistant.attributes;
+    const vacuuming = assistant.state === "vacuuming";
+    const vacuum = attributes.mode === "vacuum" || attributes.mode === "vacuum_to_waste";
+    return html`<div class="probe care-row cleaning">
+      <span class="chip accent"><span class="dot"></span>${t(lang, "cleaning_title")}</span>
+      <span class="probe-text">
+        <span class="task-description">${attributes.instructions ?? ""}</span>
+        ${attributes.step && attributes.steps
+          ? html`<span class="muted">
+              ${t(lang, "cleaning_step", { step: attributes.step, steps: attributes.steps })}
+            </span>`
+          : nothing}
+        <span class="task-actions">
+          ${attributes.waiting || vacuuming
+            ? html`<button class="task-button" @click=${() => this._press("cleaning_next")}>
+                ${t(lang, vacuuming ? "cleaning_more_time" : "cleaning_next")}
+              </button>`
+            : nothing}
+          <button class="task-button" @click=${() => this._press("cleaning_stop")}>
+            ${t(lang, "cleaning_stop")}
+          </button>
+          ${vacuum
+            ? html`<button class="task-button" @click=${() => this._press("cleaning_floor_clean")}>
+                ${t(lang, "cleaning_floor_clean")}
+              </button>`
+            : nothing}
+        </span>
+      </span>
+    </div>`;
+  }
+
+  /** The buttons that start the guided cleaning a task asks for. */
+  private _taskStarts(task: Record<string, any>, cleaning: HassEntity | undefined): TextKey[] {
+    if (cleaning) return [];
+    const keys = TASK_STARTS[task.kind] ?? [];
+    return keys.filter((key) => this.eid(key));
+  }
+
+  /** Tell PoolWise whether it rained mud. */
+  private _mudRain(happened: boolean): void {
+    if (!this.hass || !this._pool) return;
+    Promise.resolve(
+      this.hass.callService("poolwise", "report_mud_rain", {
+        config_entry_id: this._pool.entry_id,
+        happened,
+      }),
+    ).catch(() => undefined);
   }
 
   /** Whether a task is done by measuring with the kit: its photo will do. */

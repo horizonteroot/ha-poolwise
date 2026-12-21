@@ -6,11 +6,17 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_NOTIFY_SERVICE, PRODUCTS
+from .const import (
+    CONF_AEMET_API_KEY,
+    CONF_AEMET_ZONE,
+    CONF_NOTIFY_SERVICE,
+    PRODUCTS,
+)
 from .coordinator import PoolWiseConfigEntry
 
 # The notify action can carry the name of a person's phone.
-REDACTED_KEYS = {CONF_NOTIFY_SERVICE}
+# The warning zone tells where the pool is.
+REDACTED_KEYS = {CONF_NOTIFY_SERVICE, CONF_AEMET_API_KEY, CONF_AEMET_ZONE}
 REDACTED = "**REDACTED**"
 
 
@@ -98,5 +104,11 @@ async def async_get_config_entry_diagnostics(
         },
         "tasks": coordinator.tasks.as_dict(),
         "calibration_assistant": coordinator.calibration.attributes(),
+        "weather_episodes": coordinator.episodes.diagnostics(),
+        "cleaning": {
+            **coordinator.cleaning.attributes(),
+            "state": coordinator.cleaning.state,
+            "history": list(coordinator.cleaning.history),
+        },
         "explanation": coordinator.explanation,
     }

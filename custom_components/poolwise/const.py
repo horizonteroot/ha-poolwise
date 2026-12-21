@@ -353,6 +353,26 @@ CONF_KIT_PH_SCALE = "kit_ph_scale"  # None: the one of the profile
 CONF_KIT_PHOTO_AI_TASK = "kit_photo_ai_task"  # ai_task entity; None: not used
 CONF_KIT_PHOTO_KEEP_MINUTES = "kit_photo_keep_minutes"  # 0: deleted when done
 CONF_KIT_PHOTO_AUTO_LOG = "kit_photo_auto_log"
+# Weather episodes: sources, thresholds and the plan around them
+CONF_WEATHER_ALERT_ENTITIES = "weather_alert_entities"  # warning entities
+CONF_AEMET_API_KEY = "aemet_api_key"  # AEMET OpenData; None: not used
+CONF_AEMET_ZONE = "aemet_zone"  # code of the warning zone (six digits)
+CONF_WEATHER_DUST = "weather_dust"  # dust forecast of Open-Meteo (CAMS)
+CONF_WEATHER_RAIN_HOUR = "weather_rain_hour"  # mm/h
+CONF_WEATHER_RAIN_DAY = "weather_rain_day"  # mm in a day
+CONF_WEATHER_DUST_THRESHOLD = "weather_dust_threshold"  # µg/m³
+CONF_WEATHER_MUD_HOURS = "weather_mud_hours"  # h between the dust and the rain
+CONF_WEATHER_GUST = "weather_gust"  # km/h
+CONF_WEATHER_HEAT = "weather_heat"  # °C of air
+CONF_WEATHER_UV = "weather_uv"
+CONF_WEATHER_LEAD_HOURS = "weather_lead_hours"  # h before, when the plan starts
+CONF_WEATHER_EXTRA_HOURS = "weather_extra_hours"  # h of a usual episode
+CONF_WEATHER_STORM_STOP = "weather_storm_stop"
+CONF_POOL_COVER = "pool_cover"  # the pool has a cover to put on
+# Cleaning mode: the pool vacuum and the backwash of the filter
+CONF_CLEANING_HOLD_HOURS = "cleaning_hold_hours"
+CONF_BACKWASH_SECONDS = "backwash_seconds"
+CONF_RINSE_SECONDS = "rinse_seconds"
 CONF_PH_INCREASER_TYPE = "ph_increaser_type"
 CONF_PH_INCREASER_DOSE = "ph_increaser_dose"  # g per 10 m3 for +0.2
 CONF_PROBE_REMINDER_HOURS = "probe_reminder_hours"
@@ -619,6 +639,24 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_KIT_PHOTO_AI_TASK: None,
     CONF_KIT_PHOTO_KEEP_MINUTES: 0.0,
     CONF_KIT_PHOTO_AUTO_LOG: False,
+    CONF_WEATHER_ALERT_ENTITIES: None,
+    CONF_AEMET_API_KEY: None,
+    CONF_AEMET_ZONE: None,
+    CONF_WEATHER_DUST: True,
+    CONF_WEATHER_RAIN_HOUR: 8.0,
+    CONF_WEATHER_RAIN_DAY: 20.0,
+    CONF_WEATHER_DUST_THRESHOLD: 100.0,
+    CONF_WEATHER_MUD_HOURS: 6.0,
+    CONF_WEATHER_GUST: 60.0,
+    CONF_WEATHER_HEAT: 35.0,
+    CONF_WEATHER_UV: 11.0,
+    CONF_WEATHER_LEAD_HOURS: 24.0,
+    CONF_WEATHER_EXTRA_HOURS: 1.0,
+    CONF_WEATHER_STORM_STOP: True,
+    CONF_POOL_COVER: False,
+    CONF_CLEANING_HOLD_HOURS: 3.0,
+    CONF_BACKWASH_SECONDS: 120.0,
+    CONF_RINSE_SECONDS: 30.0,
     CONF_PH_INCREASER_TYPE: "sodium_carbonate",
     CONF_PH_INCREASER_DOSE: None,
     CONF_PROBE_REMINDER_HOURS: 24.0,
@@ -765,6 +803,12 @@ ATTR_SOURCE = "source"
 ATTR_MEDIA = "media"
 ATTR_POSITIONS = "positions"
 SERVICE_ANALYZE_KIT_PHOTO = "analyze_kit_photo"
+SERVICE_START_CLEANING = "start_cleaning"
+SERVICE_STOP_CLEANING = "stop_cleaning"
+SERVICE_CLEANING_NEXT = "cleaning_next"
+SERVICE_REPORT_MUD_RAIN = "report_mud_rain"
+ATTR_FLOOR_CLEAN = "floor_clean"
+ATTR_HAPPENED = "happened"
 ATTR_DURATION = "duration"
 ATTR_PRODUCT = "product"
 ATTR_CONSUMED = "consumed"

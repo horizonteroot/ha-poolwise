@@ -30,6 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from .calibration import STATES as CALIBRATION_STATES
 from .care import BUCKETS, SHOCK_STATES
+from .cleaning import STATES as CLEANING_STATES
 from .const import (
     FILTRATION_STATUSES,
     PARTS_PER_MILLION,
@@ -53,6 +54,7 @@ from .environment import AIR, IRRADIANCE, SOURCE_NONE, SOURCES, UV
 from .messages import text
 from .model.calibration import HEALTH_UNKNOWN, HEALTHS
 from .model.chemistry import STATUSES as CHEMISTRY_STATUSES
+from .model.episodes import LEVELS as RISK_LEVELS
 from .model.filter_power import FILTER_STATES
 from .model.filtration import FILTRATION_REASONS, REASON_SMART
 from .model.manual_products import (
@@ -960,6 +962,20 @@ TASK_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda c: len(c.tasks.open_items()),
         attributes_fn=lambda c: c.tasks.attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="weather_risk",
+        device_class=SensorDeviceClass.ENUM,
+        options=RISK_LEVELS,
+        value_fn=lambda c: c.episodes.level(dt_util.utcnow()),
+        attributes_fn=lambda c: c.episodes.attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="cleaning_assistant",
+        device_class=SensorDeviceClass.ENUM,
+        options=CLEANING_STATES,
+        value_fn=lambda c: c.cleaning.state,
+        attributes_fn=lambda c: c.cleaning.attributes(),
     ),
     PoolWiseSensorDescription(
         key="calibration_assistant",

@@ -1615,10 +1615,12 @@ _TEXTS_0_8_5: tuple[tuple[str, str, str], ...] = (
     ("task_clean_filter", "Clean the filter", "Limpia el filtro"),
     (
         "task_clean_filter_how",
-        "Clean the basket of the pump (and backwash if your filter has it), "
-        "then press Filter cleaned.",
-        "Limpia el cestillo de la bomba (y haz un lavado si tu filtro lo tiene), "
-        "y pulsa Filtro limpiado.",
+        "Clean the basket of the pump and press Filter cleaned; if your filter "
+        "has a multiport valve, Start a guided backwash walks you through it "
+        "and logs it.",
+        "Limpia el cestillo de la bomba y pulsa Filtro limpiado; si tu filtro "
+        "tiene válvula selectora, Iniciar un lavado guiado te lleva paso a paso "
+        "y lo deja registrado.",
     ),
     (
         "task_new_bottle",
@@ -1709,12 +1711,371 @@ _TEXTS_0_8_5: tuple[tuple[str, str, str], ...] = (
         "Para entonces se habrán gastado las pastillas del flotador.",
     ),
 )
+_TEXTS_0_8_7: tuple[tuple[str, str, str], ...] = (
+    (
+        "task_ph_watch",
+        "The pH has gone up {rise} since the mud rain: Saharan dust raises the pH and the alkalinity.",
+        "El pH ha subido {rise} desde la lluvia de barro: el polvo sahariano sube el pH y la alcalinidad.",
+    ),
+    ("summary_reason_weather", "weather episode", "episodio meteorológico"),
+    ("episode_heavy_rain", "heavy rain", "lluvia fuerte"),
+    ("episode_storm", "thunderstorm", "tormenta"),
+    ("episode_mud_rain", "mud rain", "lluvia de barro"),
+    ("episode_wind", "strong wind", "viento fuerte"),
+    ("episode_heat", "heat", "calor"),
+    ("episode_frost", "frost", "helada"),
+    ("when_now", "now", "ahora"),
+    ("when_today", "today", "hoy"),
+    ("when_tomorrow", "tomorrow", "mañana"),
+    ("when_days", "in {days} days", "dentro de {days} días"),
+    ("figure_mm_day", "{value} mm in the day", "{value} mm en el día"),
+    ("figure_mm_hour", "up to {value} mm/h", "hasta {value} mm/h"),
+    ("figure_dust", "dust at {value} µg/m³", "polvo a {value} µg/m³"),
+    ("figure_gust", "gusts of {value} km/h", "rachas de {value} km/h"),
+    ("figure_temperature", "up to {value} °C", "hasta {value} °C"),
+    ("figure_temperature_min", "down to {value} °C", "mínima de {value} °C"),
+    ("figure_uv", "UV index {value}", "índice UV {value}"),
+    ("figure_probability", "{value} % likely", "probabilidad del {value} %"),
+    ("figure_alert_1", "yellow warning", "aviso amarillo"),
+    ("figure_alert_2", "orange warning", "aviso naranja"),
+    ("figure_alert_3", "red warning", "aviso rojo"),
+    ("episode_reason", "{episode} {when}: {figures}", "{episode} {when}: {figures}"),
+    ("episode_reason_plain", "{episode} {when}", "{episode} {when}"),
+    (
+        "episode_after",
+        "The pool is recovering from the {episode}",
+        "La piscina se recupera tras el episodio de {episode}",
+    ),
+    ("episode_title", "PoolWise: {episode} {when}", "PoolWise: {episode} {when}"),
+    (
+        "plan_chlorine_up",
+        "The chlorine is taken towards the top of its range beforehand.",
+        "El cloro se lleva antes hacia la parte alta de su rango.",
+    ),
+    (
+        "plan_hours_ahead",
+        "About {hours} h more of filtration, brought forward.",
+        "Unas {hours} h más de filtración, adelantadas.",
+    ),
+    (
+        "plan_no_dosing_rain",
+        "Nothing is dosed while it rains: the readings then are passing ones.",
+        "No se dosifica mientras llueve: las lecturas de ese rato son transitorias.",
+    ),
+    (
+        "plan_hours_after",
+        "About {hours} h more of filtration afterwards.",
+        "Unas {hours} h más de filtración después.",
+    ),
+    (
+        "plan_mud_vacuum",
+        "Afterwards the floor will need the vacuum: the cleaning mode guides you.",
+        "Después habrá que pasar el limpiafondos: el modo limpieza te guía.",
+    ),
+    (
+        "plan_mud_ph",
+        "Saharan dust raises pH and alkalinity: for three days a rise of the pH asks for a check with the kit.",
+        "El polvo sahariano sube el pH y la alcalinidad: durante tres días, una subida del pH pide una comprobación con el kit.",
+    ),
+    (
+        "plan_storm_stop",
+        "The pump and the dosing stop while the storm is overhead, and resume after it.",
+        "La bomba y la dosificación se paran mientras la tormenta está encima, y se reanudan después.",
+    ),
+    (
+        "plan_frost",
+        "Frost protection is armed from the forecast.",
+        "La protección antiheladas se activa ya con la previsión.",
+    ),
+    (
+        "plan_reading_after",
+        "pH and chlorine are reviewed once the water has mixed.",
+        "El pH y el cloro se revisan cuando el agua se ha mezclado.",
+    ),
+    (
+        "plan_adjusted",
+        "Plan adjusted: {episode} {when}",
+        "Plan ajustado: {episode} {when}",
+    ),
+    (
+        "plan_adjusted_after",
+        "Plan adjusted: recovering from the {episode}",
+        "Plan ajustado: recuperación tras el episodio de {episode}",
+    ),
+    (
+        "explain_storm_stop",
+        "The pump and the dosing are stopped while the thunderstorm lasts.",
+        "La bomba y la dosificación están paradas mientras dure la tormenta.",
+    ),
+    (
+        "explain_rain_pause",
+        "Nothing is dosed while it rains: the readings are passing ones.",
+        "No se dosifica mientras llueve: las lecturas son transitorias.",
+    ),
+    (
+        "explain_cleaning",
+        "Cleaning mode: nothing is dosed and the pump follows the steps of the cleaning.",
+        "Modo limpieza: no se dosifica y la bomba sigue los pasos de la limpieza.",
+    ),
+    (
+        "explain_reason_weather",
+        "More hours today because of the weather.",
+        "Más horas hoy por la meteorología.",
+    ),
+    (
+        "storm_stop_title",
+        "PoolWise: stopped for the thunderstorm",
+        "PoolWise: parada por tormenta",
+    ),
+    (
+        "storm_stop",
+        "There is a thunderstorm: the pump and the dosing are stopped until it passes.",
+        "Hay tormenta: la bomba y la dosificación quedan paradas hasta que pase.",
+    ),
+    (
+        "storm_over_title",
+        "PoolWise: the thunderstorm is over",
+        "PoolWise: la tormenta ha pasado",
+    ),
+    (
+        "storm_over",
+        "The thunderstorm is over: the pump and the dosing are back to their plan.",
+        "La tormenta ha pasado: la bomba y la dosificación vuelven a su plan.",
+    ),
+    ("risk_none", "no risk", "sin riesgo"),
+    ("risk_low", "low risk", "riesgo bajo"),
+    ("risk_medium", "medium risk", "riesgo medio"),
+    ("risk_high", "high risk", "riesgo alto"),
+    ("event_episode", "{episode} ({level})", "{episode} ({level})"),
+    (
+        "task_prepare_filter",
+        "Clean the filter: {episode} is coming",
+        "Limpia el filtro: se espera {episode}",
+    ),
+    (
+        "task_prepare_filter_how",
+        "The filter is close to needing a clean and it will have a lot to hold. Clean the pump basket and backwash it (Start a guided backwash walks you through it) before it arrives.",
+        "El filtro está cerca de necesitar limpieza y va a tener mucho que retener. Limpia el cestillo de la bomba y haz un lavado (Iniciar un lavado guiado te lleva paso a paso) antes de que llegue.",
+    ),
+    (
+        "task_cover_pool",
+        "Cover the pool: {episode} is coming",
+        "Cubre la piscina: se espera {episode}",
+    ),
+    (
+        "task_cover_pool_how",
+        "Put the cover on before it starts and take it off when it is over.",
+        "Pon la cubierta antes de que empiece y quítala cuando haya pasado.",
+    ),
+    (
+        "task_empty_baskets",
+        "Empty the skimmer baskets",
+        "Vacía los cestos de los skimmers",
+    ),
+    ("task_after_episode", "There has been {episode}.", "Ha habido {episode}."),
+    (
+        "task_empty_baskets_how",
+        "Empty the skimmer baskets and the pump basket, then mark this as done.",
+        "Vacía los cestos de los skimmers y el cestillo de la bomba, y márcalo como hecho.",
+    ),
+    (
+        "task_empty_baskets_power",
+        "The pump is drawing less power than usual, as when something blocks the water.",
+        "La bomba consume menos de lo normal, como cuando algo frena el agua.",
+    ),
+    ("task_confirm_mud", "Did it rain mud?", "¿Ha llovido barro?"),
+    (
+        "task_confirm_mud_how",
+        "Mud rain was forecast but no rain was measured. Mark it as done if the pool got dirty; dismiss it if it did not.",
+        "Se esperaba lluvia de barro pero no se ha medido lluvia. Márcalo como hecho si la piscina se ha ensuciado; descártalo si no.",
+    ),
+    (
+        "task_episode_check",
+        "Check the water with the kit",
+        "Comprueba el agua con el kit",
+    ),
+    (
+        "task_episode_check_heavy_rain",
+        "A lot of rain dilutes the chlorine and moves the pH.",
+        "Tanta lluvia diluye el cloro y mueve el pH.",
+    ),
+    (
+        "task_episode_check_mud_rain",
+        "Saharan dust raises the pH and the alkalinity.",
+        "El polvo sahariano sube el pH y la alcalinidad.",
+    ),
+    (
+        "task_episode_check_how",
+        "Measure pH, chlorine and alkalinity and write them down with Record a water test.",
+        "Mide pH, cloro y alcalinidad y anótalos con Registrar un análisis del agua.",
+    ),
+    ("task_vacuum", "Vacuum the pool", "Pasa el limpiafondos"),
+    (
+        "task_vacuum_why_mud_rain",
+        "The mud rain left dirt on the floor.",
+        "La lluvia de barro ha dejado suciedad en el fondo.",
+    ),
+    ("task_vacuum_why_request", "You asked to be reminded.", "Lo pediste."),
+    (
+        "task_vacuum_how",
+        "Start the cleaning mode: it guides you through the valves and keeps the pump running with no dosing. It is asked again the next day until you say the floor is clean.",
+        "Inicia el modo limpieza: te guía con las válvulas y mantiene la bomba en marcha sin dosificar. Se vuelve a pedir al día siguiente hasta que digas que el fondo está limpio.",
+    ),
+    ("task_backwash", "Backwash the filter", "Haz un lavado del filtro"),
+    (
+        "task_backwash_how",
+        "The pump power dropped while vacuuming, as with a dirty filter. Start a guided backwash: the pump is stopped before every move of the multiport valve.",
+        "La potencia de la bomba ha caído al pasar el limpiafondos, como con el filtro sucio. Inicia un lavado guiado: la bomba se para antes de cada cambio de la válvula selectora.",
+    ),
+    (
+        "chem_rain_pause",
+        "{probe} at {value}: no {product} while it rains, the reading is a passing one.",
+        "{probe} en {value}: sin {product} mientras llueve, la lectura es transitoria.",
+    ),
+    (
+        "chem_cleaning",
+        "{probe} at {value}: no {product} during the cleaning.",
+        "{probe} en {value}: sin {product} durante la limpieza.",
+    ),
+    ("request_cleaning", "the cleaning mode", "el modo limpieza"),
+    (
+        "cleaning_step_idle",
+        "No cleaning under way.",
+        "No hay ninguna limpieza en marcha.",
+    ),
+    (
+        "cleaning_step_valves",
+        "Close the skimmer valves, open the vacuum valve and connect the vacuum. Then press Next: the pump will be kept running for {hours} h, with no dosing.",
+        "Cierra las válvulas de los skimmers, abre la del limpiafondos y conéctalo. Luego pulsa Siguiente: la bomba se mantendrá en marcha {hours} h, sin dosificar.",
+    ),
+    (
+        "cleaning_step_to_waste",
+        "The pump is stopped. Put the multiport valve on WASTE, close the skimmer valves, open the vacuum valve and connect the vacuum. Then press Next: the pump will run for up to {hours} h, with no dosing.",
+        "La bomba está parada. Pon la válvula selectora en DESAGÜE, cierra las válvulas de los skimmers, abre la del limpiafondos y conéctalo. Luego pulsa Siguiente: la bomba funcionará hasta {hours} h, sin dosificar.",
+    ),
+    (
+        "cleaning_step_vacuuming",
+        "Vacuum the floor: the pump is kept running until {time}, with no dosing. Press Next for more time, or Stop when you finish.",
+        "Pasa el limpiafondos: la bomba se mantiene en marcha hasta las {time}, sin dosificar. Pulsa Siguiente para tener más tiempo, o Parar cuando termines.",
+    ),
+    (
+        "cleaning_step_restore",
+        "Open the skimmer valves again and close the vacuum valve. Then press Next.",
+        "Vuelve a abrir las válvulas de los skimmers y cierra la del limpiafondos. Luego pulsa Siguiente.",
+    ),
+    (
+        "cleaning_step_from_waste",
+        "The pump is stopped. Put the multiport valve back on FILTER, open the skimmer valves and close the vacuum valve. Then press Next.",
+        "La bomba está parada. Vuelve a poner la válvula selectora en FILTRACIÓN, abre las válvulas de los skimmers y cierra la del limpiafondos. Luego pulsa Siguiente.",
+    ),
+    (
+        "cleaning_step_to_backwash",
+        "The pump is stopped. Put the multiport valve on BACKWASH, then press Next: the pump will run for {backwash} s.",
+        "La bomba está parada. Pon la válvula selectora en LAVADO y pulsa Siguiente: la bomba funcionará {backwash} s.",
+    ),
+    (
+        "cleaning_step_backwashing",
+        "Backwashing until {time}. Do not touch the multiport valve: the pump stops by itself.",
+        "Lavando hasta las {time}. No toques la válvula selectora: la bomba se para sola.",
+    ),
+    (
+        "cleaning_step_to_rinse",
+        "The pump is stopped. Put the multiport valve on RINSE, then press Next: the pump will run for {rinse} s.",
+        "La bomba está parada. Pon la válvula selectora en ENJUAGUE y pulsa Siguiente: la bomba funcionará {rinse} s.",
+    ),
+    (
+        "cleaning_step_rinsing",
+        "Rinsing until {time}. Do not touch the multiport valve: the pump stops by itself.",
+        "Enjuagando hasta las {time}. No toques la válvula selectora: la bomba se para sola.",
+    ),
+    (
+        "cleaning_step_to_filter",
+        "The pump is stopped. Put the multiport valve back on FILTER, then press Next: the pump goes back to its plan.",
+        "La bomba está parada. Vuelve a poner la válvula selectora en FILTRACIÓN y pulsa Siguiente: la bomba vuelve a su plan.",
+    ),
+    (
+        "cleaning_step_done",
+        "The cleaning is finished and logged.",
+        "La limpieza ha terminado y queda registrada.",
+    ),
+    (
+        "cleaning_step_cancelled",
+        "The cleaning was cancelled before it started.",
+        "La limpieza se canceló antes de empezar.",
+    ),
+    (
+        "cleaning_waste_note",
+        "Vacuuming to waste throws water away: watch the level and top the pool up afterwards.",
+        "Aspirar a desagüe tira agua: vigila el nivel y rellena la piscina después.",
+    ),
+    (
+        "cleaning_power_note",
+        "The pump power has dropped as with a dirty filter: it is time to backwash.",
+        "La potencia de la bomba ha caído como con el filtro sucio: toca hacer un lavado.",
+    ),
+    (
+        "cleaning_problem_restarted",
+        "Home Assistant restarted in the middle of the cleaning.",
+        "Home Assistant se reinició en mitad de la limpieza.",
+    ),
+    (
+        "cleaning_problem_pump_refused",
+        "The pump could not be started.",
+        "No se ha podido arrancar la bomba.",
+    ),
+    (
+        "cleaning_problem_pump_not_started",
+        "The pump did not start.",
+        "La bomba no ha arrancado.",
+    ),
+    (
+        "cleaning_time_over_title",
+        "PoolWise: the vacuum time is over",
+        "PoolWise: se acabó el tiempo del limpiafondos",
+    ),
+    (
+        "cleaning_time_over",
+        "The time to vacuum is over. Put the valves back and press Next, or start the cleaning mode again for more time.",
+        "Se ha acabado el tiempo del limpiafondos. Deja las válvulas como estaban y pulsa Siguiente, o inicia otra vez el modo limpieza si necesitas más.",
+    ),
+    (
+        "cleaning_pump_stopped_title",
+        "PoolWise: the pump stopped during the cleaning",
+        "PoolWise: la bomba se ha parado durante la limpieza",
+    ),
+    (
+        "cleaning_pump_stopped",
+        "The pump stopped while you were vacuuming. Put the valves back and press Next.",
+        "La bomba se ha parado mientras pasabas el limpiafondos. Deja las válvulas como estaban y pulsa Siguiente.",
+    ),
+    (
+        "cleaning_pump_failed_title",
+        "PoolWise: the pump did not run for the cleaning",
+        "PoolWise: la bomba no ha funcionado para la limpieza",
+    ),
+    (
+        "cleaning_pump_failed",
+        "The pump could not run for this step. It stays stopped: check it and press Next to try again, or Stop to end the cleaning.",
+        "La bomba no ha podido funcionar en este paso. Sigue parada: revísala y pulsa Siguiente para reintentar, o Parar para terminar la limpieza.",
+    ),
+    (
+        "cleaning_power_drop_title",
+        "PoolWise: the filter is filling up",
+        "PoolWise: el filtro se está llenando",
+    ),
+    (
+        "cleaning_power_drop",
+        "The pump power has dropped {percent} % while vacuuming, as with a dirty filter. When you finish, do a guided backwash.",
+        "La potencia de la bomba ha caído un {percent} % al pasar el limpiafondos, como con el filtro sucio. Cuando termines, haz un lavado guiado.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
     *_TEXTS_0_8_2,
     *_TEXTS_0_8_4,
     *_TEXTS_0_8_5,
+    *_TEXTS_0_8_7,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

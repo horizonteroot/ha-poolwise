@@ -186,7 +186,8 @@
       "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
       "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
       "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
-      "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
+      "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
+      "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
     }
   },
   "options": {
@@ -210,7 +211,9 @@
           "bottles": "Productos y garrafas",
           "coordination": "Coordinación energética (SolarSplit)",
           "care": "Buenas prácticas",
+          "weather": "Episodios meteorológicos",
           "filter": "Filtro y consumo de la bomba",
+          "cleaning": "Modo limpieza",
           "manual_products": "Cloro añadido a mano",
           "verify_probe": "Verificar una sonda con solución patrón"
         }
@@ -748,6 +751,44 @@
           "chlorine_scale_tare": "Peso de la garrafa vacía. Con él, lo que queda en la garrafa sale de la báscula."
         }
       },
+      "weather": {
+        "title": "Episodios meteorológicos",
+        "description": "PoolWise se adelanta a la lluvia fuerte, las tormentas, la lluvia de barro, el viento fuerte, el calor y las heladas, y ajusta el plan antes, durante y después de cada episodio. Lee la previsión de la entidad meteorológica (se elige en Entorno), los avisos oficiales de las entidades indicadas aquí y, si das una clave, de AEMET OpenData, y la previsión de polvo sahariano de Open-Meteo (CAMS), que no necesita clave. Todas las fuentes son opcionales: la que falla se deja fuera y se ve en los diagnósticos. Lo que solo puedes hacer tú (limpiar el filtro, vaciar los cestos, pasar el limpiafondos) te llega como tarea.",
+        "data": {
+          "weather_alert_entities": "Entidades de avisos oficiales",
+          "aemet_api_key": "Clave de AEMET OpenData",
+          "aemet_zone": "Zona de avisos de AEMET",
+          "weather_dust": "Previsión de polvo sahariano",
+          "weather_lead_hours": "Preparar con esta antelación",
+          "weather_rain_hour": "Lluvia fuerte: por hora",
+          "weather_rain_day": "Lluvia fuerte: por día",
+          "weather_dust_threshold": "Lluvia de barro: polvo",
+          "weather_mud_hours": "Lluvia de barro: horas entre polvo y lluvia",
+          "weather_gust": "Viento fuerte: rachas",
+          "weather_heat": "Calor: temperatura",
+          "weather_uv": "Calor: índice UV",
+          "weather_extra_hours": "Horas extra por episodio",
+          "weather_storm_stop": "Parar durante una tormenta",
+          "pool_cover": "Tengo cubierta"
+        },
+        "data_description": {
+          "weather_alert_entities": "Opcional. Una o más entidades con avisos meteorológicos oficiales, por ejemplo el sensor binario de la integración MeteoAlarm. PoolWise lee de sus atributos el tipo, el nivel y las horas del aviso. Vacío: sin avisos de entidades.",
+          "aemet_api_key": "Opcional, para España. Tu propia clave gratuita de AEMET OpenData: con ella PoolWise lee los avisos oficiales cada 30 minutos. Vacío: no se consulta a AEMET.",
+          "aemet_zone": "Los seis dígitos de tu zona de avisos de AEMET (por ejemplo 722802). Solo cuentan los avisos de esa zona. Vacío: cuentan todos los avisos del país, que casi nunca es lo que quieres.",
+          "weather_dust": "Lee la previsión de polvo y de espesor óptico de aerosoles de Open-Meteo Air Quality (CAMS) para la ubicación de Home Assistant, redondeada a 1 km aproximadamente, cada 3 horas como mucho y sin clave. Necesita una entidad meteorológica, porque la lluvia de barro es polvo junto con lluvia. Activado por defecto.",
+          "weather_lead_hours": "Horas antes de un episodio a las que PoolWise empieza a prepararse: cloro hacia la parte alta de su rango, la tarea de limpiar el filtro, el aviso. Por defecto: 24 h.",
+          "weather_rain_hour": "Lluvia prevista en una hora a partir de la cual cuenta como lluvia fuerte. Por defecto: 8 mm/h.",
+          "weather_rain_day": "Lluvia prevista en un día a partir de la cual cuenta como lluvia fuerte. Por defecto: 20 mm.",
+          "weather_dust_threshold": "Polvo en el aire a partir del cual la lluvia cuenta como lluvia de barro. Por defecto: 100 µg/m³.",
+          "weather_mud_hours": "La lluvia así de cerca del polvo todavía lo baja como barro. El polvo sin lluvia cerca no es lluvia de barro. Por defecto: 6 h.",
+          "weather_gust": "Rachas previstas a partir de las cuales cuenta como viento fuerte. Por defecto: 60 km/h.",
+          "weather_heat": "Temperatura del aire prevista a partir de la cual cuenta como episodio de calor. Por defecto: 35 °C.",
+          "weather_uv": "Índice UV previsto a partir del cual cuenta también como episodio de calor. Por defecto: 11.",
+          "weather_extra_hours": "Horas de filtración que se añaden por un episodio medio: la mitad si es bajo, vez y media si es alto, y corregidas con lo que necesitaron episodios anteriores del mismo tipo. Se suman a las horas del día, así que siguen tu política de energía. Por defecto: 1 h.",
+          "weather_storm_stop": "Para la bomba y la dosificación mientras hay tormenta encima y reanuda cuando pasa. Nunca sustituye a una parada puesta por otro motivo. Activado por defecto.",
+          "pool_cover": "Con cubierta, PoolWise te pide ponerla antes de la lluvia fuerte, la lluvia de barro o el viento fuerte. Desactivado por defecto: nunca se te pide cubrir la piscina."
+        }
+      },
       "filter": {
         "title": "Filtro y consumo de la bomba",
         "description": "Cuándo limpiar el filtro, y cómo detectar un filtro obstruido o una bomba que no mueve agua por la potencia que consume. Todo es opcional.",
@@ -772,6 +813,20 @@
           "filter_no_flow_share": "Con la bomba encendida, una potencia por debajo de esta parte del consumo con filtro limpio significa que no mueve agua. Por defecto 40 %.",
           "filter_no_flow_watts": "Con la bomba encendida, una potencia por debajo de esta también significa sin caudal, incluso antes de aprender la referencia. Por defecto 50 W.",
           "filter_rise": "Subida sostenida respecto al consumo con filtro limpio que sugiere un problema mecánico. Por defecto 12 %."
+        }
+      },
+      "cleaning": {
+        "title": "Modo limpieza",
+        "description": "El modo limpieza te guía paso a paso mientras pasas el limpiafondos o lavas el filtro: mantiene la bomba en marcha mientras aspiras, la para antes de cada cambio de la válvula selectora y no dosifica nada entretanto. Se inicia desde la tarjeta, los botones o la acción poolwise.start_cleaning.",
+        "data": {
+          "cleaning_hold_hours": "Tiempo para pasar el limpiafondos",
+          "backwash_seconds": "Tiempo de lavado",
+          "rinse_seconds": "Tiempo de enjuague"
+        },
+        "data_description": {
+          "cleaning_hold_hours": "Horas que la bomba se mantiene en marcha mientras pasas el limpiafondos. Pulsa Siguiente para tener otra vez el mismo tiempo. Por defecto: 3 h.",
+          "backwash_seconds": "Segundos que la bomba funciona con la válvula selectora en lavado. Por defecto: 120 s.",
+          "rinse_seconds": "Segundos que la bomba funciona con la válvula selectora en enjuague. Por defecto: 30 s."
         }
       },
       "manual_products": {
@@ -841,7 +896,8 @@
       "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
       "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
       "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
-      "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
+      "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
+      "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
     },
     "progress": {
       "verify_wait": "Esperando una lectura estable en la solución de {standard}…"
@@ -891,7 +947,8 @@
               "turnover": "Una renovación completa",
               "rain": "Lluvia fuerte",
               "automatic": "Automático: agua, meteorología y calidad",
-              "manual": "Horas forzadas a mano"
+              "manual": "Horas forzadas a mano",
+              "weather": "Episodio meteorológico"
             }
           },
           "temperature": {
@@ -935,7 +992,8 @@
               "turnover": "Una renovación completa",
               "rain": "Lluvia fuerte",
               "automatic": "Automático: agua, meteorología y calidad",
-              "manual": "Horas forzadas a mano"
+              "manual": "Horas forzadas a mano",
+              "weather": "Episodio meteorológico"
             }
           },
           "weather_factor": {
@@ -1076,7 +1134,8 @@
               "turnover": "Una renovación completa",
               "rain": "Lluvia fuerte",
               "automatic": "Automático: agua, meteorología y calidad",
-              "manual": "Horas forzadas a mano"
+              "manual": "Horas forzadas a mano",
+              "weather": "Episodio meteorológico"
             }
           }
         }
@@ -1095,7 +1154,8 @@
           "turnover": "Una renovación completa",
           "rain": "Lluvia fuerte",
           "automatic": "Automático: agua, meteorología y calidad",
-          "manual": "Horas forzadas a mano"
+          "manual": "Horas forzadas a mano",
+          "weather": "Episodio meteorológico"
         }
       },
       "explanation": {
@@ -1344,7 +1404,9 @@
           "waiting_evening": "Esperando al atardecer",
           "scale_unconfirmed": "Dosis sin confirmar por la báscula",
           "safety_stop": "Bomba parada por seguridad",
-          "awaiting_check": "Esperando una comprobación de la sonda"
+          "awaiting_check": "Esperando una comprobación de la sonda",
+          "rain_pause": "En pausa mientras llueve",
+          "cleaning": "En pausa por la limpieza"
         },
         "state_attributes": {
           "mode": {
@@ -1447,7 +1509,9 @@
           "waiting_evening": "Esperando al atardecer",
           "scale_unconfirmed": "Dosis sin confirmar por la báscula",
           "safety_stop": "Bomba parada por seguridad",
-          "awaiting_check": "Esperando una comprobación de la sonda"
+          "awaiting_check": "Esperando una comprobación de la sonda",
+          "rain_pause": "En pausa mientras llueve",
+          "cleaning": "En pausa por la limpieza"
         },
         "state_attributes": {
           "mode": {
@@ -3210,6 +3274,99 @@
             "name": "Empezado a las"
           }
         }
+      },
+      "weather_risk": {
+        "name": "Riesgo meteorológico",
+        "state": {
+          "none": "Ninguno",
+          "low": "Bajo",
+          "medium": "Medio",
+          "high": "Alto"
+        },
+        "state_attributes": {
+          "summary": {
+            "name": "Cambio de plan"
+          },
+          "episodes": {
+            "name": "Episodios"
+          },
+          "alerts": {
+            "name": "Avisos oficiales"
+          },
+          "adjustments": {
+            "name": "Ajustes"
+          },
+          "sources": {
+            "name": "Fuentes"
+          }
+        }
+      },
+      "cleaning_assistant": {
+        "name": "Modo limpieza",
+        "state": {
+          "idle": "En reposo",
+          "valves": "Prepara las válvulas del limpiafondos",
+          "to_waste": "Pon la válvula en desagüe",
+          "vacuuming": "Pasando el limpiafondos",
+          "restore": "Deja las válvulas como estaban",
+          "from_waste": "Vuelve a poner la válvula en filtración",
+          "to_backwash": "Pon la válvula en lavado",
+          "backwashing": "Lavando",
+          "to_rinse": "Pon la válvula en enjuague",
+          "rinsing": "Enjuagando",
+          "to_filter": "Vuelve a poner la válvula en filtración",
+          "done": "Terminado",
+          "cancelled": "Cancelado"
+        },
+        "state_attributes": {
+          "mode": {
+            "name": "Modo",
+            "state": {
+              "vacuum": "Limpiafondos a través del filtro",
+              "vacuum_to_waste": "Limpiafondos a desagüe",
+              "backwash": "Lavado y enjuague del filtro"
+            }
+          },
+          "step": {
+            "name": "Paso"
+          },
+          "steps": {
+            "name": "Pasos"
+          },
+          "instructions": {
+            "name": "Qué hacer ahora"
+          },
+          "waiting": {
+            "name": "Esperándote"
+          },
+          "pump_held_stopped": {
+            "name": "Bomba retenida parada"
+          },
+          "ends_at": {
+            "name": "Termina a las"
+          },
+          "started_at": {
+            "name": "Iniciada a las"
+          },
+          "power_drop": {
+            "name": "Caída de potencia de la bomba"
+          },
+          "problem": {
+            "name": "Problema"
+          },
+          "vacuum_wanted": {
+            "name": "Limpiafondos pendiente"
+          },
+          "vacuum_asked_again_at": {
+            "name": "Se vuelve a pedir"
+          },
+          "backwash_due": {
+            "name": "Lavado pendiente"
+          },
+          "last": {
+            "name": "Última limpieza"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -3440,6 +3597,27 @@
       },
       "calibration_cancel": {
         "name": "Calibración: cancelar"
+      },
+      "cleaning_start": {
+        "name": "Iniciar el modo limpieza"
+      },
+      "cleaning_start_waste": {
+        "name": "Iniciar limpiafondos a desagüe"
+      },
+      "backwash_start": {
+        "name": "Iniciar un lavado guiado"
+      },
+      "cleaning_next": {
+        "name": "Limpieza: siguiente paso"
+      },
+      "cleaning_stop": {
+        "name": "Parar la limpieza"
+      },
+      "cleaning_floor_clean": {
+        "name": "El fondo está limpio"
+      },
+      "mud_rain_happened": {
+        "name": "Ha llovido barro"
       }
     },
     "number": {
@@ -3736,6 +3914,13 @@
       "options": {
         "kit": "Kit, leído a ojo",
         "photo": "Foto del kit"
+      }
+    },
+    "cleaning_mode": {
+      "options": {
+        "vacuum": "Limpiafondos a través del filtro",
+        "vacuum_to_waste": "Limpiafondos a desagüe",
+        "backwash": "Lavado y enjuague del filtro"
       }
     }
   },
@@ -4157,6 +4342,58 @@
           "description": "Centro de cada tubo y de cada franja, como fracciones del ancho y del alto de la foto: dentro de ph y de free_chlorine, un tube [x, y] y una lista strips [[x, y], ...] de menor a mayor valor. Vacío: las marcadas la última vez desde la tarjeta."
         }
       }
+    },
+    "start_cleaning": {
+      "name": "Iniciar el modo limpieza",
+      "description": "Inicia una limpieza guiada: limpiafondos a través del filtro, limpiafondos a desagüe, o lavado y enjuague del filtro. No se dosifica nada hasta que termina, y la bomba se para antes de cada cambio de la válvula selectora. Mientras se pasa el limpiafondos, llamarla otra vez renueva el tiempo.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "mode": {
+          "name": "Modo",
+          "description": "Qué se limpia. Por defecto: limpiafondos a través del filtro."
+        }
+      }
+    },
+    "cleaning_next": {
+      "name": "Limpieza: siguiente paso",
+      "description": "Indica que el paso que espera el modo limpieza está hecho. Mientras se pasa el limpiafondos, renueva el tiempo.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        }
+      }
+    },
+    "stop_cleaning": {
+      "name": "Parar el modo limpieza",
+      "description": "Termina la limpieza desde donde esté. Si se movieron válvulas, pasa al paso que las deja como estaban, con la bomba parada cuando interviene la válvula selectora, y termina cuando lo confirmas.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "floor_clean": {
+          "name": "El fondo está limpio",
+          "description": "Indica que el fondo está limpio, para que no se vuelva a pedir el limpiafondos al día siguiente. Por defecto: no."
+        }
+      }
+    },
+    "report_mud_rain": {
+      "name": "Indicar lluvia de barro",
+      "description": "Confirma o descarta una lluvia de barro que PoolWise no ha podido confirmar por sí mismo, o indica una que no vio venir. Si ocurrió, siguen la recuperación y la tarea de pasar el limpiafondos.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "happened": {
+          "name": "Ha ocurrido",
+          "description": "Si ha llovido barro. Por defecto: sí."
+        }
+      }
     }
   },
   "exceptions": {
@@ -4297,6 +4534,24 @@
     },
     "kit_photo_path_not_allowed": {
       "message": "Home Assistant no tiene permitido leer {source}: añade su carpeta a allowlist_external_dirs o usa la carpeta de medios."
+    },
+    "cleaning_running": {
+      "message": "Ya hay una limpieza en marcha: termínala o párala antes."
+    },
+    "cleaning_mode": {
+      "message": "Ese modo de limpieza no existe: usa vacuum, vacuum_to_waste o backwash."
+    },
+    "cleaning_safety_stop": {
+      "message": "La bomba está parada por otro motivo (parada de seguridad, tormenta o calibración): la limpieza no puede empezar hasta que termine."
+    },
+    "cleaning_not_waiting": {
+      "message": "La limpieza no está esperándote ahora."
+    },
+    "cleaning_not_running": {
+      "message": "No hay ninguna limpieza en marcha."
+    },
+    "dose_cleaning": {
+      "message": "No se dosifica nada durante el modo limpieza."
     }
   },
   "issues": {
@@ -4355,7 +4610,8 @@
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
-          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
+          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
+          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -4387,7 +4643,8 @@
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
-          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
+          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
+          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -4419,7 +4676,8 @@
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
-          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
+          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
+          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -4451,7 +4709,8 @@
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
-          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
+          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
+          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."

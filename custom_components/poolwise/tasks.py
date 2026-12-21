@@ -38,6 +38,13 @@ from .const import (
     PRODUCT_CHLORINE,
     PRODUCTS,
 )
+from .episodes import (
+    TASK_CONFIRM_MUD,
+    TASK_COVER_POOL,
+    TASK_EMPTY_BASKETS,
+    TASK_EPISODE_CHECK,
+    TASK_PREPARE_FILTER,
+)
 from .messages import number, text
 from .model.manual_products import (
     ADVICE_ACID,
@@ -76,6 +83,12 @@ KIND_REPLACE_PROBE = "replace_probe"
 KIND_CLEAN_FILTER = "clean_filter"
 KIND_NEW_BOTTLE = "new_bottle"
 KIND_CHECK_PUMP = "check_pump"
+KIND_PREPARE_FILTER = "prepare_filter"  # before rain or mud
+KIND_COVER_POOL = "cover_pool"
+KIND_EMPTY_BASKETS = "empty_baskets"  # after rain, mud or wind
+KIND_CONFIRM_MUD = "confirm_mud"  # did it rain mud?
+KIND_VACUUM = "vacuum"
+KIND_BACKWASH = "backwash"
 KINDS = [
     KIND_ADD_ACID,
     KIND_ADD_CHLORINE,
@@ -91,6 +104,12 @@ KINDS = [
     KIND_CLEAN_FILTER,
     KIND_NEW_BOTTLE,
     KIND_CHECK_PUMP,
+    KIND_PREPARE_FILTER,
+    KIND_COVER_POOL,
+    KIND_EMPTY_BASKETS,
+    KIND_CONFIRM_MUD,
+    KIND_VACUUM,
+    KIND_BACKWASH,
 ]
 # Matters that already have a notice of their own: their task is not
 # notified again (one notice per matter).
@@ -105,6 +124,18 @@ OWN_NOTICE = {
     KIND_CLEAN_FILTER,
     KIND_NEW_BOTTLE,
     KIND_CHECK_PUMP,
+    # Told with the notice of the episode, or by the cleaning under way.
+    KIND_PREPARE_FILTER,
+    KIND_COVER_POOL,
+    KIND_BACKWASH,
+}
+# The tasks of a weather episode, by the name the episodes give them.
+EPISODE_KINDS = {
+    TASK_PREPARE_FILTER: KIND_PREPARE_FILTER,
+    TASK_COVER_POOL: KIND_COVER_POOL,
+    TASK_EMPTY_BASKETS: KIND_EMPTY_BASKETS,
+    TASK_CONFIRM_MUD: KIND_CONFIRM_MUD,
+    TASK_EPISODE_CHECK: KIND_MEASURE_KIT,
 }
 # Checks whose cause is already told by a notice of the probe or the dose.
 QUIET_CHECK_REASONS = {"anomaly", "unreliable"}
@@ -296,6 +327,54 @@ class TaskManager:
         found.extend(self._from_suggestions())
         found.extend(self._from_probes(now, today))
         found.extend(self._from_equipment(today))
+        found.extend(self._from_episodes(now))
+        found.extend(self._from_cleaning(now))
+        return found
+
+    def _from_episodes(self, now: datetime) -> list[Wanted]:
+        """What a weather episode asks of the user, before and after it."""
+        return [
+            Wanted(
+                key=task["key"],
+                kind=EPISODE_KINDS[task["key"]],
+                title=task["title"],
+                description=task["description"],
+                reason=task.get("reason"),
+            )
+            for task in self._coordinator.episodes.tasks(now)
+        ]
+
+    def _from_cleaning(self, now: datetime) -> list[Wanted]:
+        """The floor to vacuum and the filter to backwash."""
+        hass = self._hass
+        cleaning = self._coordinator.cleaning
+        found: list[Wanted] = []
+        vacuum = cleaning.vacuum_task(now)
+        if vacuum is not None:
+            found.append(
+                Wanted(
+                    key=KIND_VACUUM,
+                    kind=KIND_VACUUM,
+                    title=text(hass, "task_vacuum"),
+                    description="\n".join(
+                        (
+                            text(hass, f"task_vacuum_why_{vacuum['reason']}"),
+                            text(hass, "task_vacuum_how"),
+                        )
+                    ),
+                    reason=vacuum["reason"],
+                )
+            )
+        if cleaning.backwash_task():
+            found.append(
+                Wanted(
+                    key=KIND_BACKWASH,
+                    kind=KIND_BACKWASH,
+                    title=text(hass, "task_backwash"),
+                    description=text(hass, "task_backwash_how"),
+                    reason="power_drop",
+                )
+            )
         return found
 
     def _from_suggestions(self) -> list[Wanted]:
@@ -564,8 +643,17 @@ class TaskManager:
             if unit == "L":
                 volume *= 1000.0
             await coordinator.async_log_manual_dose(product, volume)
-        elif kind == KIND_CLEAN_FILTER:
+        elif kind in (KIND_CLEAN_FILTER, KIND_PREPARE_FILTER, KIND_BACKWASH):
+            coordinator.cleaning.backwash_due = False
+            coordinator.episodes.task_done(TASK_PREPARE_FILTER, now)
             await coordinator.care.async_filter_cleaned()
+        elif kind == KIND_VACUUM:
+            # Done means the floor is clean: it is not asked for again.
+            await coordinator.cleaning.async_floor_clean()
+        elif kind == KIND_CONFIRM_MUD:
+            await coordinator.episodes.async_report_mud(True)
+        elif item["key"] in EPISODE_KINDS:
+            coordinator.episodes.task_done(item["key"], now)
         elif kind == KIND_NEW_BOTTLE and product:
             await coordinator.async_new_bottle(product)
         elif kind in (KIND_CHECK_STANDARD, KIND_MEASURE_KIT) and item.get("probe"):
@@ -586,6 +674,11 @@ class TaskManager:
         if item is None:
             return
         now = dt_util.utcnow()
+        if item["status"] == STATUS_OPEN and item["kind"] == KIND_CONFIRM_MUD:
+            # Removed means it did not rain mud: the episode is dropped.
+            self.items.pop(item["key"], None)
+            await self._coordinator.episodes.async_report_mud(False)
+            return
         if item["status"] == STATUS_OPEN:
             self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
             if item.get("probe") and item["kind"] in CHECK_KIND.values():

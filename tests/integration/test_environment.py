@@ -263,14 +263,15 @@ class TestEverything:
         assert 4.0 < forecast.attributes["irradiation"] < 10.0
         assert forecast.attributes["state_class"] == "measurement"
 
-        # Asked for again after 45 minutes, not every minute.
+        # Asked for again after 45 minutes, not every minute. The weather
+        # episodes read the forecast too, once an hour.
         hourly = [call for call in calls if call.data["type"] == "hourly"]
-        assert len(hourly) == 1
+        assert len(hourly) == 2
         await run(hass, freezer, 30, ph=7.4, orp=700)
-        assert len([c for c in calls if c.data["type"] == "hourly"]) == 1
+        assert len([c for c in calls if c.data["type"] == "hourly"]) == 2
         await run(hass, freezer, 20, ph=7.4, orp=700)
         await hass.async_block_till_done(wait_background_tasks=True)
-        assert len([c for c in calls if c.data["type"] == "hourly"]) == 2
+        assert len([c for c in calls if c.data["type"] == "hourly"]) == 3
 
 
 def test_forecast_summary_from_a_daily_forecast() -> None:

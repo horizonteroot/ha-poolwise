@@ -265,6 +265,15 @@
       },
       "calibration_assistant": {
         "default": "mdi:tune-vertical"
+      },
+      "weather_risk": {
+        "default": "mdi:weather-lightning-rainy",
+        "state": {
+          "none": "mdi:weather-sunny"
+        }
+      },
+      "cleaning_assistant": {
+        "default": "mdi:robot-vacuum"
       }
     },
     "binary_sensor": {
@@ -401,6 +410,27 @@
       },
       "calibration_cancel": {
         "default": "mdi:close-circle-outline"
+      },
+      "cleaning_start": {
+        "default": "mdi:robot-vacuum"
+      },
+      "cleaning_start_waste": {
+        "default": "mdi:pipe-leak"
+      },
+      "backwash_start": {
+        "default": "mdi:rotate-3d-variant"
+      },
+      "cleaning_next": {
+        "default": "mdi:skip-next"
+      },
+      "cleaning_stop": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "cleaning_floor_clean": {
+        "default": "mdi:check-circle-outline"
+      },
+      "mud_rain_happened": {
+        "default": "mdi:weather-dust"
       }
     },
     "number": {
@@ -563,6 +593,18 @@
     },
     "calibration_cancel": {
       "service": "mdi:close-circle-outline"
+    },
+    "start_cleaning": {
+      "service": "mdi:robot-vacuum"
+    },
+    "cleaning_next": {
+      "service": "mdi:skip-next"
+    },
+    "stop_cleaning": {
+      "service": "mdi:stop-circle-outline"
+    },
+    "report_mud_rain": {
+      "service": "mdi:weather-dust"
     }
   }
 }

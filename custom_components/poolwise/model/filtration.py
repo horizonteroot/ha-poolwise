@@ -24,6 +24,7 @@ REASON_SMART = "smart"
 REASON_CHEMISTRY = "chemistry"
 REASON_TURNOVER = "turnover"
 REASON_RAIN = "rain"
+REASON_WEATHER = "weather"  # hours a weather episode adds
 REASON_AUTOMATIC = "automatic"
 REASON_MANUAL = "manual"
 
@@ -38,6 +39,7 @@ FILTRATION_REASONS = [
     REASON_CHEMISTRY,
     REASON_TURNOVER,
     REASON_RAIN,
+    REASON_WEATHER,
     REASON_AUTOMATIC,
     REASON_MANUAL,
 ]
@@ -230,6 +232,7 @@ class DailyTarget:
         floor: float = 0.0,
         rain_extra: float = 0.0,
         planned: float | None = None,
+        extra_reason: str = REASON_RAIN,
     ) -> None:
         """Compute and freeze the hours of ``day``.
 
@@ -239,7 +242,8 @@ class DailyTarget:
 
         ``floor`` are the hours the water needs for the turnovers wanted a
         day: the guaranteed hours never go below it, whatever the rule says.
-        ``rain_extra`` are hours added on top after a heavy rain.
+        ``rain_extra`` are hours added on top after a heavy rain or around
+        another weather episode; ``extra_reason`` says which.
 
         ``temperature`` is None when the last valid reading is too old.
         ``smart_hours`` replaces the basic rule when the smart mode acts; the
@@ -278,7 +282,7 @@ class DailyTarget:
         if floor > base:
             base, reason = min(round_up_hours(floor), 24.0), REASON_TURNOVER
         if rain_extra > 0:
-            base, reason = min(base + rain_extra, 24.0), REASON_RAIN
+            base, reason = min(base + rain_extra, 24.0), extra_reason
         self.base = base
         self.base_reason = reason
         self._apply(settings)

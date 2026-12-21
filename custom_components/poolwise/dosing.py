@@ -1153,9 +1153,13 @@ class DosingManager:
         coordinator = self._coordinator
         link, care = coordinator.link, coordinator.care
         held: dict[str, str] = {}
+        pause = coordinator.dosing_pause()
         for product in PRODUCTS:
             if link.safety is not None:
                 held[product] = STATUS_SAFETY_STOP
+            elif pause is not None:
+                # The pool is being cleaned, or it rains hard.
+                held[product] = pause
             elif product in care.unconfirmed_scale:
                 held[product] = STATUS_SCALE_UNCONFIRMED
             elif not link.managed:
@@ -1506,6 +1510,8 @@ class DosingManager:
             raise self._refusal("dose_blocked")
         if coordinator.link.safety is not None:
             raise self._refusal("dose_safety_stop")
+        if coordinator.cleaning.active:
+            raise self._refusal("dose_cleaning")
         if coordinator.probe_confidence().get(
             product
         ) == CONFIDENCE_LOW or coordinator.probes_verifying().get(product):
