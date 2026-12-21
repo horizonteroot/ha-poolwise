@@ -346,6 +346,13 @@ CONF_BIG_CORRECTION_SHARE = "big_correction_share"  # % of the daily limit
 CONF_KIT_PH_UNCERTAINTY = "kit_ph_uncertainty"
 CONF_KIT_CHLORINE_UNCERTAINTY = "kit_chlorine_uncertainty"  # ppm
 CONF_TASK_REMINDER_HOURS = "task_reminder_hours"
+# Reading the test kit from a photo
+CONF_KIT_PROFILE = "kit_profile"
+CONF_KIT_CHLORINE_SCALE = "kit_chlorine_scale"  # None: the one of the profile
+CONF_KIT_PH_SCALE = "kit_ph_scale"  # None: the one of the profile
+CONF_KIT_PHOTO_AI_TASK = "kit_photo_ai_task"  # ai_task entity; None: not used
+CONF_KIT_PHOTO_KEEP_MINUTES = "kit_photo_keep_minutes"  # 0: deleted when done
+CONF_KIT_PHOTO_AUTO_LOG = "kit_photo_auto_log"
 CONF_PH_INCREASER_TYPE = "ph_increaser_type"
 CONF_PH_INCREASER_DOSE = "ph_increaser_dose"  # g per 10 m3 for +0.2
 CONF_PROBE_REMINDER_HOURS = "probe_reminder_hours"
@@ -606,6 +613,12 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_KIT_PH_UNCERTAINTY: 0.2,
     CONF_KIT_CHLORINE_UNCERTAINTY: 0.5,
     CONF_TASK_REMINDER_HOURS: 24.0,
+    CONF_KIT_PROFILE: "oto_phenol_red",
+    CONF_KIT_CHLORINE_SCALE: None,
+    CONF_KIT_PH_SCALE: None,
+    CONF_KIT_PHOTO_AI_TASK: None,
+    CONF_KIT_PHOTO_KEEP_MINUTES: 0.0,
+    CONF_KIT_PHOTO_AUTO_LOG: False,
     CONF_PH_INCREASER_TYPE: "sodium_carbonate",
     CONF_PH_INCREASER_DOSE: None,
     CONF_PROBE_REMINDER_HOURS: 24.0,
@@ -748,6 +761,10 @@ ATTR_PH = "ph"
 ATTR_ORP = "orp"
 ATTR_FREE_CHLORINE = "free_chlorine"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
+ATTR_SOURCE = "source"
+ATTR_MEDIA = "media"
+ATTR_POSITIONS = "positions"
+SERVICE_ANALYZE_KIT_PHOTO = "analyze_kit_photo"
 ATTR_DURATION = "duration"
 ATTR_PRODUCT = "product"
 ATTR_CONSUMED = "consumed"

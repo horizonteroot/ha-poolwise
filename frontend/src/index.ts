@@ -2,6 +2,7 @@
 
 import { PoolWiseChartCard } from "./chart-card";
 import { PoolWiseCardEditor, PoolWiseChartCardEditor } from "./editors";
+import { PoolWiseKitPhoto } from "./kit-photo";
 import { PoolWiseCard } from "./status-card";
 
 const ELEMENTS: Array<[string, CustomElementConstructor]> = [
@@ -9,6 +10,7 @@ const ELEMENTS: Array<[string, CustomElementConstructor]> = [
   ["poolwise-chart-card", PoolWiseChartCard as unknown as CustomElementConstructor],
   ["poolwise-card-editor", PoolWiseCardEditor as unknown as CustomElementConstructor],
   ["poolwise-chart-card-editor", PoolWiseChartCardEditor as unknown as CustomElementConstructor],
+  ["poolwise-kit-photo", PoolWiseKitPhoto as unknown as CustomElementConstructor],
 ];
 
 for (const [name, element] of ELEMENTS) {

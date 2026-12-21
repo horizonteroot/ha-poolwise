@@ -185,7 +185,8 @@
       "pool_depth_required": "Enter at least one depth (or the volume by hand).",
       "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
       "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
-      "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
+      "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
+      "kit_scale": "Write two or more values that go up, separated by spaces."
     }
   },
   "options": {
@@ -205,6 +206,7 @@
           "learning": "Dose ratio and learning",
           "probes": "Probes",
           "lifecycle": "Probes: calibration, checks and tasks",
+          "kit_photo": "Test kit: reading it from a photo",
           "bottles": "Products and bottles",
           "coordination": "Energy coordination (SolarSplit)",
           "care": "Good practice",
@@ -628,6 +630,26 @@
           "task_reminder_hours": "Hours between reminders of a task that is still open. 0: never. Default 24."
         }
       },
+      "kit_photo": {
+        "title": "Test kit: reading it from a photo",
+        "description": "Take a photo of the comparator kit from the PoolWise card (Analyse kit photo) and PoolWise tells the pH and the free chlorine by comparing the colour of each tube with the strips printed next to it. Tips for the photo: daylight without direct sun, a white background, no shadows or reflections, each tube in front of its strips, and the camera straight on. Nothing is logged until you confirm it.",
+        "data": {
+          "kit_profile": "Kind of kit",
+          "kit_chlorine_scale": "Chlorine scale",
+          "kit_ph_scale": "pH scale",
+          "kit_photo_ai_task": "AI task to read the photo as well",
+          "kit_photo_auto_log": "Log by itself when both methods agree",
+          "kit_photo_keep_minutes": "Keep the photo for"
+        },
+        "data_description": {
+          "kit_profile": "The reagents of your kit. OTO turns the chlorine tube yellow and DPD turns it pink; both read the pH with phenol red. Default: OTO and phenol red.",
+          "kit_chlorine_scale": "Values printed on the strips of the chlorine tube, from the lowest to the highest, separated by spaces. Empty: the usual ones of the kind of kit (OTO: 0.3 0.5 1.0 1.5 3.0; DPD: 0.5 1.0 1.5 2.0 3.0).",
+          "kit_ph_scale": "Values printed on the strips of the pH tube, from the lowest to the highest, separated by spaces. Empty: 6.8 7.2 7.6 7.8 8.2.",
+          "kit_photo_ai_task": "Optional. An AI Task entity that accepts images: the photo is sent to it and its reading is shown next to the one PoolWise works out by itself. If the two do not agree within the doubt of the kit, the reading cannot be logged and you are asked for another photo. Empty: only the local method, and the photo never leaves Home Assistant.",
+          "kit_photo_auto_log": "With an AI task set: when the photo is good and both readings agree, the reading is logged without asking. Off by default: nothing is logged until you press Log.",
+          "kit_photo_keep_minutes": "Minutes a photo stays in memory after it is logged or discarded. 0 (default): it is deleted at once. A photo that is neither logged nor discarded is deleted after 15 minutes. Photos are never written to the configuration folder."
+        }
+      },
       "bottles": {
         "title": "Products and bottles",
         "description": "What is in each bottle and how big it is. Choosing a type of product fills its fields with typical values, which you can change: use the ones on the label or the data sheet of your product. Nothing here is fixed.",
@@ -818,7 +840,8 @@
       "pool_depth_required": "Enter at least one depth (or the volume by hand).",
       "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
       "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
-      "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
+      "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
+      "kit_scale": "Write two or more values that go up, separated by spaces."
     },
     "progress": {
       "verify_wait": "Waiting for a stable reading in the {standard} solution…"
@@ -3702,6 +3725,18 @@
         "calibrate": "Calibrate",
         "check": "Check only"
       }
+    },
+    "kit_profile": {
+      "options": {
+        "oto_phenol_red": "OTO (yellow) and phenol red",
+        "dpd_phenol_red": "DPD (pink) and phenol red"
+      }
+    },
+    "reading_source": {
+      "options": {
+        "kit": "Test kit, read by eye",
+        "photo": "Photo of the test kit"
+      }
     }
   },
   "services": {
@@ -3982,6 +4017,10 @@
         "tds": {
           "name": "Total dissolved solids",
           "description": "In ppm. Empty: 1000 is assumed."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Where the values come from: the kit read by eye (default) or a photo of the kit. It is kept with the check in the history of the probe."
         }
       }
     },
@@ -4094,6 +4133,28 @@
         "config_entry_id": {
           "name": "PoolWise entry",
           "description": "Only needed when there is more than one pool."
+        }
+      }
+    },
+    "analyze_kit_photo": {
+      "name": "Analyse a photo of the test kit",
+      "description": "Reads the pH and the free chlorine from a photo of the comparator kit, taken from an image or camera entity or from a media file, and returns the reading with its doubt and the quality of the photo. It uses the positions of the tubes and the strips marked the last time from the card, unless they are given. Nothing is logged, unless the option to log by itself when both methods agree is on.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "entity_id": {
+          "name": "Image or camera",
+          "description": "Entity the photo is taken from."
+        },
+        "media": {
+          "name": "Media file",
+          "description": "Instead of an entity: a media source id of a local file, or a path Home Assistant is allowed to read."
+        },
+        "positions": {
+          "name": "Positions",
+          "description": "Centre of each tube and of each strip, as fractions of the width and the height of the photo: under ph and under free_chlorine, a tube [x, y] and a list of strips [[x, y], ...] from the lowest value to the highest. Empty: the ones marked the last time from the card."
         }
       }
     }
@@ -4212,6 +4273,30 @@
     },
     "calibration_no_reading": {
       "message": "There is no reading to go on with."
+    },
+    "kit_photo_invalid": {
+      "message": "That file is not an image PoolWise can read."
+    },
+    "kit_photo_too_large": {
+      "message": "The image is too large (20 MB at most)."
+    },
+    "kit_photo_not_found": {
+      "message": "That photo is no longer kept: take it again."
+    },
+    "kit_photo_no_template": {
+      "message": "The positions of the tubes and the strips are not known yet: analyse a photo from the PoolWise card once and mark them, or give them in positions."
+    },
+    "kit_photo_positions": {
+      "message": "The positions do not fit the kit: one for each tube and one for each strip of its scale, between 0 and 1."
+    },
+    "kit_photo_no_image": {
+      "message": "Give an image or camera entity, or a media file."
+    },
+    "kit_photo_source": {
+      "message": "The image could not be read from {source}."
+    },
+    "kit_photo_path_not_allowed": {
+      "message": "Home Assistant is not allowed to read {source}: add its folder to allowlist_external_dirs or use the media folder."
     }
   },
   "issues": {
@@ -4269,7 +4354,8 @@
           "pool_depth_required": "Enter at least one depth (or the volume by hand).",
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
-          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
+          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
+          "kit_scale": "Write two or more values that go up, separated by spaces."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -4300,7 +4386,8 @@
           "pool_depth_required": "Enter at least one depth (or the volume by hand).",
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
-          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
+          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
+          "kit_scale": "Write two or more values that go up, separated by spaces."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -4331,7 +4418,8 @@
           "pool_depth_required": "Enter at least one depth (or the volume by hand).",
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
-          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
+          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
+          "kit_scale": "Write two or more values that go up, separated by spaces."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -4362,7 +4450,8 @@
           "pool_depth_required": "Enter at least one depth (or the volume by hand).",
           "pool_percent_total": "The two flat parts cannot add up to more than 100 %.",
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
-          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save."
+          "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
+          "kit_scale": "Write two or more values that go up, separated by spaces."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."

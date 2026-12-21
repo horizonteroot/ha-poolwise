@@ -153,6 +153,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     _logError: { state: true },
     _pump: { state: true },
     _pumpError: { state: true },
+    _kit: { state: true },
   };
 
   private _history: {
@@ -172,6 +173,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   /** What the open dialog of the pump pill is about. */
   private _pump: PumpAction | null = null;
   private _pumpError = false;
+  /** Whether the photo of the test kit is being read. */
+  private _kit = false;
   /** Whether a dose is being animated: set while drawing, read after it. */
   private _animating = false;
   /** Whether the bubbles of a dose are drawn, moving or not. */
@@ -353,6 +356,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         ${this._show("show_timeline") ? this._renderTimeline() : nothing}
         ${this._show("show_bottles") ? this._renderBottles() : nothing}
         ${this._show("show_tasks") ? this._renderTasks() : nothing}
+        ${this._renderKitPhoto()}
         ${this._show("show_probes") ? this._renderProbes() : nothing}
         ${this._show("show_care") ? this._renderCare() : nothing}
         ${this._show("show_explanation") ? this._renderExplanation() : nothing}
@@ -1436,6 +1440,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
               ? "model_learning"
               : null;
     if (!probes.length && modelKey === null) return nothing;
+    const kit = probes.length > 0 && Boolean(this._pool?.kit_photo);
     return html`<div class="panel probes">
       ${probes.map((probe) => {
         const confidence = this.entity(`${probe}_confidence`)?.state;
@@ -1475,6 +1480,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             <span class="probe-text">${t(lang, modelKey)}</span>
           </div>`
         : nothing}
+      ${kit ? html`<div class="probe kit-row">${this._renderKitButton()}</div>` : nothing}
     </div>`;
   }
 
@@ -1540,11 +1546,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
                 <span class="chip warn"><span class="dot"></span>${task.title}</span>
                 <span class="probe-text">
                   <span class="task-description">${task.description}</span>
-                  ${list
+                  ${list || this._kitTask(task)
                     ? html`<span class="task-actions">
-                        <button class="task-button" @click=${() => this._taskDone(list, task.uid)}>
-                          ${t(lang, "task_done")}
-                        </button>
+                        ${this._kitTask(task) ? this._renderKitButton() : nothing}
+                        ${list
+                          ? html`<button class="task-button" @click=${() => this._taskDone(list, task.uid)}>
+                              ${t(lang, "task_done")}
+                            </button>`
+                          : nothing}
                       </span>`
                     : nothing}
                 </span>
@@ -1552,6 +1561,38 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             )}`
         : nothing}
     </div>`;
+  }
+
+  /** Whether a task is done by measuring with the kit: its photo will do. */
+  private _kitTask(task: Record<string, any>): boolean {
+    return Boolean(this._pool?.kit_photo) && (task.kind === "measure_kit" || task.kind === "check_standard");
+  }
+
+  /** The button that opens the reading of the kit from a photo. */
+  private _renderKitButton(): TemplateResult {
+    return html`<button
+      class="task-button kit-button"
+      aria-expanded=${this._kit ? "true" : "false"}
+      @click=${() => (this._kit = !this._kit)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
+        />
+      </svg>
+      ${t(this._lang, "kit_button")}
+    </button>`;
+  }
+
+  /** The photo of the test kit being read, once its button is pressed. */
+  private _renderKitPhoto(): TemplateResult | typeof nothing {
+    if (!this._kit || !this._pool?.kit_photo) return nothing;
+    return html`<poolwise-kit-photo
+      .hass=${this.hass}
+      .entryId=${this._pool.entry_id}
+      .language=${this._lang}
+      @kit-closed=${() => (this._kit = false)}
+    ></poolwise-kit-photo>`;
   }
 
   /** Press one of the buttons of PoolWise by its key. */
@@ -3014,6 +3055,16 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         display: flex;
         gap: 8px;
         margin-top: 6px;
+      }
+      .kit-button {
+        display: inline-flex;
+        align-items: center;
+      }
+      .kit-button svg {
+        width: 14px;
+        height: 14px;
+        margin-right: 5px;
+        fill: currentColor;
       }
       .task-button {
         font: inherit;

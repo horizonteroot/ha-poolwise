@@ -126,6 +126,8 @@ from .inputs import (
     read_temperature,
     read_volume_ml,
 )
+from .kit_photo import KitPhotoManager
+from .lifecycle import CHECK_KIT
 from .messages import number, refusal_reason, request_reason, text
 from .model.acid import (
     DEFAULT_CYANURIC_ACID,
@@ -361,6 +363,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.care = CareManager(hass, self)
         self.hours = HoursManager(hass, self)
         self.tasks = TaskManager(hass, self)
+        self.kit_photo = KitPhotoManager(hass, self)
         self._evaluating = False
         self._soon: asyncio.Handle | None = None
 
@@ -457,6 +460,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.calibration.restore_safety()
         self.hours.load(data.get("hours"))
         self.tasks.load(data.get("tasks"))
+        self.kit_photo.load(data.get("kit_photo"))
 
     def _data_to_save(self) -> StoredData:
         return {
@@ -478,6 +482,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "care": self.care.as_dict(),
             "hours": self.hours.as_dict(),
             "tasks": self.tasks.as_dict(),
+            "kit_photo": self.kit_photo.as_dict(),
         }
 
     def _target_settings(self) -> dict[str, Any]:
@@ -492,6 +497,11 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def _schedule_save(self) -> None:
         self.store.async_schedule_save(self._data_to_save)
+
+    @callback
+    def async_schedule_save(self) -> None:
+        """Save soon: something worth keeping changed."""
+        self._schedule_save()
 
     async def async_save_now(self) -> None:
         """Save immediately (boost changes, unload)."""
@@ -523,6 +533,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.config_entry.async_on_unload(self.boost.async_shutdown)
         self.config_entry.async_on_unload(self.calibration.async_shutdown)
         self.config_entry.async_on_unload(self.notifier.async_close)
+        self.config_entry.async_on_unload(self.kit_photo.async_shutdown)
 
     @callback
     def async_notice_delivered(self) -> None:
@@ -1507,9 +1518,11 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         await self.async_save_now()
         self.async_evaluate()
 
-    async def async_reference(self, readings: dict[str, float]) -> None:
-        """Manual readings from a test kit or a photometer."""
-        self.probes.log_references(readings)
+    async def async_reference(
+        self, readings: dict[str, float], source: str = CHECK_KIT
+    ) -> None:
+        """Manual readings from a test kit (or a photo of it) or a photometer."""
+        self.probes.log_references(readings, source)
         for kind, value in readings.items():
             self.learning.on_reference(kind, value, dt_util.utcnow())
         self.care.log_water_test(readings)

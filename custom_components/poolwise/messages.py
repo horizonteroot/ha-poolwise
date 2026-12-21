@@ -1570,9 +1570,13 @@ _TEXTS_0_8_5: tuple[tuple[str, str, str], ...] = (
     (
         "task_measure_kit_how",
         "Measure the free chlorine and the pH with the kit, with the pump "
-        "running, and log them with poolwise.log_water_test.",
-        "Mide el cloro libre y el pH con el kit, con la bomba en marcha, y "
-        "anótalos con poolwise.log_water_test.",
+        "running. Then take a photo of the kit with Analyse kit photo on the "
+        "PoolWise card and log what it reads, or log the values yourself with "
+        "poolwise.log_water_test.",
+        "Mide el cloro libre y el pH con el kit, con la bomba en marcha. "
+        "Después haz una foto del kit con Analizar foto del kit en la tarjeta "
+        "de PoolWise y anota lo que lea, o anota tú los valores con "
+        "poolwise.log_water_test.",
     ),
     (
         "check_why_validation",

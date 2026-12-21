@@ -7,16 +7,22 @@
   the card shows greyed out while there is no validated reading), the bands of
   pH and ORP and how long the pump must run before a reading is valid;
 - ``poolwise/doses``: the doses of a period (volume, origin, response), for
-  the marks of the chart card.
+  the marks of the chart card;
+- ``poolwise/kit_photo/upload``, ``.../analyze`` and ``.../discard``: a photo
+  of the test kit taken with the card, read where the user marks the tubes
+  and the strips, and deleted when it is logged or discarded.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Any
 
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
@@ -88,6 +94,9 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_entries)
     websocket_api.async_register_command(hass, ws_config)
     websocket_api.async_register_command(hass, ws_doses)
+    websocket_api.async_register_command(hass, ws_kit_photo_upload)
+    websocket_api.async_register_command(hass, ws_kit_photo_analyze)
+    websocket_api.async_register_command(hass, ws_kit_photo_discard)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "poolwise/entries"})
@@ -155,6 +164,8 @@ def entry_config(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> dict[str, A
                 for product in PRODUCTS
             },
         },
+        # The test kit can be read from a photo, and with an AI task as well.
+        "kit_photo": {"ai": coordinator.kit_photo.ai_entity is not None},
     }
 
 
@@ -216,3 +227,118 @@ def ws_doses(
             continue
         doses.append(dose)
     connection.send_result(msg["id"], sorted(doses, key=lambda d: d["started_at"]))
+
+
+def _entry(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> PoolWiseConfigEntry | None:
+    """The entry a command is for (the first one by default); None: answered."""
+    entry_id = msg.get("entry_id")
+    entry = next(
+        (e for e in _loaded_entries(hass) if entry_id in (None, e.entry_id)), None
+    )
+    if entry is None:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "PoolWise entry not found"
+        )
+    return entry
+
+
+def _send_failure(
+    connection: websocket_api.ActiveConnection, msg: dict[str, Any], err: Exception
+) -> None:
+    """Answer with what went wrong, as a key the card has a text for."""
+    code = getattr(err, "translation_key", None) or websocket_api.ERR_UNKNOWN_ERROR
+    connection.send_error(msg["id"], code, str(err) or code)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "poolwise/kit_photo/upload",
+        vol.Optional("entry_id"): str,
+        # The image file in base64 (a data URL is fine too).
+        vol.Required("image"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_kit_photo_upload(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Take a photo of the kit in; answers with the kit and the marks to propose."""
+    entry = _entry(hass, connection, msg)
+    if entry is None:
+        return
+    encoded = msg["image"]
+    if encoded.startswith("data:"):
+        encoded = encoded.partition(",")[2]
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        connection.send_error(msg["id"], "kit_photo_invalid", "Not a base64 image")
+        return
+    manager = entry.runtime_data.kit_photo
+    try:
+        photo = await manager.async_add(data)
+    except HomeAssistantError as err:
+        _send_failure(connection, msg, err)
+        return
+    connection.send_result(msg["id"], manager.describe(photo))
+
+
+POINT = vol.All([vol.Coerce(float)], vol.Length(min=2, max=2))
+POSITIONS = {str: {vol.Required("tube"): POINT, vol.Required("strips"): [POINT]}}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "poolwise/kit_photo/analyze",
+        vol.Optional("entry_id"): str,
+        vol.Required("photo_id"): str,
+        # Centre of each tube and of each of its strips, as fractions of
+        # the photo; left out, the marks of the last photo.
+        vol.Optional("positions"): POSITIONS,
+    }
+)
+@websocket_api.async_response
+async def ws_kit_photo_analyze(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read a photo of the kit where the marks are."""
+    entry = _entry(hass, connection, msg)
+    if entry is None:
+        return
+    try:
+        result = await entry.runtime_data.kit_photo.async_analyze(
+            msg["photo_id"], msg.get("positions")
+        )
+    except HomeAssistantError as err:
+        _send_failure(connection, msg, err)
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "poolwise/kit_photo/discard",
+        vol.Optional("entry_id"): str,
+        vol.Required("photo_id"): str,
+    }
+)
+@callback
+def ws_kit_photo_discard(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """A photo is done with (logged or not): it is deleted."""
+    entry = _entry(hass, connection, msg)
+    if entry is None:
+        return
+    entry.runtime_data.kit_photo.async_finish(msg["photo_id"])
+    connection.send_result(msg["id"], None)

@@ -63,6 +63,56 @@ export interface PoolWiseConfig {
     /** What each product has: a peristaltic pump, a bottle to draw. */
     dosing?: Partial<Record<Product, { pump?: boolean; bottle?: boolean }>>;
   };
+  /** The integration can read the test kit from a photo. */
+  kit_photo?: { ai?: boolean };
+}
+
+/** A point of a photo, as fractions of its width and its height. */
+export type KitPoint = [number, number];
+/** Where the tubes of the kit and the strips of their scales are. */
+export type KitPositions = Record<string, { tube: KitPoint; strips: KitPoint[] }>;
+
+/** A photo taken in by the integration (`poolwise/kit_photo/upload`). */
+export interface KitPhoto {
+  photo_id: string;
+  width: number;
+  height: number;
+  profile: { key: string; tubes: Array<{ key: string; scale: number[] }> };
+  /** The marks of the last photo, to propose. */
+  positions: KitPositions | null;
+  ai: boolean;
+  tolerances: Record<string, number>;
+}
+
+export interface KitTubeReading {
+  value: number | null;
+  uncertainty: number | null;
+  between?: [number, number];
+  nearest?: number;
+  issues: string[];
+  warnings: string[];
+}
+
+/** The reading of a photo (`poolwise/kit_photo/analyze`). */
+export interface KitResult {
+  photo_id: string;
+  verdict: "local" | "agree" | "disagree" | "ai_failed" | "retake";
+  can_log: boolean;
+  logged: boolean;
+  values: Record<string, number> | null;
+  local: {
+    quality: "good" | "poor";
+    issues: string[];
+    warnings: string[];
+    tubes: Record<string, KitTubeReading>;
+  };
+  ai: {
+    ph?: number | null;
+    free_chlorine?: number | null;
+    confidence?: number | null;
+    notes?: string | null;
+    error?: string | null;
+  } | null;
 }
 
 export type Product = "acid" | "chlorine";

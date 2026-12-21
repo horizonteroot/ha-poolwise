@@ -1,0 +1,716 @@
+/**
+ * poolwise-kit-photo: read the test kit from a photo.
+ *
+ * Opens the camera of the phone, sends the photo to PoolWise, lets the user
+ * say where the tubes and the strips of their scales are (the first time;
+ * afterwards the marks of the last photo are proposed), shows what PoolWise
+ * reads and logs it when the user says so.
+ */
+
+import { LitElement, css, html, nothing, type TemplateResult } from "lit";
+
+import { num, t, type TextKey } from "./i18n";
+import type { HomeAssistant, KitPhoto, KitPoint, KitResult } from "./types";
+
+/** Longest side of the photo that is sent: more adds nothing to a colour. */
+const MAX_SIDE = 1600;
+/** A websocket message of Home Assistant holds 4 MiB: the photo stays well under. */
+const MAX_LENGTH = 3000000;
+const TUBES = ["free_chlorine", "ph"];
+
+type Stage = "tips" | "uploading" | "marking" | "analysing" | "result" | "logged";
+
+/** One thing to point at on the photo: a tube, or a strip of its scale. */
+interface Mark {
+  tube: string;
+  /** -1: the tube itself; else the index of the strip in the scale. */
+  strip: number;
+  value?: number;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("not an image"));
+    image.src = url;
+  });
+}
+
+/**
+ * The photo as a JPEG data URL, no larger than needed. The browser draws
+ * it upright and in sRGB, so the marks and the colours PoolWise sees are
+ * the ones on screen.
+ */
+export async function preparePhoto(file: Blob): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await loadImage(url);
+    const width = image.naturalWidth;
+    const height = image.naturalHeight;
+    if (!width || !height) throw new Error("not an image");
+    const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("no canvas");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    let encoded = canvas.toDataURL("image/jpeg", 0.92);
+    for (const quality of [0.8, 0.6]) {
+      if (encoded.length <= MAX_LENGTH) break;
+      encoded = canvas.toDataURL("image/jpeg", quality);
+    }
+    return encoded;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export class PoolWiseKitPhoto extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    entryId: { attribute: false },
+    language: { attribute: false },
+    _stage: { state: true },
+    _image: { state: true },
+    _photo: { state: true },
+    _points: { state: true },
+    _active: { state: true },
+    _result: { state: true },
+    _error: { state: true },
+    _busy: { state: true },
+  };
+
+  hass?: HomeAssistant;
+  entryId?: string;
+  language = "en";
+
+  private _stage: Stage = "tips";
+  private _image = "";
+  private _photo: KitPhoto | null = null;
+  /** Where each mark is, by its key; missing: not placed yet. */
+  private _points: Record<string, KitPoint> = {};
+  private _active = 0;
+  private _result: KitResult | null = null;
+  private _error: TextKey | null = null;
+  private _busy = false;
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._discard();
+  }
+
+  private _t(key: TextKey, values: Record<string, string | number> = {}): string {
+    return t(this.language, key, values);
+  }
+
+  /** The marks of the kit, in the order they are asked for. */
+  private _marks(): Mark[] {
+    const marks: Mark[] = [];
+    for (const tube of this._photo?.profile.tubes ?? []) {
+      const last = tube.scale.length - 1;
+      marks.push({ tube: tube.key, strip: -1 });
+      // The two ends first: the strips in between are then proposed.
+      marks.push({ tube: tube.key, strip: 0, value: tube.scale[0] });
+      marks.push({ tube: tube.key, strip: last, value: tube.scale[last] });
+      for (let index = 1; index < last; index++) {
+        marks.push({ tube: tube.key, strip: index, value: tube.scale[index] });
+      }
+    }
+    return marks;
+  }
+
+  private _key(mark: Mark): string {
+    return `${mark.tube}:${mark.strip}`;
+  }
+
+  private _tubeName(tube: string): string {
+    return TUBES.includes(tube) ? this._t(`kit_${tube}` as TextKey) : tube;
+  }
+
+  private _markName(mark: Mark): string {
+    const name = this._tubeName(mark.tube);
+    return mark.strip < 0
+      ? this._t("kit_tube", { name })
+      : this._t("kit_strip", { name, value: num(this.language, mark.value, 1) });
+  }
+
+  // --- photo -----------------------------------------------------------------
+  private async _picked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file || !this.hass) return;
+    this._discard();
+    this._error = null;
+    this._result = null;
+    this._stage = "uploading";
+    try {
+      const image = await preparePhoto(file);
+      const photo = await this.hass.callWS<KitPhoto>({
+        type: "poolwise/kit_photo/upload",
+        entry_id: this.entryId,
+        image,
+      });
+      this._image = image;
+      this._photo = photo;
+      this._points = {};
+      if (photo.positions) {
+        for (const [tube, where] of Object.entries(photo.positions)) {
+          this._points[`${tube}:-1`] = where.tube;
+          where.strips.forEach((point, index) => {
+            this._points[`${tube}:${index}`] = point;
+          });
+        }
+      }
+      this._active = this._nextMissing(0);
+      this._stage = "marking";
+    } catch (error) {
+      this._fail(error);
+      this._stage = "tips";
+    }
+  }
+
+  private _fail(error: unknown): void {
+    const code = (error as { code?: string } | null)?.code;
+    this._error =
+      code === "kit_photo_not_found"
+        ? "kit_error_expired"
+        : code === "kit_photo_invalid" || (error instanceof Error && error.message === "not an image")
+          ? "kit_error_invalid"
+          : "kit_error";
+  }
+
+  /** Tell PoolWise the photo is done with: it is deleted there. */
+  private _discard(): void {
+    const photo = this._photo;
+    this._photo = null;
+    this._image = "";
+    if (!photo || !this.hass) return;
+    Promise.resolve(
+      this.hass.callWS({
+        type: "poolwise/kit_photo/discard",
+        entry_id: this.entryId,
+        photo_id: photo.photo_id,
+      }),
+    ).catch(() => undefined);
+  }
+
+  private _close(): void {
+    this._discard();
+    this._stage = "tips";
+    this._result = null;
+    this._error = null;
+    this.dispatchEvent(new CustomEvent("kit-closed", { bubbles: true, composed: true }));
+  }
+
+  // --- marks -----------------------------------------------------------------
+  private _nextMissing(from: number): number {
+    const marks = this._marks();
+    for (let offset = 0; offset < marks.length; offset++) {
+      const index = (from + offset) % marks.length;
+      if (!this._points[this._key(marks[index])]) return index;
+    }
+    return -1;
+  }
+
+  private _missing(): number {
+    return this._marks().filter((mark) => !this._points[this._key(mark)]).length;
+  }
+
+  private _place(event: MouseEvent): void {
+    const marks = this._marks();
+    const mark = marks[this._active];
+    if (!mark) return;
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const clamp = (value: number) => Math.min(1, Math.max(0, value));
+    const point: KitPoint = [
+      Number(clamp((event.clientX - box.left) / box.width).toFixed(4)),
+      Number(clamp((event.clientY - box.top) / box.height).toFixed(4)),
+    ];
+    const points = { ...this._points, [this._key(mark)]: point };
+    // Both ends of a scale are placed: propose the strips in between,
+    // evenly spaced, where they are not placed yet.
+    const tube = this._photo?.profile.tubes.find((item) => item.key === mark.tube);
+    if (tube && mark.strip >= 0) {
+      const last = tube.scale.length - 1;
+      const first = points[`${mark.tube}:0`];
+      const end = points[`${mark.tube}:${last}`];
+      if (first && end) {
+        for (let index = 1; index < last; index++) {
+          const key = `${mark.tube}:${index}`;
+          if (points[key]) continue;
+          const share = index / last;
+          points[key] = [
+            Number((first[0] + share * (end[0] - first[0])).toFixed(4)),
+            Number((first[1] + share * (end[1] - first[1])).toFixed(4)),
+          ];
+        }
+      }
+    }
+    this._points = points;
+    this._active = this._nextMissingIn(points, this._active + 1);
+  }
+
+  private _nextMissingIn(points: Record<string, KitPoint>, from: number): number {
+    const marks = this._marks();
+    for (let offset = 0; offset < marks.length; offset++) {
+      const index = (from + offset) % marks.length;
+      if (!points[this._key(marks[index])]) return index;
+    }
+    return -1;
+  }
+
+  private async _analyse(): Promise<void> {
+    const photo = this._photo;
+    if (!photo || !this.hass || this._missing() > 0) return;
+    const positions: Record<string, { tube: KitPoint; strips: KitPoint[] }> = {};
+    for (const tube of photo.profile.tubes) {
+      positions[tube.key] = {
+        tube: this._points[`${tube.key}:-1`],
+        strips: tube.scale.map((_value, index) => this._points[`${tube.key}:${index}`]),
+      };
+    }
+    this._error = null;
+    this._stage = "analysing";
+    try {
+      this._result = await this.hass.callWS<KitResult>({
+        type: "poolwise/kit_photo/analyze",
+        entry_id: this.entryId,
+        photo_id: photo.photo_id,
+        positions,
+      });
+      if (this._result.logged) {
+        this._photo = null;
+        this._stage = "logged";
+      } else {
+        this._stage = "result";
+      }
+    } catch (error) {
+      this._fail(error);
+      if (this._error === "kit_error_expired") {
+        this._photo = null;
+        this._image = "";
+        this._stage = "tips";
+      } else {
+        this._stage = "marking";
+      }
+    }
+  }
+
+  private async _log(): Promise<void> {
+    const result = this._result;
+    if (!result || !result.can_log || !result.values || !this.hass || this._busy) return;
+    this._busy = true;
+    this._error = null;
+    try {
+      await this.hass.callService("poolwise", "log_water_test", {
+        config_entry_id: this.entryId,
+        ...result.values,
+        source: "photo",
+      });
+      this._discard();
+      this._stage = "logged";
+    } catch {
+      this._error = "kit_error";
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  // --- drawing ---------------------------------------------------------------
+  protected render(): TemplateResult {
+    return html`<div class="kit">
+      <div class="head">
+        <b>${this._t("kit_title")}</b>
+        <button type="button" class="button close" @click=${this._close}>${this._t("kit_close")}</button>
+      </div>
+      ${this._error ? html`<div class="error" role="alert">${this._t(this._error)}</div>` : nothing}
+      ${this._renderStage()}
+    </div>`;
+  }
+
+  private _renderStage(): TemplateResult {
+    switch (this._stage) {
+      case "uploading":
+        return html`<div class="busy">${this._t("kit_uploading")}</div>`;
+      case "marking":
+        return this._renderMarking();
+      case "analysing":
+        return html`${this._renderPhoto(false)}
+          <div class="busy">${this._t("kit_analysing")}</div>`;
+      case "result":
+        return this._renderResult();
+      case "logged":
+        return this._renderLogged();
+      default:
+        return this._renderTips();
+    }
+  }
+
+  private _renderPicker(label: TextKey, primary: boolean): TemplateResult {
+    return html`<label class="button ${primary ? "primary" : ""} picker">
+      ${this._t(label)}
+      <input type="file" accept="image/*" capture="environment" @change=${this._picked} />
+    </label>`;
+  }
+
+  private _renderTips(): TemplateResult {
+    const tips: TextKey[] = [
+      "kit_tip_light",
+      "kit_tip_background",
+      "kit_tip_shadows",
+      "kit_tip_strips",
+      "kit_tip_straight",
+    ];
+    return html`<div class="tips">
+        <span class="muted">${this._t("kit_tips_title")}</span>
+        <ul>
+          ${tips.map((tip) => html`<li>${this._t(tip)}</li>`)}
+        </ul>
+      </div>
+      <div class="actions">${this._renderPicker("kit_take", true)}</div>`;
+  }
+
+  private _renderPhoto(editable: boolean): TemplateResult {
+    const marks = this._marks();
+    return html`<div class="photo ${editable ? "editable" : ""}" @click=${editable ? this._place : null}>
+      <img src=${this._image} alt="" draggable="false" />
+      ${marks.map((mark, index) => {
+        const point = this._points[this._key(mark)];
+        if (!point) return nothing;
+        return html`<span
+          class="mark ${mark.strip < 0 ? "tube" : "strip"} ${mark.tube} ${index === this._active && editable
+            ? "active"
+            : ""}"
+          style="left:${point[0] * 100}%;top:${point[1] * 100}%"
+          >${mark.strip < 0 ? "" : num(this.language, mark.value, 1)}</span
+        >`;
+      })}
+    </div>`;
+  }
+
+  private _renderMarking(): TemplateResult {
+    const marks = this._marks();
+    const missing = this._missing();
+    const active = marks[this._active];
+    return html`<div class="hint" aria-live="polite">
+        ${active ? this._t("kit_mark_next", { name: this._markName(active) }) : this._t("kit_mark_check")}
+      </div>
+      ${this._renderPhoto(true)}
+      <div class="chips">
+        ${marks.map(
+          (mark, index) =>
+            html`<button
+              type="button"
+              class="chip ${mark.tube} ${index === this._active ? "active" : ""} ${this._points[this._key(mark)]
+                ? "placed"
+                : ""}"
+              aria-pressed=${index === this._active ? "true" : "false"}
+              @click=${() => (this._active = index === this._active ? -1 : index)}
+            >
+              ${this._markName(mark)}
+            </button>`,
+        )}
+      </div>
+      <div class="actions">
+        <button type="button" class="button primary analyse" ?disabled=${missing > 0} @click=${this._analyse}>
+          ${this._t("kit_analyse")}
+        </button>
+        ${this._renderPicker("kit_retake", false)}
+        ${missing > 0 ? html`<span class="muted">${this._t("kit_mark_missing", { count: missing })}</span>` : nothing}
+      </div>`;
+  }
+
+  /** "glare_free_chlorine" as its text, with the name of the tube. */
+  private _coded(prefix: "kit_issue_" | "kit_warn_", code: string): string {
+    const tube = TUBES.find((key) => code.endsWith(`_${key}`));
+    const kind = tube ? code.slice(0, -tube.length - 1) : code;
+    return this._t(`${prefix}${kind}` as TextKey, { name: tube ? this._tubeName(tube) : "" });
+  }
+
+  private _renderResult(): TemplateResult {
+    const result = this._result;
+    if (!result) return html``;
+    const lang = this.language;
+    const decimals = (tube: string) => (tube === "ph" ? 2 : 1);
+    const unit = (tube: string) => (tube === "ph" ? "" : ` ${this._t("kit_ppm")}`);
+    const ai = result.ai && !result.ai.error ? (result.ai as Record<string, unknown>) : null;
+    const good = result.can_log;
+    return html`${this._renderPhoto(false)}
+      <div class="readings">
+        ${Object.entries(result.local.tubes).map(([tube, reading]) => {
+          const other = ai ? ai[tube] : null;
+          return html`<div class="reading ${tube}">
+            <span class="name"
+              >${TUBES.includes(tube) ? this._t(`kit_name_${tube}` as TextKey) : tube}</span
+            >
+            <span class="value">
+              <small class="muted">${this._t("kit_local")}</small>
+              ${reading.value === null || reading.uncertainty === null
+                ? html`<b>—</b>`
+                : html`<b
+                      >${this._t("kit_value", {
+                        value: num(lang, reading.value, decimals(tube)),
+                        doubt: num(lang, reading.uncertainty, decimals(tube)),
+                      })}${unit(tube)}</b
+                    >
+                    ${reading.between
+                      ? html`<small class="muted"
+                          >${this._t("kit_between", {
+                            low: num(lang, reading.between[0], 1),
+                            high: num(lang, reading.between[1], 1),
+                          })}</small
+                        >`
+                      : nothing}`}
+            </span>
+            ${result.ai
+              ? html`<span class="value ai">
+                  <small class="muted">${this._t("kit_ai")}</small>
+                  <b>${typeof other === "number" ? `${num(lang, other, decimals(tube))}${unit(tube)}` : "—"}</b>
+                </span>`
+              : nothing}
+          </div>`;
+        })}
+      </div>
+      ${ai && ai.notes ? html`<div class="notes muted">${this._t("kit_ai")}: ${ai.notes}</div>` : nothing}
+      ${result.local.issues.length
+        ? html`<ul class="issues">
+            ${result.local.issues.map((issue) => html`<li>${this._coded("kit_issue_", issue)}</li>`)}
+          </ul>`
+        : nothing}
+      ${result.local.warnings.length
+        ? html`<ul class="warnings">
+            ${result.local.warnings.map((warning) => html`<li>${this._coded("kit_warn_", warning)}</li>`)}
+          </ul>`
+        : nothing}
+      <div class="verdict ${good ? "good" : "poor"}" role="status">
+        ${this._t(`kit_verdict_${result.verdict}` as TextKey)}
+      </div>
+      <div class="actions">
+        ${good
+          ? html`<button type="button" class="button primary log" ?disabled=${this._busy} @click=${this._log}>
+              ${this._t("kit_log")}
+            </button>`
+          : nothing}
+        ${this._renderPicker("kit_retake", !good)}
+        <button type="button" class="button marks" @click=${() => (this._stage = "marking")}>
+          ${this._t("kit_fix_marks")}
+        </button>
+      </div>`;
+  }
+
+  private _renderLogged(): TemplateResult {
+    const values = this._result?.values ?? {};
+    return html`<div class="verdict good logged" role="status">
+        ${this._t("kit_logged", {
+          ph: num(this.language, values.ph, 2),
+          chlorine: num(this.language, values.free_chlorine, 1),
+        })}
+      </div>
+      <div class="actions">
+        <button type="button" class="button primary done" @click=${this._close}>${this._t("kit_close")}</button>
+      </div>`;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+    }
+    .kit {
+      padding: 12px 14px;
+      border-radius: 16px;
+      border: 1px solid var(--pw-panel-border, rgba(127, 127, 127, 0.14));
+      background: var(--pw-panel, rgba(127, 127, 127, 0.08));
+      color: var(--pw-text, inherit);
+      font-size: 13px;
+    }
+    .kit > * + * {
+      margin-top: 10px;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .muted {
+      color: var(--pw-muted, #6b7280);
+    }
+    .tips ul,
+    .issues,
+    .warnings {
+      margin: 4px 0 0;
+      padding-left: 18px;
+    }
+    .issues {
+      color: var(--pw-bad, #db4437);
+    }
+    .warnings {
+      color: var(--pw-warn, #e59a00);
+    }
+    .error {
+      color: var(--pw-bad, #db4437);
+      font-weight: 600;
+    }
+    .busy {
+      color: var(--pw-muted, #6b7280);
+    }
+    .hint {
+      font-weight: 600;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      margin: 6px -4px -4px;
+    }
+    .actions > * {
+      margin: 4px;
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--pw-panel-border, rgba(127, 127, 127, 0.3));
+      background: var(--pw-panel, rgba(127, 127, 127, 0.08));
+      color: var(--pw-text, inherit);
+      cursor: pointer;
+    }
+    .button.primary {
+      border-color: var(--pw-accent, #03a9f4);
+      color: var(--pw-accent, #03a9f4);
+    }
+    .button[disabled] {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .button.close {
+      padding: 3px 10px;
+      font-size: 12px;
+    }
+    .picker {
+      position: relative;
+      overflow: hidden;
+    }
+    .picker input {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .photo {
+      position: relative;
+      line-height: 0;
+      border-radius: 10px;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .photo.editable {
+      cursor: crosshair;
+    }
+    .photo img {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+    .mark {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      margin: -12px 0 0 -12px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px #000;
+      /* A ring: the colour under the mark stays in sight. */
+      background: none;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 22px;
+      text-align: center;
+      text-shadow:
+        0 0 2px #000,
+        0 0 2px #000;
+      pointer-events: none;
+    }
+    .mark.tube {
+      width: 16px;
+      height: 44px;
+      margin: -23px 0 0 -9px;
+      border-radius: 9px;
+    }
+    .mark.active {
+      border-color: var(--pw-accent, #03a9f4);
+      box-shadow:
+        0 0 0 1px #000,
+        0 0 0 4px rgba(3, 169, 244, 0.45);
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      margin: 6px -3px -3px;
+    }
+    .chip {
+      margin: 3px;
+      font: inherit;
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px dashed var(--pw-panel-border, rgba(127, 127, 127, 0.4));
+      background: none;
+      color: var(--pw-muted, #6b7280);
+      cursor: pointer;
+    }
+    .chip.placed {
+      border-style: solid;
+      color: var(--pw-text, inherit);
+    }
+    .chip.active {
+      border-color: var(--pw-accent, #03a9f4);
+      color: var(--pw-accent, #03a9f4);
+    }
+    .reading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      padding: 6px 0;
+      border-top: 1px solid var(--pw-panel-border, rgba(127, 127, 127, 0.14));
+    }
+    .reading .name {
+      width: 70px;
+      font-weight: 600;
+    }
+    .reading .value {
+      flex: 1 1 110px;
+    }
+    .reading b {
+      font-size: 16px;
+      margin: 0 4px;
+      white-space: nowrap;
+    }
+    .reading .value small + b + small {
+      display: block;
+    }
+    .verdict {
+      font-weight: 600;
+    }
+    .verdict.good {
+      color: var(--pw-ok, #2e9e5b);
+    }
+    .verdict.poor {
+      color: var(--pw-bad, #db4437);
+    }
+  `;
+}

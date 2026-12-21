@@ -67,6 +67,11 @@ const care = params.get("care") || "on";
 // manual (hours forced for three days) | forced (forced until changed) |
 // none (an integration older than the breakdown of the hours).
 const hoursMode = params.get("hours") || "auto";
+// kit: on (default: the test kit can be read from a photo) | task (a task
+// to measure with the kit is open too) | ai (an AI task reads the photo as
+// well, and agrees) | disagree (it does not agree) | retake (a reflection on
+// the photo) | none (an integration older than the photo of the kit).
+const kit = params.get("kit") || "on";
 // ratio: on (default) | none (an integration without the response sensors).
 const ratio = params.get("ratio") || "on";
 
@@ -106,6 +111,7 @@ const KEYS = {
     "orp_calibration_due", "ph_probe_life", "orp_probe_life",
     "model_confidence", "smart_hours", "acid_suggested_dose", "irradiance",
     "irradiation_today", "forecast_24h",
+    ...(kit === "on" || kit === "none" ? [] : ["open_tasks"]),
     ...(suggest === "absent" ? [] : ["chlorine_suggested_dose"]),
     ...(ratio === "none" ? [] : ["acid_response", "chlorine_response"]),
     ...(sky === "none" || sky === "legacy" ? [] : ["air_temperature", "uv_index"]),
@@ -129,6 +135,7 @@ const KEYS = {
           "orp_probe_decalibrated", "frost_protection",
         ]),
   ],
+  todo: kit === "on" || kit === "none" ? [] : ["tasks"],
   button: ["boost", "cancel_boost", ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose_suggested`)],
   number: ["boost_duration"],
 };
@@ -168,6 +175,7 @@ const config = {
       chlorine: { pump: hasPump("chlorine"), bottle: hasPump("chlorine") },
     },
   },
+  ...(kit === "none" ? {} : { kit_photo: { ai: kit === "ai" || kit === "disagree" } }),
 };
 
 const explanation = !hasPump("acid")
@@ -351,6 +359,25 @@ const CARE_STATES = {
   }],
 };
 Object.assign(STATES, CARE_STATES);
+STATES.open_tasks = [
+  "1",
+  {
+    tasks: [
+      {
+        uid: "kit",
+        kind: "measure_kit",
+        title: spanish ? "Mide el agua con el kit" : "Measure the water with the kit",
+        description: spanish
+          ? "La sonda de ORP lleva mucho tiempo sin comprobarse.\nMide el cloro libre y el pH con el kit, con la bomba en marcha."
+          : "The ORP probe has gone long without a check.\nMeasure the free chlorine and the pH with the kit, with the pump running.",
+        probe: "orp",
+        reason: "interval",
+        since: at(9),
+      },
+    ],
+  },
+];
+STATES.tasks = ["1", {}];
 if (careIssues) {
   STATES.chlorine_status = ["scale_unconfirmed", { mode: "automatic", proposed_dose: 0 }];
 }
@@ -706,6 +733,137 @@ function doseLog(start, end) {
   return doses;
 }
 
+// The photo of the test kit: a stand-in for the integration that reads the
+// pixels under the marks and places the tube between its two closest strips
+// (plain RGB, enough for the flat colours of a synthetic kit). The marks of
+// the last photo are kept and proposed, as the integration does.
+const KIT_PROFILE = {
+  key: "oto_phenol_red",
+  tubes: [
+    { key: "free_chlorine", scale: [0.3, 0.5, 1.0, 1.5, 3.0] },
+    { key: "ph", scale: [6.8, 7.2, 7.6, 7.8, 8.2] },
+  ],
+};
+const kitPhotos = {};
+let kitTemplate = null;
+let kitCount = 0;
+// What the cards asked about photos, for the smoke test to read.
+const kitCalls = [];
+window.poolwiseKitCalls = kitCalls;
+
+function kitPixels(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      resolve({ context, width: canvas.width, height: canvas.height });
+    };
+    image.onerror = () => reject({ code: "kit_photo_invalid", message: "Not an image" });
+    image.src = dataUrl;
+  });
+}
+
+function kitColour(photo, point) {
+  const x = Math.round(point[0] * (photo.width - 1));
+  const y = Math.round(point[1] * (photo.height - 1));
+  const data = photo.context.getImageData(Math.max(x - 3, 0), Math.max(y - 3, 0), 7, 7).data;
+  const sum = [0, 0, 0];
+  for (let index = 0; index < data.length; index += 4) {
+    sum[0] += data[index];
+    sum[1] += data[index + 1];
+    sum[2] += data[index + 2];
+  }
+  return sum.map((value) => value / (data.length / 4));
+}
+
+function kitRead(photo, tube, where) {
+  const sample = kitColour(photo, where.tube);
+  const strips = where.strips.map((point) => kitColour(photo, point));
+  const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  let best = null;
+  for (let low = 0; low < strips.length - 1; low++) {
+    const line = strips[low + 1].map((value, index) => value - strips[low][index]);
+    const length = line[0] ** 2 + line[1] ** 2 + line[2] ** 2;
+    const along = length
+      ? sample.reduce((total, value, index) => total + (value - strips[low][index]) * line[index], 0) / length
+      : 0;
+    const share = Math.min(1, Math.max(0, along));
+    const on = strips[low].map((value, index) => value + share * line[index]);
+    const off = distance(sample, on);
+    if (!best || off < best.off) best = { off, low, share };
+  }
+  const step = tube.scale[best.low + 1] - tube.scale[best.low];
+  return {
+    value: Number((tube.scale[best.low] + best.share * step).toFixed(2)),
+    uncertainty: Number(Math.max(0.1, 0.15 * step).toFixed(2)),
+    between: [tube.scale[best.low], tube.scale[best.low + 1]],
+    issues: [],
+    warnings: [],
+  };
+}
+
+async function kitCommand(message) {
+  kitCalls.push({ type: message.type, photo_id: message.photo_id || null });
+  if (message.type === "poolwise/kit_photo/upload") {
+    const photo = await kitPixels(message.image);
+    const id = `demo-${++kitCount}`;
+    kitPhotos[id] = photo;
+    return {
+      photo_id: id,
+      width: photo.width,
+      height: photo.height,
+      profile: KIT_PROFILE,
+      positions: kitTemplate,
+      ai: kit === "ai" || kit === "disagree",
+      tolerances: { ph: 0.2, free_chlorine: 0.5 },
+    };
+  }
+  const photo = kitPhotos[message.photo_id];
+  if (message.type === "poolwise/kit_photo/discard") {
+    delete kitPhotos[message.photo_id];
+    return null;
+  }
+  if (!photo) throw { code: "kit_photo_not_found", message: "That photo is no longer kept" };
+  kitTemplate = message.positions;
+  const tubes = {};
+  for (const tube of KIT_PROFILE.tubes) tubes[tube.key] = kitRead(photo, tube, message.positions[tube.key]);
+  const result = {
+    photo_id: message.photo_id,
+    verdict: "local",
+    can_log: true,
+    logged: false,
+    values: { free_chlorine: tubes.free_chlorine.value, ph: tubes.ph.value },
+    tolerances: { ph: 0.2, free_chlorine: 0.5 },
+    local: { quality: "good", issues: [], warnings: [], tubes },
+    ai: null,
+  };
+  if (kit === "retake") {
+    tubes.ph.value = null;
+    tubes.ph.uncertainty = null;
+    tubes.ph.issues = ["glare"];
+    result.local.quality = "poor";
+    result.local.issues = ["glare_ph"];
+    result.local.warnings = ["shake_tube"];
+    Object.assign(result, { verdict: "retake", can_log: false, values: null });
+  } else if (kit === "ai" || kit === "disagree") {
+    const apart = kit === "disagree" ? 0.6 : 0.1;
+    result.ai = {
+      ph: Number((tubes.ph.value + apart).toFixed(2)),
+      free_chlorine: tubes.free_chlorine.value,
+      confidence: 0.8,
+      notes: spanish ? "Luz uniforme, sin reflejos." : "Even light, no reflections.",
+      error: null,
+    };
+    if (kit === "disagree") Object.assign(result, { verdict: "disagree", can_log: false, values: null });
+    else result.verdict = "agree";
+  }
+  return result;
+}
+
 // The services the cards call, for the smoke test to read.
 const serviceCalls = [];
 window.poolwiseServiceCalls = serviceCalls;
@@ -742,6 +900,10 @@ export const hass = {
           message.statistic_ids.map((id) => [id, statistics(id, start, end, message.period)]),
         );
       }
+      case "poolwise/kit_photo/upload":
+      case "poolwise/kit_photo/analyze":
+      case "poolwise/kit_photo/discard":
+        return kitCommand(message);
       default:
         throw new Error(`Unknown command ${message.type}`);
     }

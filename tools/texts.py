@@ -4641,3 +4641,152 @@ EXCEPTIONS.update(
         ),
     }
 )
+
+# --- 0.8.6: the test kit read from a photo ---------------------------------
+STEPS["kit_photo"] = (
+    ("Test kit: reading it from a photo", "Kit de análisis: leerlo con una foto"),
+    (
+        "Take a photo of the comparator kit from the PoolWise card (Analyse kit photo) and PoolWise tells the pH and the free chlorine by comparing the colour of each tube with the strips printed next to it. Tips for the photo: daylight without direct sun, a white background, no shadows or reflections, each tube in front of its strips, and the camera straight on. Nothing is logged until you confirm it.",
+        "Haz una foto del kit comparador desde la tarjeta de PoolWise (Analizar foto del kit) y PoolWise te dice el pH y el cloro libre comparando el color de cada tubo con las franjas impresas a su lado. Consejos para la foto: luz de día sin sol directo, fondo blanco, sin sombras ni reflejos, cada tubo delante de sus franjas y la cámara de frente. No se anota nada hasta que lo confirmas.",
+    ),
+)
+MENU_STEPS = (
+    *MENU_STEPS[: MENU_STEPS.index("lifecycle") + 1],
+    "kit_photo",
+    *MENU_STEPS[MENU_STEPS.index("lifecycle") + 1 :],
+)
+FIELDS.update(
+    {
+        "kit_profile": (
+            ("Kind of kit", "Tipo de kit"),
+            (
+                "The reagents of your kit. OTO turns the chlorine tube yellow and DPD turns it pink; both read the pH with phenol red. Default: OTO and phenol red.",
+                "Los reactivos de tu kit. El OTO pone amarillo el tubo de cloro y el DPD lo pone rosa; los dos leen el pH con rojo fenol. Por defecto: OTO y rojo fenol.",
+            ),
+        ),
+        "kit_chlorine_scale": (
+            ("Chlorine scale", "Escala de cloro"),
+            (
+                "Values printed on the strips of the chlorine tube, from the lowest to the highest, separated by spaces. Empty: the usual ones of the kind of kit (OTO: 0.3 0.5 1.0 1.5 3.0; DPD: 0.5 1.0 1.5 2.0 3.0).",
+                "Valores impresos en las franjas del tubo de cloro, de menor a mayor, separados por espacios. Vacío: los habituales del tipo de kit (OTO: 0,3 0,5 1,0 1,5 3,0; DPD: 0,5 1,0 1,5 2,0 3,0).",
+            ),
+        ),
+        "kit_ph_scale": (
+            ("pH scale", "Escala de pH"),
+            (
+                "Values printed on the strips of the pH tube, from the lowest to the highest, separated by spaces. Empty: 6.8 7.2 7.6 7.8 8.2.",
+                "Valores impresos en las franjas del tubo de pH, de menor a mayor, separados por espacios. Vacío: 6,8 7,2 7,6 7,8 8,2.",
+            ),
+        ),
+        "kit_photo_ai_task": (
+            ("AI task to read the photo as well", "Tarea de IA que también lee la foto"),
+            (
+                "Optional. An AI Task entity that accepts images: the photo is sent to it and its reading is shown next to the one PoolWise works out by itself. If the two do not agree within the doubt of the kit, the reading cannot be logged and you are asked for another photo. Empty: only the local method, and the photo never leaves Home Assistant.",
+                "Opcional. Una entidad de AI Task que acepte imágenes: se le envía la foto y su lectura se muestra junto a la que calcula PoolWise por sí mismo. Si las dos no coinciden dentro de la incertidumbre del kit, la lectura no se puede anotar y se te pide otra foto. Vacío: solo el método local, y la foto no sale de Home Assistant.",
+            ),
+        ),
+        "kit_photo_auto_log": (
+            (
+                "Log by itself when both methods agree",
+                "Anotar solo cuando ambos métodos coinciden",
+            ),
+            (
+                "With an AI task set: when the photo is good and both readings agree, the reading is logged without asking. Off by default: nothing is logged until you press Log.",
+                "Con una tarea de IA configurada: si la foto es buena y las dos lecturas coinciden, la lectura se anota sin preguntar. Desactivado por defecto: no se anota nada hasta que pulsas Anotar.",
+            ),
+        ),
+        "kit_photo_keep_minutes": (
+            ("Keep the photo for", "Conservar la foto durante"),
+            (
+                "Minutes a photo stays in memory after it is logged or discarded. 0 (default): it is deleted at once. A photo that is neither logged nor discarded is deleted after 15 minutes. Photos are never written to the configuration folder.",
+                "Minutos que una foto sigue en memoria después de anotarla o descartarla. 0 (por defecto): se borra al momento. Una foto que ni se anota ni se descarta se borra a los 15 minutos. Las fotos nunca se guardan en la carpeta de configuración.",
+            ),
+        ),
+    }
+)
+SELECTORS["kit_profile"] = {
+    "oto_phenol_red": ("OTO (yellow) and phenol red", "OTO (amarillo) y rojo fenol"),
+    "dpd_phenol_red": ("DPD (pink) and phenol red", "DPD (rosa) y rojo fenol"),
+}
+SELECTORS["reading_source"] = {
+    "kit": ("Test kit, read by eye", "Kit, leído a ojo"),
+    "photo": ("Photo of the test kit", "Foto del kit"),
+}
+ERRORS["kit_scale"] = (
+    "Write two or more values that go up, separated by spaces.",
+    "Escribe dos o más valores de menor a mayor, separados por espacios.",
+)
+SERVICES["log_water_test"]["fields"]["source"] = (
+    ("Source", "Origen"),
+    (
+        "Where the values come from: the kit read by eye (default) or a photo of the kit. It is kept with the check in the history of the probe.",
+        "De dónde salen los valores: el kit leído a ojo (por defecto) o una foto del kit. Se guarda con la comprobación en el historial de la sonda.",
+    ),
+)
+SERVICES["analyze_kit_photo"] = {
+    "name": ("Analyse a photo of the test kit", "Analizar una foto del kit"),
+    "description": (
+        "Reads the pH and the free chlorine from a photo of the comparator kit, taken from an image or camera entity or from a media file, and returns the reading with its doubt and the quality of the photo. It uses the positions of the tubes and the strips marked the last time from the card, unless they are given. Nothing is logged, unless the option to log by itself when both methods agree is on.",
+        "Lee el pH y el cloro libre de una foto del kit comparador, tomada de una entidad de imagen o de cámara o de un fichero de medios, y devuelve la lectura con su incertidumbre y la calidad de la foto. Usa las posiciones de los tubos y las franjas marcadas la última vez desde la tarjeta, salvo que se indiquen. No se anota nada, salvo que esté activada la opción de anotar solo cuando ambos métodos coinciden.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "entity_id": (
+            ("Image or camera", "Imagen o cámara"),
+            (
+                "Entity the photo is taken from.",
+                "Entidad de la que se toma la foto.",
+            ),
+        ),
+        "media": (
+            ("Media file", "Fichero de medios"),
+            (
+                "Instead of an entity: a media source id of a local file, or a path Home Assistant is allowed to read.",
+                "En lugar de una entidad: un identificador de medios de un fichero local, o una ruta que Home Assistant tenga permitido leer.",
+            ),
+        ),
+        "positions": (
+            ("Positions", "Posiciones"),
+            (
+                "Centre of each tube and of each strip, as fractions of the width and the height of the photo: under ph and under free_chlorine, a tube [x, y] and a list of strips [[x, y], ...] from the lowest value to the highest. Empty: the ones marked the last time from the card.",
+                "Centro de cada tubo y de cada franja, como fracciones del ancho y del alto de la foto: dentro de ph y de free_chlorine, un tube [x, y] y una lista strips [[x, y], ...] de menor a mayor valor. Vacío: las marcadas la última vez desde la tarjeta.",
+            ),
+        ),
+    },
+}
+EXCEPTIONS.update(
+    {
+        "kit_photo_invalid": (
+            "That file is not an image PoolWise can read.",
+            "Ese fichero no es una imagen que PoolWise pueda leer.",
+        ),
+        "kit_photo_too_large": (
+            "The image is too large (20 MB at most).",
+            "La imagen es demasiado grande (20 MB como máximo).",
+        ),
+        "kit_photo_not_found": (
+            "That photo is no longer kept: take it again.",
+            "Esa foto ya no se conserva: hazla otra vez.",
+        ),
+        "kit_photo_no_template": (
+            "The positions of the tubes and the strips are not known yet: analyse a photo from the PoolWise card once and mark them, or give them in positions.",
+            "Aún no se conocen las posiciones de los tubos y las franjas: analiza una foto desde la tarjeta de PoolWise una vez y márcalas, o indícalas en positions.",
+        ),
+        "kit_photo_positions": (
+            "The positions do not fit the kit: one for each tube and one for each strip of its scale, between 0 and 1.",
+            "Las posiciones no corresponden al kit: una por cada tubo y una por cada franja de su escala, entre 0 y 1.",
+        ),
+        "kit_photo_no_image": (
+            "Give an image or camera entity, or a media file.",
+            "Indica una entidad de imagen o de cámara, o un fichero de medios.",
+        ),
+        "kit_photo_source": (
+            "The image could not be read from {source}.",
+            "No se ha podido leer la imagen de {source}.",
+        ),
+        "kit_photo_path_not_allowed": (
+            "Home Assistant is not allowed to read {source}: add its folder to allowlist_external_dirs or use the media folder.",
+            "Home Assistant no tiene permitido leer {source}: añade su carpeta a allowlist_external_dirs o usa la carpeta de medios.",
+        ),
+    }
+)

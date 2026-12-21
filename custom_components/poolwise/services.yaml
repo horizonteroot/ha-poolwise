@@ -334,6 +334,35 @@ log_water_test:
           step: 10
           unit_of_measurement: ppm
           mode: box
+    source:
+      required: false
+      default: kit
+      selector:
+        select:
+          translation_key: reading_source
+          options:
+            - kit
+            - photo
+
+analyze_kit_photo:
+  fields:
+    config_entry_id: *entry
+    entity_id:
+      required: false
+      selector:
+        entity:
+          domain:
+            - image
+            - camera
+    media:
+      required: false
+      example: "media-source://media_source/local/kit.jpg"
+      selector:
+        text:
+    positions:
+      required: false
+      selector:
+        object:
 
 shock:
   fields:

@@ -931,6 +931,86 @@ free chlorine by default, added to the tolerance of the probe.
 | Doubt of the kit: pH / chlorine | 0.2 / 0.5 ppm |
 | Remind open tasks every | 24 h |
 
+### The test kit read from a photo
+
+Telling by eye which strip a tube of a comparator kit matches is hard.
+PoolWise reads it from a photo: press *Analyse kit photo* on the status card
+(next to the task that asks to measure, and with the probes), take the photo
+with the phone and PoolWise tells the pH and the free chlorine, each with its
+doubt. *Log* records them, as `poolwise.log_water_test` does, with the source
+`photo`, which closes the task *Measure the water with the kit*. Nothing is
+logged until you confirm it.
+
+| | |
+| --- | --- |
+| <img src="docs/images/card-kit-photo-marks.png" alt="Marking the tubes and the strips on the photo" width="320"> | <img src="docs/images/card-kit-photo.png" alt="The reading of the photo, by colour and by an AI task" width="320"> |
+
+For a photo that can be read: daylight without direct sun, a white
+background, no shadows or reflections on the tubes, each tube in front of
+its strips, and the camera straight on with the kit filling the photo.
+
+**Where the tubes and the strips are.** The first time, the card asks you to
+touch the centre of each tube and of the first and the last strip of its
+scale; the strips in between are placed evenly and any mark can be moved
+(touch its name, then its place). The marks are kept as fractions of the
+photo and proposed for the next one, so a photo taken the same way needs no
+more than a look. Marking by hand was preferred to finding the strips in the
+picture (by their saturation, say): with Pillow and numpy alone that fails on
+pale strips, on a coloured table or on a kit of another shape, and a wrong
+guess would give a wrong reading without a warning.
+
+**How it is read**, with nothing but Pillow and numpy, inside Home Assistant:
+
+1. the light is balanced with the white of the kit and its background (a
+   photo with no white around is read as it is, and says so);
+2. each zone gives one colour: the median in CIELAB of its pixels, without
+   the dark ones (printed numbers, edges) and the burnt ones (reflections);
+3. the tube is compared with every strip by CIEDE2000 and its value is
+   interpolated between the two strips around the closest one: along the hue
+   for phenol red, along the yellow (b*) for OTO and the red (a*) for DPD.
+   The doubt is never less than 0.1 and grows with the step of the scale and
+   with how far the tube is from the line between its two strips;
+4. the photo is judged: too dark or burnt, a reflection on a zone, strips
+   that cannot be told apart (marks out of place), a tube that matches no
+   part of its scale or is past its ends. A photo that does not pass cannot
+   be logged: take another one.
+
+Two warnings: a chlorine reading at the top of its scale (phenol red reads
+false with much chlorine, from about 3 ppm) and a chlorine tube whose colour
+changes from top to bottom (the reagent is not mixed: shake it).
+
+**With an AI task as well (optional).** With an `ai_task` entity that takes
+images set in the options, the photo is also sent to it with
+`ai_task.generate_data`, asking for `ph`, `free_chlorine`, `confidence` and
+`notes`, and both readings are shown. If they agree within the doubt of the
+kit (0.2 pH and 0.5 ppm by default) the reading by colour can be logged; if
+they do not, it cannot, and another photo is asked for. If the AI task gives
+no answer the reading by colour stands. Without the entity the photo never
+leaves Home Assistant.
+
+**The photo is not kept.** It lives in memory until it is logged or
+discarded (15 minutes at most) and is never written to the configuration
+folder; it is a temporary file only while the AI task reads it.
+
+`poolwise.analyze_kit_photo` does the same from an automation, with the photo
+of an `image` or `camera` entity (`entity_id`) or of a media file (`media`: a
+media source id of a local file, or a path Home Assistant may read), and
+returns the reading. It uses the marks of the last photo read from the card,
+or the ones given in `positions`.
+
+| Option (Test kit: reading it from a photo) | Default | |
+| --- | --- | --- |
+| Kind of kit | OTO and phenol red | Or DPD and phenol red |
+| Chlorine scale | empty: 0.3 0.5 1.0 1.5 3.0 (OTO), 0.5 1.0 1.5 2.0 3.0 (DPD) | The values printed on the strips of your kit, the lowest first |
+| pH scale | empty: 6.8 7.2 7.6 7.8 8.2 | Likewise |
+| AI task to read the photo as well | none | An `ai_task` entity that takes images |
+| Log by itself when both methods agree | off | With an AI task: a good photo on which both agree is logged without asking |
+| Keep the photo for | 0 min | Minutes in memory after it is logged or discarded |
+
+A kit of another kind is one more entry in `PROFILES`
+(`custom_components/poolwise/model/kit_photo.py`): its tubes, the scale
+printed on it and what changes along each scale.
+
 ## Tasks for you
 
 PoolWise does by itself all it can. What it needs from a person is in one
@@ -1788,7 +1868,8 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` with its `unit`: `ml`, `l` or `kg`, optional `manufactured` date) |
 | `poolwise.dose` | Safe manual dose (`product`; `volume` in mL or `use_suggested`, optional `half` and `duration_min`): starts a boost if the pump is stopped, waits for flow, respects the limits |
 | `poolwise.log_manual_dose` | Log a dose poured by hand (`product`: `acid` or `chlorine` with `volume`, `tablets`, `granular` or `ph_increaser` with `amount`; optional `time`) |
-| `poolwise.log_water_test` | A test of the water (`ph`, `free_chlorine`, `total_alkalinity`, `calcium_hardness`, `cyanuric_acid`, `tds`; all optional) |
+| `poolwise.log_water_test` | A test of the water (`ph`, `free_chlorine`, `total_alkalinity`, `calcium_hardness`, `cyanuric_acid`, `tds`; all optional; `source`: `kit`, the default, or `photo`) |
+| `poolwise.analyze_kit_photo` | Read the pH and the free chlorine from a photo of the test kit (`entity_id` of an image or camera, or `media`; optional `positions`); returns the reading |
 | `poolwise.shock` | Plan a shock chlorination (optional `now`, and `confirm` to go over the daily limit) |
 | `poolwise.tablets_removed`, `poolwise.filter_cleaned` | The floater was emptied; the filter was cleaned |
 | `poolwise.adjust_bottle` | Correct what a bottle holds (`product`, `consumed` or `remaining` with its `unit`: `ml`, `l` or `kg`; `unconfirmed`: `refund` or `keep` the doses counted without effect) |

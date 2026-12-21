@@ -192,6 +192,153 @@ const BOOST_PROBE = `(function () {
   });
 })()`;
 
+// The photo of the test kit, from the button to the logged reading: draws a
+// synthetic kit (white body, two tubes, five strips each, flat colours), gives
+// it to the file input as the camera would, touches the photo where each
+// mark is asked for, analyses, logs, and then takes a second photo to see
+// the marks proposed. ${log}: whether to press Log.
+const kitProbe = (log) => `(function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
+  var texts = function (scope, selector) { return Array.prototype.map.call(scope.querySelectorAll(selector), text); };
+  var wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+  var until = function (test, what) {
+    var tries = 0;
+    return new Promise(function (resolve, reject) {
+      (function again() {
+        var found = test();
+        if (found) return resolve(found);
+        if (++tries > 100) return reject(new Error("timed out waiting for " + what));
+        setTimeout(again, 50);
+      })();
+    });
+  };
+  var STRIPS = {
+    free_chlorine: [[250, 247, 205], [250, 243, 170], [248, 236, 125], [245, 226, 85], [232, 196, 30]],
+    ph: [[240, 205, 60], [240, 150, 55], [232, 100, 70], [222, 70, 95], [200, 50, 140]],
+  };
+  var TUBE_X = { free_chlorine: 0.3, ph: 0.62 };
+  var STRIP_X = { free_chlorine: 0.18, ph: 0.74 };
+  var STRIP_Y = [0.78, 0.64, 0.5, 0.36, 0.22];
+  var mix = function (a, b, share) { return a.map(function (value, i) { return Math.round(value + share * (b[i] - value)); }); };
+  // Chlorine between 1.5 and 3.0, nearer 3.0 (2.4); pH halfway between 6.8 and 7.2 (7.0).
+  var TUBES = { free_chlorine: mix(STRIPS.free_chlorine[3], STRIPS.free_chlorine[4], 0.6), ph: mix(STRIPS.ph[0], STRIPS.ph[1], 0.5) };
+  var rgb = function (c) { return "rgb(" + c.join(",") + ")"; };
+  var kitFile = function () {
+    var canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 600;
+    var context = canvas.getContext("2d");
+    context.fillStyle = "rgb(236,236,236)";
+    context.fillRect(0, 0, 800, 600);
+    Object.keys(TUBES).forEach(function (key) {
+      context.fillStyle = rgb(TUBES[key]);
+      context.fillRect(TUBE_X[key] * 799 - 28, 0.5 * 599 - 110, 57, 221);
+      STRIP_Y.forEach(function (y, index) {
+        context.fillStyle = rgb(STRIPS[key][index]);
+        context.fillRect(STRIP_X[key] * 799 - 34, y * 599 - 24, 69, 49);
+      });
+    });
+    return new Promise(function (resolve) {
+      canvas.toBlob(function (blob) { resolve(new File([blob], "kit.png", { type: "image/png" })); }, "image/png");
+    });
+  };
+  var kit = function () { return root.querySelector("poolwise-kit-photo"); };
+  var inside = function (selector) { return kit() && kit().shadowRoot ? kit().shadowRoot.querySelector(selector) : null; };
+  var give = function (file) {
+    var input = inside(".picker input");
+    var transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return until(function () { return inside(".photo.editable"); }, "the photo to mark");
+  };
+  var touch = function (point) {
+    var photo = inside(".photo.editable");
+    var box = photo.getBoundingClientRect();
+    photo.dispatchEvent(new MouseEvent("click", {
+      bubbles: true,
+      clientX: box.left + point[0] * box.width,
+      clientY: box.top + point[1] * box.height,
+    }));
+    return kit().updateComplete;
+  };
+  var out = {};
+  var buttons = root.querySelectorAll(".kit-button");
+  out.buttons = buttons.length;
+  out.inTask = Boolean(root.querySelector(".tasks .kit-button"));
+  out.inProbes = Boolean(root.querySelector(".kit-row .kit-button"));
+  out.label = text(buttons[0]);
+  if (!buttons.length) return Promise.resolve(JSON.stringify(out));
+  buttons[0].click();
+  return card.updateComplete
+    .then(function () { return until(function () { return inside(".tips"); }, "the tips"); })
+    .then(function () {
+      out.tips = texts(kit().shadowRoot, ".tips li");
+      out.capture = inside(".picker input").getAttribute("capture");
+      out.accept = inside(".picker input").getAttribute("accept");
+      return kitFile();
+    })
+    .then(give)
+    .then(function () {
+      out.hint = text(inside(".hint"));
+      out.marksBefore = kit().shadowRoot.querySelectorAll(".mark").length;
+      out.analyseDisabled = inside(".analyse").disabled;
+      // In the order they are asked for: the tube and the two ends of its scale.
+      var order = [];
+      ["free_chlorine", "ph"].forEach(function (key) {
+        order.push([TUBE_X[key], 0.5], [STRIP_X[key], STRIP_Y[0]], [STRIP_X[key], STRIP_Y[4]]);
+      });
+      return order.reduce(function (chain, point) { return chain.then(function () { return touch(point); }); }, Promise.resolve());
+    })
+    .then(function () {
+      out.marks = kit().shadowRoot.querySelectorAll(".mark").length;
+      out.hintAfter = text(inside(".hint"));
+      out.analyseReady = !inside(".analyse").disabled;
+      inside(".analyse").click();
+      return until(function () { return inside(".verdict"); }, "the verdict");
+    })
+    .then(function () {
+      out.readings = texts(kit().shadowRoot, ".reading");
+      out.verdict = text(inside(".verdict"));
+      out.issues = texts(kit().shadowRoot, ".issues li");
+      out.warnings = texts(kit().shadowRoot, ".warnings li");
+      out.notes = text(inside(".notes"));
+      out.logButton = text(inside(".log"));
+      out.callsBefore = window.poolwiseServiceCalls.length;
+      if (!${log} || !inside(".log")) return null;
+      inside(".log").click();
+      return until(function () { return inside(".logged"); }, "the logged reading");
+    })
+    .then(function () {
+      out.logged = text(inside(".logged"));
+      out.calls = window.poolwiseServiceCalls.map(function (call) { return { name: call.domain + "." + call.service, data: call.data }; });
+      if (!inside(".done")) return null;
+      inside(".done").click();
+      return card.updateComplete;
+    })
+    .then(function () {
+      out.closed = !kit();
+      if (!out.closed) return null;
+      // A second photo: the marks of the first one are proposed.
+      root.querySelector(".kit-button").click();
+      return card.updateComplete
+        .then(function () { return until(function () { return inside(".tips"); }, "the tips again"); })
+        .then(kitFile)
+        .then(give)
+        .then(function () {
+          out.proposed = kit().shadowRoot.querySelectorAll(".mark").length;
+          out.proposedHint = text(inside(".hint"));
+          out.proposedReady = !inside(".analyse").disabled;
+        });
+    })
+    .then(function () {
+      out.kitCalls = window.poolwiseKitCalls.map(function (call) { return call.type.split("/").pop(); });
+      return JSON.stringify(out);
+    });
+})()`;
+
 async function probe(query, expression) {
   const extra = bundle ? `&bundle=${encodeURIComponent(bundle)}` : "";
   const url = `http://127.0.0.1:${PORT}/frontend/demo/?test=1&${query}${extra}`;
@@ -579,6 +726,34 @@ async function main() {
   check("hidden by its option", charts.ratio.panels === 0 && charts.charts === panels - 1, [charts.ratio, charts.charts]);
   summary = await load("view=editor&card=charts");
   check("the editor of the chart card offers it", card(summary, "poolwise-chart-card-editor").sections.includes("Learned dose response") && card(summary, "poolwise-chart-card-editor").labels.includes("Background effects (waves and blur)"), card(summary, "poolwise-chart-card-editor"));
+
+  console.log("Test kit photo");
+  let kit = await probe("view=status&kit=task", kitProbe(true));
+  check("a button next to the task and another with the probes", kit.buttons === 2 && kit.inTask && kit.inProbes && kit.label === "Analyse kit photo", kit);
+  check("five tips for the photo", kit.tips.length === 5 && /Daylight/.test(kit.tips[0]) && /white background/.test(kit.tips[1]), kit.tips);
+  check("the button opens the camera of the phone", kit.capture === "environment" && kit.accept === "image/*", [kit.capture, kit.accept]);
+  check("the first photo asks for each mark", kit.marksBefore === 0 && kit.analyseDisabled === true && kit.hint === "Touch the centre of: Chlorine tube", [kit.marksBefore, kit.hint]);
+  check("six touches place the twelve marks", kit.marks === 12 && kit.analyseReady === true && /Check the marks/.test(kit.hintAfter), [kit.marks, kit.hintAfter]);
+  check("the reading of both tubes with its doubt", kit.readings.length === 2 && /Chlorine By colour 2\.[345] ± 0\.\d+ ppm between 1\.5 and 3\.0/.test(kit.readings[0]) && /pH By colour 7\.0\d ± 0\.10 between 6\.8 and 7\.2/.test(kit.readings[1]), kit.readings);
+  check("a good photo offers to log", /The photo is good/.test(kit.verdict) && kit.logButton === "Log" && kit.callsBefore === 0, [kit.verdict, kit.logButton]);
+  let logged = (kit.calls || []).filter((call) => call.name === "poolwise.log_water_test");
+  check("Log calls log_water_test as a photo", logged.length === 1 && logged[0].data.source === "photo" && Math.abs(logged[0].data.ph - 7.0) < 0.06 && Math.abs(logged[0].data.free_chlorine - 2.4) < 0.15 && logged[0].data.config_entry_id === "demo", kit.calls);
+  check("the reading is confirmed and the panel closes", /Logged: pH 7\.0\d, chlorine 2\.\d ppm/.test(kit.logged) && kit.closed === true, [kit.logged, kit.closed]);
+  check("the photo is deleted once logged", kit.kitCalls.slice(0, 3).join() === "upload,analyze,discard", kit.kitCalls);
+  check("the second photo proposes the marks", kit.proposed === 12 && kit.proposedReady === true && /Check the marks/.test(kit.proposedHint), [kit.proposed, kit.proposedHint]);
+
+  kit = await probe("view=status&kit=ai", kitProbe(false));
+  check("with an AI task both readings are shown", kit.readings.length === 2 && /AI 7\.1\d/.test(kit.readings[1]) && /agree/.test(kit.verdict) && kit.logButton === "Log" && /Even light/.test(kit.notes), kit);
+  check("nothing is logged without the user", kit.calls.length === 0, kit.calls);
+
+  kit = await probe("view=status&kit=disagree", kitProbe(true));
+  check("readings that do not agree cannot be logged", /do not agree: take another photo/.test(kit.verdict) && kit.logButton === null && kit.calls.length === 0 && /AI 7\.6\d/.test(kit.readings[1]), kit);
+
+  kit = await probe("view=status&kit=retake&lang=es", kitProbe(true));
+  check("a poor photo asks for another, in Spanish", /haz otra/.test(kit.verdict) && kit.logButton === null && kit.calls.length === 0 && /Reflejo en el tubo de pH/.test(kit.issues.join()) && /agítalo/.test(kit.warnings.join()) && kit.label === "Analizar foto del kit", kit);
+
+  kit = await probe("view=status&kit=none", kitProbe(true));
+  check("an older integration has no photo button", kit.buttons === 0, kit);
 
   console.log("Failure while drawing");
   summary = await load("view=status&fail=1");

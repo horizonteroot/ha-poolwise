@@ -66,6 +66,13 @@ with the last reading the probe took with flow, at most 30 minutes old. More
 than the tolerance away (0.2 pH, 50 mV) is a `fail`; more than half is a
 `warn`. The result counts for 30 days.
 
+The kit can also be read from a photo (*Analyse kit photo* on the status
+card, or `poolwise.analyze_kit_photo`): PoolWise compares the colour of each
+tube with the strips printed next to it and gives the pH and the free
+chlorine with their doubt. Logged from there, the check is kept with the
+source `photo` instead of `kit`; it counts the same. See *The test kit read
+from a photo* in the README.
+
 The pump does not have to be running. Without a recent reading with flow the
 value is kept (`reference_comparison: pending`) and compared with the next
 valid reading with flow, if it comes within 3 hours and nothing was dosed or

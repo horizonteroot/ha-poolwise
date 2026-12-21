@@ -138,8 +138,14 @@ from .const import (
     CONF_IMPORT_HISTORY,
     CONF_INTERLOCK_ALL_DOSES,
     CONF_IRRADIANCE_SENSOR,
+    CONF_KIT_CHLORINE_SCALE,
     CONF_KIT_CHLORINE_UNCERTAINTY,
+    CONF_KIT_PH_SCALE,
     CONF_KIT_PH_UNCERTAINTY,
+    CONF_KIT_PHOTO_AI_TASK,
+    CONF_KIT_PHOTO_AUTO_LOG,
+    CONF_KIT_PHOTO_KEEP_MINUTES,
+    CONF_KIT_PROFILE,
     CONF_MANAGE_SWITCH,
     CONF_MANUAL_DOSE_FLOW_WAIT,
     CONF_MAX_HOURS,
@@ -284,6 +290,7 @@ from .model.geometry import (
     SHAPE_ROUND,
     SHAPES,
 )
+from .model.kit_photo import PROFILES as KIT_PROFILES, parse_scale
 from .model.manual_products import GRANULAR_TYPES, TABLET_TYPES
 from .model.probes import PROBE_TYPES
 from .model.products import (
@@ -558,6 +565,13 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_KIT_PH_UNCERTAINTY: lambda: _number(0, 1, 0.05, "pH"),
     CONF_KIT_CHLORINE_UNCERTAINTY: lambda: _number(0, 3, 0.1, "ppm"),
     CONF_TASK_REMINDER_HOURS: lambda: _number(0, 168, 1, HOURS),
+    # Reading the test kit from a photo
+    CONF_KIT_PROFILE: lambda: _select(list(KIT_PROFILES), "kit_profile"),
+    CONF_KIT_CHLORINE_SCALE: TextSelector,
+    CONF_KIT_PH_SCALE: TextSelector,
+    CONF_KIT_PHOTO_AI_TASK: lambda: _entity("ai_task"),
+    CONF_KIT_PHOTO_AUTO_LOG: BooleanSelector,
+    CONF_KIT_PHOTO_KEEP_MINUTES: lambda: _number(0, 1440, 1, MINUTES),
     CONF_TABLET_CONCENTRATION: lambda: _number(10, 100, 1, "%"),
     CONF_TABLET_WEIGHT: lambda: _number(5, 1000, 5, "g"),
     CONF_TABLET_DAYS: lambda: _number(1, 30, 0.5, UnitOfTime.DAYS),
@@ -928,6 +942,14 @@ STEP_LIFECYCLE = (
     CONF_KIT_CHLORINE_UNCERTAINTY,
     CONF_TASK_REMINDER_HOURS,
 )
+STEP_KIT_PHOTO = (
+    CONF_KIT_PROFILE,
+    CONF_KIT_CHLORINE_SCALE,
+    CONF_KIT_PH_SCALE,
+    CONF_KIT_PHOTO_AI_TASK,
+    CONF_KIT_PHOTO_AUTO_LOG,
+    CONF_KIT_PHOTO_KEEP_MINUTES,
+)
 
 OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "pump": STEP_PUMP,
@@ -942,6 +964,7 @@ OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "learning": STEP_LEARNING,
     "probes": STEP_PROBES,
     "lifecycle": STEP_LIFECYCLE,
+    "kit_photo": STEP_KIT_PHOTO,
     "bottles": STEP_BOTTLES,
     "coordination": STEP_COORDINATION,
     "care": STEP_CARE,
@@ -1064,6 +1087,11 @@ def validate(keys: tuple[str, ...], values: dict[str, Any]) -> dict[str, str]:
             errors[key] = "invalid_action"
         if key == CONF_NOTIFY_SERVICE and value and "." not in value:
             errors[key] = "invalid_action"
+        if key in (CONF_KIT_CHLORINE_SCALE, CONF_KIT_PH_SCALE):
+            try:
+                parse_scale(value)
+            except ValueError:
+                errors[key] = "kit_scale"
     for low, high in ORDERED_PAIRS:
         if (
             low in keys

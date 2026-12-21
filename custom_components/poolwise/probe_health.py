@@ -275,16 +275,23 @@ class ProbeManager:
         self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
 
     @callback
-    def log_references(self, readings: dict[str, float]) -> None:
+    def log_references(
+        self, readings: dict[str, float], source: str = CHECK_KIT
+    ) -> None:
         """Manual readings from a kit or a photometer, with or without flow.
 
-        They are kept with their time at once. Those that check a probe are
+        ``source`` says where they come from: the kit read by eye, or a
+        photo of it. They are kept with their time at once. Those that check a probe are
         compared with its reading now when it is a valid one; else with the
         next valid one, see ``_compare_pending``.
         """
         now = dt_util.utcnow()
         for kind, value in readings.items():
-            entry: dict[str, Any] = {"value": value, "at": now.isoformat()}
+            entry: dict[str, Any] = {
+                "value": value,
+                "at": now.isoformat(),
+                "source": source,
+            }
             if self._probe_checked(kind) is not None:
                 entry["comparison"] = COMPARISON_PENDING
             self.references[kind] = entry
@@ -334,6 +341,7 @@ class ProbeManager:
         """Compare a manual reading with what its probe reads with flow."""
         entry = self.references[kind]
         value = float(entry["value"])
+        source = entry.get("source") or CHECK_KIT
         entry["compared_at"] = now.isoformat()
         entry["reading"] = reading
         if kind != REFERENCE_FREE_CHLORINE:
@@ -345,7 +353,7 @@ class ProbeManager:
             status = health.add_reference(now, value, reading, tolerance)
             entry["comparison"] = COMPARISON_DONE
             self.record_check(
-                kind, CHECK_KIT, status != RESULT_FAIL, reading - value, value, reading
+                kind, source, status != RESULT_FAIL, reading - value, value, reading
             )
             return
         ph = self._reliable_ph(now)
@@ -366,7 +374,7 @@ class ProbeManager:
         entry["error"] = round(error, 1)
         entry["expected"] = round(reading - error, 1)
         self.record_check(
-            PROBE_ORP, CHECK_KIT, status != RESULT_FAIL, error, value, reading
+            PROBE_ORP, source, status != RESULT_FAIL, error, value, reading
         )
         if status != RESULT_FAIL and self.unreliable(PROBE_ORP) is None:
             # A test taken while a trusted probe reads places its curve.

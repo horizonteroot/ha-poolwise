@@ -2,8 +2,12 @@
   "domain": "poolwise",
   "name": "PoolWise",
   "after_dependencies": [
+    "ai_task",
+    "camera",
     "frontend",
+    "image",
     "lovelace",
+    "media_source",
     "recorder",
     "sun",
     "weather"
@@ -22,5 +26,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/horizonteroot/ha-poolwise/issues",
   "requirements": [],
-  "version": "0.8.5"
+  "version": "0.8.6"
 }

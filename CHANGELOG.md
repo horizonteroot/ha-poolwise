@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-21
+
+The test kit read from a photo: take a photo of the comparator kit from the
+card and PoolWise tells the pH and the free chlorine, with their doubt, and
+logs them when you say so.
+
+### When updating
+
+- Nothing changes until you use it. The status card shows a new button,
+  *Analyse kit photo*, next to the task that asks to measure and with the
+  probes.
+- The first photo asks where the tubes and the strips are; the next ones
+  propose those marks.
+- The scales are the ones of the usual comparator (chlorine 0.3 0.5 1.0 1.5
+  3.0 with OTO, pH 6.8 7.2 7.6 7.8 8.2 with phenol red). If your kit prints
+  other values, set them in *Options → Test kit: reading it from a photo*.
+
+### Added
+
+- **Analyse kit photo** on the status card: opens the camera of the phone,
+  sends the photo to PoolWise through the authenticated websocket of Home
+  Assistant, lets you mark the tubes and the strips, shows the reading and
+  logs it with one touch. Tips for the photo are shown before taking it.
+- **Colorimetry inside Home Assistant**, with Pillow and numpy only: white
+  balance with the white of the kit, the median colour of each zone in
+  CIELAB without printed text and reflections, CIEDE2000 against every
+  strip and interpolation between the two neighbours (hue for phenol red,
+  b* for OTO, a* for DPD), with the doubt of the reading.
+- **Quality control**: a photo too dark or burnt, with a reflection on a
+  zone, with strips that cannot be told apart or with a tube that matches
+  nothing on its scale asks for another photo and cannot be logged.
+- **Warnings**: much chlorine (phenol red reads false from about 3 ppm) and
+  a chlorine tube that is not mixed (*shake it*).
+- **An AI task as a second reading** (optional): the photo is sent with
+  `ai_task.generate_data` and both readings are shown; the reading can be
+  logged only when they agree within the doubt of the kit.
+- **Kit profiles**: OTO and phenol red (default) or DPD and phenol red, with
+  editable scales.
+- Action `poolwise.analyze_kit_photo`, for automations: the photo of an
+  image or camera entity or of a media file; returns the reading.
+- `poolwise.log_water_test` takes `source` (`kit`, the default, or
+  `photo`), kept with the check in the history of the probe
+  (`last_checks` of the health sensors).
+- Options *Test kit: reading it from a photo*: kind of kit, chlorine and pH
+  scales, AI task, log by itself when both methods agree (off), minutes to
+  keep the photo (0).
+
+### Privacy
+
+- A photo is held in memory until it is logged or discarded, 15 minutes at
+  most, and is never written to the configuration folder. Without an AI
+  task it never leaves Home Assistant.
+
 ## [0.8.5] - 2026-12-21
 
 PoolWise as an expert that looks after the pool by itself and asks you only

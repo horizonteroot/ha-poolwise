@@ -537,6 +537,9 @@
     "log_water_test": {
       "service": "mdi:test-tube"
     },
+    "analyze_kit_photo": {
+      "service": "mdi:camera-iris"
+    },
     "shock": {
       "service": "mdi:lightning-bolt"
     },

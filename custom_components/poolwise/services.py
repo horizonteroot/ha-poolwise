@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -37,6 +38,7 @@ from .const import (
     ATTR_IMPORT_HISTORY,
     ATTR_KIND,
     ATTR_MANUFACTURED,
+    ATTR_MEDIA,
     ATTR_MODE,
     ATTR_MODEL,
     ATTR_MODELS,
@@ -44,10 +46,12 @@ from .const import (
     ATTR_ORP,
     ATTR_PH,
     ATTR_POINTS,
+    ATTR_POSITIONS,
     ATTR_PROBE,
     ATTR_PROBE_TYPE,
     ATTR_PRODUCT,
     ATTR_REMAINING,
+    ATTR_SOURCE,
     ATTR_START,
     ATTR_TDS,
     ATTR_TIME,
@@ -61,6 +65,7 @@ from .const import (
     PROBES,
     PRODUCTS,
     SERVICE_ADJUST_BOTTLE,
+    SERVICE_ANALYZE_KIT_PHOTO,
     SERVICE_BOOST,
     SERVICE_CALIBRATE_PROBE,
     SERVICE_CALIBRATION_CANCEL,
@@ -85,6 +90,8 @@ from .const import (
     UNCONFIRMED_REFUND,
 )
 from .coordinator import PoolWiseCoordinator
+from .kit_photo import async_fetch_image
+from .lifecycle import CHECK_KIT, CHECK_PHOTO
 from .model.auto_hours import DURATIONS
 from .model.manual_products import MANUAL_PRODUCTS
 from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL, PROBE_TYPES
@@ -178,6 +185,16 @@ WATER_TEST_SCHEMA = vol.Schema(
             vol.Coerce(float), vol.Range(min=0, max=300)
         ),
         vol.Optional(ATTR_TDS): vol.All(vol.Coerce(float), vol.Range(min=0, max=10000)),
+        # Where the values come from: the kit read by eye, or a photo of it.
+        vol.Optional(ATTR_SOURCE, default=CHECK_KIT): vol.In([CHECK_KIT, CHECK_PHOTO]),
+    }
+)
+KIT_PHOTO_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Exclusive(ATTR_ENTITY_ID, "image"): cv.entity_domain(["image", "camera"]),
+        vol.Exclusive(ATTR_MEDIA, "image"): cv.string,
+        vol.Optional(ATTR_POSITIONS): dict,
     }
 )
 SHOCK_SCHEMA = vol.Schema(
@@ -363,7 +380,32 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="reference_empty"
             )
-        await async_get_coordinator(hass, call).async_reference(readings)
+        coordinator = async_get_coordinator(hass, call)
+        source = call.data[ATTR_SOURCE]
+        await coordinator.async_reference(readings, source)
+        if source == CHECK_PHOTO:
+            # The photo that was read has done its job.
+            coordinator.kit_photo.async_finish()
+
+    async def _analyze_kit_photo(call: ServiceCall) -> ServiceResponse:
+        coordinator = async_get_coordinator(hass, call)
+        entity_id, media = call.data.get(ATTR_ENTITY_ID), call.data.get(ATTR_MEDIA)
+        if entity_id is None and media is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="kit_photo_no_image"
+            )
+        manager = coordinator.kit_photo
+        photo = await manager.async_add(
+            await async_fetch_image(hass, entity_id, media)
+        )
+        try:
+            result = await manager.async_analyze(
+                photo.photo_id, call.data.get(ATTR_POSITIONS)
+            )
+        finally:
+            # Nobody is left to confirm it: the photo is done with.
+            manager.async_finish(photo.photo_id)
+        return result if call.return_response else None
 
     async def _shock(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).care.async_shock(
@@ -524,6 +566,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_LOG_WATER_TEST, _log_water_test, WATER_TEST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_ANALYZE_KIT_PHOTO,
+        _analyze_kit_photo,
+        KIT_PHOTO_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_SHOCK, _shock, SHOCK_SCHEMA)
     hass.services.async_register(

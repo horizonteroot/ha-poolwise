@@ -185,7 +185,8 @@
       "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
       "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
       "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
-      "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
+      "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
+      "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
     }
   },
   "options": {
@@ -205,6 +206,7 @@
           "learning": "Ratio de dosis y aprendizaje",
           "probes": "Sondas",
           "lifecycle": "Sondas: calibración, comprobaciones y tareas",
+          "kit_photo": "Kit de análisis: leerlo con una foto",
           "bottles": "Productos y garrafas",
           "coordination": "Coordinación energética (SolarSplit)",
           "care": "Buenas prácticas",
@@ -628,6 +630,26 @@
           "task_reminder_hours": "Horas entre recordatorios de una tarea que sigue pendiente. 0: nunca. Por defecto 24."
         }
       },
+      "kit_photo": {
+        "title": "Kit de análisis: leerlo con una foto",
+        "description": "Haz una foto del kit comparador desde la tarjeta de PoolWise (Analizar foto del kit) y PoolWise te dice el pH y el cloro libre comparando el color de cada tubo con las franjas impresas a su lado. Consejos para la foto: luz de día sin sol directo, fondo blanco, sin sombras ni reflejos, cada tubo delante de sus franjas y la cámara de frente. No se anota nada hasta que lo confirmas.",
+        "data": {
+          "kit_profile": "Tipo de kit",
+          "kit_chlorine_scale": "Escala de cloro",
+          "kit_ph_scale": "Escala de pH",
+          "kit_photo_ai_task": "Tarea de IA que también lee la foto",
+          "kit_photo_auto_log": "Anotar solo cuando ambos métodos coinciden",
+          "kit_photo_keep_minutes": "Conservar la foto durante"
+        },
+        "data_description": {
+          "kit_profile": "Los reactivos de tu kit. El OTO pone amarillo el tubo de cloro y el DPD lo pone rosa; los dos leen el pH con rojo fenol. Por defecto: OTO y rojo fenol.",
+          "kit_chlorine_scale": "Valores impresos en las franjas del tubo de cloro, de menor a mayor, separados por espacios. Vacío: los habituales del tipo de kit (OTO: 0,3 0,5 1,0 1,5 3,0; DPD: 0,5 1,0 1,5 2,0 3,0).",
+          "kit_ph_scale": "Valores impresos en las franjas del tubo de pH, de menor a mayor, separados por espacios. Vacío: 6,8 7,2 7,6 7,8 8,2.",
+          "kit_photo_ai_task": "Opcional. Una entidad de AI Task que acepte imágenes: se le envía la foto y su lectura se muestra junto a la que calcula PoolWise por sí mismo. Si las dos no coinciden dentro de la incertidumbre del kit, la lectura no se puede anotar y se te pide otra foto. Vacío: solo el método local, y la foto no sale de Home Assistant.",
+          "kit_photo_auto_log": "Con una tarea de IA configurada: si la foto es buena y las dos lecturas coinciden, la lectura se anota sin preguntar. Desactivado por defecto: no se anota nada hasta que pulsas Anotar.",
+          "kit_photo_keep_minutes": "Minutos que una foto sigue en memoria después de anotarla o descartarla. 0 (por defecto): se borra al momento. Una foto que ni se anota ni se descarta se borra a los 15 minutos. Las fotos nunca se guardan en la carpeta de configuración."
+        }
+      },
       "bottles": {
         "title": "Productos y garrafas",
         "description": "Qué hay en cada garrafa y de qué tamaño es. Al elegir un tipo de producto se rellenan sus campos con valores típicos, que puedes cambiar: pon los de la etiqueta o la ficha técnica de tu producto. Nada de esto es fijo.",
@@ -818,7 +840,8 @@
       "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
       "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
       "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
-      "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
+      "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
+      "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
     },
     "progress": {
       "verify_wait": "Esperando una lectura estable en la solución de {standard}…"
@@ -3702,6 +3725,18 @@
         "calibrate": "Calibrar",
         "check": "Solo comprobar"
       }
+    },
+    "kit_profile": {
+      "options": {
+        "oto_phenol_red": "OTO (amarillo) y rojo fenol",
+        "dpd_phenol_red": "DPD (rosa) y rojo fenol"
+      }
+    },
+    "reading_source": {
+      "options": {
+        "kit": "Kit, leído a ojo",
+        "photo": "Foto del kit"
+      }
     }
   },
   "services": {
@@ -3982,6 +4017,10 @@
         "tds": {
           "name": "Sólidos disueltos totales",
           "description": "En ppm. Vacío: se suponen 1000."
+        },
+        "source": {
+          "name": "Origen",
+          "description": "De dónde salen los valores: el kit leído a ojo (por defecto) o una foto del kit. Se guarda con la comprobación en el historial de la sonda."
         }
       }
     },
@@ -4094,6 +4133,28 @@
         "config_entry_id": {
           "name": "Entrada de PoolWise",
           "description": "Solo hace falta cuando hay más de una piscina."
+        }
+      }
+    },
+    "analyze_kit_photo": {
+      "name": "Analizar una foto del kit",
+      "description": "Lee el pH y el cloro libre de una foto del kit comparador, tomada de una entidad de imagen o de cámara o de un fichero de medios, y devuelve la lectura con su incertidumbre y la calidad de la foto. Usa las posiciones de los tubos y las franjas marcadas la última vez desde la tarjeta, salvo que se indiquen. No se anota nada, salvo que esté activada la opción de anotar solo cuando ambos métodos coinciden.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "entity_id": {
+          "name": "Imagen o cámara",
+          "description": "Entidad de la que se toma la foto."
+        },
+        "media": {
+          "name": "Fichero de medios",
+          "description": "En lugar de una entidad: un identificador de medios de un fichero local, o una ruta que Home Assistant tenga permitido leer."
+        },
+        "positions": {
+          "name": "Posiciones",
+          "description": "Centro de cada tubo y de cada franja, como fracciones del ancho y del alto de la foto: dentro de ph y de free_chlorine, un tube [x, y] y una lista strips [[x, y], ...] de menor a mayor valor. Vacío: las marcadas la última vez desde la tarjeta."
         }
       }
     }
@@ -4212,6 +4273,30 @@
     },
     "calibration_no_reading": {
       "message": "No hay ninguna lectura con la que seguir."
+    },
+    "kit_photo_invalid": {
+      "message": "Ese fichero no es una imagen que PoolWise pueda leer."
+    },
+    "kit_photo_too_large": {
+      "message": "La imagen es demasiado grande (20 MB como máximo)."
+    },
+    "kit_photo_not_found": {
+      "message": "Esa foto ya no se conserva: hazla otra vez."
+    },
+    "kit_photo_no_template": {
+      "message": "Aún no se conocen las posiciones de los tubos y las franjas: analiza una foto desde la tarjeta de PoolWise una vez y márcalas, o indícalas en positions."
+    },
+    "kit_photo_positions": {
+      "message": "Las posiciones no corresponden al kit: una por cada tubo y una por cada franja de su escala, entre 0 y 1."
+    },
+    "kit_photo_no_image": {
+      "message": "Indica una entidad de imagen o de cámara, o un fichero de medios."
+    },
+    "kit_photo_source": {
+      "message": "No se ha podido leer la imagen de {source}."
+    },
+    "kit_photo_path_not_allowed": {
+      "message": "Home Assistant no tiene permitido leer {source}: añade su carpeta a allowlist_external_dirs o usa la carpeta de medios."
     }
   },
   "issues": {
@@ -4269,7 +4354,8 @@
           "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
-          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
+          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
+          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -4300,7 +4386,8 @@
           "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
-          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
+          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
+          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -4331,7 +4418,8 @@
           "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
-          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
+          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
+          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -4362,7 +4450,8 @@
           "pool_depth_required": "Indica al menos una profundidad (o el volumen a mano).",
           "pool_percent_total": "Las dos partes planas no pueden sumar más del 100 %.",
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
-          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar."
+          "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
+          "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
