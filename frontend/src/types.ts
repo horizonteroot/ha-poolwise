@@ -158,7 +158,11 @@ export interface StatusCardConfig {
   show_explanation?: boolean;
   /** Swimming, SolarSplit, water balance, filter, chlorine by hand. */
   show_care?: boolean;
-  show_weather?: boolean;
+  /**
+   * The weather: auto (the section only when there is something to tell),
+   * always or off. true and false, of older cards, mean auto and off.
+   */
+  show_weather?: boolean | "auto" | "always" | "off";
   /** What the pool costs: today and this month, electricity and product. */
   show_cost?: boolean;
   /** The pump pill as a button: boost, cancel the boost, or why it runs. */

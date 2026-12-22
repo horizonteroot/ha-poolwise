@@ -160,6 +160,7 @@ class Alert:
     end: datetime
     source: str = ""
     headline: str = ""
+    area: str = ""  # the zone in words, when the source gives it
 
     def as_dict(self) -> dict[str, Any]:
         """For the entities."""
@@ -170,6 +171,7 @@ class Alert:
             "end": self.end.isoformat(),
             "source": self.source,
             "headline": self.headline,
+            "area": self.area,
         }
 
 

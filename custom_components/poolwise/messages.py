@@ -2156,6 +2156,64 @@ _TEXTS_0_8_10: tuple[tuple[str, str, str], ...] = (
         "la piscina.",
     ),
 )
+
+# 0.8.11: the key of AEMET OpenData expires.
+_TEXTS_0_8_11: tuple[tuple[str, str, str], ...] = (
+    ("aemet_key_none", "no key stored", "no hay ninguna clave guardada"),
+    (
+        "aemet_key_stored",
+        "a key is stored (it does not say when it expires)",
+        "hay una clave guardada (no dice cuándo caduca)",
+    ),
+    (
+        "aemet_key_until",
+        "a key is stored, valid until {date}",
+        "hay una clave guardada, válida hasta el {date}",
+    ),
+    (
+        "aemet_key_expired",
+        "the stored key expired on {date}",
+        "la clave guardada caducó el {date}",
+    ),
+    (
+        "task_renew_aemet_key",
+        "Renew the AEMET key",
+        "Renueva la clave de AEMET",
+    ),
+    (
+        "task_renew_aemet_key_expiring",
+        "The AEMET OpenData key expires in {days} d: after that the official "
+        "warnings stop coming.",
+        "La clave de AEMET OpenData caduca en {days} d: después dejan de llegar "
+        "los avisos oficiales.",
+    ),
+    (
+        "task_renew_aemet_key_expired",
+        "The AEMET OpenData key has expired: the official warnings of AEMET no "
+        "longer come. The other sources go on.",
+        "La clave de AEMET OpenData ha caducado: ya no llegan los avisos "
+        "oficiales de AEMET. El resto de fuentes siguen.",
+    ),
+    (
+        "task_renew_aemet_key_rejected",
+        "AEMET OpenData refuses the key: the official warnings of AEMET no "
+        "longer come. The other sources go on.",
+        "AEMET OpenData rechaza la clave: ya no llegan los avisos oficiales de "
+        "AEMET. El resto de fuentes siguen.",
+    ),
+    (
+        "task_renew_aemet_key_how",
+        "1. Ask for a new key at AEMET OpenData (opendata.aemet.es) with the "
+        "same e-mail address.\n"
+        "2. Paste it in Options → Weather episodes → AEMET OpenData key.\n"
+        "This task closes by itself with the new key.",
+        "1. Pide otra clave en AEMET OpenData (opendata.aemet.es) con el mismo "
+        "correo.\n"
+        "2. Pégala en Opciones → Episodios meteorológicos → Clave de AEMET "
+        "OpenData.\n"
+        "Esta tarea se cierra sola con la clave nueva.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2166,6 +2224,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_8,
     *_TEXTS_0_8_9,
     *_TEXTS_0_8_10,
+    *_TEXTS_0_8_11,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

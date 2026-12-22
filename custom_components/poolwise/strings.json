@@ -187,7 +187,8 @@
       "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
       "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
       "kit_scale": "Write two or more values that go up, separated by spaces.",
-      "aemet_zone": "The warning zone is six digits, for example 722802."
+      "aemet_zone": "The warning zone is six digits, for example 722802.",
+      "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
     }
   },
   "options": {
@@ -754,11 +755,13 @@
       },
       "weather": {
         "title": "Weather episodes",
-        "description": "PoolWise looks ahead for heavy rain, thunderstorms, mud rain, strong wind, heat and frost, and adjusts the plan before, during and after each one. It reads the forecast of the weather entity (set it under Environment), official warnings from the entities given here and, if you give a key, from AEMET OpenData, and the Saharan dust forecast from Open-Meteo (CAMS), which needs no key. Every source is optional: one that fails is left out and shown in the diagnostics. What only you can do (cleaning the filter, emptying the baskets, vacuuming) arrives as a task.",
+        "description": "PoolWise looks ahead for heavy rain, thunderstorms, mud rain, strong wind, heat and frost, and adjusts the plan before, during and after each one. It reads the forecast of the weather entity (set it under Environment), official warnings from the entities given here and, if you give a key, from AEMET OpenData, and the Saharan dust forecast from Open-Meteo (CAMS), which needs no key. Every source is optional: one that fails is left out and shown in the diagnostics. What only you can do (cleaning the filter, emptying the baskets, vacuuming) arrives as a task. AEMET OpenData: {aemet_key}.",
         "data": {
           "weather_alert_entities": "Official warning entities",
           "aemet_api_key": "AEMET OpenData key",
+          "aemet_remove_key": "Remove the AEMET key",
           "aemet_zone": "AEMET warning zone",
+          "aemet_key_notice_days": "Warn before the AEMET key expires",
           "weather_dust": "Saharan dust forecast",
           "weather_lead_hours": "Prepare this long before",
           "weather_rain_hour": "Heavy rain: per hour",
@@ -774,8 +777,10 @@
         },
         "data_description": {
           "weather_alert_entities": "Optional. One or more entities with official weather warnings, for example the binary sensor of the MeteoAlarm integration. PoolWise reads the kind, the level and the times of the warning from their attributes. Empty: no warnings from entities.",
-          "aemet_api_key": "Optional, for Spain. Your own free key from AEMET OpenData: with it PoolWise reads the official warnings every 30 minutes. Empty: AEMET is not asked.",
+          "aemet_api_key": "Optional, for Spain. Your own free key from AEMET OpenData: with it PoolWise reads the official warnings every 30 minutes. The stored key is never shown: leave this empty to keep it, or paste a new one to replace it. With no key stored, AEMET is not asked.",
+          "aemet_remove_key": "Deletes the stored key: AEMET is no longer asked.",
           "aemet_zone": "The six digits of your warning zone in AEMET's warnings (for example 722802). Only the warnings of that zone count. Empty: every warning of the country counts, which is rarely what you want.",
+          "aemet_key_notice_days": "AEMET OpenData keys expire. This many days before, a task asks you to renew it and you are notified once. 0: no notice ahead. Default 14.",
           "weather_dust": "Reads the dust and the aerosol optical depth forecast from Open-Meteo Air Quality (CAMS) for the location of Home Assistant, rounded to about 1 km, every 3 hours at most and with no key. It needs a weather entity, because mud rain is dust together with rain. On by default.",
           "weather_lead_hours": "Hours before an episode at which PoolWise starts to prepare: chlorine towards the top of its range, the task of cleaning the filter, the notice. Default: 24 h.",
           "weather_rain_hour": "Forecast rain in one hour from which it counts as heavy rain. Default: 8 mm/h.",
@@ -930,7 +935,8 @@
       "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
       "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
       "kit_scale": "Write two or more values that go up, separated by spaces.",
-      "aemet_zone": "The warning zone is six digits, for example 722802."
+      "aemet_zone": "The warning zone is six digits, for example 722802.",
+      "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
     },
     "progress": {
       "verify_wait": "Waiting for a stable reading in the {standard} solution…"
@@ -3331,6 +3337,24 @@
           },
           "sources": {
             "name": "Sources"
+          },
+          "next_episode": {
+            "name": "Next episode"
+          },
+          "active_alerts": {
+            "name": "Warnings in force"
+          },
+          "sources_ok": {
+            "name": "Sources working"
+          },
+          "sources_failing": {
+            "name": "Sources failing"
+          },
+          "aemet_key_expires": {
+            "name": "AEMET key expires"
+          },
+          "aemet_key_notice": {
+            "name": "AEMET key needs renewing"
           }
         }
       },
@@ -3791,6 +3815,22 @@
           },
           "mean_price": {
             "name": "Mean price"
+          }
+        }
+      },
+      "weather_alert": {
+        "name": "Official weather warning",
+        "state_attributes": {
+          "max_level": {
+            "name": "Highest level",
+            "state": {
+              "yellow": "Yellow",
+              "orange": "Orange",
+              "red": "Red"
+            }
+          },
+          "alerts": {
+            "name": "Warnings in force"
           }
         }
       }
@@ -5074,7 +5114,8 @@
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
           "kit_scale": "Write two or more values that go up, separated by spaces.",
-          "aemet_zone": "The warning zone is six digits, for example 722802."
+          "aemet_zone": "The warning zone is six digits, for example 722802.",
+          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5107,7 +5148,8 @@
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
           "kit_scale": "Write two or more values that go up, separated by spaces.",
-          "aemet_zone": "The warning zone is six digits, for example 722802."
+          "aemet_zone": "The warning zone is six digits, for example 722802.",
+          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5140,7 +5182,8 @@
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
           "kit_scale": "Write two or more values that go up, separated by spaces.",
-          "aemet_zone": "The warning zone is six digits, for example 722802."
+          "aemet_zone": "The warning zone is six digits, for example 722802.",
+          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5173,7 +5216,8 @@
           "pool_percent_required": "A flat-slope-flat floor needs the share of at least one flat part.",
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
           "kit_scale": "Write two or more values that go up, separated by spaces.",
-          "aemet_zone": "The warning zone is six digits, for example 722802."
+          "aemet_zone": "The warning zone is six digits, for example 722802.",
+          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5187,6 +5231,14 @@
     "coordination_incompatible": {
       "title": "PoolWise: SolarSplit speaks another version of the protocol",
       "description": "PoolWise and SolarSplit share no version of the coordination protocol. Update both. Meanwhile each one works on its own, as without Cooperative mode."
+    },
+    "aemet_key_expired": {
+      "title": "{name}: the AEMET key has expired",
+      "description": "The AEMET OpenData key has expired, so the official warnings of AEMET no longer come. Ask for a new key at AEMET OpenData (opendata.aemet.es) with the same e-mail address and paste it in the options of PoolWise: Weather episodes → AEMET OpenData key. The other weather sources go on meanwhile. This notice closes by itself with the new key."
+    },
+    "aemet_key_rejected": {
+      "title": "{name}: AEMET refuses the key",
+      "description": "AEMET OpenData refuses the key (it may have expired or been replaced), so the official warnings of AEMET no longer come. PoolWise looks again once a day. Ask for a new key at AEMET OpenData (opendata.aemet.es) with the same e-mail address and paste it in the options of PoolWise: Weather episodes → AEMET OpenData key. The other weather sources go on meanwhile. This notice closes by itself with the new key."
     }
   }
 }

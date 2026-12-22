@@ -4802,8 +4802,8 @@ EXCEPTIONS.update(
 STEPS["weather"] = (
     ("Weather episodes", "Episodios meteorológicos"),
     (
-        "PoolWise looks ahead for heavy rain, thunderstorms, mud rain, strong wind, heat and frost, and adjusts the plan before, during and after each one. It reads the forecast of the weather entity (set it under Environment), official warnings from the entities given here and, if you give a key, from AEMET OpenData, and the Saharan dust forecast from Open-Meteo (CAMS), which needs no key. Every source is optional: one that fails is left out and shown in the diagnostics. What only you can do (cleaning the filter, emptying the baskets, vacuuming) arrives as a task.",
-        "PoolWise se adelanta a la lluvia fuerte, las tormentas, la lluvia de barro, el viento fuerte, el calor y las heladas, y ajusta el plan antes, durante y después de cada episodio. Lee la previsión de la entidad meteorológica (se elige en Entorno), los avisos oficiales de las entidades indicadas aquí y, si das una clave, de AEMET OpenData, y la previsión de polvo sahariano de Open-Meteo (CAMS), que no necesita clave. Todas las fuentes son opcionales: la que falla se deja fuera y se ve en los diagnósticos. Lo que solo puedes hacer tú (limpiar el filtro, vaciar los cestos, pasar el limpiafondos) te llega como tarea.",
+        "PoolWise looks ahead for heavy rain, thunderstorms, mud rain, strong wind, heat and frost, and adjusts the plan before, during and after each one. It reads the forecast of the weather entity (set it under Environment), official warnings from the entities given here and, if you give a key, from AEMET OpenData, and the Saharan dust forecast from Open-Meteo (CAMS), which needs no key. Every source is optional: one that fails is left out and shown in the diagnostics. What only you can do (cleaning the filter, emptying the baskets, vacuuming) arrives as a task. AEMET OpenData: {aemet_key}.",
+        "PoolWise se adelanta a la lluvia fuerte, las tormentas, la lluvia de barro, el viento fuerte, el calor y las heladas, y ajusta el plan antes, durante y después de cada episodio. Lee la previsión de la entidad meteorológica (se elige en Entorno), los avisos oficiales de las entidades indicadas aquí y, si das una clave, de AEMET OpenData, y la previsión de polvo sahariano de Open-Meteo (CAMS), que no necesita clave. Todas las fuentes son opcionales: la que falla se deja fuera y se ve en los diagnósticos. Lo que solo puedes hacer tú (limpiar el filtro, vaciar los cestos, pasar el limpiafondos) te llega como tarea. AEMET OpenData: {aemet_key}.",
     ),
 )
 STEPS["cleaning"] = (
@@ -4832,8 +4832,8 @@ FIELDS.update(
         "aemet_api_key": (
             ("AEMET OpenData key", "Clave de AEMET OpenData"),
             (
-                "Optional, for Spain. Your own free key from AEMET OpenData: with it PoolWise reads the official warnings every 30 minutes. Empty: AEMET is not asked.",
-                "Opcional, para España. Tu propia clave gratuita de AEMET OpenData: con ella PoolWise lee los avisos oficiales cada 30 minutos. Vacío: no se consulta a AEMET.",
+                "Optional, for Spain. Your own free key from AEMET OpenData: with it PoolWise reads the official warnings every 30 minutes. The stored key is never shown: leave this empty to keep it, or paste a new one to replace it. With no key stored, AEMET is not asked.",
+                "Opcional, para España. Tu propia clave gratuita de AEMET OpenData: con ella PoolWise lee los avisos oficiales cada 30 minutos. La clave guardada no se muestra nunca: déjalo vacío para conservarla, o pega una nueva para sustituirla. Sin clave guardada no se consulta a AEMET.",
             ),
         ),
         "aemet_zone": (
@@ -5430,5 +5430,77 @@ SERVICES["log_manual_dose"]["fields"].update(
                 "Número de pastillas, gramos de granulado, o incrementador de pH: gramos si es en polvo, mililitros si es el líquido.",
             ),
         ),
+    }
+)
+
+# --- 0.8.11: the key of AEMET, the weather at a glance ------------------------
+FIELDS.update(
+    {
+        "aemet_remove_key": (
+            ("Remove the AEMET key", "Quitar la clave de AEMET"),
+            (
+                "Deletes the stored key: AEMET is no longer asked.",
+                "Borra la clave guardada: deja de consultarse a AEMET.",
+            ),
+        ),
+        "aemet_key_notice_days": (
+            ("Warn before the AEMET key expires", "Avisar antes de que caduque la clave de AEMET"),
+            (
+                "AEMET OpenData keys expire. This many days before, a task asks you to renew it and you are notified once. 0: no notice ahead. Default 14.",
+                "Las claves de AEMET OpenData caducan. Estos días antes, una tarea te pide renovarla y se te avisa una vez. 0: sin aviso previo. Por defecto 14.",
+            ),
+        ),
+    }
+)
+ERRORS["increaser_unit_changed"] = (
+    "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
+    "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
+)
+_AEMET_KEY_HOW: Pair = (
+    "Ask for a new key at AEMET OpenData (opendata.aemet.es) with the same e-mail address and paste it in the options of PoolWise: Weather episodes → AEMET OpenData key. The other weather sources go on meanwhile. This notice closes by itself with the new key.",
+    "Pide otra clave en AEMET OpenData (opendata.aemet.es) con el mismo correo y pégala en las opciones de PoolWise: Episodios meteorológicos → Clave de AEMET OpenData. El resto de fuentes meteorológicas siguen mientras tanto. Este aviso se cierra solo con la clave nueva.",
+)
+ISSUES["aemet_key_expired"] = {
+    "title": (
+        "{name}: the AEMET key has expired",
+        "{name}: la clave de AEMET ha caducado",
+    ),
+    "description": (
+        "The AEMET OpenData key has expired, so the official warnings of AEMET no longer come. " + _AEMET_KEY_HOW[0],
+        "La clave de AEMET OpenData ha caducado, así que ya no llegan los avisos oficiales de AEMET. " + _AEMET_KEY_HOW[1],
+    ),
+}
+ISSUES["aemet_key_rejected"] = {
+    "title": (
+        "{name}: AEMET refuses the key",
+        "{name}: AEMET rechaza la clave",
+    ),
+    "description": (
+        "AEMET OpenData refuses the key (it may have expired or been replaced), so the official warnings of AEMET no longer come. PoolWise looks again once a day. " + _AEMET_KEY_HOW[0],
+        "AEMET OpenData rechaza la clave (puede haber caducado o haberse sustituido), así que ya no llegan los avisos oficiales de AEMET. PoolWise vuelve a probar una vez al día. " + _AEMET_KEY_HOW[1],
+    ),
+}
+ENTITIES["binary_sensor"]["weather_alert"] = {
+    "name": ("Official weather warning", "Aviso meteorológico oficial"),
+    "attributes": {
+        "max_level": {
+            "name": ("Highest level", "Nivel máximo"),
+            "state": {
+                "yellow": ("Yellow", "Amarillo"),
+                "orange": ("Orange", "Naranja"),
+                "red": ("Red", "Rojo"),
+            },
+        },
+        "alerts": ("Warnings in force", "Avisos en vigor"),
+    },
+}
+ENTITIES["sensor"]["weather_risk"]["attributes"].update(
+    {
+        "next_episode": ("Next episode", "Próximo episodio"),
+        "active_alerts": ("Warnings in force", "Avisos en vigor"),
+        "sources_ok": ("Sources working", "Fuentes en buen estado"),
+        "sources_failing": ("Sources failing", "Fuentes con fallo"),
+        "aemet_key_expires": ("AEMET key expires", "La clave de AEMET caduca"),
+        "aemet_key_notice": ("AEMET key needs renewing", "Hay que renovar la clave de AEMET"),
     }
 )

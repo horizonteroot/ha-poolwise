@@ -85,6 +85,26 @@ const WEATHER_ICONS: Record<string, string> = {
   fog: "M7 13a4.500 4.500 0 0 1-.600-8.960A6 6 0 0 1 18 3.500a4.750 4.750 0 0 1-.500 9.500H7zM4 17h16M6 21h12",
   windy: "M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8a2.500 2.500 0 1 1-2.500 2.500",
 };
+/** The icon of each kind of episode and of official warning. */
+const KIND_ICONS: Record<string, string> = {
+  heavy_rain: "rainy",
+  mud_rain: "rainy",
+  rain: "rainy",
+  storm: "lightning",
+  wind: "windy",
+  coastal: "windy",
+  heat: "sunny",
+  frost: "snowy",
+  cold: "snowy",
+  dust: "fog",
+  other: "cloudy",
+};
+const EPISODE_KINDS = ["heavy_rain", "storm", "mud_rain", "wind", "heat", "frost"];
+const ALERT_KINDS = ["rain", "storm", "wind", "heat", "cold", "coastal", "dust", "other"];
+const ALERT_LEVELS = ["yellow", "orange", "red"];
+const WEATHER_SOURCES = ["forecast", "alert_entities", "aemet", "dust"];
+const SOURCE_REASONS = ["key_expired", "key_rejected", "unavailable", "no_answer"];
+const DAY = 24 * 60 * 60 * 1000;
 const WEATHER_ALIASES: Record<string, string> = {
   pouring: "rainy",
   hail: "rainy",
@@ -160,6 +180,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     _history: { state: true },
     _visible: { state: true },
     _detail: { state: true },
+    _weatherOpen: { state: true },
     _logging: { state: true },
     _logValue: { state: true },
     _logError: { state: true },
@@ -178,6 +199,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   private _onScreen = true;
   /** Product whose dose detail is open. */
   private _detail: Product | null = null;
+  private _weatherOpen = false;
   /** Product whose manual dose is being logged. */
   private _logging: Product | null = null;
   private _logValue = "";
@@ -308,7 +330,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   }
 
   private _show(section: keyof StatusCardConfig): boolean {
-    return this._config?.[section] !== false;
+    return this._config?.[section] !== false && this._config?.[section] !== "off";
+  }
+
+  /** How much of the weather is shown: auto, always or off. */
+  private _weatherMode(): "auto" | "always" | "off" {
+    const value = this._config?.show_weather;
+    if (value === false || value === "off") return "off";
+    return value === "always" ? "always" : "auto";
   }
 
   /** History of pH, ORP and the pump: at most one request every 5 minutes. */
@@ -367,6 +396,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           : nothing}
         ${this._show("show_timeline") ? this._renderTimeline() : nothing}
         ${this._show("show_bottles") ? this._renderBottles() : nothing}
+        ${this._renderWeatherSection()}
         ${this._show("show_tasks") ? this._renderTasks() : nothing}
         ${this._renderKitPhoto()}
         ${this._show("show_probes") ? this._renderProbes() : nothing}
@@ -759,6 +789,238 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     return html`<div class="dose-detail ${product}">
       <b>${t(lang, product)}</b>
       ${rows.map(([label, value]) => html`<span><i>${label}</i> ${value}</span>`)}
+    </div>`;
+  }
+
+  /** A day in words (today, tomorrow, the weekday) for a moment to come. */
+  private _dayOf(date: Date): string {
+    const lang = this._lang;
+    const midnight = (value: Date) =>
+      new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+    const days = Math.round((midnight(date) - midnight(new Date())) / DAY);
+    if (days <= 0) return t(lang, "weather_today");
+    if (days === 1) return t(lang, "weather_tomorrow");
+    return date.toLocaleDateString(lang === "es" ? "es-ES" : "en-GB", { weekday: "long" });
+  }
+
+  /** When something of the weather is: now until its end, or its hours. */
+  private _weatherWhen(startAt: unknown, endAt: unknown): string {
+    const lang = this._lang;
+    const start = new Date(String(startAt));
+    const end = new Date(String(endAt));
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
+    const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+    const now = new Date();
+    if (start.getTime() <= now.getTime()) {
+      return sameDay(end, now)
+        ? t(lang, "weather_until", { day: t(lang, "weather_today"), time: this._clock(end) })
+        : t(lang, "weather_until_day", { day: this._dayOf(end), time: this._clock(end) });
+    }
+    if (sameDay(start, end)) {
+      return `${this._dayOf(start)} ${this._clock(start)}–${this._clock(end)}`;
+    }
+    return `${this._dayOf(start)} ${this._clock(start)} – ${this._dayOf(end)} ${this._clock(end)}`;
+  }
+
+  /** An official warning in one line: its level, what for and when. */
+  private _alertLine(alert: Record<string, any>): string {
+    const lang = this._lang;
+    const kind = ALERT_KINDS.includes(alert.kind) ? alert.kind : "other";
+    const level = ALERT_LEVELS.includes(alert.level) ? alert.level : "yellow";
+    return t(lang, "weather_alert_line", {
+      level: t(lang, `alert_level_${level}` as TextKey),
+      kind: t(lang, `alert_kind_${kind}` as TextKey),
+      when: this._weatherWhen(alert.start, alert.end),
+    });
+  }
+
+  /** An episode in one line: what, when, and whether the plan changes. */
+  private _episodeLine(episode: Record<string, any>): string {
+    const lang = this._lang;
+    const name = EPISODE_KINDS.includes(episode.kind)
+      ? t(lang, `episode_kind_${episode.kind}` as TextKey)
+      : String(episode.kind ?? "");
+    let line = `${name}: ${this._weatherWhen(episode.start, episode.end)}`;
+    if (episode.adjusts) {
+      const hours = Number(episode.extra_hours);
+      line += ` · ${t(lang, "weather_plan_adjusted")}`;
+      if (Number.isFinite(hours) && hours > 0) {
+        line += ` (${t(lang, "weather_plan_hours", { hours: num(lang, hours, hours % 1 ? 1 : 0) })})`;
+      }
+    }
+    return line;
+  }
+
+  /** What is wrong with the sources, or with the key of AEMET, in a line. */
+  private _weatherNotes(attributes: Record<string, any>): string[] {
+    const lang = this._lang;
+    const notes: string[] = [];
+    const failing = Array.isArray(attributes.sources_failing) ? attributes.sources_failing : [];
+    for (const item of failing) {
+      const source = WEATHER_SOURCES.includes(item?.source) ? item.source : null;
+      if (!source) continue;
+      const reason = SOURCE_REASONS.includes(item.reason) ? item.reason : "no_answer";
+      notes.push(
+        t(lang, "weather_source_failing", {
+          source: t(lang, `weather_source_${source}` as TextKey),
+          reason: t(lang, `weather_reason_${reason}` as TextKey),
+        }),
+      );
+    }
+    const expires = new Date(String(attributes.aemet_key_expires));
+    const left = Math.ceil((expires.getTime() - Date.now()) / DAY);
+    if (attributes.aemet_key_notice === true && Number.isFinite(left) && left > 0) {
+      notes.push(t(lang, left === 1 ? "weather_key_expires_one" : "weather_key_expires", { days: left }));
+    }
+    return notes;
+  }
+
+  /**
+   * The weather at a glance: an official warning in force or the next
+   * episode within 48 hours, in one line that opens the whole story, and a
+   * discreet note when a source fails. With nothing to tell it takes no
+   * room, unless the card is set to show it always.
+   */
+  private _renderWeatherSection(): TemplateResult | typeof nothing {
+    const mode = this._weatherMode();
+    // Its state "none" is a level, not a missing value.
+    const id = this.eid("weather_risk");
+    const risk = id ? this.hass?.states[id] : undefined;
+    if (mode === "off" || !risk || risk.state === "unavailable") return nothing;
+    const lang = this._lang;
+    const attributes = risk.attributes as Record<string, any>;
+    const active: Array<Record<string, any>> = Array.isArray(attributes.active_alerts)
+      ? attributes.active_alerts
+      : [];
+    const next: Record<string, any> | null =
+      attributes.next_episode && typeof attributes.next_episode === "object"
+        ? attributes.next_episode
+        : null;
+    const notes = this._weatherNotes(attributes);
+    // An older integration only gives the sentence of the change of plan.
+    const legacy =
+      attributes.next_episode === undefined && typeof attributes.summary === "string"
+        ? attributes.summary
+        : "";
+    let line = "";
+    let tone = "accent";
+    let icon = WEATHER_ICONS.cloudy;
+    if (active.length) {
+      const alert = active[0];
+      line = this._alertLine(alert);
+      tone = `alert-${ALERT_LEVELS.includes(alert.level) ? alert.level : "yellow"}`;
+      icon = WEATHER_ICONS[KIND_ICONS[alert.kind] ?? "cloudy"];
+    } else if (next) {
+      line = this._episodeLine(next);
+      tone = next.level === "high" ? "bad" : next.level === "medium" ? "warn" : "accent";
+      icon = WEATHER_ICONS[KIND_ICONS[next.kind] ?? "cloudy"];
+    } else if (legacy) {
+      line = legacy;
+      tone = risk.state === "high" ? "warn" : "accent";
+    }
+    const quiet = !line;
+    if (quiet && !notes.length && mode !== "always") return nothing;
+    if (quiet) line = notes.length ? notes[0] : t(lang, "weather_none");
+    // The note that already is the line is not said twice.
+    const below = quiet && notes.length ? notes.slice(1) : notes;
+    const open = this._weatherOpen;
+    return html`<div class="panel wx ${open ? "open" : ""}">
+      <button
+        class="wx-head"
+        aria-expanded=${open ? "true" : "false"}
+        title=${line}
+        @click=${() => {
+          this._weatherOpen = !this._weatherOpen;
+        }}
+      >
+        <span class="chip ${quiet ? "" : tone}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${icon} /></svg>${t(lang, "weather_title")}
+        </span>
+        <span class="wx-line">${line}</span>
+        <svg class="wx-more" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      ${below.map((note) => html`<div class="wx-note">${note}</div>`)}
+      ${open ? this._renderWeatherDetail(attributes, line) : nothing}
+    </div>`;
+  }
+
+  /** Every episode and warning, what PoolWise does, and the sources. */
+  private _renderWeatherDetail(attributes: Record<string, any>, line: string): TemplateResult {
+    const lang = this._lang;
+    const alerts: Array<Record<string, any>> = Array.isArray(attributes.alerts) ? attributes.alerts : [];
+    const episodes: Array<Record<string, any>> = Array.isArray(attributes.episodes)
+      ? attributes.episodes
+      : [];
+    const adjustments = (attributes.adjustments ?? {}) as Record<string, any>;
+    const doing: string[] = [];
+    const hours = Number(adjustments.extra_hours);
+    if (Number.isFinite(hours) && hours > 0) {
+      doing.push(t(lang, "weather_do_hours", { hours: num(lang, hours, hours % 1 ? 1 : 0) }));
+    }
+    const setpoint = Number(adjustments.chlorine_setpoint);
+    if (adjustments.chlorine_setpoint != null && Number.isFinite(setpoint)) {
+      doing.push(t(lang, "weather_do_chlorine", { value: num(lang, setpoint, 0) }));
+    }
+    if (adjustments.dosing_paused === true) doing.push(t(lang, "weather_do_dosing"));
+    if (adjustments.storm_stop === true) doing.push(t(lang, "weather_do_storm"));
+    if (adjustments.frost_ahead === true) doing.push(t(lang, "weather_do_frost"));
+    const sources = (attributes.sources ?? {}) as Record<string, any>;
+    const failing: Array<Record<string, any>> = Array.isArray(attributes.sources_failing)
+      ? attributes.sources_failing
+      : [];
+    const states = WEATHER_SOURCES.filter((source) => sources[source]?.configured).map((source) => {
+      const failed = failing.find((item) => item?.source === source);
+      const reason = failed && SOURCE_REASONS.includes(failed.reason) ? failed.reason : "no_answer";
+      return {
+        name: t(lang, `weather_source_${source}` as TextKey),
+        ok: !failed,
+        text: failed ? t(lang, `weather_reason_${reason}` as TextKey) : t(lang, "weather_source_ok"),
+      };
+    });
+    const notes = this._weatherNotes(attributes);
+    return html`<div class="wx-detail">
+      <p class="wx-full">${line}</p>
+      ${alerts.length
+        ? html`<div class="wx-title">${t(lang, "weather_detail_alerts")}</div>
+            <ul>
+              ${alerts.map(
+                (alert) =>
+                  html`<li>
+                    <span class="wx-dot alert-${ALERT_LEVELS.includes(alert.level) ? alert.level : "yellow"}"></span>
+                    ${this._alertLine(alert)}${alert.area ? html` <span class="muted">· ${alert.area}</span>` : nothing}
+                  </li>`,
+              )}
+            </ul>`
+        : nothing}
+      ${episodes.length
+        ? html`<div class="wx-title">${t(lang, "weather_detail_episodes")}</div>
+            <ul>
+              ${episodes.map(
+                (episode) =>
+                  html`<li>
+                    <span class="wx-dot level-${episode.level}"></span>
+                    <b>${episode.reason || this._episodeLine(episode)}</b>
+                    ${Array.isArray(episode.plan) && episode.plan.length
+                      ? html`<span class="wx-plan">${episode.plan.join(" ")}</span>`
+                      : nothing}
+                  </li>`,
+              )}
+            </ul>`
+        : nothing}
+      <div class="wx-title">${t(lang, "weather_detail_doing")}</div>
+      <p>${doing.length ? doing.join(" · ") : t(lang, "weather_do_nothing")}</p>
+      ${states.length
+        ? html`<div class="wx-title">${t(lang, "weather_detail_sources")}</div>
+            <ul class="wx-sources">
+              ${states.map(
+                (source) =>
+                  html`<li class=${source.ok ? "" : "failing"}>
+                    <span class="wx-dot ${source.ok ? "ok" : "level-high"}"></span>${source.name}: ${source.text}
+                  </li>`,
+              )}
+            </ul>`
+        : nothing}
+      ${notes.map((note) => html`<p class="wx-note">${note}</p>`)}
     </div>`;
   }
 
@@ -1527,21 +1789,11 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     )
       ? this.entity("open_tasks")!.attributes.tasks
       : [];
-    const weather = this.entity("weather_risk");
-    const plan = typeof weather?.attributes.summary === "string" ? weather.attributes.summary : "";
     const cleaning = this._cleaning();
-    if (!running && !tasks.length && !plan && !cleaning) return nothing;
+    if (!running && !tasks.length && !cleaning) return nothing;
     const list = this.eid("tasks");
     const reading = assistant?.attributes.reading;
     return html`<div class="panel probes tasks">
-      ${plan
-        ? html`<div class="probe care-row weather-plan">
-            <span class="chip ${weather!.state === "high" ? "warn" : "accent"}">
-              <span class="dot"></span>${t(lang, "weather_title")}
-            </span>
-            <span class="probe-text">${plan}</span>
-          </div>`
-        : nothing}
       ${cleaning ? this._renderCleaning(cleaning) : nothing}
       ${running
         ? html`<div class="probe care-row">
@@ -1732,7 +1984,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
 
   /** Local time of an ISO date, as HH:MM. */
   private _clock(time: unknown): string {
-    const date = new Date(String(time));
+    const date = time instanceof Date ? time : new Date(String(time));
     if (Number.isNaN(date.getTime())) return "—";
     const pad = (value: number) => String(value).padStart(2, "0");
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -2595,6 +2847,148 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       }
       .weather .sep {
         margin: 0 2px;
+      }
+
+      /* The weather at a glance */
+      .wx {
+        padding: 8px 12px;
+      }
+      .wx-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .wx-head:focus-visible {
+        outline: 2px solid var(--pw-accent);
+        outline-offset: 4px;
+        border-radius: 8px;
+      }
+      .wx-head .chip {
+        flex: none;
+      }
+      .wx-head .chip svg,
+      .wx-more {
+        width: 15px;
+        height: 15px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.800;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      /* A long line is cut short here and read whole in the detail. */
+      .wx-line {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 12.500px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .wx-more {
+        color: var(--pw-muted);
+        transition: transform 0.2s ease;
+      }
+      .wx.open .wx-more {
+        transform: rotate(180deg);
+      }
+      .chip.alert-yellow {
+        color: var(--pw-alert-yellow, #e6b800);
+        border-color: var(--pw-alert-yellow, #e6b800);
+      }
+      .chip.alert-orange {
+        color: var(--pw-alert-orange, #ff8c1a);
+        border-color: var(--pw-alert-orange, #ff8c1a);
+      }
+      .chip.alert-red {
+        color: var(--pw-alert-red, #ff4d4f);
+        border-color: var(--pw-alert-red, #ff4d4f);
+        background: var(--pw-bad-12);
+      }
+      .wx-note {
+        margin: 6px 0 0;
+        font-size: 11.500px;
+        line-height: 1.35;
+        color: var(--pw-muted);
+        overflow-wrap: anywhere;
+      }
+      .wx-detail {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+        font-size: 12.500px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+      .wx-detail p {
+        margin: 0;
+      }
+      .wx-full {
+        color: var(--primary-text-color);
+      }
+      .wx-title {
+        margin: 8px 0 2px;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--pw-muted);
+      }
+      .wx-detail ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .wx-detail li {
+        position: relative;
+        padding-left: 14px;
+      }
+      .wx-detail li + li {
+        margin-top: 4px;
+      }
+      .wx-detail li b {
+        font-weight: 600;
+      }
+      .wx-plan {
+        display: block;
+        color: var(--pw-muted);
+      }
+      .wx-dot {
+        position: absolute;
+        left: 0;
+        top: 0.5em;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--pw-accent);
+      }
+      .wx-dot.ok {
+        background: var(--pw-ok);
+      }
+      .wx-dot.level-medium {
+        background: var(--pw-warn);
+      }
+      .wx-dot.level-high {
+        background: var(--pw-bad);
+      }
+      .wx-dot.alert-yellow {
+        background: var(--pw-alert-yellow, #e6b800);
+      }
+      .wx-dot.alert-orange {
+        background: var(--pw-alert-orange, #ff8c1a);
+      }
+      .wx-dot.alert-red {
+        background: var(--pw-alert-red, #ff4d4f);
       }
       .fan {
         width: 15px;

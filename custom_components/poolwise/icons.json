@@ -363,6 +363,12 @@
       },
       "cheap_hour": {
         "default": "mdi:cash-clock"
+      },
+      "weather_alert": {
+        "default": "mdi:alert-outline",
+        "state": {
+          "on": "mdi:weather-lightning-rainy"
+        }
       }
     },
     "button": {

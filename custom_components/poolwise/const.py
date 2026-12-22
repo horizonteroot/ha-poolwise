@@ -357,6 +357,9 @@ CONF_KIT_PHOTO_AUTO_LOG = "kit_photo_auto_log"
 CONF_WEATHER_ALERT_ENTITIES = "weather_alert_entities"  # warning entities
 CONF_AEMET_API_KEY = "aemet_api_key"  # AEMET OpenData; None: not used
 CONF_AEMET_ZONE = "aemet_zone"  # code of the warning zone (six digits)
+CONF_AEMET_KEY_NOTICE_DAYS = "aemet_key_notice_days"  # before it expires; 0: none
+# Only a field of the options form: it is never stored.
+CONF_AEMET_REMOVE_KEY = "aemet_remove_key"
 CONF_WEATHER_DUST = "weather_dust"  # dust forecast of Open-Meteo (CAMS)
 CONF_WEATHER_RAIN_HOUR = "weather_rain_hour"  # mm/h
 CONF_WEATHER_RAIN_DAY = "weather_rain_day"  # mm in a day
@@ -667,6 +670,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_WEATHER_ALERT_ENTITIES: None,
     CONF_AEMET_API_KEY: None,
     CONF_AEMET_ZONE: None,
+    CONF_AEMET_KEY_NOTICE_DAYS: 14,
     CONF_WEATHER_DUST: True,
     CONF_WEATHER_RAIN_HOUR: 8.0,
     CONF_WEATHER_RAIN_DAY: 20.0,
@@ -818,6 +822,8 @@ UNCONFIRMED_KEEP = "keep"
 ISSUE_ACID_PRODUCT = "acid_product_unconfirmed"
 ISSUE_LEARNED_RATIO = "learned_ratio_differs"
 ISSUE_GEOMETRY = "pool_geometry_missing"
+ISSUE_AEMET_KEY_EXPIRED = "aemet_key_expired"
+ISSUE_AEMET_KEY_REJECTED = "aemet_key_rejected"
 ISSUE_LEARNED_VOLUME = "learned_volume_differs"
 ATTR_IMPORT_HISTORY = "import_history"
 ATTR_MODELS = "models"

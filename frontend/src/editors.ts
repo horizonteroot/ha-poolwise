@@ -19,10 +19,10 @@ const STATUS_SECTIONS = [
   "show_care",
   "show_cost",
   "show_explanation",
-  "show_weather",
   "show_pump_button",
 ];
 const ANIMATIONS = ["off", "simple", "full"];
+const WEATHER_MODES = ["auto", "always", "off"];
 const EFFECTS = ["auto", "full", "light", "off"];
 const CHART_SECTIONS = [
   "show_ph",
@@ -178,6 +178,26 @@ abstract class PoolWiseEditorBase extends LitElement {
         : nothing}
       ${this.withDosing
         ? html`<label class="field">
+              <span>${t(lang, "ed_show_weather")}</span>
+              <select
+                @change=${(event: Event) => this._set("show_weather", (event.target as HTMLSelectElement).value)}
+              >
+                ${WEATHER_MODES.map(
+                  (mode) =>
+                    html`<option
+                      value=${mode}
+                      ?selected=${(config.show_weather === false || config.show_weather === "off"
+                        ? "off"
+                        : config.show_weather === "always"
+                          ? "always"
+                          : "auto") === mode}
+                    >
+                      ${t(lang, `ed_weather_${mode}` as TextKey)}
+                    </option>`,
+                )}
+              </select>
+            </label>
+            <label class="field">
               <span>${t(lang, "ed_dosing_animation")}</span>
               <select
                 @change=${(event: Event) => this._set("dosing_animation", (event.target as HTMLSelectElement).value)}

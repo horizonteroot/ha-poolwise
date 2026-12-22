@@ -53,16 +53,126 @@ Checked on 2026-12-21:
   `/api/avisos_cap/ultimoelaborado/area/{area}`, which answers with the
   address of an archive of CAP files. PoolWise asks for the area of your zone
   (its first two digits; for example `72` for zone `722802`), sends the key
-  in the `api_key` header and reads the CAP files of your zone. **This could
-  not be tried against the live service**, because it needs a personal key:
-  it is written from the published specification and tested with CAP files
-  of the documented format. If it fails with your key, the source shows the
-  error in the diagnostics and everything else goes on; a warning entity
-  gives the same information.
+  in the `api_key` header and reads the CAP files of your zone. It works
+  against the live service with a real key. If it fails with your key, the
+  source shows the error in the diagnostics and everything else goes on; a
+  warning entity gives the same information. See
+  [The AEMET key and the warning zone](#the-aemet-key-and-the-warning-zone).
 
 Warnings are normalised to a kind (`rain`, `storm`, `wind`, `heat`, `cold`,
 `coastal`, `dust`, `other`) and a level (`yellow`, `orange`, `red`). Yellow is
 an episode of medium level; orange and red, of high level.
+
+## The AEMET key and the warning zone
+
+**The key.** Ask for it at [AEMET OpenData](https://opendata.aemet.es)
+(*Obtención de API Key*): you give an e-mail address, confirm the message
+you receive and the key arrives in a second message. It is free and
+personal. Paste it in *Options → Weather episodes → AEMET OpenData key*.
+
+- The field is a password field and **the stored key is never shown
+  again**. The description of the form only says whether a key is stored
+  and until when it is valid. Leave the field empty to keep the key while
+  you change other options; paste another one to replace it; tick *Remove
+  the AEMET key* to delete it.
+- The key travels in a header of the request, never in its address. It is
+  never written to the log, to an attribute or to the diagnostics.
+
+**The warning zone.** AEMET warns by zones smaller than a province, each
+with a code of six digits. Find yours in a warning of your area: every CAP
+file names its zone in words and gives its code as *AEMET-Meteoalerta
+zona*:
+
+```xml
+<area>
+  <areaDesc>Example zone</areaDesc>
+  <geocode>
+    <valueName>AEMET-Meteoalerta zona</valueName>
+    <value>722802</value>
+  </geocode>
+</area>
+```
+
+The same codes are in the list of warning zones that AEMET publishes with
+its Meteoalerta plan. The first two digits are the area PoolWise asks for;
+only the warnings of your six digits count. With no zone, every warning of
+the country counts, which is rarely what you want.
+
+**The key expires.** An AEMET OpenData key is valid for a limited time
+(about three months), and the date is inside the key itself: PoolWise reads
+it from there (the `exp` field of the token; nothing else is read and the
+signature is not checked) and shows it as `aemet_key_expires` on
+`sensor.poolwise_weather_risk`.
+
+- **Before it expires** (*Warn before the AEMET key expires*, 14 days by
+  default; 0 turns it off): the task *Renew the AEMET key*, with the steps,
+  and one notification by your notify action. It is told once, not
+  reminded every day.
+- **Once expired, or when AEMET answers 401 or 403**: a repair in
+  *Settings → Repairs*, the source `aemet` in error in the diagnostics with
+  its reason (`key expired` or `key rejected`), one line in the log, and
+  AEMET is not asked again until the key changes. A key that AEMET refuses
+  is tried once a day, in case it works again. Every other source goes on.
+- **To renew it**: ask for another key at AEMET OpenData with the same
+  e-mail address and paste it in the options. The task and the repair close
+  by themselves with the new key.
+
+## The weather at a glance
+
+**On the sensor.** `sensor.poolwise_weather_risk` has, next to the full
+lists, attributes made for cards and automations:
+
+| Attribute | What it is |
+|-----------|------------|
+| `next_episode` | The episode under way or the first within 48 hours: `kind`, `level`, `start`, `end`, `phase`, `reason` (in your language), `adjusts` (the plan is changed for it) and `extra_hours` |
+| `active_alerts` | The official warnings in force now, the worst first: `kind`, `level` (`yellow`, `orange`, `red`), `start`, `end`, `area` (the zone in words, when the source gives it) and `headline` |
+| `sources_ok` | `true` while no source that is set is failing |
+| `sources_failing` | The sources in error, each with a word for its reason: `key_expired`, `key_rejected`, `unavailable` or `no_answer` |
+| `aemet_key_expires` | When the AEMET key expires; empty with no key or a key that does not say |
+| `aemet_key_notice` | `true` when the key is to be renewed: close to its date, expired or refused |
+
+**`binary_sensor.poolwise_weather_alert`** (*Official weather warning*) is
+on while an official warning is in force for your zone, with `max_level`
+and the list of warnings in its attributes. It has no state when neither a
+warning entity nor an AEMET key is set. For example:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.poolwise_weather_alert
+    to: "on"
+conditions:
+  - condition: state
+    entity_id: binary_sensor.poolwise_weather_alert
+    attribute: max_level
+    state: ["orange", "red"]
+actions:
+  - action: notify.notify
+    data:
+      message: "Official weather warning: check the pool cover."
+```
+
+**On the status card**, the *Weather* section is one compact line:
+
+- With an official warning in force, or an episode within 48 hours: a chip
+  with the icon of what is coming, in the colour of its level (yellow,
+  orange or red for a warning; the colours of the card for the low, medium
+  and high level of an episode), and one line: *Mud rain: tomorrow
+  14:00–20:00 · plan adjusted (+1 h of filtration)* or *Orange warning for
+  rain: today until 18:00*. A warning in force comes before an episode.
+- Touch it for the detail: every warning and every episode, what PoolWise
+  does about each one (more hours, the chlorine up, the dosing paused, the
+  stop for a thunderstorm) and the state of each source.
+- A source that fails, or an AEMET key close to its date, adds a discreet
+  line: *AEMET: the key expires in 9 days*, *AEMET has no data: key
+  expired*.
+- A line too long for a narrow card is cut short with an ellipsis and read
+  whole in the detail.
+- With nothing to tell, the section takes no room. The option
+  `show_weather` of the card chooses: `auto` (the default: as above),
+  `always` (also *No warnings or episodes in 48 h*) or `off` (neither the
+  section nor the line of the air temperature). `true` and `false`, of
+  older cards, mean `auto` and `off`.
 
 ## Episodes
 
@@ -199,8 +309,10 @@ floor is clean (the button, `floor_clean` in `poolwise.stop_cleaning`, or
 | Option | Default | What it does |
 |--------|---------|--------------|
 | Official warning entities | none | Entities with official warnings (for example MeteoAlarm) |
-| AEMET OpenData key | none | Your own key; without it AEMET is not asked |
+| AEMET OpenData key | none | Your own key; without it AEMET is not asked. A password field: the stored key is not shown, and an empty field keeps it |
+| Remove the AEMET key | off | Deletes the stored key (shown only when there is one) |
 | AEMET warning zone | none | The six digits of your zone (for example `722802`); empty takes every zone |
+| Warn before the AEMET key expires | 14 d | Days ahead of the task and the notification; 0: no notice ahead |
 | Saharan dust forecast | on | Asks Open-Meteo for dust and optical depth |
 | Prepare this long before | 24 h | When the plan starts to change ahead of an episode |
 | Heavy rain: per hour | 8 mm/h | Hourly rain that counts as heavy |
@@ -222,4 +334,7 @@ floor is clean (the button, `floor_clean` in `poolwise.stop_cleaning`, or
 | Backwash time | 120 s | Pump run with the valve on backwash |
 | Rinse time | 30 s | Pump run with the valve on rinse |
 
-The AEMET key and the warning zone are left out of the diagnostics.
+The AEMET key, the warning zone and the name of the zone in the warnings
+are left out of the diagnostics; the date the key expires is all they tell
+about it. The address asked is cut out of the error of a source, because
+that of the dust forecast carries the location.

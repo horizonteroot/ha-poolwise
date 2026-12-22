@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.11] - 2026-12-22
+
+The weather at a glance, and an AEMET key that is hidden and told before it
+expires. The detection of the episodes, their thresholds and what the plan
+does about each one are unchanged.
+
+### Added
+
+- **Weather section on the status card.** One compact line with an official
+  warning in force or the next episode within 48 hours, its icon and the
+  colour of its level: *Mud rain: tomorrow 14:00–20:00 · plan adjusted
+  (+1 h of filtration)*, *Orange warning for rain: today until 18:00*.
+  Touching it opens every warning and episode, what PoolWise does about
+  each one and the state of the sources. A source that fails or an AEMET
+  key close to its date adds a discreet line. A long line is cut short with
+  an ellipsis on a narrow card and read whole in the detail.
+- **`binary_sensor.poolwise_weather_alert`** (*Official weather warning*):
+  on while an official warning is in force for the zone, with the highest
+  level and the list in its attributes.
+- **Attributes of `sensor.poolwise_weather_risk`** for cards and
+  automations: `next_episode`, `active_alerts`, `sources_ok`,
+  `sources_failing`, `aemet_key_expires` and `aemet_key_notice`. Every
+  episode also carries `actions` and `extra_hours`, and every warning its
+  `area` when the source names it.
+- **The AEMET key expires, and PoolWise says so.** The date is read from
+  the key itself. *Warn before the AEMET key expires* (14 days by default,
+  0 for no notice ahead) brings the task *Renew the AEMET key* and one
+  notification. Once the key has expired, or AEMET answers 401 or 403,
+  there is a repair, the source shows `key expired` or `key rejected` in
+  the diagnostics, the log gets one line and AEMET is not asked again until
+  the key changes, but for one look a day at a key that was refused. The
+  other sources go on. A new key closes the task and the repair.
+
+### Changed
+
+- **The AEMET key is a password field** and the stored key is never sent
+  back to the form: the description says only whether one is stored and
+  until when. An empty field keeps the key; *Remove the AEMET key* deletes
+  it.
+- **`show_weather` of the status card** is now `auto` (the default),
+  `always` or `off`. `true` and `false` still work, as `auto` and `off`.
+  The line of the change of plan that stood with the tasks is now the
+  *Weather* section.
+- **The dose of the pH increaser shows its unit before saving.** Changing
+  between a powder and the liquid no longer saves at once: the form comes
+  back with the unit of the new product (g or mL per 10 m³) and its typical
+  dose, to be replaced by that of the label. With the type left alone it
+  saves in one step, as before.
+- The address asked is no longer kept in the error of a weather source (the
+  one of the dust forecast carries the rounded location), and the name of
+  the warning zone stays out of the diagnostics.
+
 ## [0.8.10] - 2026-12-22
 
 A liquid pH increaser, which must not be handled as a powder.

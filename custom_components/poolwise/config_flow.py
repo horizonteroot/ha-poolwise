@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from homeassistant.config_entries import (
@@ -35,8 +35,11 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
     TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
     TimeSelector,
 )
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .const import (
@@ -67,6 +70,8 @@ from .const import (
     CONF_ACID_STOP_ACTION,
     CONF_ACID_TYPE,
     CONF_AEMET_API_KEY,
+    CONF_AEMET_KEY_NOTICE_DAYS,
+    CONF_AEMET_REMOVE_KEY,
     CONF_AEMET_ZONE,
     CONF_AIR_TEMPERATURE_SENSOR,
     CONF_ALARM_DELAY,
@@ -308,8 +313,9 @@ from .const import (
     SUGGESTED_ACTIONS,
     SUGGESTED_ENTITIES,
 )
+from .messages import text
 from .model.acid import ACID_TYPES
-from .model.calibration import INCREASER_TYPES, increaser_liquid, increaser_unit
+from .model.calibration import INCREASER_GRAMS, INCREASER_TYPES, increaser_unit
 from .model.geometry import (
     PROFILE_FLAT_SLOPE_FLAT,
     PROFILES,
@@ -329,6 +335,7 @@ from .model.products import (
     CHLORINE_DEFAULTS,
     CHLORINE_TYPES,
 )
+from .model.warnings import jwt_expiry
 
 ON_OFF_DOMAINS = ["binary_sensor", "input_boolean", "switch"]
 
@@ -621,7 +628,11 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_WEATHER_ALERT_ENTITIES: lambda: _entity(
         ["binary_sensor", "sensor"], multiple=True
     ),
-    CONF_AEMET_API_KEY: TextSelector,
+    CONF_AEMET_API_KEY: lambda: TextSelector(
+        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+    ),
+    CONF_AEMET_REMOVE_KEY: BooleanSelector,
+    CONF_AEMET_KEY_NOTICE_DAYS: lambda: _number(0, 90, 1, "d"),
     CONF_AEMET_ZONE: TextSelector,
     CONF_WEATHER_DUST: BooleanSelector,
     CONF_WEATHER_RAIN_HOUR: lambda: _number(0, 100, 0.5, "mm/h"),
@@ -1020,7 +1031,9 @@ STEP_KIT_PHOTO = (
 STEP_WEATHER = (
     CONF_WEATHER_ALERT_ENTITIES,
     CONF_AEMET_API_KEY,
+    CONF_AEMET_REMOVE_KEY,
     CONF_AEMET_ZONE,
+    CONF_AEMET_KEY_NOTICE_DAYS,
     CONF_WEATHER_DUST,
     CONF_WEATHER_LEAD_HOURS,
     CONF_WEATHER_RAIN_HOUR,
@@ -1089,17 +1102,17 @@ def _increaser_dose(current: dict[str, Any]) -> Selector:
     return _number(10, 5000, 5, f"{unit}/10 m³")
 
 
-def increaser_dose_kept(old: dict[str, Any], new: dict[str, Any]) -> bool:
-    """Whether the label dose still means the same after a change of type.
-
-    Grams of a powder are not millilitres of a liquid: a dose left as it
-    was when the product changes from one to the other is dropped, and the
-    typical value of the new product is used until the label is entered.
-    """
-    before = increaser_liquid(str(old.get(CONF_PH_INCREASER_TYPE)))
-    after = increaser_liquid(str(new.get(CONF_PH_INCREASER_TYPE)))
-    changed = old.get(CONF_PH_INCREASER_DOSE) != new.get(CONF_PH_INCREASER_DOSE)
-    return before == after or changed
+def aemet_key_state(hass: HomeAssistant, options: Mapping[str, Any]) -> str:
+    """Whether a key of AEMET is stored and when it expires; never the key."""
+    key = options.get(CONF_AEMET_API_KEY)
+    if not key:
+        return text(hass, "aemet_key_none")
+    expires = jwt_expiry(key)
+    if expires is None:
+        return text(hass, "aemet_key_stored")
+    day = dt_util.as_local(expires).date().isoformat()
+    past = expires <= dt_util.utcnow()
+    return text(hass, "aemet_key_expired" if past else "aemet_key_until", date=day)
 
 
 def build_schema(keys: tuple[str, ...], current: dict[str, Any]) -> vol.Schema:
@@ -1107,13 +1120,13 @@ def build_schema(keys: tuple[str, ...], current: dict[str, Any]) -> vol.Schema:
     schema: dict[Any, Any] = {}
     for key in keys:
         value = current.get(key)
+        if key == CONF_AEMET_API_KEY:
+            value = None  # a stored key is never sent back to the form
         description = {"suggested_value": value} if value is not None else None
         marker = vol.Required if key in REQUIRED_FIELDS else vol.Optional
         # The dose of the pH increaser is in grams or in millilitres.
         selector = (
-            _increaser_dose(current)
-            if key == CONF_PH_INCREASER_DOSE
-            else FIELDS[key]()
+            _increaser_dose(current) if key == CONF_PH_INCREASER_DOSE else FIELDS[key]()
         )
         schema[marker(key, description=description)] = selector
     return vol.Schema(schema)
@@ -1562,18 +1575,59 @@ class PoolWiseOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             values = step_values(keys, user_input)
             errors = validate(keys, values)
-            if not errors:
-                if CONF_PH_INCREASER_DOSE in keys and not increaser_dose_kept(
-                    current, values
-                ):
-                    values[CONF_PH_INCREASER_DOSE] = None
-                return self.async_create_entry(
-                    data={**self.config_entry.options, **values}
-                )
-            current = {**current, **user_input}
-        return self.async_show_form(
-            step_id=step_id, data_schema=build_schema(keys, current), errors=errors
+            stored = self.config_entry.options
+            if CONF_AEMET_API_KEY in keys:
+                # The key is not shown: left empty it stays as it was, and
+                # only its box takes it away.
+                if values.pop(CONF_AEMET_REMOVE_KEY, None):
+                    values[CONF_AEMET_API_KEY] = None
+                elif values.get(CONF_AEMET_API_KEY) is None:
+                    values[CONF_AEMET_API_KEY] = stored.get(CONF_AEMET_API_KEY)
+            changed = (
+                self._increaser_changed(current, values)
+                if CONF_PH_INCREASER_DOSE in keys and not errors
+                else None
+            )
+            if changed is not None:
+                # Grams are not millilitres: the form comes back with the
+                # unit of the new product and its typical dose, to be
+                # replaced by that of the label, before anything is saved.
+                self._increaser_shown = changed
+                current = {
+                    **current,
+                    **user_input,
+                    CONF_PH_INCREASER_DOSE: INCREASER_GRAMS[changed],
+                }
+                errors = {CONF_PH_INCREASER_DOSE: "increaser_unit_changed"}
+            elif not errors:
+                return self.async_create_entry(data={**stored, **values})
+            else:
+                current = {**current, **user_input}
+        placeholders = (
+            {"aemet_key": aemet_key_state(self.hass, self.config_entry.options)}
+            if step_id == "weather"
+            else None
         )
+        if not self.config_entry.options.get(CONF_AEMET_API_KEY):
+            keys = tuple(key for key in keys if key != CONF_AEMET_REMOVE_KEY)
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=build_schema(keys, current),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    def _increaser_changed(
+        self, current: dict[str, Any], values: dict[str, Any]
+    ) -> str | None:
+        """The new pH increaser when its unit is not the one the form showed."""
+        shown = getattr(self, "_increaser_shown", None) or str(
+            current.get(CONF_PH_INCREASER_TYPE)
+        )
+        chosen = str(values.get(CONF_PH_INCREASER_TYPE))
+        if increaser_unit(chosen) == increaser_unit(shown):
+            return None
+        return chosen
 
 
 def _section_step(step_id: str) -> Any:

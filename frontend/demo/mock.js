@@ -80,7 +80,9 @@ const kit = params.get("kit") || "on";
 // a long line of the weather plan: nothing may run past the card).
 const tasksMode = params.get("tasks") || "default";
 // weather: none (default) | mud (mud rain tomorrow: the plan is adjusted and
-// the vacuum is asked for) | cleaning (the cleaning mode, vacuuming).
+// the vacuum is asked for) | cleaning (the cleaning mode, vacuuming) | alert
+// (an orange warning for rain in force) | failing (the key of AEMET has
+// expired) | expiring (it expires in 9 days) | quiet (nothing to tell).
 const weather = params.get("weather") || "none";
 // ratio: on (default) | none (an integration without the response sensors).
 const ratio = params.get("ratio") || "on";
@@ -490,11 +492,87 @@ if (weather !== "none") {
       ],
     },
   ];
-  STATES.weather_risk = [
+  const SOURCES_OK = {
+    forecast: { configured: true, ok: true },
+    alert_entities: { configured: false, ok: null },
+    aemet: { configured: true, ok: true },
+    dust: { configured: true, ok: true },
+  };
+  const QUIET = {
+    summary: null,
+    next_episode: null,
+    active_alerts: [],
+    sources_ok: true,
+    sources_failing: [],
+    aemet_key_expires: new Date(Date.now() + 90 * 24 * HOUR).toISOString(),
+    aemet_key_notice: false,
+    episodes: [],
+    alerts: [],
+    adjustments: { chlorine_setpoint: null, extra_hours: 0, dosing_paused: false, storm_stop: false, frost_ahead: false },
+    sources: SOURCES_OK,
+  };
+  const mud = {
+    kind: "mud_rain",
+    level: "medium",
+    start: at(38),
+    end: at(44),
+    phase: "before",
+    reason: spanish
+      ? "Lluvia de barro mañana: 4 mm en una hora, polvo 180 µg/m³"
+      : "Mud rain tomorrow: 4 mm in an hour, dust 180 µg/m³",
+    adjusts: true,
+    extra_hours: 1,
+  };
+  const rain = {
+    kind: "rain",
+    level: "orange",
+    start: at(0),
+    end: new Date(today + 24 * HOUR - 60000).toISOString(),
+    area: "Example zone",
+    headline: "Orange rain warning",
+  };
+  const plan = spanish
+    ? ["No se dosifica mientras llueve.", "Después, 1 h más de filtrado.", "Después habrá que pasar el limpiafondos."]
+    : ["Nothing is dosed while it rains.", "Afterwards, 1 h more of filtration.", "Afterwards the pool will need vacuuming."];
+  const WEATHER = {
+    quiet: ["none", QUIET],
+    alert: ["high", {
+      ...QUIET,
+      active_alerts: [rain],
+      alerts: [{ ...rain, source: "aemet" }],
+      next_episode: { kind: "heavy_rain", level: "high", start: rain.start, end: rain.end, phase: "during", reason: "", adjusts: true, extra_hours: 2 },
+      episodes: [{
+        kind: "heavy_rain", level: "high", start: rain.start, end: rain.end, phase: "during", status: "active",
+        reason: spanish ? "Lluvia fuerte ahora: aviso naranja" : "Heavy rain now: orange warning",
+        plan: plan.slice(0, 1), actions: ["no_dosing_rain"], extra_hours: 0,
+      }],
+      adjustments: { ...QUIET.adjustments, dosing_paused: true },
+    }],
+    failing: ["none", {
+      ...QUIET,
+      sources_ok: false,
+      sources_failing: [{ source: "aemet", reason: "key_expired" }],
+      aemet_key_expires: new Date(Date.now() - 2 * 24 * HOUR).toISOString(),
+      aemet_key_notice: true,
+      sources: { ...SOURCES_OK, aemet: { configured: true, ok: false, error: "key expired" } },
+    }],
+    expiring: ["medium", {
+      ...QUIET,
+      summary: spanish ? "Plan ajustado: lluvia de barro mañana" : "Plan adjusted: mud rain tomorrow",
+      next_episode: mud,
+      episodes: [{ ...mud, status: "forecast", plan, actions: ["no_dosing_rain", "hours_after", "mud_vacuum"] }],
+      aemet_key_expires: new Date(Date.now() + 9 * 24 * HOUR - 60000).toISOString(),
+      aemet_key_notice: true,
+    }],
+  };
+  STATES.weather_risk = WEATHER[weather] || [
     "medium",
     {
+      ...QUIET,
       summary: spanish ? "Plan ajustado: lluvia de barro mañana" : "Plan adjusted: mud rain tomorrow",
-      episodes: [],
+      next_episode: mud,
+      episodes: [{ ...mud, status: "forecast", plan, actions: ["no_dosing_rain", "hours_after", "mud_vacuum"] }],
+      adjustments: { ...QUIET.adjustments, chlorine_setpoint: null, extra_hours: 0 },
     },
   ];
   STATES.cleaning_assistant =

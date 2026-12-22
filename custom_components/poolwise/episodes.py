@@ -28,6 +28,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 import logging
+import math
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_ON, STATE_OFF
@@ -60,6 +61,7 @@ from .const import (
 from .messages import number, text
 from .model.chemistry import STATUS_RAIN_PAUSE
 from .model.episodes import (
+    ALERT_LEVELS,
     KIND_FROST,
     KIND_HEAT,
     KIND_HEAVY_RAIN,
@@ -89,7 +91,14 @@ from .model.episodes import (
 from .model.filtration import filtration_day
 from .model.probes import CONFIDENCE_LOW
 from .pump_link import STATUS_ACCEPTED
-from .weather_sources import WeatherSources
+from .weather_sources import (
+    KEY_EXPIRED,
+    KEY_EXPIRING,
+    KEY_REJECTED,
+    SOURCE_AEMET,
+    SOURCE_ALERT_ENTITIES,
+    WeatherSources,
+)
 
 if TYPE_CHECKING:
     from .coordinator import PoolWiseCoordinator
@@ -113,6 +122,7 @@ TASK_COVER_POOL = "cover_pool"
 TASK_EMPTY_BASKETS = "empty_baskets"
 TASK_CONFIRM_MUD = "confirm_mud"
 TASK_EPISODE_CHECK = "episode_check"
+TASK_RENEW_AEMET_KEY = "renew_aemet_key"
 
 RISK_WITHIN = timedelta(hours=48)
 AFTER = timedelta(hours=24)  # an episode that happened is followed this long
@@ -730,14 +740,24 @@ class EpisodeManager:
             figures=figures,
         )
 
+    def _plan_hours(self, kind: str, level: str) -> float:
+        """The filtration hours an episode of this kind and level adds."""
+        factor = self.learned.factor(kind, level)
+        return extra_hours(
+            float(self._options[CONF_WEATHER_EXTRA_HOURS]), level, factor
+        )
+
     def plan(self, kind: str, level: str, phase: str) -> list[str]:
         """What PoolWise does about an episode in a phase, in sentences."""
         hass = self._hass
+        hours = number(hass, self._plan_hours(kind, level))
+        return [
+            text(hass, key, hours=hours) for key in self.plan_keys(kind, level, phase)
+        ]
+
+    def plan_keys(self, kind: str, level: str, phase: str) -> list[str]:
+        """What PoolWise does about an episode in a phase, as keys."""
         options = self._options
-        factor = self.learned.factor(kind, level)
-        hours = number(
-            hass, extra_hours(float(options[CONF_WEATHER_EXTRA_HOURS]), level, factor)
-        )
         keys: list[str] = []
         if phase == PHASE_BEFORE:
             if kind in CHLORINE_KINDS:
@@ -772,7 +792,17 @@ class EpisodeManager:
                 keys.append("plan_reading_after")
             if kind == KIND_MUD_RAIN:
                 keys.extend(("plan_mud_vacuum", "plan_mud_ph"))
-        return [text(hass, key, hours=hours) for key in keys]
+        return keys
+
+    def _doing(self, kind: str, level: str, phase: str) -> dict[str, Any]:
+        """The plan of an episode in a shape for cards and automations."""
+        keys = self.plan_keys(kind, level, phase)
+        more = any(key in ("plan_hours_ahead", "plan_hours_after") for key in keys)
+        return {
+            "plan": self.plan(kind, level, phase),
+            "actions": [key.removeprefix("plan_") for key in keys],
+            "extra_hours": round(self._plan_hours(kind, level), 1) if more else 0.0,
+        }
 
     def _listed(self, now: datetime) -> list[dict[str, Any]]:
         """Every episode known, with its phase, its reason and its plan."""
@@ -800,7 +830,7 @@ class EpisodeManager:
                         "episode_after",
                         episode=self.kind_name(record["kind"]),
                     ),
-                    "plan": self.plan(record["kind"], record["level"], phase),
+                    **self._doing(record["kind"], record["level"], phase),
                 }
             )
         for episode in self.episodes:
@@ -818,7 +848,7 @@ class EpisodeManager:
                         episode.kind, episode.start, episode.end, episode.data, now
                     ),
                     # Still far away: what will be done when it comes closer.
-                    "plan": self.plan(
+                    **self._doing(
                         episode.kind,
                         episode.level,
                         PHASE_BEFORE if phase == PHASE_FORECAST else phase,
@@ -877,13 +907,86 @@ class EpisodeManager:
             sentences.append(text(self._hass, "explain_rain_pause"))
         return sentences
 
+    def active_alerts(self, now: datetime) -> list[dict[str, Any]]:
+        """The official warnings in force now, the worst first."""
+        active = [alert for alert in self.alerts if alert.start <= now < alert.end]
+        active.sort(key=lambda a: (-ALERT_LEVELS.index(a.level), a.end))
+        return [
+            {
+                "kind": alert.kind,
+                "level": alert.level,
+                "start": alert.start.isoformat(),
+                "end": alert.end.isoformat(),
+                "area": alert.area or None,
+                "headline": alert.headline or None,
+            }
+            for alert in active
+        ]
+
+    def alert_on(self, now: datetime | None = None) -> bool | None:
+        """Whether an official warning is in force; None with no source of them."""
+        sources = self.sources
+        if not (
+            sources.configured(SOURCE_ALERT_ENTITIES)
+            or sources.configured(SOURCE_AEMET)
+        ):
+            return None
+        return bool(self.active_alerts(now or dt_util.utcnow()))
+
+    def alert_attributes(self) -> dict[str, Any]:
+        """The warnings in force, for the binary sensor."""
+        alerts = self.active_alerts(dt_util.utcnow())
+        return {
+            "max_level": alerts[0]["level"] if alerts else None,
+            "alerts": alerts,
+        }
+
+    def next_episode(self, now: datetime) -> dict[str, Any] | None:
+        """The episode under way, or the first to come within 48 hours."""
+        near: list[dict[str, Any]] = []
+        for item in self._listed(now):
+            if item["phase"] == PHASE_AFTER:
+                continue
+            start = datetime.fromisoformat(item["start"])
+            if item["phase"] == PHASE_DURING or start - now <= RISK_WITHIN:
+                near.append(item)
+        if not near:
+            return None
+        first = min(
+            near,
+            key=lambda item: (
+                item["phase"] != PHASE_DURING,
+                item["start"],
+                -level_index(item["level"]),
+            ),
+        )
+        return {
+            "kind": first["kind"],
+            "level": first["level"],
+            "start": first["start"],
+            "end": first["end"],
+            "phase": first["phase"],
+            "reason": first["reason"],
+            # The plan is changed from the lead time on, not before.
+            "adjusts": bool(first["plan"]) and first["phase"] != PHASE_FORECAST,
+            "extra_hours": first["extra_hours"],
+        }
+
     def attributes(self) -> dict[str, Any]:
         """Everything about the weather risk, for its sensor."""
         now = dt_util.utcnow()
         coordinator = self._coordinator
         day = filtration_day(dt_util.as_local(now), coordinator.day_start)
+        failing = self.sources.failing()
+        expires = self.sources.key_expires
         return {
             "summary": self.summary(now),
+            "next_episode": self.next_episode(now),
+            "active_alerts": self.active_alerts(now),
+            "sources_ok": not failing,
+            "sources_failing": failing,
+            "aemet_key_expires": _iso(expires),
+            "aemet_key_notice": self.sources.key_notice(now) is not None,
             "episodes": self._listed(now),
             "alerts": [alert.as_dict() for alert in self.alerts],
             "adjustments": {
@@ -901,8 +1004,15 @@ class EpisodeManager:
 
     def diagnostics(self) -> dict[str, Any]:
         """The episodes, their history and what was learned from them."""
+        attributes = self.attributes()
+        # The zone of a warning, in words, says where the pool is.
+        for key in ("alerts", "active_alerts"):
+            attributes[key] = [
+                {k: v for k, v in alert.items() if k not in ("area", "headline")}
+                for alert in attributes[key]
+            ]
         return {
-            **self.attributes(),
+            **attributes,
             "tracked": {key: dict(record) for key, record in self.tracked.items()},
             "history": [dict(item) for item in self.history],
             "learned": self.learned.summary(),
@@ -1087,6 +1197,26 @@ class EpisodeManager:
                     "reason": record["kind"],
                 }
             )
+        notice = self.sources.key_task(now)
+        if notice is not None:
+            left = self.sources.key_days_left(now)
+            why = {
+                KEY_EXPIRING: text(
+                    hass,
+                    "task_renew_aemet_key_expiring",
+                    days=max(math.ceil(left or 0), 1),
+                ),
+                KEY_EXPIRED: text(hass, "task_renew_aemet_key_expired"),
+                KEY_REJECTED: text(hass, "task_renew_aemet_key_rejected"),
+            }[notice]
+            tasks.append(
+                {
+                    "key": TASK_RENEW_AEMET_KEY,
+                    "title": text(hass, "task_renew_aemet_key"),
+                    "description": why + "\n" + text(hass, "task_renew_aemet_key_how"),
+                    "reason": "aemet_key",
+                }
+            )
         rise = self.ph_rise(now)
         since = self._ph_watch_since
         if (
@@ -1112,6 +1242,9 @@ class EpisodeManager:
 
     def task_done(self, key: str, now: datetime) -> None:
         """The user did one of the tasks of the episodes."""
+        if key == TASK_RENEW_AEMET_KEY:
+            self.sources.key_task_closed()
+            return
         if key in (TASK_PREPARE_FILTER, TASK_COVER_POOL):
             ends = [
                 episode.end

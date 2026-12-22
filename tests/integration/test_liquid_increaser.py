@@ -226,7 +226,7 @@ async def test_the_unit_of_the_dose_follows_the_type(
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """Grams are not millilitres: an old dose is not kept across the change."""
+    """Grams are not millilitres: a change of unit is shown before saving."""
     freezer.move_to(START)
     set_sources(hass, pump="off")
     await setup_entry(hass, mock_entry)
@@ -251,32 +251,53 @@ async def test_the_unit_of_the_dose_follows_the_type(
 
     flow = await form()
     assert unit(flow) == "g/10 m³"
-    # To the liquid with the dose untouched: the 200 g are dropped.
-    done = await hass.config_entries.options.async_configure(
+    # To the liquid in the same submission: nothing is saved yet. The form
+    # comes back in millilitres, with the typical dose and not the 200 g.
+    again = await hass.config_entries.options.async_configure(
         flow["flow_id"], answers(flow, **LIQUID)
+    )
+    assert again["type"] is FlowResultType.FORM
+    assert again["errors"] == {CONF_PH_INCREASER_DOSE: "increaser_unit_changed"}
+    assert unit(again) == "mL/10 m³"
+    assert answers(again)[CONF_PH_INCREASER_DOSE] == 350
+    assert answers(again)[CONF_PH_INCREASER_TYPE] == "liquid_alkaline"
+    assert mock_entry.options[CONF_PH_INCREASER_TYPE] == "sodium_carbonate"
+    assert mock_entry.options[CONF_PH_INCREASER_DOSE] == 200
+    # The dose of the label, in millilitres, and now it is saved.
+    done = await hass.config_entries.options.async_configure(
+        again["flow_id"], answers(again, **{CONF_PH_INCREASER_DOSE: 300})
     )
     assert done["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert mock_entry.options[CONF_PH_INCREASER_TYPE] == "liquid_alkaline"
-    assert mock_entry.options[CONF_PH_INCREASER_DOSE] is None
+    assert mock_entry.options[CONF_PH_INCREASER_DOSE] == 300
 
+    # The type left alone: one step, as before, and the unit of the liquid.
     flow = await form()
     assert unit(flow) == "mL/10 m³"
-    # The dose of the new label is kept.
     done = await hass.config_entries.options.async_configure(
         flow["flow_id"], answers(flow, **{CONF_PH_INCREASER_DOSE: 350})
     )
+    assert done["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert mock_entry.options[CONF_PH_INCREASER_DOSE] == 350
 
-    # Back to a powder together with its own dose: that one stays.
+    # Back to a powder: again the second step, in grams.
     flow = await form()
+    again = await hass.config_entries.options.async_configure(
+        flow["flow_id"], answers(flow, **{CONF_PH_INCREASER_TYPE: "sodium_bicarbonate"})
+    )
+    assert again["type"] is FlowResultType.FORM
+    assert unit(again) == "g/10 m³"
+    assert answers(again)[CONF_PH_INCREASER_DOSE] == 500
     done = await hass.config_entries.options.async_configure(
-        flow["flow_id"],
-        answers(
-            flow,
-            **{CONF_PH_INCREASER_TYPE: "sodium_carbonate", CONF_PH_INCREASER_DOSE: 180},
-        ),
+        again["flow_id"], answers(again)
     )
     await hass.async_block_till_done()
-    assert mock_entry.options[CONF_PH_INCREASER_DOSE] == 180
+    assert mock_entry.options[CONF_PH_INCREASER_DOSE] == 500
+    # Between two powders the unit stays: one step.
+    flow = await form()
+    done = await hass.config_entries.options.async_configure(
+        flow["flow_id"], answers(flow, **{CONF_PH_INCREASER_TYPE: "sodium_carbonate"})
+    )
+    assert done["type"] is FlowResultType.CREATE_ENTRY

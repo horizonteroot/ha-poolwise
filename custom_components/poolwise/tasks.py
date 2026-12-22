@@ -46,6 +46,7 @@ from .episodes import (
     TASK_EMPTY_BASKETS,
     TASK_EPISODE_CHECK,
     TASK_PREPARE_FILTER,
+    TASK_RENEW_AEMET_KEY,
 )
 from .messages import number, text
 from .model.manual_products import (
@@ -91,6 +92,7 @@ KIND_EMPTY_BASKETS = "empty_baskets"  # after rain, mud or wind
 KIND_CONFIRM_MUD = "confirm_mud"  # did it rain mud?
 KIND_VACUUM = "vacuum"
 KIND_BACKWASH = "backwash"
+KIND_RENEW_AEMET_KEY = "renew_aemet_key"  # the key of the warnings expires
 KINDS = [
     KIND_ADD_ACID,
     KIND_ADD_CHLORINE,
@@ -112,6 +114,7 @@ KINDS = [
     KIND_CONFIRM_MUD,
     KIND_VACUUM,
     KIND_BACKWASH,
+    KIND_RENEW_AEMET_KEY,
 ]
 # Matters that already have a notice of their own: their task is not
 # notified again (one notice per matter).
@@ -131,6 +134,8 @@ OWN_NOTICE = {
     KIND_COVER_POOL,
     KIND_BACKWASH,
 }
+# Told once and never reminded: the task and its repair stay in sight.
+TOLD_ONCE = {KIND_RENEW_AEMET_KEY}
 # The tasks of a weather episode, by the name the episodes give them.
 EPISODE_KINDS = {
     TASK_PREPARE_FILTER: KIND_PREPARE_FILTER,
@@ -138,6 +143,7 @@ EPISODE_KINDS = {
     TASK_EMPTY_BASKETS: KIND_EMPTY_BASKETS,
     TASK_CONFIRM_MUD: KIND_CONFIRM_MUD,
     TASK_EPISODE_CHECK: KIND_MEASURE_KIT,
+    TASK_RENEW_AEMET_KEY: KIND_RENEW_AEMET_KEY,
 }
 # Checks whose cause is already told by a notice of the probe or the dose.
 QUIET_CHECK_REASONS = {"anomaly", "unreliable"}
@@ -323,6 +329,8 @@ class TaskManager:
         )
 
     def _remind(self, item: dict[str, Any], now: datetime) -> None:
+        if item["kind"] in TOLD_ONCE:
+            return
         hours = float(self._options[CONF_TASK_REMINDER_HOURS])
         if hours <= 0 or self._quiet(item):
             return

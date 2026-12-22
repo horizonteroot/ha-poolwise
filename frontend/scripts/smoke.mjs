@@ -347,11 +347,11 @@ const WEATHER_PROBE = `(function () {
   var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
   var labels = function (nodes) { return Array.prototype.map.call(nodes, text); };
   var out = {};
-  out.plan = text(root.querySelector(".weather-plan"));
+  out.plan = text(root.querySelector(".wx-head"));
   out.cleaning = text(root.querySelector(".cleaning .chip")) === null ? null
     : text(root.querySelector(".cleaning .chip")) + " " + text(root.querySelector(".cleaning .probe-text"));
   out.cleaningButtons = labels(root.querySelectorAll(".cleaning .task-button"));
-  var buttons = root.querySelectorAll(".care-row:not(.cleaning):not(.weather-plan) .task-button");
+  var buttons = root.querySelectorAll(".care-row:not(.cleaning) .task-button");
   out.buttons = labels(buttons);
   window.poolwiseServiceCalls.length = 0;
   if (buttons.length) buttons[0].click();
@@ -369,7 +369,7 @@ const TASKS_PROBE = `(function () {
   var out = { card: Math.round(frame.width), over: [], scroll: 0 };
   // The page itself must not scroll sideways either, in a window wide enough.
   if (window.innerWidth >= frame.width + 60) out.scroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-  var nodes = root.querySelectorAll(".tasks .probe, .tasks .probe *, .probes .probe, .probes .probe *, .byhand, .byhand *, .explanation, .explanation *");
+  var nodes = root.querySelectorAll(".wx, .wx *, .tasks .probe, .tasks .probe *, .probes .probe, .probes .probe *, .byhand, .byhand *, .explanation, .explanation *");
   Array.prototype.forEach.call(nodes, function (node) {
     var box = node.getBoundingClientRect();
     if (!box.width) return;
@@ -390,7 +390,7 @@ const TASKS_PROBE = `(function () {
       buttons: Array.prototype.map.call(row.querySelectorAll(".task-button"), text),
     };
   });
-  out.plan = text(root.querySelector(".weather-plan .probe-text"));
+  out.plan = text(root.querySelector(".wx-line"));
   window.poolwiseServiceCalls.length = 0;
   var done = root.querySelector(".tasks .task .task-button");
   if (done) done.click();
@@ -418,6 +418,50 @@ const COST_PROBE = `(function () {
   out.cheapest = Array.prototype.map.call(root.querySelectorAll(".byhand-cheapest"), text);
   out.steps = Array.prototype.map.call(root.querySelectorAll(".byhand-steps li"), text);
   out.care = Array.prototype.map.call(root.querySelectorAll(".care-row"), text);
+  return JSON.stringify(out);
+})()`;
+
+// Reads the weather section: its line, its colour, whether it is cut short,
+// and its detail once opened.
+const WX_PROBE = `(async function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
+  var labels = function (nodes) { return Array.prototype.map.call(nodes, text); };
+  var frame = root.querySelector("ha-card").getBoundingClientRect();
+  var out = { card: Math.round(frame.width), over: [], scroll: 0, sections: root.querySelectorAll(".wx").length };
+  if (window.innerWidth >= frame.width + 60) out.scroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  var measure = function () {
+    Array.prototype.forEach.call(root.querySelectorAll(".wx, .wx *"), function (node) {
+      var box = node.getBoundingClientRect();
+      if (!box.width) return;
+      if (box.right > frame.right + 0.5 || box.left < frame.left - 0.5) {
+        out.over.push((node.className && node.className.baseVal === undefined ? node.className : node.tagName) + " " + Math.round(box.left - frame.left) + ".." + Math.round(box.right - frame.left));
+      }
+    });
+  };
+  var head = root.querySelector(".wx-head");
+  if (!head) return JSON.stringify(out);
+  var line = root.querySelector(".wx-line");
+  out.line = text(line);
+  out.chip = root.querySelector(".wx-head .chip").className.replace(/\\s+/g, " ").trim();
+  out.icon = root.querySelectorAll(".wx-head .chip svg").length;
+  out.cut = line.scrollWidth > line.clientWidth + 1;
+  out.oneLine = line.getBoundingClientRect().height < 30;
+  out.notes = labels(root.querySelectorAll(".wx > .wx-note"));
+  out.detailBefore = root.querySelectorAll(".wx-detail").length;
+  measure();
+  head.click();
+  await card.updateComplete;
+  out.expanded = head.getAttribute("aria-expanded");
+  out.full = text(root.querySelector(".wx-full"));
+  out.titles = labels(root.querySelectorAll(".wx-title"));
+  out.items = labels(root.querySelectorAll(".wx-detail li"));
+  out.doing = text(root.querySelector(".wx-detail > p:not(.wx-full):not(.wx-note)"));
+  measure();
+  head.click();
+  await card.updateComplete;
+  out.detailAfter = root.querySelectorAll(".wx-detail").length;
   return JSON.stringify(out);
 })()`;
 
@@ -839,7 +883,7 @@ async function main() {
 
   console.log("Weather episodes and the cleaning mode");
   let weather = await probe("view=status&weather=mud", WEATHER_PROBE);
-  check("the change of plan and why", /Weather\s*Plan adjusted: mud rain tomorrow/.test(weather.plan), weather.plan);
+  check("the next episode, when, and the change of plan", /^Weather Mud rain: tomorrow 14:00–20:00 · plan adjusted \(\+1 h of filtration\)$/.test(weather.plan), weather.plan);
   check("the vacuum task starts the cleaning mode", weather.buttons.join() === "Start cleaning mode,Vacuum to waste,Floor is clean" && weather.cleaning === null, weather.buttons);
   check("its button presses the button of the integration", weather.calls.join() === "button.press button.poolwise_cleaning_start", weather.calls);
   weather = await probe("view=status&weather=cleaning&lang=es", WEATHER_PROBE);
@@ -879,6 +923,51 @@ async function main() {
   }
   summary = await load("view=editor");
   check("the editor offers it", card(summary, "poolwise-card-editor").sections.includes("Cost (today and this month)"), card(summary, "poolwise-card-editor").sections);
+
+  console.log("Weather at a glance");
+  let wx = await probe("view=status", WX_PROBE);
+  check("nothing to tell and no sensor: no section", wx.sections === 0, wx.sections);
+  wx = await probe("view=status&weather=quiet", WX_PROBE);
+  check("auto with nothing to tell: no section", wx.sections === 0, wx.sections);
+  wx = await probe("view=status&weather=quiet&show_weather=always", WX_PROBE);
+  check("always: an empty line", wx.sections === 1 && wx.line === "No warnings or episodes in 48 h" && wx.chip === "chip" && wx.notes.length === 0, [wx.line, wx.chip]);
+  wx = await probe("view=status&weather=quiet&show_weather=off", WX_PROBE);
+  check("off: nothing", wx.sections === 0, wx.sections);
+  wx = await probe("view=status&weather=mud&show_weather=false", WX_PROBE);
+  check("false, of an older card, hides it too", wx.sections === 0, wx.sections);
+  wx = await probe("view=status&weather=mud", WX_PROBE);
+  check("mud rain: its chip, when, and the plan", wx.sections === 1 && wx.chip === "chip warn" && wx.icon === 1 && wx.line === "Mud rain: tomorrow 14:00–20:00 · plan adjusted (+1 h of filtration)", [wx.chip, wx.line]);
+  check("closed until it is touched, then the whole story", wx.detailBefore === 0 && wx.expanded === "true" && wx.detailAfter === 0 && wx.full === wx.line && wx.titles.join("|") === "Episodes|What PoolWise is doing|Sources", [wx.detailBefore, wx.expanded, wx.titles]);
+  check("what PoolWise does in the episode and the sources", /Mud rain tomorrow: 4 mm in an hour.*Nothing is dosed while it rains\. Afterwards, 1 h more of filtration/.test(wx.items[0]) && wx.items.slice(1).join("|") === "Forecast: working|AEMET: working|Dust (Open-Meteo): working" && wx.doing === "Nothing for now.", [wx.items, wx.doing]);
+  wx = await probe("view=status&weather=mud&lang=es", WX_PROBE);
+  check("in Spanish", wx.line === "Lluvia de barro: mañana 14:00–20:00 · plan ajustado (+1 h de filtrado)" && wx.titles.join("|") === "Episodios|Qué hace PoolWise|Fuentes", [wx.line, wx.titles]);
+  wx = await probe("view=status&weather=alert", WX_PROBE);
+  check("an orange warning in force comes first, in its colour", wx.chip === "chip alert-orange" && wx.line === "Orange warning for rain: today until 23:59", [wx.chip, wx.line]);
+  check("its detail: the warning with its zone, the episode, the dosing paused", wx.titles[0] === "Official warnings" && /^Orange warning for rain: today until 23:59 · Example zone$/.test(wx.items[0]) && /Heavy rain now: orange warning/.test(wx.items[1]) && wx.doing === "dosing paused", [wx.items, wx.doing]);
+  wx = await probe("view=status&weather=alert&lang=es", WX_PROBE);
+  check("the warning in Spanish", wx.line === "Aviso naranja por lluvia: hoy hasta las 23:59" && wx.doing === "dosificación en pausa", [wx.line, wx.doing]);
+  wx = await probe("view=status&weather=failing", WX_PROBE);
+  check("a source that fails: a discreet line", wx.sections === 1 && wx.chip === "chip" && wx.line === "AEMET has no data: key expired" && wx.notes.length === 0 && wx.items.includes("AEMET: key expired"), [wx.line, wx.notes, wx.items]);
+  wx = await probe("view=status&weather=failing&lang=es", WX_PROBE);
+  check("the failing source in Spanish", wx.line === "AEMET sin datos: clave caducada", wx.line);
+  wx = await probe("view=status&weather=expiring", WX_PROBE);
+  check("a key about to expire under the episode", /^Mud rain: tomorrow/.test(wx.line) && wx.notes.join() === "AEMET: the key expires in 9 days", [wx.line, wx.notes]);
+  wx = await probe("view=status&weather=expiring&lang=es", WX_PROBE);
+  check("the key about to expire in Spanish", wx.notes.join() === "AEMET: la clave caduca en 9 días", wx.notes);
+  for (const [name, width] of [["a phone", 320], ["a tablet", 600]]) {
+    for (const lang of ["en", "es"]) {
+      for (const mode of ["mud", "alert", "expiring", "failing"]) {
+        wx = await probe(`view=status&weather=${mode}&width=${width}&lang=${lang}`, WX_PROBE);
+        check(`${mode} stays inside the card on ${name} (${width} px, ${lang})`, wx.sections === 1 && wx.oneLine && wx.over.length === 0 && wx.scroll <= 0 && wx.card <= width, [wx.card, wx.scroll, wx.over.slice(0, 6)]);
+      }
+    }
+  }
+  wx = await probe("view=status&weather=mud&width=320", WX_PROBE);
+  check("a long line is cut short on a phone and whole in the detail", wx.cut === true && wx.oneLine === true && /plan adjusted \(\+1 h of filtration\)$/.test(wx.full), [wx.cut, wx.full]);
+  wx = await probe("view=status&tasks=long&width=320", WX_PROBE);
+  check("an older integration: its sentence, cut short too", wx.sections === 1 && wx.cut === true && /^Plan adjusted: orange warning of rain and storm/.test(wx.line) && wx.over.length === 0, [wx.line, wx.over]);
+  summary = await load("view=editor");
+  check("the editor offers the three ways", card(summary, "poolwise-card-editor").labels.includes("Weather (warnings, episodes and the air line)"), card(summary, "poolwise-card-editor").labels);
 
   console.log("Failure while drawing");
   summary = await load("view=status&fail=1");

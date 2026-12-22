@@ -15,12 +15,19 @@ noticing:
 
 A source that fails is told once in the log (and once more when it comes
 back), and its state is kept for the diagnostics.
+
+The key of AEMET OpenData expires. Its date is read from the key itself (a
+JWT) and told ahead; once it has expired, or AEMET refuses it, AEMET is
+left alone until the key changes, but for one look a day. The key never
+goes to the log, to an attribute or to the diagnostics.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import hashlib
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import ClientError, ClientTimeout
@@ -43,6 +50,7 @@ import voluptuous as vol
 
 from .const import (
     CONF_AEMET_API_KEY,
+    CONF_AEMET_KEY_NOTICE_DAYS,
     CONF_AEMET_ZONE,
     CONF_WEATHER_ALERT_ENTITIES,
     CONF_WEATHER_DUST,
@@ -50,7 +58,7 @@ from .const import (
 )
 from .inputs import get_state
 from .model.episodes import Alert, Dust, Hour
-from .model.warnings import from_cap_archive, from_entity, parse_time
+from .model.warnings import from_cap_archive, from_entity, jwt_expiry, parse_time
 
 if TYPE_CHECKING:
     from .coordinator import PoolWiseCoordinator
@@ -84,6 +92,29 @@ AEMET_URL = "https://opendata.aemet.es/opendata/api/avisos_cap/ultimoelaborado/a
 AEMET_ALL = "esp"
 LOCATION_DECIMALS = 2  # about a kilometre: the dust forecast is far coarser
 ERROR_LENGTH = 200
+# The key of AEMET: why it does not work, and how often it is tried again.
+KEY_EXPIRED = "key expired"
+KEY_REJECTED = "key rejected"
+KEY_EXPIRING = "expiring"
+KEY_RECHECK = timedelta(days=1)
+KEY_REFUSED = (401, 403)
+# Why a source fails, for the entities: a word, never the answer itself.
+FAILING_REASONS = {
+    KEY_EXPIRED: "key_expired",
+    KEY_REJECTED: "key_rejected",
+    "unavailable": "unavailable",
+}
+# The address asked is left out of an error: it carries the location.
+_URL = re.compile(r",?\s*url='?[^'\s]*'?")
+
+
+class KeyRejected(HomeAssistantError):
+    """AEMET does not take the key."""
+
+
+def _fingerprint(key: Any) -> str:
+    """Tells one key from another without keeping it."""
+    return hashlib.sha256(str(key or "").strip().encode()).hexdigest()[:16]
 
 
 def _float(value: Any) -> float | None:
@@ -190,6 +221,79 @@ class WeatherSources:
         self._waiting_since: datetime | None = None  # for the weather entity
         self._refreshing = False
         self.changed = True  # something new to detect episodes from
+        self.key_rejected: str | None = None  # fingerprint of the key refused
+        self.key_task_done: str | None = None  # the key whose task was closed
+
+    # --- the key of AEMET --------------------------------------------------
+    def _key_mark(self) -> str:
+        return _fingerprint(self._options.get(CONF_AEMET_API_KEY))
+
+    @property
+    def key_expires(self) -> datetime | None:
+        """When the key of AEMET expires, as the key itself says."""
+        if not self.configured(SOURCE_AEMET):
+            return None
+        return jwt_expiry(self._options.get(CONF_AEMET_API_KEY))
+
+    def key_days_left(self, now: datetime) -> float | None:
+        """Days until the key expires; None when it does not say."""
+        expires = self.key_expires
+        return None if expires is None else (expires - now).total_seconds() / 86400.0
+
+    def key_problem(self, now: datetime) -> str | None:
+        """Why the key does not work: expired, rejected, or None."""
+        if not self.configured(SOURCE_AEMET):
+            return None
+        left = self.key_days_left(now)
+        if left is not None and left <= 0:
+            return KEY_EXPIRED
+        if self.key_rejected is not None and self.key_rejected == self._key_mark():
+            return KEY_REJECTED
+        return None
+
+    def key_notice(self, now: datetime) -> str | None:
+        """What to tell about the key: a problem, that it expires soon, or None."""
+        problem = self.key_problem(now)
+        if problem is not None:
+            return problem
+        left = self.key_days_left(now)
+        days = float(self._options.get(CONF_AEMET_KEY_NOTICE_DAYS) or 0)
+        if left is not None and days > 0 and left <= days:
+            return KEY_EXPIRING
+        return None
+
+    def key_task(self, now: datetime) -> str | None:
+        """The notice of the key while its task is still to be done."""
+        notice = self.key_notice(now)
+        if notice is None or self.key_task_done == self._key_mark():
+            return None
+        return notice
+
+    def key_task_closed(self) -> None:
+        """The user closed the task: not asked again for this key."""
+        self.key_task_done = self._key_mark()
+
+    def _check_key(self, now: datetime) -> None:
+        """An expired key is told once and AEMET is no longer asked."""
+        if self.key_problem(now) != KEY_EXPIRED:
+            return
+        if (self.status.get(SOURCE_AEMET) or {}).get("error") == KEY_EXPIRED:
+            return
+        self._result(SOURCE_AEMET, False, now, KEY_EXPIRED)
+        if self.aemet:
+            self.aemet = []
+            self.changed = True
+
+    def failing(self) -> list[dict[str, str]]:
+        """The sources that fail now, each with a word for its reason."""
+        found: list[dict[str, str]] = []
+        for source in SOURCES:
+            status = self.status.get(source)
+            if not self.configured(source) or not status or status["ok"]:
+                continue
+            reason = FAILING_REASONS.get(str(status.get("error")), "no_answer")
+            found.append({"source": source, "reason": reason})
+        return found
 
     # --- configuration -----------------------------------------------------
     def configured(self, source: str) -> bool:
@@ -225,6 +329,8 @@ class WeatherSources:
                 for source, at in self.fetched.items()
                 if source != SOURCE_FORECAST
             },
+            "key_rejected": self.key_rejected,
+            "key_task_done": self.key_task_done,
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -247,6 +353,7 @@ class WeatherSources:
                         end,
                         item.get("source") or SOURCE_AEMET,
                         item.get("headline") or "",
+                        item.get("area") or "",
                     )
                 )
         self.fetched = {
@@ -254,6 +361,16 @@ class WeatherSources:
             for source, at in (data.get("fetched") or {}).items()
         }
         self._asked = dict(self.fetched)
+        # Only while the key is the same one: a new key starts afresh.
+        mark = self._key_mark() if self.configured(SOURCE_AEMET) else None
+        self.key_rejected = data.get("key_rejected")
+        if self.key_rejected != mark:
+            self.key_rejected = None
+        self.key_task_done = data.get("key_task_done")
+        if self.key_task_done != mark:
+            self.key_task_done = None
+        if self.key_rejected is not None:
+            self._failed.add(SOURCE_AEMET)  # already told before the restart
         self.changed = True
 
     # --- what is known now -------------------------------------------------
@@ -305,7 +422,11 @@ class WeatherSources:
                 error="unavailable" if missing else None,
                 items=len(found),
             )
-        if self.configured(SOURCE_AEMET) and self._fresh(SOURCE_AEMET, now):
+        if (
+            self.configured(SOURCE_AEMET)
+            and self._fresh(SOURCE_AEMET, now)
+            and self.key_problem(now) is None
+        ):
             found.extend(self.aemet)
         return [alert for alert in found if alert.end > now]
 
@@ -324,6 +445,8 @@ class WeatherSources:
         ``quiet``: a failure that is about to be tried again is not told.
         """
         previous = self.status.get(source) or {}
+        if error is not None:
+            error = _URL.sub("", error)
         self.status[source] = {
             "ok": ok,
             "at": now.isoformat(),
@@ -364,6 +487,13 @@ class WeatherSources:
         if source == SOURCE_FORECAST and not self._entity_ready(now):
             return False
         asked = self._asked.get(source)
+        if source == SOURCE_AEMET:
+            problem = self.key_problem(now)
+            if problem == KEY_EXPIRED:
+                return False  # nothing to ask until the key changes
+            if problem == KEY_REJECTED:
+                # One look a day, in case it works again.
+                return asked is None or now - asked >= KEY_RECHECK
         if asked is None:
             return True
         failures = self._failures.get(source, 0)
@@ -389,6 +519,7 @@ class WeatherSources:
 
     def request(self, now: datetime) -> None:
         """Ask in the background for whatever is due."""
+        self._check_key(now)
         if self._refreshing or not any(self.due(source, now) for source in INTERVALS):
             return
         self._refreshing = True
@@ -415,6 +546,14 @@ class WeatherSources:
                 self._asked[source] = now
                 try:
                     items = await fetch(now)
+                except KeyRejected:
+                    # Not tried again soon: only the daily look, or a new key.
+                    self._failures.pop(source, None)
+                    self.key_rejected = self._key_mark()
+                    self.aemet = []
+                    self.changed = True
+                    self._result(source, False, now, KEY_REJECTED)
+                    continue
                 except (
                     ClientError,
                     TimeoutError,
@@ -436,6 +575,8 @@ class WeatherSources:
                         self._retry_in(RETRIES[failures - 1])
                     continue
                 self._failures.pop(source, None)
+                if source == SOURCE_AEMET:
+                    self.key_rejected = None
                 self.fetched[source] = now
                 self.changed = True
                 self._result(source, True, now, items=items)
@@ -513,8 +654,13 @@ class WeatherSources:
         async with session.get(
             f"{AEMET_URL}/{area}", headers=headers, timeout=TIMEOUT
         ) as response:
+            if response.status in KEY_REFUSED:
+                raise KeyRejected(KEY_REJECTED)
             response.raise_for_status()
             answer = await response.json(content_type=None)
+        # AEMET also refuses a key inside an answer that looks fine.
+        if isinstance(answer, dict) and answer.get("estado") in KEY_REFUSED:
+            raise KeyRejected(KEY_REJECTED)
         if not isinstance(answer, dict) or not answer.get("datos"):
             state = (answer or {}).get("estado") if isinstance(answer, dict) else None
             words = (
@@ -531,6 +677,9 @@ class WeatherSources:
 
 
 __all__ = [
+    "KEY_EXPIRED",
+    "KEY_EXPIRING",
+    "KEY_REJECTED",
     "SOURCES",
     "SOURCE_AEMET",
     "SOURCE_ALERT_ENTITIES",

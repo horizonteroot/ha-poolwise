@@ -1221,7 +1221,7 @@ The default theme is dark glass, made for a dark tablet dashboard;
 | `theme` | `glass` | `glass` or `auto` |
 | `language` | `auto` | `auto` (user profile, then server, then English), `es` or `en` |
 | `show_pool`, `show_gauges`, `show_sparklines`, `show_timeline`, `show_bottles`, `show_probes`, `show_care`, `show_explanation` | `true` | Blocks of the card |
-| `show_weather` | `true` | The line with the air temperature, the UV index and the weather |
+| `show_weather` | `auto` | The weather: `auto` shows the *Weather* section only with a warning in force, an episode within 48 hours or a source that fails; `always` also says when there is nothing; `off` hides it and the line with the air temperature and the UV index. `true` and `false`, of older cards, mean `auto` and `off` |
 | `show_cost` | `true` | The cost line: today and this month, electricity and product, solar share. Shown only with prices |
 | `show_pump_button` | `true` | The pump pill is a button; `false` leaves a plain pill |
 | `dosing_animation` | `simple` | `off` (the pill only), `simple` (bubbles at the injector) or `full` (a doser per product as well) |
@@ -1807,9 +1807,19 @@ whole story is in [Weather episodes and the cleaning mode](docs/weather.md).
   forecast of Open-Meteo Air Quality (CAMS), which needs no key. One that
   fails is left out and shown in the diagnostics, with one line in the log.
 - **`sensor.poolwise_weather_risk`** (`none`, `low`, `medium`, `high`) lists
-  every episode with its reason and its plan, and the status card shows the
-  change in one line: *Plan adjusted: mud rain tomorrow*. The episodes are in
-  the maintenance calendar too.
+  every episode with its reason and its plan, the next episode, the
+  warnings in force and the state of the sources.
+  **`binary_sensor.poolwise_weather_alert`** is on while an official warning
+  is in force. The status card shows it all in its *Weather* section, one
+  line that opens the detail: *Mud rain: tomorrow 14:00–20:00 · plan
+  adjusted (+1 h of filtration)*. The episodes are in the maintenance
+  calendar too.
+- **The AEMET key** is a password field, never shown again and never
+  logged. It expires: PoolWise reads the date from the key, asks you to
+  renew it 14 days before (a task and one notification) and, once it has
+  expired or AEMET refuses it, raises a repair and leaves AEMET alone until
+  the key changes. How to get the key and the zone is in
+  [the weather document](docs/weather.md#the-aemet-key-and-the-warning-zone).
 - **Before**: the chlorine setpoint goes towards the top of its range (with a
   trusted ORP probe), and you are asked to clean a filter that is close to
   due. **During**: nothing is dosed while it rains, and a thunderstorm stops
@@ -1940,7 +1950,8 @@ translated.
 | `binary_sensor.poolwise_safety_stop`, `button.poolwise_acknowledge_safety_stop` | The pump was stopped because it moved no water |
 | `sensor.poolwise_tablets`, `button.poolwise_tablets_removed`, `sensor.poolwise_manual_suggestion` | Chlorine added by hand, and what to add by hand now with its steps |
 | `switch.poolwise_acid_out_of_service`, `switch.poolwise_chlorine_out_of_service` | A dosing pump set aside: nothing is dosed by it and its product is suggested by hand |
-| `sensor.poolwise_weather_risk` | Weather risk: `none`, `low`, `medium` or `high` (attributes: `summary`, `episodes`, `alerts`, `adjustments`, `sources`) |
+| `sensor.poolwise_weather_risk` | Weather risk: `none`, `low`, `medium` or `high` (attributes: `summary`, `next_episode`, `active_alerts`, `sources_ok`, `sources_failing`, `aemet_key_expires`, `aemet_key_notice`, `episodes`, `alerts`, `adjustments`, `sources`) |
+| `binary_sensor.poolwise_weather_alert` | An official weather warning is in force for your zone (attributes: `max_level`, `alerts`) |
 | `sensor.poolwise_cleaning_assistant` | Step of the cleaning mode (attributes: `mode`, `step`, `steps`, `instructions`, `waiting`, `pump_held_stopped`, `ends_at`, `power_drop`, `vacuum_wanted`, `backwash_due`, `last`) |
 | `button.poolwise_cleaning_start`, `_cleaning_start_waste`, `_backwash_start` | Start vacuuming, vacuuming to waste, or a guided backwash and rinse |
 | `button.poolwise_cleaning_next`, `_cleaning_stop`, `_cleaning_floor_clean` | Next step of the cleaning (or more time to vacuum), stop it, and say the floor is clean |

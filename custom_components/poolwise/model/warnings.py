@@ -14,8 +14,10 @@ dust, other), a level (yellow, orange, red), a start and an end.
 
 from __future__ import annotations
 
+import base64
 from datetime import UTC, datetime, timedelta
 import io
+import json
 import tarfile
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -170,7 +172,10 @@ def from_attributes(
     if end <= start:
         return None
     headline = str(attributes.get("headline") or attributes.get("event") or "")
-    return Alert(kind or ALERT_OTHER, level, start, end, source, headline[:200])
+    area = str(attributes.get("areaDesc") or attributes.get("area") or "")
+    return Alert(
+        kind or ALERT_OTHER, level, start, end, source, headline[:200], area[:100]
+    )
 
 
 def from_entity(
@@ -243,14 +248,19 @@ def from_cap(xml: bytes, zone: str | None, source: str = "aemet") -> list[Alert]
         kind = AEMET_KINDS.get(code.split(";")[0].strip().upper())
         if kind is None:
             kind = _by_words(_text(info, "event"), KIND_WORDS) or ALERT_OTHER
-        zones = {
-            value
-            for area in info
-            if _local(area.tag) == "area"
-            for value in _named(area, "geocode").values()
-        }
+        areas = [area for area in info if _local(area.tag) == "area"]
+        zones = {value for area in areas for value in _named(area, "geocode").values()}
         if zone and zone not in zones:
             continue
+        # The zone in words: that of the zone asked for, or the first one.
+        named = next(
+            (
+                _text(area, "areaDesc")
+                for area in areas
+                if not zone or zone in _named(area, "geocode").values()
+            ),
+            "",
+        )
         start = parse_time(_text(info, "onset")) or parse_time(_text(info, "effective"))
         end = parse_time(_text(info, "expires"))
         if start is None or end is None or end <= start:
@@ -260,8 +270,27 @@ def from_cap(xml: bytes, zone: str | None, source: str = "aemet") -> list[Alert]
             continue  # the same warning in another language
         seen.add(key)
         headline = _text(info, "headline") or _text(info, "event")
-        found.append(Alert(kind, level, start, end, source, headline[:200]))
+        found.append(
+            Alert(kind, level, start, end, source, headline[:200], named[:100])
+        )
     return found
+
+
+def jwt_expiry(token: Any) -> datetime | None:
+    """When a key that is a JWT expires; None when it does not say.
+
+    Only the ``exp`` field of the payload is read, from its base64: the
+    signature is not checked and nothing else of the key is kept.
+    """
+    parts = str(token or "").strip().split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded))
+        return datetime.fromtimestamp(float(payload["exp"]), UTC)
+    except ValueError, TypeError, KeyError, OverflowError, OSError:
+        return None
 
 
 def from_cap_archive(data: bytes, zone: str | None) -> list[Alert]:

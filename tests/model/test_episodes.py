@@ -376,3 +376,33 @@ def test_the_archive_aemet_returns() -> None:
     # A single CAP file, not an archive, is read too.
     assert len(from_cap_archive(CAP, "722802")) == 1
     assert from_cap_archive(b"", "722802") == []
+
+
+def test_the_zone_of_a_warning_in_words() -> None:
+    (alert,) = from_cap(CAP, "722802")
+    assert alert.area == "Example zone"
+    assert alert.as_dict()["area"] == "Example zone"
+
+
+def test_when_a_key_expires_is_read_from_the_key_itself() -> None:
+    import base64
+    import json
+
+    from custom_components.poolwise.model.warnings import jwt_expiry
+
+    def part(data: object) -> str:
+        return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+
+    expires = datetime(2027, 3, 31, 12, tzinfo=UTC)
+    token = ".".join(
+        (part({"alg": "HS256"}), part({"exp": int(expires.timestamp())}), "signature")
+    )
+    assert jwt_expiry(token) == expires
+    assert jwt_expiry(f"  {token}\n") == expires
+    # Not a JWT, no date in it, or nonsense: nothing is known, nothing breaks.
+    assert jwt_expiry("example-key") is None
+    assert jwt_expiry(None) is None
+    assert jwt_expiry("a.b.c") is None
+    assert jwt_expiry(".".join((part({}), part({"sub": "x"}), "s"))) is None
+    assert jwt_expiry(".".join((part({}), part(["exp"]), "s"))) is None
+    assert jwt_expiry(".".join((part({}), part({"exp": "soon"}), "s"))) is None

@@ -187,7 +187,8 @@
       "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
       "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
       "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
-      "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
+      "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
+      "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
     }
   },
   "options": {
@@ -754,11 +755,13 @@
       },
       "weather": {
         "title": "Episodios meteorológicos",
-        "description": "PoolWise se adelanta a la lluvia fuerte, las tormentas, la lluvia de barro, el viento fuerte, el calor y las heladas, y ajusta el plan antes, durante y después de cada episodio. Lee la previsión de la entidad meteorológica (se elige en Entorno), los avisos oficiales de las entidades indicadas aquí y, si das una clave, de AEMET OpenData, y la previsión de polvo sahariano de Open-Meteo (CAMS), que no necesita clave. Todas las fuentes son opcionales: la que falla se deja fuera y se ve en los diagnósticos. Lo que solo puedes hacer tú (limpiar el filtro, vaciar los cestos, pasar el limpiafondos) te llega como tarea.",
+        "description": "PoolWise se adelanta a la lluvia fuerte, las tormentas, la lluvia de barro, el viento fuerte, el calor y las heladas, y ajusta el plan antes, durante y después de cada episodio. Lee la previsión de la entidad meteorológica (se elige en Entorno), los avisos oficiales de las entidades indicadas aquí y, si das una clave, de AEMET OpenData, y la previsión de polvo sahariano de Open-Meteo (CAMS), que no necesita clave. Todas las fuentes son opcionales: la que falla se deja fuera y se ve en los diagnósticos. Lo que solo puedes hacer tú (limpiar el filtro, vaciar los cestos, pasar el limpiafondos) te llega como tarea. AEMET OpenData: {aemet_key}.",
         "data": {
           "weather_alert_entities": "Entidades de avisos oficiales",
           "aemet_api_key": "Clave de AEMET OpenData",
+          "aemet_remove_key": "Quitar la clave de AEMET",
           "aemet_zone": "Zona de avisos de AEMET",
+          "aemet_key_notice_days": "Avisar antes de que caduque la clave de AEMET",
           "weather_dust": "Previsión de polvo sahariano",
           "weather_lead_hours": "Preparar con esta antelación",
           "weather_rain_hour": "Lluvia fuerte: por hora",
@@ -774,8 +777,10 @@
         },
         "data_description": {
           "weather_alert_entities": "Opcional. Una o más entidades con avisos meteorológicos oficiales, por ejemplo el sensor binario de la integración MeteoAlarm. PoolWise lee de sus atributos el tipo, el nivel y las horas del aviso. Vacío: sin avisos de entidades.",
-          "aemet_api_key": "Opcional, para España. Tu propia clave gratuita de AEMET OpenData: con ella PoolWise lee los avisos oficiales cada 30 minutos. Vacío: no se consulta a AEMET.",
+          "aemet_api_key": "Opcional, para España. Tu propia clave gratuita de AEMET OpenData: con ella PoolWise lee los avisos oficiales cada 30 minutos. La clave guardada no se muestra nunca: déjalo vacío para conservarla, o pega una nueva para sustituirla. Sin clave guardada no se consulta a AEMET.",
+          "aemet_remove_key": "Borra la clave guardada: deja de consultarse a AEMET.",
           "aemet_zone": "Los seis dígitos de tu zona de avisos de AEMET (por ejemplo 722802). Solo cuentan los avisos de esa zona. Vacío: cuentan todos los avisos del país, que casi nunca es lo que quieres.",
+          "aemet_key_notice_days": "Las claves de AEMET OpenData caducan. Estos días antes, una tarea te pide renovarla y se te avisa una vez. 0: sin aviso previo. Por defecto 14.",
           "weather_dust": "Lee la previsión de polvo y de espesor óptico de aerosoles de Open-Meteo Air Quality (CAMS) para la ubicación de Home Assistant, redondeada a 1 km aproximadamente, cada 3 horas como mucho y sin clave. Necesita una entidad meteorológica, porque la lluvia de barro es polvo junto con lluvia. Activado por defecto.",
           "weather_lead_hours": "Horas antes de un episodio a las que PoolWise empieza a prepararse: cloro hacia la parte alta de su rango, la tarea de limpiar el filtro, el aviso. Por defecto: 24 h.",
           "weather_rain_hour": "Lluvia prevista en una hora a partir de la cual cuenta como lluvia fuerte. Por defecto: 8 mm/h.",
@@ -930,7 +935,8 @@
       "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
       "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
       "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
-      "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
+      "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
+      "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
     },
     "progress": {
       "verify_wait": "Esperando una lectura estable en la solución de {standard}…"
@@ -3331,6 +3337,24 @@
           },
           "sources": {
             "name": "Fuentes"
+          },
+          "next_episode": {
+            "name": "Próximo episodio"
+          },
+          "active_alerts": {
+            "name": "Avisos en vigor"
+          },
+          "sources_ok": {
+            "name": "Fuentes en buen estado"
+          },
+          "sources_failing": {
+            "name": "Fuentes con fallo"
+          },
+          "aemet_key_expires": {
+            "name": "La clave de AEMET caduca"
+          },
+          "aemet_key_notice": {
+            "name": "Hay que renovar la clave de AEMET"
           }
         }
       },
@@ -3791,6 +3815,22 @@
           },
           "mean_price": {
             "name": "Precio medio"
+          }
+        }
+      },
+      "weather_alert": {
+        "name": "Aviso meteorológico oficial",
+        "state_attributes": {
+          "max_level": {
+            "name": "Nivel máximo",
+            "state": {
+              "yellow": "Amarillo",
+              "orange": "Naranja",
+              "red": "Rojo"
+            }
+          },
+          "alerts": {
+            "name": "Avisos en vigor"
           }
         }
       }
@@ -5074,7 +5114,8 @@
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
-          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
+          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
+          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5107,7 +5148,8 @@
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
-          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
+          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
+          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5140,7 +5182,8 @@
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
-          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
+          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
+          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5173,7 +5216,8 @@
           "pool_percent_required": "Un fondo plano-pendiente-plano necesita la parte de al menos un tramo plano.",
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
-          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802."
+          "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
+          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5187,6 +5231,14 @@
     "coordination_incompatible": {
       "title": "PoolWise: SolarSplit habla otra versión del protocolo",
       "description": "PoolWise y SolarSplit no comparten ninguna versión del protocolo de coordinación. Actualiza las dos. Mientras tanto cada una funciona por su cuenta, como sin Modo cooperativo."
+    },
+    "aemet_key_expired": {
+      "title": "{name}: la clave de AEMET ha caducado",
+      "description": "La clave de AEMET OpenData ha caducado, así que ya no llegan los avisos oficiales de AEMET. Pide otra clave en AEMET OpenData (opendata.aemet.es) con el mismo correo y pégala en las opciones de PoolWise: Episodios meteorológicos → Clave de AEMET OpenData. El resto de fuentes meteorológicas siguen mientras tanto. Este aviso se cierra solo con la clave nueva."
+    },
+    "aemet_key_rejected": {
+      "title": "{name}: AEMET rechaza la clave",
+      "description": "AEMET OpenData rechaza la clave (puede haber caducado o haberse sustituido), así que ya no llegan los avisos oficiales de AEMET. PoolWise vuelve a probar una vez al día. Pide otra clave en AEMET OpenData (opendata.aemet.es) con el mismo correo y pégala en las opciones de PoolWise: Episodios meteorológicos → Clave de AEMET OpenData. El resto de fuentes meteorológicas siguen mientras tanto. Este aviso se cierra solo con la clave nueva."
     }
   }
 }

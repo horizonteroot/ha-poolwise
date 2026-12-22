@@ -170,6 +170,12 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
         },
     ),
     PoolWiseBinarySensorDescription(
+        key="weather_alert",
+        device_class=BinarySensorDeviceClass.SAFETY,
+        value_fn=lambda c: c.episodes.alert_on(),
+        attributes_fn=lambda c: c.episodes.alert_attributes(),
+    ),
+    PoolWiseBinarySensorDescription(
         key="filter_needs_cleaning",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda c: c.care.filter_state() in ("clogged", "no_flow"),

@@ -92,6 +92,8 @@ from .const import (
     DOSE_FACTOR_KEYS,
     INITIAL_CONSUMED_KEYS,
     ISSUE_ACID_PRODUCT,
+    ISSUE_AEMET_KEY_EXPIRED,
+    ISSUE_AEMET_KEY_REJECTED,
     ISSUE_GEOMETRY,
     ISSUE_LEARNED_RATIO,
     ISSUE_LEARNED_VOLUME,
@@ -187,6 +189,7 @@ from .pump_link import PumpLink
 from .smart import SmartManager
 from .storage import PoolWiseStore, StoredData
 from .tasks import TaskManager
+from .weather_sources import KEY_EXPIRED, KEY_REJECTED
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1267,6 +1270,26 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 translation_key=ISSUE_GEOMETRY,
                 translation_placeholders={"name": self.config_entry.title},
                 data={"entry_id": entry_id},
+            )
+        # The key of the official warnings: expired, or refused by AEMET.
+        problem = self.episodes.sources.key_problem(dt_util.utcnow())
+        for issue, reason in (
+            (ISSUE_AEMET_KEY_EXPIRED, KEY_EXPIRED),
+            (ISSUE_AEMET_KEY_REJECTED, KEY_REJECTED),
+        ):
+            issue_id = f"{issue}_{entry_id}"
+            if problem != reason:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+                continue
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=issue,
+                translation_placeholders={"name": self.config_entry.title},
             )
         product_issue = f"{ISSUE_ACID_PRODUCT}_{entry_id}"
         if self.options.get(CONF_ACID_PRODUCT_CONFIRMED, True):
