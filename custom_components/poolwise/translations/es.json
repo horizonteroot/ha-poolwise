@@ -813,7 +813,8 @@
           "filter_clog_drop": "Obstruido: bajada de potencia",
           "filter_no_flow_share": "Sin caudal: parte del consumo habitual",
           "filter_no_flow_watts": "Sin caudal: potencia por debajo de",
-          "filter_rise": "Problema mecánico: subida de potencia"
+          "filter_rise": "Problema mecánico: subida de potencia",
+          "filter_cleaned_rise": "Filtro limpiado: subida de potencia que pregunta"
         },
         "data_description": {
           "filter_hours": "Horas de bomba tras las que PoolWise te recuerda limpiar el filtro. 0: nunca. Por defecto 40.",
@@ -824,7 +825,8 @@
           "filter_clog_drop": "Bajada sostenida respecto al consumo con filtro limpio, durante varias marchas, que indica filtro obstruido. Por defecto 8 %.",
           "filter_no_flow_share": "Con la bomba encendida, una potencia por debajo de esta parte del consumo con filtro limpio significa que no mueve agua. Por defecto 40 %.",
           "filter_no_flow_watts": "Con la bomba encendida, una potencia por debajo de esta también significa sin caudal, incluso antes de aprender la referencia. Por defecto 50 W.",
-          "filter_rise": "Subida sostenida respecto al consumo con filtro limpio que sugiere un problema mecánico. Por defecto 12 %."
+          "filter_rise": "Subida sostenida respecto al consumo con filtro limpio que sugiere un problema mecánico. Por defecto 12 %.",
+          "filter_cleaned_rise": "Un filtro se carga, nunca se limpia solo. Cuando la bomba arranca tras una parada y consume esta cantidad más que cuando paró, con la misma aspiración, PoolWise pregunta si has lavado el filtro o vaciado el cestillo, con una notificación y una tarea. Sin respuesta en 24 horas la pregunta se cierra sin cambiar nada. 0: no se pregunta nunca. Por defecto: 4 %."
         }
       },
       "cleaner": {
@@ -3001,6 +3003,12 @@
           },
           "watched_closely": {
             "name": "Vigilancia fina tras el viento"
+          },
+          "basket_cleaned_at": {
+            "name": "Cestillo vaciado"
+          },
+          "cleaning_question": {
+            "name": "Preguntando si se ha limpiado"
           }
         }
       },
@@ -4589,6 +4597,13 @@
         "cleaner": "Limpiafondos",
         "mixed": "Mezcla"
       }
+    },
+    "filter_answer": {
+      "options": {
+        "filter_washed": "Filtro lavado",
+        "basket_only": "Solo el cestillo",
+        "no": "No, no se ha limpiado nada"
+      }
     }
   },
   "services": {
@@ -4873,6 +4888,10 @@
         "source": {
           "name": "Origen",
           "description": "De dónde salen los valores: el kit leído a ojo (por defecto) o una foto del kit. Se guarda con la comprobación en el historial de la sonda."
+        },
+        "doubtful": {
+          "name": "Foto dudosa",
+          "description": "Solo con la foto como origen: la foto no era buena y sus valores se anotan de todas formas. La lectura se guarda con esa marca y pesa menos al juzgar una sonda: la incertidumbre del kit se toma como el doble."
         }
       }
     },
@@ -4906,11 +4925,15 @@
     },
     "filter_cleaned": {
       "name": "Filtro limpiado",
-      "description": "Se ha limpiado el filtro: sus horas empiezan de nuevo y se vuelve a aprender el consumo con filtro limpio.",
+      "description": "Se ha limpiado el filtro: sus horas empiezan de nuevo y se vuelve a aprender el consumo con filtro limpio. Con una hora, se limpió entonces y se dice ahora: cuentan las horas de bomba desde entonces, y lo que la potencia ha leído desde entonces se toma como filtro limpio.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
           "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "at": {
+          "name": "Limpiado a las",
+          "description": "Opcional. Cuándo se limpió, si no ha sido ahora. Una hora futura cuenta como ahora."
         }
       }
     },
@@ -5073,6 +5096,20 @@
         "position": {
           "name": "Posición",
           "description": "Dónde están ahora las válvulas."
+        }
+      }
+    },
+    "answer_filter_question": {
+      "name": "Responder: ¿se ha limpiado el filtro?",
+      "description": "Responde a la pregunta que hace PoolWise cuando la bomba consume claramente más tras una parada. Filtro lavado: se anota como limpiado a la hora en que arrancó la bomba. Solo el cestillo: se anota aparte; el filtro conserva sus horas y su consumo con filtro limpio, y la tendencia empieza de nuevo. No: no cambia nada.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "answer": {
+          "name": "Respuesta",
+          "description": "Qué se limpió durante la parada."
         }
       }
     }
@@ -5239,6 +5276,12 @@
     },
     "task_dose_changed": {
       "message": "La cantidad ha cambiado y no se ha anotado nada. La tarea dice ahora: {task}. Márcala otra vez como hecha si eso es lo que has añadido, o anota lo que has añadido con poolwise.log_manual_dose."
+    },
+    "task_measure_not_logged": {
+      "message": "No hay ningún análisis anotado: la tarea volverá en {hours} h. Anótalo con la foto o a mano."
+    },
+    "no_filter_question": {
+      "message": "PoolWise no está preguntando si se ha limpiado el filtro."
     }
   },
   "issues": {

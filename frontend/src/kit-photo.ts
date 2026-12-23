@@ -4,7 +4,10 @@
  * Opens the camera of the phone, sends the photo to PoolWise, lets the user
  * say where the tubes and the strips of their scales are (the first time;
  * afterwards the marks of the last photo are proposed), shows what PoolWise
- * reads and logs it when the user says so.
+ * reads and logs it when the user says so. What was read can always be
+ * corrected and logged: a photo that is not good says what failed and asks
+ * once more before it is logged, as doubtful. In its manual mode there is no
+ * photo: only the two values the user read on the kit.
  */
 
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
@@ -18,7 +21,9 @@ const MAX_SIDE = 1600;
 const MAX_LENGTH = 3000000;
 const TUBES = ["free_chlorine", "ph"];
 
-type Stage = "tips" | "uploading" | "marking" | "analysing" | "result" | "logged";
+type Stage = "tips" | "uploading" | "marking" | "analysing" | "result" | "manual" | "logged";
+/** What a value of the kit may be: the same limits as the action that logs it. */
+const LIMITS: Record<string, [number, number]> = { free_chlorine: [0, 50], ph: [0, 14] };
 
 /** One thing to point at on the photo: a tube, or a strip of its scale. */
 interface Mark {
@@ -72,7 +77,12 @@ export class PoolWiseKitPhoto extends LitElement {
     hass: { attribute: false },
     entryId: { attribute: false },
     language: { attribute: false },
+    mode: { attribute: false },
+    task: { attribute: false },
     _stage: { state: true },
+    _values: { state: true },
+    _confirm: { state: true },
+    _logged: { state: true },
     _image: { state: true },
     _photo: { state: true },
     _points: { state: true },
@@ -85,8 +95,19 @@ export class PoolWiseKitPhoto extends LitElement {
   hass?: HomeAssistant;
   entryId?: string;
   language = "en";
+  /** "photo": read the kit from a photo; "manual": only the two values. */
+  mode: "photo" | "manual" = "photo";
+  /** Whether a task waits for this reading: logging it closes the task. */
+  task = false;
 
   private _stage: Stage = "tips";
+  /** The values to log, as the user sees and corrects them. */
+  private _values: Record<string, string> = {};
+  /** A doubtful photo is being logged: asked once more. */
+  private _confirm = false;
+  private _logged: Record<string, number> = {};
+  /** Whether a task was waiting when the reading was logged: it is closed by now. */
+  private _taskClosed = false;
   private _image = "";
   private _photo: KitPhoto | null = null;
   /** Where each mark is, by its key; missing: not placed yet. */
@@ -99,6 +120,21 @@ export class PoolWiseKitPhoto extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this._discard();
+  }
+
+  protected willUpdate(changed: Map<string, unknown>): void {
+    if (!changed.has("mode")) return;
+    this._discard();
+    this._result = null;
+    this._error = null;
+    this._confirm = false;
+    this._values = {};
+    this._stage = this.mode === "manual" ? "manual" : "tips";
+  }
+
+  /** Whether a photo was read and what it said was not logged. */
+  get unsaved(): boolean {
+    return this._stage === "result";
   }
 
   private _t(key: TextKey, values: Record<string, string | number> = {}): string {
@@ -198,11 +234,39 @@ export class PoolWiseKitPhoto extends LitElement {
   }
 
   private _close(): void {
+    const unsaved = this.unsaved;
     this._discard();
-    this._stage = "tips";
+    this._stage = this.mode === "manual" ? "manual" : "tips";
     this._result = null;
     this._error = null;
-    this.dispatchEvent(new CustomEvent("kit-closed", { bubbles: true, composed: true }));
+    this._confirm = false;
+    this._values = {};
+    this.dispatchEvent(new CustomEvent("kit-closed", { bubbles: true, composed: true, detail: { unsaved } }));
+  }
+
+  /** The values of a reading as the text of their fields. */
+  private _fill(values: Record<string, number | null> | null): void {
+    const filled: Record<string, string> = {};
+    for (const tube of TUBES) {
+      const value = values ? values[tube] : null;
+      filled[tube] = typeof value === "number" ? String(value).replace(".", this.language === "es" ? "," : ".") : "";
+    }
+    this._values = filled;
+    this._confirm = false;
+  }
+
+  /** The values of the fields as numbers; null when one of them is wrong or all are empty. */
+  private _entered(): Record<string, number> | null {
+    const entered: Record<string, number> = {};
+    for (const tube of TUBES) {
+      const text = (this._values[tube] ?? "").trim().replace(",", ".");
+      if (!text) continue;
+      const value = Number(text);
+      const [low, high] = LIMITS[tube];
+      if (!Number.isFinite(value) || value < low || value > high) return null;
+      entered[tube] = value;
+    }
+    return Object.keys(entered).length ? entered : null;
   }
 
   // --- marks -----------------------------------------------------------------
@@ -282,8 +346,11 @@ export class PoolWiseKitPhoto extends LitElement {
         photo_id: photo.photo_id,
         positions,
       });
+      this._fill(this._result.values);
       if (this._result.logged) {
         this._photo = null;
+        this._logged = this._entered() ?? {};
+        this._taskClosed = this.task;
         this._stage = "logged";
       } else {
         this._stage = "result";
@@ -300,21 +367,46 @@ export class PoolWiseKitPhoto extends LitElement {
     }
   }
 
-  private async _log(): Promise<void> {
+  /** Whether the reading on screen is one to ask twice about before it is logged. */
+  private _doubtful(): boolean {
     const result = this._result;
-    if (!result || !result.can_log || !result.values || !this.hass || this._busy) return;
-    this._busy = true;
+    return this.mode !== "manual" && Boolean(result) && !result!.can_log;
+  }
+
+  /**
+   * Log the values of the fields. A doubtful photo asks once more first;
+   * `sure` is the answer to that.
+   */
+  private async _log(sure = false): Promise<void> {
+    if (!this.hass || this._busy) return;
+    const manual = this.mode === "manual";
+    if (!manual && !this._result) return;
+    const values = this._entered();
+    if (!values) {
+      this._error = "kit_error_values";
+      return;
+    }
     this._error = null;
+    const doubtful = this._doubtful();
+    if (doubtful && !sure) {
+      this._confirm = true;
+      return;
+    }
+    this._busy = true;
     try {
       await this.hass.callService("poolwise", "log_water_test", {
         config_entry_id: this.entryId,
-        ...result.values,
-        source: "photo",
+        ...values,
+        source: manual ? "kit" : "photo",
+        ...(doubtful ? { doubtful: true } : {}),
       });
       this._discard();
+      this._logged = values;
+      this._taskClosed = this.task;
+      this._confirm = false;
       this._stage = "logged";
     } catch {
-      this._error = "kit_error";
+      this._error = "kit_error_log";
     } finally {
       this._busy = false;
     }
@@ -324,7 +416,7 @@ export class PoolWiseKitPhoto extends LitElement {
   protected render(): TemplateResult {
     return html`<div class="kit">
       <div class="head">
-        <b>${this._t("kit_title")}</b>
+        <b>${this._t(this.mode === "manual" ? "kit_manual_title" : "kit_title")}</b>
         <button type="button" class="button close" @click=${this._close}>${this._t("kit_close")}</button>
       </div>
       ${this._error ? html`<div class="error" role="alert">${this._t(this._error)}</div>` : nothing}
@@ -343,6 +435,8 @@ export class PoolWiseKitPhoto extends LitElement {
           <div class="busy">${this._t("kit_analysing")}</div>`;
       case "result":
         return this._renderResult();
+      case "manual":
+        return this._renderManual();
       case "logged":
         return this._renderLogged();
       default:
@@ -489,26 +583,79 @@ export class PoolWiseKitPhoto extends LitElement {
       <div class="verdict ${good ? "good" : "poor"}" role="status">
         ${this._t(`kit_verdict_${result.verdict}` as TextKey)}
       </div>
-      <div class="actions">
-        ${good
-          ? html`<button type="button" class="button primary log" ?disabled=${this._busy} @click=${this._log}>
+      ${this._renderFields()}
+      ${this._confirm
+        ? html`<div class="confirm" role="alertdialog" aria-label=${this._t("kit_doubtful")}>
+            <span>${this._t("kit_doubtful")}</span>
+            <div class="actions">
+              <button type="button" class="button primary sure" ?disabled=${this._busy} @click=${() => this._log(true)}>
+                ${this._t("kit_log_anyway")}
+              </button>
+              <button type="button" class="button unsure" @click=${() => (this._confirm = false)}>
+                ${this._t("kit_cancel")}
+              </button>
+            </div>
+          </div>`
+        : html`<div class="actions">
+            <button
+              type="button"
+              class="button ${good ? "primary" : ""} log"
+              ?disabled=${this._busy}
+              @click=${() => this._log()}
+            >
               ${this._t("kit_log")}
-            </button>`
-          : nothing}
-        ${this._renderPicker("kit_retake", !good)}
-        <button type="button" class="button marks" @click=${() => (this._stage = "marking")}>
-          ${this._t("kit_fix_marks")}
+            </button>
+            ${this._renderPicker("kit_retake", !good)}
+            <button type="button" class="button marks" @click=${() => (this._stage = "marking")}>
+              ${this._t("kit_fix_marks")}
+            </button>
+          </div>`}`;
+  }
+
+  /** The two values, to correct before they are logged. */
+  private _renderFields(): TemplateResult {
+    return html`<div class="fields">
+      ${TUBES.map(
+        (tube) => html`<label class="field ${tube}">
+          <span>${this._t(`kit_field_${tube}` as TextKey)}</span>
+          <input
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            .value=${this._values[tube] ?? ""}
+            @input=${(event: Event) => {
+              this._values = { ...this._values, [tube]: (event.target as HTMLInputElement).value };
+              this._confirm = false;
+            }}
+          />
+        </label>`,
+      )}
+    </div>`;
+  }
+
+  /** No photo: the values the user read on the kit. */
+  private _renderManual(): TemplateResult {
+    return html`<div class="hint">${this._t("kit_manual_hint")}</div>
+      ${this._renderFields()}
+      <div class="actions">
+        <button type="button" class="button primary log" ?disabled=${this._busy} @click=${() => this._log()}>
+          ${this._t("kit_log")}
         </button>
+        <button type="button" class="button" @click=${this._close}>${this._t("kit_cancel")}</button>
       </div>`;
   }
 
   private _renderLogged(): TemplateResult {
-    const values = this._result?.values ?? {};
+    const values = this._logged;
+    const parts: string[] = [];
+    if (typeof values.free_chlorine === "number") {
+      parts.push(this._t("kit_logged_chlorine", { value: num(this.language, values.free_chlorine, 1) }));
+    }
+    if (typeof values.ph === "number") {
+      parts.push(this._t("kit_logged_ph", { value: num(this.language, values.ph, 2) }));
+    }
     return html`<div class="verdict good logged" role="status">
-        ${this._t("kit_logged", {
-          ph: num(this.language, values.ph, 2),
-          chlorine: num(this.language, values.free_chlorine, 1),
-        })}
+        ${this._t("kit_logged", { values: parts.join(", ") })}${this._taskClosed ? ` ${this._t("kit_logged_task")}` : ""}
       </div>
       <div class="actions">
         <button type="button" class="button primary done" @click=${this._close}>${this._t("kit_close")}</button>
@@ -705,6 +852,47 @@ export class PoolWiseKitPhoto extends LitElement {
     }
     .verdict {
       font-weight: 600;
+    }
+    .fields {
+      display: flex;
+      flex-wrap: wrap;
+      margin: 6px -4px -4px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 110px;
+      min-width: 0;
+      margin: 4px;
+      font-size: 12px;
+      color: var(--pw-muted, #6b7280);
+    }
+    .field input {
+      box-sizing: border-box;
+      width: 100%;
+      min-width: 0;
+      margin-top: 3px;
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: 10px;
+      border: 1px solid var(--pw-panel-border, rgba(127, 127, 127, 0.3));
+      background: var(--pw-panel, rgba(127, 127, 127, 0.08));
+      color: var(--pw-text, inherit);
+    }
+    .confirm {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--pw-warn, #e59a00);
+      font-weight: 600;
+    }
+    .issues li,
+    .warnings li,
+    .confirm span,
+    .verdict,
+    .hint {
+      overflow-wrap: anywhere;
     }
     .verdict.good {
       color: var(--pw-ok, #2e9e5b);

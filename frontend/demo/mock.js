@@ -75,6 +75,9 @@ const hoursMode = params.get("hours") || "auto";
 // well, and agrees) | disagree (it does not agree) | retake (a reflection on
 // the photo) | none (an integration older than the photo of the kit).
 const kit = params.get("kit") || "on";
+// filter: none (default) | question (the pump draws more after a stop:
+// PoolWise asks whether the filter or the basket were cleaned).
+const filterMode = params.get("filter") || "none";
 // tasks: default (those of the other parameters) | long (a dose by hand
 // with a very long title, a task whose description repeats its title, and
 // a long line of the weather plan: nothing may run past the card).
@@ -127,7 +130,7 @@ const KEYS = {
     "model_confidence", "smart_hours", "acid_suggested_dose", "irradiance",
     "irradiation_today", "forecast_24h",
     ...(cost === "none" ? [] : ["cost_today", "cost_month"]),
-    ...((kit === "on" || kit === "none") && weather === "none" && tasksMode !== "long" ? [] : ["open_tasks"]),
+    ...((kit === "on" || kit === "none") && weather === "none" && tasksMode !== "long" && filterMode !== "question" ? [] : ["open_tasks"]),
     ...(weather === "none" ? [] : ["cleaning_assistant"]),
     ...(weather === "none" && tasksMode !== "long" ? [] : ["weather_risk"]),
     ...(suggest === "absent" ? [] : ["chlorine_suggested_dose"]),
@@ -153,7 +156,7 @@ const KEYS = {
           "orp_probe_decalibrated", "frost_protection",
         ]),
   ],
-  todo: (kit === "on" || kit === "none") && weather === "none" && tasksMode !== "long" ? [] : ["tasks"],
+  todo: (kit === "on" || kit === "none") && weather === "none" && tasksMode !== "long" && filterMode !== "question" ? [] : ["tasks"],
   button: [
     "boost", "cancel_boost",
     ...(weather === "none"
@@ -431,6 +434,20 @@ STATES.open_tasks = [
     ],
   },
 ];
+if (filterMode === "question") {
+  const question = {
+    uid: "filter",
+    kind: "filter_question",
+    title: spanish ? "¿Has limpiado el filtro o el cestillo?" : "Have you cleaned the filter or the basket?",
+    description: spanish
+      ? "La bomba consume un 5 % más que cuando paró la última vez, con la misma aspiración. Sin respuesta en 24 horas se cierra sin cambiar nada."
+      : "The pump draws 5 % more power than when it last stopped, with the same suction. With no answer in 24 hours it closes and nothing changes.",
+    reason: "power_up",
+    since: at(9),
+  };
+  const others = kit === "task" ? STATES.open_tasks[1].tasks : [];
+  STATES.open_tasks = [String(others.length + 1), { tasks: [question, ...others] }];
+}
 if (tasksMode === "long") {
   const tablets = spanish
     ? "Pon 2 pastillas de tricloro en el dosificador flotante: el cloro tiene el tope diario alcanzado."
@@ -1062,6 +1079,7 @@ async function kitCommand(message) {
     photo_id: message.photo_id,
     verdict: "local",
     can_log: true,
+    doubtful: false,
     logged: false,
     values: { free_chlorine: tubes.free_chlorine.value, ph: tubes.ph.value },
     tolerances: { ph: 0.2, free_chlorine: 0.5 },
@@ -1073,9 +1091,15 @@ async function kitCommand(message) {
     tubes.ph.uncertainty = null;
     tubes.ph.issues = ["glare"];
     result.local.quality = "poor";
-    result.local.issues = ["glare_ph"];
+    result.local.issues = ["shadow", "glare_ph"];
     result.local.warnings = ["shake_tube"];
-    Object.assign(result, { verdict: "retake", can_log: false, values: null });
+    // What was read is still offered, to correct and log as doubtful.
+    Object.assign(result, {
+      verdict: "retake",
+      can_log: false,
+      doubtful: true,
+      values: { free_chlorine: tubes.free_chlorine.value, ph: null },
+    });
   } else if (kit === "ai" || kit === "disagree") {
     const apart = kit === "disagree" ? 0.6 : 0.1;
     result.ai = {
@@ -1085,7 +1109,7 @@ async function kitCommand(message) {
       notes: spanish ? "Luz uniforme, sin reflejos." : "Even light, no reflections.",
       error: null,
     };
-    if (kit === "disagree") Object.assign(result, { verdict: "disagree", can_log: false, values: null });
+    if (kit === "disagree") Object.assign(result, { verdict: "disagree", can_log: false, doubtful: true });
     else result.verdict = "agree";
   }
   return result;
@@ -1138,5 +1162,14 @@ export const hass = {
   async callService(domain, service, data) {
     serviceCalls.push({ domain, service, data });
     console.info("callService", domain, service, data);
+    if (domain === "todo" && service === "update_item" && data.item === "kit") {
+      // A task to measure marked as done with no test logged.
+      throw {
+        code: "service_validation_error",
+        translation_domain: "poolwise",
+        translation_key: "task_measure_not_logged",
+        translation_placeholders: { hours: "12" },
+      };
+    }
   },
 };

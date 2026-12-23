@@ -1601,10 +1601,17 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.async_evaluate()
 
     async def async_reference(
-        self, readings: dict[str, float], source: str = CHECK_KIT
+        self,
+        readings: dict[str, float],
+        source: str = CHECK_KIT,
+        doubtful: bool = False,
     ) -> None:
-        """Manual readings from a test kit (or a photo of it) or a photometer."""
-        self.probes.log_references(readings, source)
+        """Manual readings from a test kit (or a photo of it) or a photometer.
+
+        ``doubtful``: read from a photo that was not good, and logged by
+        the user all the same.
+        """
+        self.probes.log_references(readings, source, doubtful)
         for kind, value in readings.items():
             self.learning.on_reference(kind, value, dt_util.utcnow())
         self.care.log_water_test(readings)

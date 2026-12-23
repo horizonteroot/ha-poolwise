@@ -22,6 +22,7 @@ from custom_components.poolwise.model.filter_power import (
     EVENT_CLOGGED,
     EVENT_HIGH_POWER,
     EVENT_NO_FLOW,
+    EVENT_POWER_UP,
     FILTER_CLOGGED,
     FILTER_LEARNING,
     FILTER_NO_FLOW,
@@ -346,7 +347,9 @@ def test_noise_of_three_percent_says_nothing() -> None:
     for step in range(12):
         power = 750.0 * (1.03 if step % 2 else 0.97)
         now, new = _run(monitor, now, power, noise=0.03)
-        events += new
+        # A run that starts higher than the one before asks whether the
+        # filter was cleaned: that is not what is looked at here.
+        events += [event for event in new if event != EVENT_POWER_UP]
     assert events == []
     assert monitor.state == FILTER_OK
     assert monitor.baseline == pytest.approx(750.0, abs=10.0)
@@ -382,7 +385,7 @@ def test_a_sustained_rise_points_to_a_mechanical_problem() -> None:
     for _ in range(4):
         now, new = _run(monitor, now, 750.0 * 1.15)
         events += new
-    assert events == [EVENT_HIGH_POWER]
+    assert events == [EVENT_POWER_UP, EVENT_HIGH_POWER]
     assert monitor.high_power
 
 

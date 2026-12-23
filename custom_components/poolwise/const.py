@@ -414,6 +414,8 @@ CONF_FILTER_CLOG_DROP = "filter_clog_drop"  # %
 CONF_FILTER_NO_FLOW_SHARE = "filter_no_flow_share"  # % of the baseline
 CONF_FILTER_NO_FLOW_WATTS = "filter_no_flow_watts"
 CONF_FILTER_RISE = "filter_rise"  # %
+# % over the end of the run before that asks whether the filter was cleaned
+CONF_FILTER_CLEANED_RISE = "filter_cleaned_rise"
 # The suction and the pool cleaner that hangs from it
 CONF_SUCTION_DEFAULT = "suction_default"  # where the pump takes its water from
 CONF_CLEANER_STEP_DROP = "cleaner_step_drop"  # % in a few minutes
@@ -728,6 +730,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_FILTER_NO_FLOW_SHARE: 40.0,
     CONF_FILTER_NO_FLOW_WATTS: 50.0,
     CONF_FILTER_RISE: 12.0,
+    CONF_FILTER_CLEANED_RISE: 4.0,
     CONF_SUCTION_DEFAULT: "skimmers",
     CONF_CLEANER_STEP_DROP: 5.0,
     CONF_CLEANER_STEP_MINUTES: 5.0,
@@ -817,6 +820,7 @@ SERVICE_LOG_WATER_TEST = "log_water_test"
 SERVICE_SHOCK = "shock"
 SERVICE_TABLETS_REMOVED = "tablets_removed"
 SERVICE_FILTER_CLEANED = "filter_cleaned"
+SERVICE_ANSWER_FILTER_QUESTION = "answer_filter_question"
 SERVICE_SET_FILTRATION_HOURS = "set_filtration_hours"
 SERVICE_RESUME_AUTO = "resume_auto"
 SERVICE_CALIBRATE_PROBE = "calibrate_probe"
@@ -881,6 +885,9 @@ ATTR_ORP = "orp"
 ATTR_FREE_CHLORINE = "free_chlorine"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_SOURCE = "source"
+ATTR_DOUBTFUL = "doubtful"
+ATTR_AT = "at"
+ATTR_ANSWER = "answer"
 ATTR_MEDIA = "media"
 ATTR_POSITIONS = "positions"
 SERVICE_ANALYZE_KIT_PHOTO = "analyze_kit_photo"

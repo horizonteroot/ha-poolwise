@@ -151,6 +151,23 @@ def test_exposure() -> None:
     assert "overexposed" in burnt["issues"]
 
 
+def test_a_shadow_across_the_kit_is_told_apart_from_a_dark_photo() -> None:
+    """Half of the kit in the shadow of a hand: the strips in it are not
+    in the light of the tube. It is neither a dark photo nor a reflection."""
+    image = kit_image(STRIPS["free_chlorine"][2], between("ph", 1, 0.5), shadow=0.45)
+    result = analyze(image, PROFILES["oto_phenol_red"], positions())
+    assert result["quality"] == "poor"
+    assert result["issues"][0] == "shadow"
+    assert "dark" not in result["issues"]
+    # The same kit in an even light, however dim, has no shadow.
+    for brightness in (1.0, 0.7):
+        even = kit_image(
+            STRIPS["free_chlorine"][2], between("ph", 1, 0.5), brightness=brightness
+        )
+        found = analyze(even, PROFILES["oto_phenol_red"], positions())
+        assert "shadow" not in found["issues"], brightness
+
+
 def test_unmixed_reagent_says_shake() -> None:
     """A chlorine tube that changes from top to bottom: shake it."""
     image = kit_image(STRIPS["free_chlorine"][2], STRIPS["ph"][2], unmixed=True)

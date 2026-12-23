@@ -10,7 +10,8 @@ now, so there is one source and no duplicates: a task whose amount changes is
 updated, and one that is no longer needed is completed on its own (the dose
 was logged, the probe calibrated, the filter cleaned...). A task marked as
 done by the user logs what it can (the suggested amount of a product, a
-clean filter); a check marked as done without a reading comes back later.
+clean filter); a check marked as done without a reading comes back later,
+and says so.
 
 Each new task is notified once, unless the matter already has a notice of
 its own, and is reminded while it stays open.
@@ -28,7 +29,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from .care import MANUAL_PH_INCREASER, increaser_text
+from .care import (
+    FILTER_ANSWER_NO,
+    FILTER_ANSWER_WASHED,
+    MANUAL_PH_INCREASER,
+    increaser_text,
+)
 from .const import (
     CONF_TASK_REMINDER_HOURS,
     DOMAIN,
@@ -97,6 +103,7 @@ KIND_RENEW_AEMET_KEY = "renew_aemet_key"  # the key of the warnings expires
 KIND_CHECK_CLEANER = "check_cleaner"  # stuck, or its mouth blocked
 KIND_CLEANER_AIR = "cleaner_air"  # the hose is taking air
 KIND_LEAF_WIND = "leaf_wind"  # baskets and cleaner after wind with leaves
+KIND_FILTER_QUESTION = "filter_question"  # the power came back up: cleaned?
 KINDS = [
     KIND_ADD_ACID,
     KIND_ADD_CHLORINE,
@@ -122,6 +129,7 @@ KINDS = [
     KIND_CHECK_CLEANER,
     KIND_CLEANER_AIR,
     KIND_LEAF_WIND,
+    KIND_FILTER_QUESTION,
 ]
 # Matters that already have a notice of their own: their task is not
 # notified again (one notice per matter).
@@ -143,6 +151,8 @@ OWN_NOTICE = {
     # Told when the power or the camera saw it, and not again while open.
     KIND_CHECK_CLEANER,
     KIND_CLEANER_AIR,
+    # Asked with a notice of its own when the power came back up.
+    KIND_FILTER_QUESTION,
 }
 # Told once and never reminded: the task and its repair stay in sight.
 TOLD_ONCE = {KIND_RENEW_AEMET_KEY}
@@ -634,6 +644,21 @@ class TaskManager:
                     description=text(hass, "task_clean_filter_how"),
                 )
             )
+        question = coordinator.care.filter_question
+        if question is not None:
+            found.append(
+                Wanted(
+                    key=KIND_FILTER_QUESTION,
+                    kind=KIND_FILTER_QUESTION,
+                    title=text(hass, "task_filter_question"),
+                    description=text(
+                        hass,
+                        "task_filter_question_how",
+                        percent=number(hass, float(question["percent"]), 0),
+                    ),
+                    reason="power_up",
+                )
+            )
         dosing = coordinator.dosing
         for product in PRODUCTS:
             name = text(hass, f"product_{product}")
@@ -674,6 +699,7 @@ class TaskManager:
             return
         coordinator = self._coordinator
         kind, now = item["kind"], dt_util.utcnow()
+        unlogged = False
         product, amount, unit = (
             item.get("product"),
             item.get("amount"),
@@ -707,6 +733,13 @@ class TaskManager:
             if unit == "L":
                 volume *= 1000.0
             await coordinator.async_log_manual_dose(product, volume)
+        elif kind == KIND_FILTER_QUESTION:
+            # Done is the first of its three answers: the filter was washed.
+            if coordinator.care.filter_question is not None:
+                coordinator.cleaning.backwash_due = False
+                await coordinator.care.async_answer_filter_question(
+                    FILTER_ANSWER_WASHED
+                )
         elif kind in (KIND_CLEAN_FILTER, KIND_PREPARE_FILTER, KIND_BACKWASH):
             coordinator.cleaning.backwash_due = False
             coordinator.episodes.task_done(TASK_PREPARE_FILTER, now)
@@ -723,16 +756,33 @@ class TaskManager:
         elif kind == KIND_NEW_BOTTLE and product:
             await coordinator.async_new_bottle(product)
         elif kind in (KIND_CHECK_STANDARD, KIND_MEASURE_KIT) and item.get("probe"):
-            # Done without a reading: asked again later if still needed.
+            # Done without a reading: asked again later if still needed. A
+            # reading that was logged would have closed the task by itself,
+            # so the user is told that nothing was.
             coordinator.probes.lifecycle[item["probe"]].snooze(
                 item.get("reason") or "", now
             )
             self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
+            unlogged = True
         else:
             self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
         self._complete(item, now, BY_USER)
         await coordinator.async_save_now()
         coordinator.async_evaluate()
+        if unlogged:
+            hours = number(self._hass, DISMISSED.total_seconds() / 3600.0, 0)
+            self._hass.async_create_task(
+                coordinator.notifier.async_send(
+                    f"task_unlogged_{item['key']}",
+                    text(self._hass, "task_unlogged_title"),
+                    text(self._hass, "task_unlogged", hours=hours),
+                )
+            )
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="task_measure_not_logged",
+                translation_placeholders={"hours": hours},
+            )
 
     async def async_dismiss(self, uid: str) -> None:
         """The user removed a task: it comes back later if still needed."""
@@ -744,6 +794,14 @@ class TaskManager:
             # Removed means it did not rain mud: the episode is dropped.
             self.items.pop(item["key"], None)
             await self._coordinator.episodes.async_report_mud(False)
+            return
+        if item["status"] == STATUS_OPEN and item["kind"] == KIND_FILTER_QUESTION:
+            # Removed means nothing was cleaned: nothing changes.
+            self.items.pop(item["key"], None)
+            if self._coordinator.care.filter_question is not None:
+                await self._coordinator.care.async_answer_filter_question(
+                    FILTER_ANSWER_NO
+                )
             return
         if item["status"] == STATUS_OPEN:
             self.dismissed[item["key"]] = (now + DISMISSED).isoformat()

@@ -2321,6 +2321,49 @@ _TEXTS_0_8_12: tuple[tuple[str, str, str], ...] = (
         "La bomba está parada. Vuelve a poner la válvula selectora en FILTRACIÓN; la aspiración sigue en el limpiafondos. Luego pulsa Siguiente.",
     ),
 )
+# 0.8.13: what is done by hand and was not written down.
+_TEXTS_0_8_13: tuple[tuple[str, str, str], ...] = (
+    (
+        "task_measure_kit_how",
+        "Measure the free chlorine and the pH with the kit, with the pump running. Then log them on the PoolWise card: Analyse kit photo reads them from a photo, and Log by hand takes the values you read. poolwise.log_water_test does the same. Marking the task as done logs nothing.",
+        "Mide el cloro libre y el pH con el kit, con la bomba en marcha. Después anótalos en la tarjeta de PoolWise: Analizar foto del kit los lee de una foto, y Anotar a mano toma los valores que has leído tú. poolwise.log_water_test hace lo mismo. Marcar la tarea como hecha no anota nada.",
+    ),
+    (
+        "task_check_standard_how",
+        "Press Check in pH 7: the assistant tells you what to do (2 minutes in the pH 7 solution). Measuring the pH with the kit also counts: log it with the photo of the kit or with Log by hand on the PoolWise card. Marking the task as done logs nothing.",
+        "Pulsa Comprobar en pH 7: el asistente te dice qué hacer (2 minutos en la solución de pH 7). Medir el pH con el kit también vale: anótalo con la foto del kit o con Anotar a mano en la tarjeta de PoolWise. Marcar la tarea como hecha no anota nada.",
+    ),
+    (
+        "task_unlogged_title",
+        "PoolWise: no test was logged",
+        "PoolWise: no hay ningún análisis anotado",
+    ),
+    (
+        "task_unlogged",
+        "No test has been logged: the task will come back in {hours} h. Log it with the photo or by hand.",
+        "No hay ningún análisis anotado: la tarea volverá en {hours} h. Anótalo con la foto o a mano.",
+    ),
+    (
+        "filter_question_title",
+        "PoolWise: have you cleaned the filter or the basket?",
+        "PoolWise: ¿has limpiado el filtro o el cestillo?",
+    ),
+    (
+        "filter_question",
+        "After the last stop the pump draws {percent} % more power than when it stopped, with the same suction. Answer on the PoolWise card or in the task: filter washed, only the basket, or no. With no answer in 24 hours the question closes and nothing changes.",
+        "Tras la última parada la bomba consume un {percent} % más que cuando paró, con la misma aspiración. Responde en la tarjeta de PoolWise o en la tarea: filtro lavado, solo el cestillo, o no. Sin respuesta en 24 horas la pregunta se cierra sin cambiar nada.",
+    ),
+    (
+        "task_filter_question",
+        "Have you cleaned the filter or the basket?",
+        "¿Has limpiado el filtro o el cestillo?",
+    ),
+    (
+        "task_filter_question_how",
+        "The pump draws {percent} % more power than when it last stopped, with the same suction. Filter washed: mark the task as done, and it is logged as cleaned when the pump started. Only the basket: use the button on the PoolWise card or poolwise.answer_filter_question; the filter keeps its hours and the trend starts again. No: remove the task. With no answer in 24 hours it closes and nothing changes.",
+        "La bomba consume un {percent} % más que cuando paró la última vez, con la misma aspiración. Filtro lavado: marca la tarea como hecha y se anota como limpiado cuando arrancó la bomba. Solo el cestillo: usa el botón de la tarjeta de PoolWise o poolwise.answer_filter_question; el filtro conserva sus horas y la tendencia empieza de nuevo. No: elimina la tarea. Sin respuesta en 24 horas se cierra sin cambiar nada.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2333,6 +2376,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_10,
     *_TEXTS_0_8_11,
     *_TEXTS_0_8_12,
+    *_TEXTS_0_8_13,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

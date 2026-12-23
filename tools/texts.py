@@ -5692,3 +5692,73 @@ SERVICES["set_suction"] = {
         ),
     },
 }
+
+# --- 0.8.13: what is done by hand and was not written down ------------------
+FIELDS["filter_cleaned_rise"] = (
+    ("Cleaned filter: rise of the power that asks", "Filtro limpiado: subida de potencia que pregunta"),
+    (
+        "A filter loads up, it never clears by itself. When the pump starts after a stop and draws this much more than when it stopped, with the same suction, PoolWise asks whether you washed the filter or emptied the basket, with a notification and a task. With no answer in 24 hours the question closes and nothing changes. 0: never asked. Default: 4 %.",
+        "Un filtro se carga, nunca se limpia solo. Cuando la bomba arranca tras una parada y consume esta cantidad más que cuando paró, con la misma aspiración, PoolWise pregunta si has lavado el filtro o vaciado el cestillo, con una notificación y una tarea. Sin respuesta en 24 horas la pregunta se cierra sin cambiar nada. 0: no se pregunta nunca. Por defecto: 4 %.",
+    ),
+)
+SELECTORS["filter_answer"] = {
+    "filter_washed": ("The filter was washed", "Filtro lavado"),
+    "basket_only": ("Only the basket", "Solo el cestillo"),
+    "no": ("No, nothing was cleaned", "No, no se ha limpiado nada"),
+}
+SERVICES["filter_cleaned"]["description"] = (
+    "The filter was cleaned: its hours start again and the clean-filter power is learned again. With a time, it was cleaned then and is only told now: the hours of pump since count, and what the power read since is taken as the clean filter.",
+    "Se ha limpiado el filtro: sus horas empiezan de nuevo y se vuelve a aprender el consumo con filtro limpio. Con una hora, se limpió entonces y se dice ahora: cuentan las horas de bomba desde entonces, y lo que la potencia ha leído desde entonces se toma como filtro limpio.",
+)
+SERVICES["filter_cleaned"]["fields"] = {
+    "config_entry_id": ENTRY_FIELD,
+    "at": (
+        ("Cleaned at", "Limpiado a las"),
+        (
+            "Optional. When it was cleaned, if not now. A time in the future counts as now.",
+            "Opcional. Cuándo se limpió, si no ha sido ahora. Una hora futura cuenta como ahora.",
+        ),
+    ),
+}
+SERVICES["answer_filter_question"] = {
+    "name": ("Answer: was the filter cleaned?", "Responder: ¿se ha limpiado el filtro?"),
+    "description": (
+        "Answers the question PoolWise asks when the pump draws clearly more power after a stop. Filter washed: it is logged as cleaned at the time the pump started. Only the basket: it is noted apart; the filter keeps its hours and its clean-filter power, and the trend starts again. No: nothing changes.",
+        "Responde a la pregunta que hace PoolWise cuando la bomba consume claramente más tras una parada. Filtro lavado: se anota como limpiado a la hora en que arrancó la bomba. Solo el cestillo: se anota aparte; el filtro conserva sus horas y su consumo con filtro limpio, y la tendencia empieza de nuevo. No: no cambia nada.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "answer": (
+            ("Answer", "Respuesta"),
+            (
+                "What was cleaned during the stop.",
+                "Qué se limpió durante la parada.",
+            ),
+        ),
+    },
+}
+SERVICES["log_water_test"]["fields"]["doubtful"] = (
+    ("Doubtful photo", "Foto dudosa"),
+    (
+        "Only with the photo as the source: the photo was not a good one and its values are logged all the same. The reading is kept with that mark and counts for less when a probe is judged: the doubt of the kit is taken as twice as large.",
+        "Solo con la foto como origen: la foto no era buena y sus valores se anotan de todas formas. La lectura se guarda con esa marca y pesa menos al juzgar una sonda: la incertidumbre del kit se toma como el doble.",
+    ),
+)
+EXCEPTIONS.update(
+    {
+        "task_measure_not_logged": (
+            "No test has been logged: the task will come back in {hours} h. Log it with the photo or by hand.",
+            "No hay ningún análisis anotado: la tarea volverá en {hours} h. Anótalo con la foto o a mano.",
+        ),
+        "no_filter_question": (
+            "PoolWise is not asking whether the filter was cleaned.",
+            "PoolWise no está preguntando si se ha limpiado el filtro.",
+        ),
+    }
+)
+ENTITIES["sensor"]["filter_state"]["attributes"].update(
+    {
+        "basket_cleaned_at": ("Basket emptied at", "Cestillo vaciado"),
+        "cleaning_question": ("Asking whether it was cleaned", "Preguntando si se ha limpiado"),
+    }
+)

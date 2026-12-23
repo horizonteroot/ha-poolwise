@@ -343,6 +343,11 @@ log_water_test:
           options:
             - kit
             - photo
+    doubtful:
+      required: false
+      default: false
+      selector:
+        boolean:
 
 analyze_kit_photo:
   fields:
@@ -385,6 +390,23 @@ tablets_removed:
 filter_cleaned:
   fields:
     config_entry_id: *entry
+    at:
+      required: false
+      selector:
+        datetime:
+
+answer_filter_question:
+  fields:
+    config_entry_id: *entry
+    answer:
+      required: true
+      selector:
+        select:
+          translation_key: filter_answer
+          options:
+            - filter_washed
+            - basket_only
+            - "no"
 
 set_filtration_hours:
   fields:

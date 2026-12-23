@@ -20,8 +20,9 @@ found in the picture:
    interpolated between the two strips around the closest one, along what
    changes with the value: the hue for phenol red, the yellow (b*) for OTO,
    the red (a*) for DPD;
-4. the photo is judged: its exposure, the reflections on each zone, strips
-   that cannot be told apart and a tube that matches no part of its scale.
+4. the photo is judged: its exposure, a shadow across the kit, the
+   reflections on each zone, strips that cannot be told apart and a tube
+   that matches no part of its scale.
    A photo that does not pass asks to be taken again.
 
 Two things are warned of: a chlorine reading at the top of the scale
@@ -72,9 +73,14 @@ MAX_BURNT_SHARE = 0.25  # of the kit, in a photo that is overexposed
 WHITE_SHARE = 0.08  # of the kit that must be white to balance the light
 OFF_LINE = 25.0  # CIELAB distance from the line of the scale to be past its end
 READING_DOUBT = 0.15  # of a step of the scale, however good the photo
+SHADOW_REACH = 3  # the white is looked for this many zones around a strip
+SHADOW_WHITE = 0.15  # share of that surround that must be white
+SHADOW_RATIO = 0.5  # darkest white over brightest: under this, a shadow
+SHADOW_MARKS = 4  # strips with white around them needed to tell
 
 ISSUE_DARK = "dark"
 ISSUE_OVEREXPOSED = "overexposed"
+ISSUE_SHADOW = "shadow"
 ISSUE_GLARE = "glare"
 ISSUE_NO_MATCH = "no_match"
 ISSUE_STRIPS = "strips"
@@ -364,6 +370,32 @@ def white_balance(
     return luminance / white, luminance, burnt_share
 
 
+def white_around(image: np.ndarray, centre: Any, radius: int) -> float | None:
+    """Luminance of the white of the kit around a mark; None with too
+    little of it. It tells how much light falls there."""
+    reach = radius * SHADOW_REACH
+    x0, x1, y0, y1 = _box(image.shape, centre, reach, reach)
+    values = image[y0:y1, x0:x1].reshape(-1, 3).astype(np.float64)
+    if not len(values):
+        return None
+    high = values.max(axis=1)
+    low = values.min(axis=1)
+    pale = (low < BURNT) & (high >= 50.0) & ((high - low) <= 0.25 * high)
+    if pale.sum() < SHADOW_WHITE * len(values):
+        return None
+    light = srgb_to_linear(values[pale]) @ _RGB_TO_XYZ[1]
+    return float(np.quantile(light, 0.75))
+
+
+def shadowed(whites: list[float | None]) -> bool:
+    """Whether the light is uneven across the strips: a shadow on part of
+    the kit changes the colours it falls on and not the others."""
+    found = [white for white in whites if white is not None and white > 0.0]
+    if len(found) < SHADOW_MARKS:
+        return False
+    return min(found) / max(found) < SHADOW_RATIO
+
+
 # --- reading -----------------------------------------------------------------
 def _metric(lab: np.ndarray, metric: str) -> float:
     if metric == METRIC_HUE:
@@ -514,8 +546,10 @@ def analyze(
     warnings: list[str] = []
     tubes: dict[str, Any] = {}
     lightness: list[float] = []
+    whites: list[float | None] = []
     for tube in profile.tubes:
         where = positions[tube.key]
+        whites.extend(white_around(image, centre, half) for centre in where["strips"])
         sample = read_zone(image, where["tube"], half, gains, tall=True)
         strips = [read_zone(image, centre, half, gains) for centre in where["strips"]]
         reading = read_tube(tube, sample, strips)
@@ -542,6 +576,8 @@ def analyze(
         white is None and lightness and max(lightness) < 40.0
     ):
         issues.insert(0, ISSUE_DARK)
+    elif shadowed(whites):
+        issues.insert(0, ISSUE_SHADOW)
     if white is None:
         warnings.append(WARNING_NO_WHITE)
     return {

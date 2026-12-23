@@ -696,6 +696,9 @@
     },
     "set_suction": {
       "service": "mdi:pipe-valve"
+    },
+    "answer_filter_question": {
+      "service": "mdi:air-filter"
     }
   }
 }

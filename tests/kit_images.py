@@ -72,13 +72,15 @@ def kit_image(
     glare: str | None = None,
     unmixed: bool = False,
     brightness: float = 1.0,
+    shadow: float | None = None,
 ) -> np.ndarray:
     """Draw the kit: a white body, two tubes and their strips.
 
     ``cast`` multiplies the three channels (a coloured light), ``glare``
     burns most of the tube named, ``unmixed`` leaves the chlorine tube
-    almost clear at the top and deep yellow at the bottom, and
-    ``brightness`` darkens or lightens the whole photo.
+    almost clear at the top and deep yellow at the bottom,
+    ``brightness`` darkens or lightens the whole photo and ``shadow``
+    darkens only its lower part by that much, as a hand over the kit does.
     """
     image = np.empty((HEIGHT, WIDTH, 3), dtype=np.float64)
     image[:] = WHITE
@@ -104,6 +106,8 @@ def kit_image(
     if cast is not None:
         image *= np.array(cast)
     image *= brightness
+    if shadow is not None:
+        image[round(0.57 * HEIGHT) :] *= shadow
     return np.clip(np.round(image), 0, 255).astype(np.uint8)
 
 

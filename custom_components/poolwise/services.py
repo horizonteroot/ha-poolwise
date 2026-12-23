@@ -20,16 +20,19 @@ import voluptuous as vol
 
 from .boost import END_ACTION, START_ACTION
 from .calibration import MODE_CALIBRATE, MODES
-from .care import MANUAL_PH_INCREASER
+from .care import FILTER_ANSWERS, MANUAL_PH_INCREASER
 from .cleaning import MODE_VACUUM, MODES as CLEANING_MODES
 from .const import (
     ATTR_AMOUNT,
+    ATTR_ANSWER,
+    ATTR_AT,
     ATTR_CALCIUM_HARDNESS,
     ATTR_CONFIG_ENTRY_ID,
     ATTR_CONFIRM,
     ATTR_CONSUMED,
     ATTR_CYANURIC_ACID,
     ATTR_DAYS,
+    ATTR_DOUBTFUL,
     ATTR_DURATION,
     ATTR_DURATION_MIN,
     ATTR_END,
@@ -70,6 +73,7 @@ from .const import (
     PRODUCTS,
     SERVICE_ADJUST_BOTTLE,
     SERVICE_ANALYZE_KIT_PHOTO,
+    SERVICE_ANSWER_FILTER_QUESTION,
     SERVICE_BOOST,
     SERVICE_CALIBRATE_PROBE,
     SERVICE_CALIBRATION_CANCEL,
@@ -127,6 +131,11 @@ BOOST_SCHEMA = vol.Schema(
     }
 )
 CANCEL_BOOST_SCHEMA = vol.Schema(ENTRY_SCHEMA)
+# When it was cleaned, if not now: what the pump ran since counts.
+FILTER_CLEANED_SCHEMA = vol.Schema({**ENTRY_SCHEMA, vol.Optional(ATTR_AT): cv.datetime})
+ANSWER_FILTER_QUESTION_SCHEMA = vol.Schema(
+    {**ENTRY_SCHEMA, vol.Required(ATTR_ANSWER): vol.In(FILTER_ANSWERS)}
+)
 START_CLEANING_SCHEMA = vol.Schema(
     {
         **ENTRY_SCHEMA,
@@ -212,6 +221,8 @@ WATER_TEST_SCHEMA = vol.Schema(
         vol.Optional(ATTR_TDS): vol.All(vol.Coerce(float), vol.Range(min=0, max=10000)),
         # Where the values come from: the kit read by eye, or a photo of it.
         vol.Optional(ATTR_SOURCE, default=CHECK_KIT): vol.In([CHECK_KIT, CHECK_PHOTO]),
+        # The photo was not a good one and its values are logged all the same.
+        vol.Optional(ATTR_DOUBTFUL, default=False): cv.boolean,
     }
 )
 KIT_PHOTO_SCHEMA = vol.Schema(
@@ -407,7 +418,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
             )
         coordinator = async_get_coordinator(hass, call)
         source = call.data[ATTR_SOURCE]
-        await coordinator.async_reference(readings, source)
+        await coordinator.async_reference(
+            readings, source, source == CHECK_PHOTO and call.data[ATTR_DOUBTFUL]
+        )
         if source == CHECK_PHOTO:
             # The photo that was read has done its job.
             coordinator.kit_photo.async_finish()
@@ -441,7 +454,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
         await async_get_coordinator(hass, call).care.async_tablets_removed()
 
     async def _filter_cleaned(call: ServiceCall) -> None:
-        await async_get_coordinator(hass, call).care.async_filter_cleaned()
+        await async_get_coordinator(hass, call).care.async_filter_cleaned(
+            call.data.get(ATTR_AT)
+        )
+
+    async def _answer_filter_question(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).care.async_answer_filter_question(
+            call.data[ATTR_ANSWER]
+        )
 
     async def _set_filtration_hours(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).async_set_filtration_hours(
@@ -642,7 +662,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_TABLETS_REMOVED, _tablets_removed, CANCEL_BOOST_SCHEMA
     )
     hass.services.async_register(
-        DOMAIN, SERVICE_FILTER_CLEANED, _filter_cleaned, CANCEL_BOOST_SCHEMA
+        DOMAIN, SERVICE_FILTER_CLEANED, _filter_cleaned, FILTER_CLEANED_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_ANSWER_FILTER_QUESTION,
+        _answer_filter_question,
+        ANSWER_FILTER_QUESTION_SCHEMA,
     )
     hass.services.async_register(
         DOMAIN,

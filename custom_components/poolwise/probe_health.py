@@ -79,6 +79,9 @@ REFERENCE_MAX_AGE = timedelta(minutes=30)  # of the probe reading compared
 KIT_MAX_AGE = timedelta(hours=24)  # a manual reading stands in for a probe
 # A manual reading entered without flow waits this long for a valid reading.
 COMPARE_WINDOW = timedelta(hours=3)
+# A reading logged from a photo that was not good counts for less when a
+# probe is judged: the doubt of the kit is this many times larger.
+DOUBTFUL_DOUBT = 2.0
 COMPARISON_PENDING = "pending"
 COMPARISON_DONE = "compared"
 COMPARISON_DOSED = "skipped_dose"
@@ -276,12 +279,17 @@ class ProbeManager:
 
     @callback
     def log_references(
-        self, readings: dict[str, float], source: str = CHECK_KIT
+        self,
+        readings: dict[str, float],
+        source: str = CHECK_KIT,
+        doubtful: bool = False,
     ) -> None:
         """Manual readings from a kit or a photometer, with or without flow.
 
         ``source`` says where they come from: the kit read by eye, or a
-        photo of it. They are kept with their time at once. Those that check a probe are
+        photo of it; ``doubtful`` that the photo was not a good one and the
+        user logged it all the same. They are kept with their time at once.
+        Those that check a probe are
         compared with its reading now when it is a valid one; else with the
         next valid one, see ``_compare_pending``.
         """
@@ -292,6 +300,8 @@ class ProbeManager:
                 "at": now.isoformat(),
                 "source": source,
             }
+            if doubtful:
+                entry["doubtful"] = True
             if self._probe_checked(kind) is not None:
                 entry["comparison"] = COMPARISON_PENDING
             self.references[kind] = entry
@@ -342,13 +352,15 @@ class ProbeManager:
         entry = self.references[kind]
         value = float(entry["value"])
         source = entry.get("source") or CHECK_KIT
+        doubtful = bool(entry.get("doubtful"))
+        wider = DOUBTFUL_DOUBT if doubtful else 1.0
         entry["compared_at"] = now.isoformat()
         entry["reading"] = reading
         if kind != REFERENCE_FREE_CHLORINE:
             health = self.health[kind]
             tolerance = combined_tolerance(
                 health.settings.reference_tolerance,
-                float(self._options[CONF_KIT_PH_UNCERTAINTY]),
+                float(self._options[CONF_KIT_PH_UNCERTAINTY]) * wider,
             )
             status = health.add_reference(now, value, reading, tolerance)
             entry["comparison"] = COMPARISON_DONE
@@ -362,7 +374,7 @@ class ProbeManager:
             return
         curve = self._coordinator.care.curve
         error = curve.error(reading, ph, value)
-        judged = self._kit_error(curve, reading, ph, value)
+        judged = self._kit_error(curve, reading, ph, value, wider)
         if error is None or judged is None:
             # Little chlorine and a low ORP: as expected, and no more is known.
             entry["comparison"] = COMPARISON_DONE
@@ -376,19 +388,25 @@ class ProbeManager:
         self.record_check(
             PROBE_ORP, source, status != RESULT_FAIL, error, value, reading
         )
-        if status != RESULT_FAIL and self.unreliable(PROBE_ORP) is None:
+        trusted = not doubtful and self.unreliable(PROBE_ORP) is None
+        if status != RESULT_FAIL and trusted:
             # A test taken while a trusted probe reads places its curve.
             curve.add(reading, ph, value)
 
     def _kit_error(
-        self, curve: Any, reading: float, ph: float, free_chlorine: float
+        self,
+        curve: Any,
+        reading: float,
+        ph: float,
+        free_chlorine: float,
+        wider: float = 1.0,
     ) -> float | None:
         """How far the ORP reads from what a kit reading stands for.
 
         The kit itself is only good to half a ppm or so: the error is the
         smallest one within that doubt (none when the doubt spans it).
         """
-        doubt = float(self._options[CONF_KIT_CHLORINE_UNCERTAINTY])
+        doubt = float(self._options[CONF_KIT_CHLORINE_UNCERTAINTY]) * wider
         errors = [
             curve.error(reading, ph, value)
             for value in (

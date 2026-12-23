@@ -10,10 +10,13 @@ strips of its scale) and PoolWise tells the pH and the free chlorine:
   asked for the same two values.
 
 Nothing is logged without the user: the result says whether the reading
-can be logged (a good photo and, when both methods ran, both agreeing
+is a good one (a good photo and, when both methods ran, both agreeing
 within the tolerance of the kit) and the card logs it with
-``poolwise.log_water_test`` and the source ``photo``. Only with the option
-to log by itself, and only when both methods agree, is it logged at once.
+``poolwise.log_water_test`` and the source ``photo``. A reading that is
+not good can still be logged, with the values the user corrects and after
+one more confirmation: it is kept as ``doubtful`` and counts for less when
+a probe is judged. Only with the option to log by itself, and only when
+both methods agree, is it logged at once.
 
 A photo lives in memory, never in the configuration folder: until it is
 logged or discarded, for a quarter of an hour at most, or for as long as
@@ -349,6 +352,7 @@ class KitPhotoManager:
             "tolerances": tolerances,
             "values": None,
             "can_log": False,
+            "doubtful": False,
             "logged": False,
         }
         if local["quality"] != QUALITY_GOOD:
@@ -356,19 +360,28 @@ class KitPhotoManager:
         elif self.ai_entity is None:
             result["verdict"] = VERDICT_LOCAL
         else:
-            other = await self._async_ai(photo)
-            result["ai"] = other
-            if other.get("error") is not None:
+            second = await self._async_ai(photo)
+            result["ai"] = second
+            if second.get("error") is not None:
                 result["verdict"] = VERDICT_AI_FAILED
-            elif agreement(local, other, tolerances):
+            elif agreement(local, second, tolerances):
                 result["verdict"] = VERDICT_AGREE
             else:
                 result["verdict"] = VERDICT_DISAGREE
-        if result["verdict"] in (VERDICT_LOCAL, VERDICT_AGREE, VERDICT_AI_FAILED):
-            result["can_log"] = True
-            result["values"] = {
-                key: reading["value"] for key, reading in local["tubes"].items()
-            }
+        result["can_log"] = result["verdict"] in (
+            VERDICT_LOCAL,
+            VERDICT_AGREE,
+            VERDICT_AI_FAILED,
+        )
+        # What was read is always offered, for the user to correct and log:
+        # by colour, else what the AI task read. A reading that is not good
+        # is logged as doubtful.
+        result["doubtful"] = not result["can_log"]
+        other = result["ai"] if result["ai"] and not result["ai"].get("error") else {}
+        result["values"] = {
+            key: reading["value"] if reading["value"] is not None else other.get(key)
+            for key, reading in local["tubes"].items()
+        }
         photo.result = result
         if result["verdict"] == VERDICT_AGREE and self._options.get(
             CONF_KIT_PHOTO_AUTO_LOG

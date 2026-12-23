@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.13] - 2026-12-23
+
+What is done by hand and was not written down: a test that was read and
+never logged, a task ticked with nothing behind it, a filter washed without
+telling.
+
+### Added
+
+- **A test read from a photo can always be logged.** After the analysis the
+  free chlorine and the pH are in two fields, filled with what was read, to
+  correct before *Log*. A photo that is not good says what failed and how
+  to fix it (a reflection, little light, a shadow on part of the kit, a
+  colour far from every strip, a reagent that is not mixed, a tube that was
+  not found), and *Log* asks once more: *The photo is doubtful: log these
+  values all the same?*
+- **A doubtful reading is kept as such**
+  (`poolwise.log_water_test` with `doubtful`) and counts for less when a
+  probe is judged: the doubt of the kit is taken as twice as large, and it
+  never places the curve of the ORP.
+- **A shadow across the kit** is told apart from a dark photo and from a
+  reflection.
+- **Said in so many words.** *Logged: free chlorine 1.0 ppm, pH 7.40. Task
+  closed.* after logging, and *The test has not been saved* when the panel
+  is closed with a reading that was not logged.
+- **Log by hand**, a button on the task that asks to measure and next to
+  the probes: the free chlorine and the pH read on the kit, with no photo.
+- **Have you cleaned the filter or the basket?** When the pump starts after
+  a stop and draws more than *Cleaned filter: rise of the power that asks*
+  (4 %; 0 to switch it off) over the end of the run before, with the same
+  suction, PoolWise asks with a notification and a task with three answers:
+  *Filter washed* (`poolwise.filter_cleaned` at the time the pump started),
+  *Only the basket* (noted apart: the filter keeps its hours, the trend
+  starts again) and *No*. With no answer in 24 hours it closes and nothing
+  changes. The `poolwise.answer_filter_question` action answers it too.
+- **`poolwise.filter_cleaned` takes a time** (`at`): the hours of pump
+  since count, and what the power read since is taken as the clean filter.
+
+### Changed
+
+- **A task to measure marked as done with no test logged says so**: *No
+  test has been logged: the task will come back in 12 h. Log it with the
+  photo or by hand.* It was put off for 12 hours without a word.
+- The photo analysis no longer refuses to log: `can_log` of its result now
+  means a good reading, `doubtful` one that asks for the extra
+  confirmation, and `values` is always given.
+
+### Fixed
+
+- A photo with a poor verdict showed the diagnosis and no way to log it, so
+  a test that had been done was lost without a warning.
+
 ## [0.8.12] - 2026-12-23
 
 The suction of the pump, the pool cleaner that hangs from it and the leaves

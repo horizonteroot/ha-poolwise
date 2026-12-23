@@ -829,8 +829,9 @@ class TestPumpPower:
         await self._baseline(hass, freezer)
         count = len(notifications)
 
-        # Noise of 3 %: nothing.
-        for watts in (772, 728, 760, 735):
+        # Noise of 3 %: nothing. (A run more than 4 % over the one before
+        # would ask whether the filter was cleaned: see test_by_hand.)
+        for watts in (772, 743, 765, 730):
             hass.states.async_set(PUMP, "on")
             _power(hass, watts)
             await run(hass, freezer, 30, ph=7.4, orp=700)

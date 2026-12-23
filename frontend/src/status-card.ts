@@ -54,6 +54,14 @@ const TASK_DONE_LABELS: Record<string, TextKey> = {
   vacuum: "cleaning_floor_clean",
   confirm_mud: "mud_yes",
 };
+/** The three answers to "have you cleaned the filter or the basket?". */
+const FILTER_ANSWER_LABELS: Record<string, TextKey> = {
+  filter_washed: "filter_washed",
+  basket_only: "filter_basket",
+  no: "filter_no",
+};
+/** How long a notice about what was just done stays in sight. */
+const NOTICE_SHOWN = 20000;
 const PRODUCTS: Product[] = ["acid", "chlorine"];
 /** Fixed pools of particles: never created or destroyed while dosing. */
 const BUBBLES = [0, 1, 2, 3, 4, 5, 6];
@@ -192,6 +200,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     _pumpError: { state: true },
     _suction: { state: true },
     _kit: { state: true },
+    _notice: { state: true },
   };
 
   private _history: {
@@ -214,8 +223,11 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   /** What the open dialog of the pump pill is about. */
   private _pump: PumpAction | null = null;
   private _pumpError = false;
-  /** Whether the photo of the test kit is being read. */
-  private _kit = false;
+  /** The test being logged: from a photo of the kit, by hand, or none. */
+  private _kit: "" | "photo" | "manual" = "";
+  /** Something the user has to know about what was just done, or not done. */
+  private _notice: { key: TextKey; values?: Record<string, string | number> } | null = null;
+  private _noticeTimer = 0;
   /** Whether a dose is being animated: set while drawing, read after it. */
   private _animating = false;
   /** Whether the bubbles of a dose are drawn, moving or not. */
@@ -326,6 +338,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     super.disconnectedCallback();
     window.clearInterval(this._timer);
     window.clearTimeout(this._settle);
+    window.clearTimeout(this._noticeTimer);
     this._meter.stop();
     this._observer?.disconnect();
     document.removeEventListener("visibilitychange", this._onVisibility);
@@ -405,6 +418,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         ${this._show("show_bottles") ? this._renderBottles() : nothing}
         ${this._renderWeatherSection()}
         ${this._show("show_tasks") ? this._renderTasks() : nothing}
+        ${this._renderNotice()}
         ${this._renderKitPhoto()}
         ${this._show("show_probes") ? this._renderProbes() : nothing}
         ${this._show("show_care") ? this._renderCare() : nothing}
@@ -1869,7 +1883,11 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             <span class="probe-text">${t(lang, modelKey)}</span>
           </div>`
         : nothing}
-      ${kit ? html`<div class="probe kit-row">${this._renderKitButton()}</div>` : nothing}
+      ${probes.length > 0
+        ? html`<div class="probe kit-row">
+            ${kit ? this._renderKitButton() : nothing}${this._renderManualButton()}
+          </div>`
+        : nothing}
     </div>`;
   }
 
@@ -1940,9 +1958,21 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
                   ${this._taskDescription(task)
                     ? html`<span class="task-description">${this._taskDescription(task)}</span>`
                     : nothing}
-                  ${list || this._kitTask(task) || this._taskStarts(task, cleaning).length
+                  ${task.kind === "filter_question"
+                    ? html`<span class="task-actions">
+                        ${(["filter_washed", "basket_only", "no"] as const).map(
+                          (answer) => html`<button
+                            class="task-button filter-answer"
+                            @click=${() => this._answerFilter(answer)}
+                          >
+                            ${t(lang, FILTER_ANSWER_LABELS[answer])}
+                          </button>`,
+                        )}
+                      </span>`
+                    : list || this._measureTask(task) || this._taskStarts(task, cleaning).length
                     ? html`<span class="task-actions">
                         ${this._kitTask(task) ? this._renderKitButton() : nothing}
+                        ${this._measureTask(task) ? this._renderManualButton() : nothing}
                         ${this._taskStarts(task, cleaning).map(
                           (key) => html`<button class="task-button" @click=${() => this._press(key)}>
                             ${t(lang, key)}
@@ -2043,17 +2073,73 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     ).catch(() => undefined);
   }
 
+  /** Whether a task is done by measuring with the kit and logging what it says. */
+  private _measureTask(task: Record<string, any>): boolean {
+    return task.kind === "measure_kit" || task.kind === "check_standard";
+  }
+
   /** Whether a task is done by measuring with the kit: its photo will do. */
   private _kitTask(task: Record<string, any>): boolean {
-    return Boolean(this._pool?.kit_photo) && (task.kind === "measure_kit" || task.kind === "check_standard");
+    return Boolean(this._pool?.kit_photo) && this._measureTask(task);
+  }
+
+  /**
+   * Open the logging of a test (from a photo or by hand), or close it. A
+   * photo that was read and not logged is told about: nothing was saved.
+   */
+  private _toggleKit(mode: "photo" | "manual"): void {
+    const open = this.renderRoot.querySelector("poolwise-kit-photo") as { unsaved?: boolean } | null;
+    if (this._kit && open?.unsaved) this._tell("kit_unsaved");
+    else if (!this._kit) this._tell(null);
+    this._kit = this._kit === mode ? "" : mode;
+  }
+
+  /** Show a notice for a while, or clear it. */
+  private _tell(key: TextKey | null, values?: Record<string, string | number>): void {
+    window.clearTimeout(this._noticeTimer);
+    this._notice = key ? { key, values } : null;
+    if (key) this._noticeTimer = window.setTimeout(() => (this._notice = null), NOTICE_SHOWN);
+  }
+
+  private _renderNotice(): TemplateResult | typeof nothing {
+    const notice = this._notice;
+    if (!notice) return nothing;
+    return html`<div class="panel notice" role="alert">
+      <span class="notice-text">${t(this._lang, notice.key, notice.values ?? {})}</span>
+      <button class="task-button notice-close" aria-label=${t(this._lang, "notice_dismiss")} @click=${() => this._tell(null)}>
+        ×
+      </button>
+    </div>`;
+  }
+
+  /** The button that opens the logging of the values read on the kit. */
+  private _renderManualButton(): TemplateResult {
+    return html`<button
+      class="task-button manual-button"
+      aria-expanded=${this._kit === "manual" ? "true" : "false"}
+      @click=${() => this._toggleKit("manual")}
+    >
+      ${t(this._lang, "task_log_manual")}
+    </button>`;
+  }
+
+  /** Say what made the power of the pump come back up after a stop. */
+  private _answerFilter(answer: string): void {
+    if (!this.hass || !this._pool) return;
+    Promise.resolve(
+      this.hass.callService("poolwise", "answer_filter_question", {
+        config_entry_id: this._pool.entry_id,
+        answer,
+      }),
+    ).catch(() => undefined);
   }
 
   /** The button that opens the reading of the kit from a photo. */
   private _renderKitButton(): TemplateResult {
     return html`<button
       class="task-button kit-button"
-      aria-expanded=${this._kit ? "true" : "false"}
-      @click=${() => (this._kit = !this._kit)}
+      aria-expanded=${this._kit === "photo" ? "true" : "false"}
+      @click=${() => this._toggleKit("photo")}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path
@@ -2066,12 +2152,19 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
 
   /** The photo of the test kit being read, once its button is pressed. */
   private _renderKitPhoto(): TemplateResult | typeof nothing {
-    if (!this._kit || !this._pool?.kit_photo) return nothing;
+    if (!this._kit || !this._pool) return nothing;
+    if (this._kit === "photo" && !this._pool.kit_photo) return nothing;
+    const tasks: Array<Record<string, any>> = this.entity("open_tasks")?.attributes.tasks ?? [];
     return html`<poolwise-kit-photo
       .hass=${this.hass}
       .entryId=${this._pool.entry_id}
       .language=${this._lang}
-      @kit-closed=${() => (this._kit = false)}
+      .mode=${this._kit}
+      .task=${Array.isArray(tasks) && tasks.some((task) => this._measureTask(task))}
+      @kit-closed=${(event: CustomEvent) => {
+        this._kit = "";
+        this._tell(event.detail?.unsaved ? "kit_unsaved" : null);
+      }}
     ></poolwise-kit-photo>`;
   }
 
@@ -2093,7 +2186,13 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         item: uid,
         status: "completed",
       }),
-    ).catch(() => undefined);
+    ).catch((error: { translation_key?: string; translation_placeholders?: Record<string, string> } | null) => {
+      // A task to measure marked as done with no test logged: it is put
+      // off, and the user is told that nothing was logged.
+      if (error?.translation_key === "task_measure_not_logged") {
+        this._tell("task_not_logged", { hours: error.translation_placeholders?.hours ?? "12" });
+      }
+    });
   }
 
   /** Local time of an ISO date, as HH:MM. */
@@ -3864,6 +3963,25 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       .kit-button {
         display: inline-flex;
         align-items: center;
+      }
+      /* Something just done, or not done: nothing was saved, nothing logged. */
+      .panel.notice {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        border-color: var(--pw-warn);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .notice-text {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .notice-close {
+        flex: none;
+        padding: 0 9px;
+        line-height: 22px;
       }
       .kit-button svg {
         width: 14px;

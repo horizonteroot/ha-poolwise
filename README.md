@@ -941,7 +941,21 @@ PoolWise reads it from a photo: press *Analyse kit photo* on the status card
 with the phone and PoolWise tells the pH and the free chlorine, each with its
 doubt. *Log* records them, as `poolwise.log_water_test` does, with the source
 `photo`, which closes the task *Measure the water with the kit*. Nothing is
-logged until you confirm it.
+logged until you confirm it, and the card says so both ways: *Logged: free
+chlorine 1.0 ppm, pH 7.40. Task closed.* once it is, and *The test has not
+been saved* if the panel is closed with a reading on it.
+
+*Log* is always there, with the free chlorine and the pH in two fields
+filled with what was read, to correct before they are logged. A photo that
+is not good says what failed and how to fix it (a reflection, little light,
+a shadow on part of the kit, a colour far from every strip, a reagent that
+is not mixed, a tube that was not found), and *Log* then asks once more:
+*The photo is doubtful: log these values all the same?* What is logged that
+way is kept as `doubtful` and counts for less when a probe is judged: the
+doubt of the kit is taken as twice as large, and it never places the curve
+of the ORP.
+
+<img src="docs/images/card-kit-photo-doubtful.png" alt="A doubtful photo: what failed, the values to correct and the extra confirmation" width="320">
 
 | | |
 | --- | --- |
@@ -972,10 +986,12 @@ guess would give a wrong reading without a warning.
    for phenol red, along the yellow (b*) for OTO and the red (a*) for DPD.
    The doubt is never less than 0.1 and grows with the step of the scale and
    with how far the tube is from the line between its two strips;
-4. the photo is judged: too dark or burnt, a reflection on a zone, strips
-   that cannot be told apart (marks out of place), a tube that matches no
-   part of its scale or is past its ends. A photo that does not pass cannot
-   be logged: take another one.
+4. the photo is judged: too dark or burnt, a shadow across the kit (the
+   white around the strips is less than half as bright at one place as at
+   another), a reflection on a zone, strips that cannot be told apart
+   (marks out of place), a tube that matches no part of its scale or is
+   past its ends. A photo that does not pass is doubtful: take another one,
+   or log it as such.
 
 Two warnings: a chlorine reading at the top of its scale (phenol red reads
 false with much chlorine, from about 3 ppm) and a chlorine tube whose colour
@@ -985,9 +1001,9 @@ changes from top to bottom (the reagent is not mixed: shake it).
 images set in the options, the photo is also sent to it with
 `ai_task.generate_data`, asking for `ph`, `free_chlorine`, `confidence` and
 `notes`, and both readings are shown. If they agree within the doubt of the
-kit (0.2 pH and 0.5 ppm by default) the reading by colour can be logged; if
-they do not, it cannot, and another photo is asked for. If the AI task gives
-no answer the reading by colour stands. Without the entity the photo never
+kit (0.2 pH and 0.5 ppm by default) the reading by colour is a good one; if
+they do not, it is doubtful, and another photo is asked for. If the AI task
+gives no answer the reading by colour stands. Without the entity the photo never
 leaves Home Assistant.
 
 **The photo is not kept.** It lives in memory until it is logged or
@@ -1034,10 +1050,14 @@ The list is worked out again at every step: one task per matter, updated
 when its amount changes, and completed by itself when PoolWise sees it done
 (the dose logged, the probe calibrated, the filter cleaned, the new bottle).
 Marking a task as done logs what it can (the suggested amount of a product,
-a clean filter); a check marked as done without a reading comes back 12
-hours later if it is still needed. A new task is notified once, unless its
-matter already has a notice of its own, and reminded every 24 hours while
-open.
+a clean filter). A check or a measure marked as done logs nothing: it comes
+back 12 hours later if it is still needed, and says so at once (*No test
+has been logged: the task will come back in 12 h. Log it with the photo or
+by hand*), on the card, in the to-do list and as a notification. Its task
+has two buttons on the card for that: *Analyse kit photo* and *Log by
+hand*, which takes the free chlorine and the pH you read on the kit. A new
+task is notified once, unless its matter already has a notice of its own,
+and reminded every 24 hours while open.
 
 **pH increaser.** With the pH below its range (from a trusted probe or a
 test of the last 24 hours) the task gives the amount of your pH increaser
@@ -1574,6 +1594,28 @@ with no chlorine pump gets the amount of granules to add instead.
   saturated*) is how many more hours of filtration take the filter to the
   dirty threshold at that pace; unknown while there is no trend or the
   filter is not loading up.
+- **Cleaned without telling.** A filter loads up, it never clears by
+  itself. When the pump starts after a stop and its first stable minutes
+  are more than 4 % over the end of the run before, with the same suction
+  (*Cleaned filter: rise of the power that asks*; 0 to switch it off),
+  PoolWise asks with a notification and the task *Have you cleaned the
+  filter or the basket?*, which has three answers on the card (and
+  `poolwise.answer_filter_question`; in the to-do list, done is the first
+  and removing it the last):
+  - *Filter washed*: `poolwise.filter_cleaned` is called with the time the
+    pump started. The hours of the filter count from then, and the
+    clean-filter power is the first stable minutes of the runs since, not of
+    what comes after the answer.
+  - *Only the basket*: noted apart (`basket_cleaned_at` of the filter
+    sensor). The filter keeps its hours and its clean-filter power, and the
+    trend starts again from there.
+  - *No*: nothing changes.
+
+  With no answer in 24 hours the question closes and nothing changes. It is
+  not asked when the pool cleaner was blocked or taking air as the pump
+  stopped: freeing it brings the power back, and that has its own task.
+
+  <img src="docs/images/card-filter-question.png" alt="The task that asks whether the filter or the basket were cleaned" width="340">
 - **No flow.** With the pump on, a power below 40 % of the baseline, or
   below 50 W, for three readings in a row after the start-up means the pump
   moves no water (closed valve, lost prime). PoolWise stops both peristaltic
@@ -2063,10 +2105,11 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` with its `unit`: `ml`, `l` or `kg`, optional `manufactured` date) |
 | `poolwise.dose` | Safe manual dose (`product`; `volume` in mL or `use_suggested`, optional `half` and `duration_min`): starts a boost if the pump is stopped, waits for flow, respects the limits |
 | `poolwise.log_manual_dose` | Log a dose poured by hand (`product`: `acid` or `chlorine` with `volume`, `tablets`, `granular` or `ph_increaser` with `amount`, which for the pH increaser is grams of a powder or millilitres of the liquid one; optional `time`) |
-| `poolwise.log_water_test` | A test of the water (`ph`, `free_chlorine`, `total_alkalinity`, `calcium_hardness`, `cyanuric_acid`, `tds`; all optional; `source`: `kit`, the default, or `photo`) |
+| `poolwise.log_water_test` | A test of the water (`ph`, `free_chlorine`, `total_alkalinity`, `calcium_hardness`, `cyanuric_acid`, `tds`; all optional; `source`: `kit`, the default, or `photo`; `doubtful`: the photo was not a good one) |
 | `poolwise.analyze_kit_photo` | Read the pH and the free chlorine from a photo of the test kit (`entity_id` of an image or camera, or `media`; optional `positions`); returns the reading |
 | `poolwise.shock` | Plan a shock chlorination (optional `now`, and `confirm` to go over the daily limit) |
-| `poolwise.tablets_removed`, `poolwise.filter_cleaned` | The floater was emptied; the filter was cleaned |
+| `poolwise.tablets_removed`, `poolwise.filter_cleaned` | The floater was emptied; the filter was cleaned (optional `at`: when, if not now) |
+| `poolwise.answer_filter_question` | Answer *Have you cleaned the filter or the basket?* (`answer`: `filter_washed`, `basket_only` or `no`) |
 | `poolwise.adjust_bottle` | Correct what a bottle holds (`product`, `consumed` or `remaining` with its `unit`: `ml`, `l` or `kg`; `unconfirmed`: `refund` or `keep` the doses counted without effect) |
 | `poolwise.reference_reading` | Readings of a test kit or photometer (`ph`, `orp`, `free_chlorine`, `total_alkalinity`, `cyanuric_acid`) |
 | `poolwise.log_calibration` | A probe was calibrated (`probe`, optional `kind`) |

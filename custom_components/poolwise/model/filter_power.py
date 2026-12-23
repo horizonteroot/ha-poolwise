@@ -45,6 +45,7 @@ FILTER_STATES = [
 EVENT_CLOGGED = "clogged"
 EVENT_NO_FLOW = "no_flow"
 EVENT_HIGH_POWER = "high_power"
+EVENT_POWER_UP = "power_up"  # clearly more than the run before: cleaned?
 
 SUCTION_SKIMMERS = "skimmers"
 SUCTION_MAIN_DRAIN = "main_drain"
@@ -91,7 +92,14 @@ class FilterSettings:
     no_flow_share: float = 40.0  # % of the baseline
     no_flow_watts: float = 50.0
     rise: float = 12.0  # % above the baseline
+    # % over the end of the run before, after a stop, that asks whether the
+    # filter or the basket were cleaned (0: never asked)
+    cleaned_rise: float = 4.0
     settle_minutes: float = 5.0
+
+
+def _at(item: dict[str, Any]) -> datetime:
+    return datetime.fromisoformat(item["at"])
 
 
 def normalised(power: float, voltage: float | None) -> float:
@@ -127,6 +135,10 @@ class FilterMonitor:
         # of a position first used with a dirty filter is corrected by it.
         self.carry: float | None = None
         self.segments: list[dict[str, float]] = []  # fresh, for who learns
+        # A run that started clearly higher than the one before ended.
+        self.power_up: dict[str, Any] | None = None
+        self._was_off = False  # the pump was seen stopped before this run
+        self._after_stop = False  # this run started after a stop
         self._notified: set[str] = set()
         self._run_start: datetime | None = None
         self._fed: datetime | None = None
@@ -194,24 +206,73 @@ class FilterMonitor:
         self.sustained_low = bool(data.get("sustained_low", False))
 
     # --- actions -----------------------------------------------------------
-    def cleaned(self) -> None:
+    def cleaned(self, since: datetime | None = None) -> None:
         """The filter was cleaned: every baseline is learned again, the one
         of the position of now first and the others at their next run. What
-        the run under way had measured belongs to the dirty filter."""
+        the run under way had measured belongs to the dirty filter.
+
+        ``since``: it was cleaned then, during a stop, and is only told now.
+        What was measured after it belongs to the clean filter and is kept:
+        the baselines come from the runs since.
+        """
+        runs: list[dict[str, Any]] = []
+        points: list[dict[str, Any]] = []
+        offset = 0.0
+        if since is not None:
+            before = [r for r in self.runs if _at(r) <= since]
+            offset = max((float(r["hours"]) for r in before), default=0.0)
+            offset = min(offset, self.hours)
+            runs = [
+                {**r, "hours": round(max(float(r["hours"]) - offset, 0.0), 3)}
+                for r in self.runs
+                if _at(r) > since
+            ]
+            points = [
+                {**p, "hours": round(max(float(p["hours"]) - offset, 0.0), 3)}
+                for p in self.points
+                if _at(p) > since
+            ]
         self.relearn = {
             key for key, item in self.baselines.items() if item.get("value")
         } | self.relearn
         self.baselines = {}
-        self.runs = []
-        self.points = []
+        self.runs = runs
+        self.points = points
         self.segments = []
-        self.hours = 0.0
+        self.hours = max(self.hours - offset, 0.0) if since is not None else 0.0
         self.carry = None
         self.high_power = False
         self.sustained_low = False
+        self.power_up = None
         self._notified.discard(EVENT_CLOGGED)
         self._notified.discard(EVENT_HIGH_POWER)
-        self._reset_run()
+        under_way = (
+            since is not None
+            and self._run_start is not None
+            and self._run_start >= since
+        )
+        if under_way:
+            # The run under way started with the clean filter: it goes on.
+            self._chunk_hours = max(self._chunk_hours - offset, 0.0)
+            self._under_since = None
+        else:
+            self._reset_run()
+        for run in runs:
+            if run.get("head") is not None:
+                self._learn(float(run["head"]), str(run["position"]))
+        if under_way and self._head is not None:
+            self._learn(self._head)
+
+    def basket_cleaned(self, since: datetime) -> None:
+        """Only the basket was emptied: the filter keeps its hours and its
+        baselines, and the trend starts again from there."""
+        self.points = [p for p in self.points if _at(p) > since]
+        self.segments = []
+        self.sustained_low = False
+        self.power_up = None
+        self._under_since = None
+        if not self._runs_clogged():
+            self._notified.discard(EVENT_CLOGGED)
 
     def acknowledge(self) -> None:
         """The user has seen the no-flow stop."""
@@ -259,10 +320,12 @@ class FilterMonitor:
             self.power = None
             self._fed = None
             self._low = 0
+            self._was_off = True
             return events
         if self._run_start is None:
             self._reset_run()
             self._run_start = now
+            self._after_stop, self._was_off = self._was_off, False
         if self._fed is not None and timedelta(0) < now - self._fed <= MAX_GAP:
             self.hours += (now - self._fed).total_seconds() / 3600.0
         self._fed = now
@@ -298,6 +361,7 @@ class FilterMonitor:
             self._head_count += 1
             if now - self._first >= BASELINE_WINDOW:
                 self._head = self._head_sum / self._head_count
+                self._compare_with_last(self._head, events)
                 self._learn(self._head)
         if self._chunk_start is None:
             self._chunk_start, self._chunk_hours = now, self.hours
@@ -328,14 +392,39 @@ class FilterMonitor:
             self._notified.add(event)
             events.append(event)
 
-    def _learn(self, head: float) -> None:
+    def _compare_with_last(self, head: float, events: list[str]) -> None:
+        """The first stable minutes of a run that follows a stop, against
+        the end of the run before it in the same position: a filter loads
+        up, it never clears by itself."""
+        limit = self.settings.cleaned_rise
+        if limit <= 0 or not self._after_stop or not self.runs:
+            return
+        last = self.runs[-1]
+        tail = float(last.get("tail") or 0.0)
+        if last.get("position") != self.position or tail <= 0:
+            return
+        rise = (head - tail) / tail * 100.0
+        if rise <= limit:
+            return
+        assert self._run_start is not None
+        self.power_up = {
+            "at": self._run_start.isoformat(),
+            "percent": round(rise, 1),
+            "before": round(tail, 1),
+            "after": round(head, 1),
+            "position": self.position,
+        }
+        events.append(EVENT_POWER_UP)
+
+    def _learn(self, head: float, position: str | None = None) -> None:
         """The first stable minutes of a run, while the baseline is learned."""
+        position = position or self.position
         entry = self.baselines.setdefault(
-            self.position, {"value": None, "runs": 0, "heads": []}
+            position, {"value": None, "runs": 0, "heads": []}
         )
         if entry["runs"] >= BASELINE_RUNS:
             return
-        self.relearn.discard(self.position)
+        self.relearn.discard(position)
         if entry["value"] is None:
             if self.carry:
                 # The filter was not clean when this position was first

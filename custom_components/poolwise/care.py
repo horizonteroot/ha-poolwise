@@ -29,6 +29,7 @@ from .const import (
     CONF_BATHERS_ENTITY,
     CONF_BIG_CORRECTION_SHARE,
     CONF_CYA_LIMIT,
+    CONF_FILTER_CLEANED_RISE,
     CONF_FILTER_CLOG_DROP,
     CONF_FILTER_HOURS,
     CONF_FILTER_NO_FLOW_SHARE,
@@ -92,6 +93,7 @@ from .model.filter_power import (
     EVENT_CLOGGED,
     EVENT_HIGH_POWER,
     EVENT_NO_FLOW,
+    EVENT_POWER_UP,
     FILTER_CLOGGED,
     FILTER_LEARNING,
     FILTER_OK,
@@ -210,6 +212,14 @@ SHOCK_ACTIVE = "active"
 SHOCK_STATES = [SHOCK_IDLE, SHOCK_PENDING, SHOCK_DOSING, SHOCK_ACTIVE]
 
 SAFETY_NO_FLOW = "no_flow"
+
+# What made the power of the pump come back up after a stop.
+FILTER_ANSWER_WASHED = "filter_washed"
+FILTER_ANSWER_BASKET = "basket_only"
+FILTER_ANSWER_NO = "no"
+FILTER_ANSWERS = [FILTER_ANSWER_WASHED, FILTER_ANSWER_BASKET, FILTER_ANSWER_NO]
+FILTER_QUESTION_KEPT = timedelta(hours=24)  # unanswered, it closes by itself
+CLEANER_TROUBLE = timedelta(minutes=2)  # before the stop, it counts as at it
 # Stops that are told in their own words (a storm, a cleaning under way).
 OWN_SAFETY_WORDS = ("storm", "cleaning")
 
@@ -257,6 +267,9 @@ class CareManager:
         # Filter.
         self.filter_hours = 0.0  # of pump since the filter was cleaned
         self.filter_cleaned_at: datetime | None = None
+        self.basket_cleaned_at: datetime | None = None
+        # The power came back up after a stop: was something cleaned?
+        self.filter_question: dict[str, Any] | None = None
         default = options.get(CONF_SUCTION_DEFAULT)
         self.monitor = FilterMonitor(
             FilterSettings(
@@ -264,6 +277,7 @@ class CareManager:
                 no_flow_share=float(options[CONF_FILTER_NO_FLOW_SHARE]),
                 no_flow_watts=float(options[CONF_FILTER_NO_FLOW_WATTS]),
                 rise=float(options[CONF_FILTER_RISE]),
+                cleaned_rise=float(options.get(CONF_FILTER_CLEANED_RISE) or 0.0),
             ),
             default if default in SUCTION_POSITIONS else SUCTION_SKIMMERS,
         )
@@ -320,6 +334,8 @@ class CareManager:
             "filter": {
                 "hours": round(self.filter_hours, 3),
                 "cleaned_at": _iso(self.filter_cleaned_at),
+                "basket_cleaned_at": _iso(self.basket_cleaned_at),
+                "question": self.filter_question,
                 "monitor": self.monitor.as_dict(),
             },
             "floater": self.floater.as_dict(),
@@ -351,6 +367,8 @@ class CareManager:
         filt = data.get("filter") or {}
         self.filter_hours = float(filt.get("hours") or 0.0)
         self.filter_cleaned_at = _when(filt.get("cleaned_at"))
+        self.basket_cleaned_at = _when(filt.get("basket_cleaned_at"))
+        self.filter_question = filt.get("question") or None
         self.monitor.load(filt.get("monitor"))
         self.floater.load(data.get("floater"))
         self.cya_added = float(data.get("cya_added") or 0.0)
@@ -713,18 +731,80 @@ class CareManager:
         return float(self._options[CONF_RAIN_EXTRA_HOURS]) if self.rain_heavy else 0.0
 
     # --- filter ------------------------------------------------------------
-    async def async_filter_cleaned(self) -> None:
+    async def async_filter_cleaned(self, at: datetime | None = None) -> None:
         """The filter was cleaned: its hours start again, and so does the
         baseline of every position of the suction (the one of now at once,
-        the others at their next run)."""
-        self.filter_hours = 0.0
-        self.filter_cleaned_at = dt_util.utcnow()
-        self.monitor.cleaned()
+        the others at their next run).
+
+        ``at``: it was cleaned then and is only told now. The hours of pump
+        since count, and what the power read since belongs to the clean
+        filter.
+        """
+        now = dt_util.utcnow()
+        if at is not None:
+            at = min(dt_util.as_utc(at), now)
+        self.monitor.cleaned(at)
+        if at is None:
+            self.filter_hours = 0.0
+        elif self.power_configured:
+            self.filter_hours = min(self.filter_hours, self.monitor.hours)
+        else:
+            self.filter_hours = min(
+                self.filter_hours, (now - at).total_seconds() / 3600.0
+            )
+        self.filter_cleaned_at = at or now
+        self.filter_question = None
         self._coordinator.suction.on_filter_cleaned()
         for key in ("filter_hours", "filter_pressure"):
             self._notified.pop(key, None)
         await self._coordinator.async_save_now()
         self._coordinator.async_evaluate()
+
+    async def async_answer_filter_question(self, answer: str) -> None:
+        """The user says what made the power of the pump come back up.
+
+        The filter was washed: it is logged as cleaned when the pump
+        started. Only the basket: the filter keeps its hours and its
+        baselines, and the trend starts again. Nothing: nothing changes.
+        """
+        question = self.filter_question
+        if question is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_filter_question"
+            )
+        at = datetime.fromisoformat(question["at"])
+        if answer == FILTER_ANSWER_WASHED:
+            await self.async_filter_cleaned(at)
+            return
+        self.filter_question = None
+        if answer == FILTER_ANSWER_BASKET:
+            self.monitor.basket_cleaned(at)
+            self.basket_cleaned_at = at
+        await self._coordinator.async_save_now()
+        self._coordinator.async_evaluate()
+
+    def _ask_whether_cleaned(self, now: datetime) -> None:
+        """The pump draws clearly more than when it last stopped."""
+        up = self.monitor.power_up
+        if up is None:
+            return
+        runs = self.monitor.runs
+        stopped = datetime.fromisoformat(runs[-1]["at"]) if runs else None
+        troubled = self._coordinator.suction.troubled_at
+        if (
+            stopped is not None
+            and troubled is not None
+            and troubled >= stopped - CLEANER_TROUBLE
+        ):
+            # The cleaner was blocked or taking air when the pump stopped:
+            # freeing it brings the power back, and that has its own task.
+            return
+        self.filter_question = {**up, "asked": now.isoformat()}
+        self._notify(
+            "filter_question",
+            "filter_question",
+            percent=number(self._hass, float(up["percent"]), 0),
+        )
 
     @property
     def power_configured(self) -> bool:
@@ -766,6 +846,8 @@ class CareManager:
             "hours_since_cleaning": round(self.filter_hours, 1),
             "hours_limit": float(self._options[CONF_FILTER_HOURS]),
             "cleaned_at": _iso(cleaned),
+            "basket_cleaned_at": _iso(self.basket_cleaned_at),
+            "cleaning_question": self.filter_question is not None,
             "pressure_high": self._pressure_high(),
             "suction": monitor.position,
             "learning": self.power_configured and monitor.learning,
@@ -812,6 +894,12 @@ class CareManager:
                 self._notify("filter", "filter_pressure_high")
         else:
             self._once("filter_pressure", None)
+        question = self.filter_question
+        if question is not None and now - datetime.fromisoformat(
+            question["asked"]
+        ) >= FILTER_QUESTION_KEPT:
+            # Not answered: closed, and nothing changes.
+            self.filter_question = None
         if not self.power_configured:
             return
         monitor = self.monitor
@@ -842,6 +930,8 @@ class CareManager:
                     "filter_clogged",
                     deviation=number(hass, self.monitor.deviation or 0.0, 0),
                 )
+            elif event == EVENT_POWER_UP:
+                self._ask_whether_cleaned(now)
             elif event == EVENT_HIGH_POWER:
                 self._notify(
                     "filter",

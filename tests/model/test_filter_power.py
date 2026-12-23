@@ -8,6 +8,7 @@ import pytest
 
 from custom_components.poolwise.model.filter_power import (
     EVENT_CLOGGED,
+    EVENT_POWER_UP,
     FILTER_CLOGGED,
     FILTER_DIRTY,
     FILTER_LEARNING,
@@ -15,6 +16,7 @@ from custom_components.poolwise.model.filter_power import (
     SUCTION_CLEANER,
     SUCTION_SKIMMERS,
     FilterMonitor,
+    FilterSettings,
 )
 
 START = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
@@ -234,3 +236,135 @@ def test_the_baseline_of_an_older_version_is_learned_again() -> None:
     assert monitor.baseline is None
     assert monitor.runs == []
     assert monitor.state == FILTER_LEARNING
+
+
+# --- cleaned without telling ------------------------------------------------
+def _loaded(monitor: FilterMonitor) -> datetime:
+    """A filter that was cleaned and has loaded up since: 520 W to 498 W."""
+    now, _ = _run(monitor, START, [520.0, 516.0], minutes=120)
+    now, _ = _run(monitor, now + timedelta(hours=20), [514.0, 506.0], minutes=180)
+    now, events = _run(monitor, now + timedelta(hours=20), [505.0, 498.0], minutes=180)
+    assert EVENT_POWER_UP not in events
+    return now
+
+
+def test_a_clear_rise_after_a_stop_asks_whether_it_was_cleaned() -> None:
+    monitor = FilterMonitor(position=SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    start = stopped + timedelta(hours=20)
+    # Someone washed the filter while the pump was stopped: 498 W to 524 W.
+    now, events = _run(monitor, start, [524.0, 522.0], minutes=60, stop=False)
+    assert events == [EVENT_POWER_UP]
+    up = monitor.power_up
+    assert up["at"] == start.isoformat()  # when the pump started
+    assert up["percent"] == pytest.approx(5.2, abs=0.4)
+    assert up["before"] == pytest.approx(498.0, abs=1.5)
+    assert up["after"] == pytest.approx(524.0, abs=1.5)
+    assert up["position"] == SUCTION_CLEANER
+    # Once for that run.
+    _, events = _run(monitor, now + timedelta(minutes=1), 522.0, minutes=30)
+    assert EVENT_POWER_UP not in events
+
+
+def test_a_small_rise_or_another_position_does_not_ask() -> None:
+    # 2 % over the run before: the noise of two days.
+    monitor = FilterMonitor(position=SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    _, events = _run(monitor, stopped + timedelta(hours=20), 508.0, minutes=60)
+    assert EVENT_POWER_UP not in events
+    assert monitor.power_up is None
+
+    # The valves were moved during the stop: another flow, nothing to compare.
+    monitor = FilterMonitor(position=SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    monitor.set_position(stopped + timedelta(hours=1), SUCTION_SKIMMERS)
+    _, events = _run(monitor, stopped + timedelta(hours=20), 560.0, minutes=60)
+    assert EVENT_POWER_UP not in events
+
+    # Moved while the pump runs: the same.
+    monitor = FilterMonitor(position=SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    start = stopped + timedelta(hours=20)
+    now, _ = _run(monitor, start, 499.0, minutes=30, stop=False)
+    monitor.set_position(now, SUCTION_SKIMMERS)
+    _, events = _run(monitor, now + timedelta(minutes=1), 560.0, minutes=60)
+    assert EVENT_POWER_UP not in events
+
+    # And with the option at zero nobody is asked.
+    monitor = FilterMonitor(FilterSettings(cleaned_rise=0.0), SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    _, events = _run(monitor, stopped + timedelta(hours=20), 530.0, minutes=60)
+    assert EVENT_POWER_UP not in events
+
+
+def test_a_pause_is_not_a_stop() -> None:
+    """The cleaning mode ends a run with the pump on: what comes next did
+    not start after a stop."""
+    monitor = FilterMonitor(position=SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    start = stopped + timedelta(hours=20)
+    now, _ = _run(monitor, start, 499.0, minutes=30, stop=False)
+    monitor.pause(now + timedelta(minutes=1))
+    _, events = _run(monitor, now + timedelta(minutes=10), 530.0, minutes=60)
+    assert EVENT_POWER_UP not in events
+
+
+def test_cleaned_then_keeps_what_was_measured_since() -> None:
+    """Told a day late that the filter was washed during that stop: the
+    baseline is the first stable minutes of the runs since, not what comes
+    after the answer."""
+    monitor = FilterMonitor(position=SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    start = stopped + timedelta(hours=20)
+    now, _ = _run(monitor, start, [524.0, 521.0], minutes=120)
+    hours_before = monitor.hours
+    assert hours_before == pytest.approx(10.0, abs=0.3)
+    now, _ = _run(monitor, now + timedelta(hours=20), [520.0, 517.0], minutes=120)
+
+    monitor.cleaned(datetime.fromisoformat(monitor.power_up["at"]))
+    assert monitor.power_up is None
+    assert monitor.hours == pytest.approx(4.0, abs=0.2)  # the two runs since
+    assert len(monitor.runs) == 2
+    assert monitor.baseline == pytest.approx(522.0, abs=1.5)  # 524 and 520
+    assert monitor.baseline_runs == 2
+    assert monitor.state == FILTER_OK
+    assert monitor.deviation == pytest.approx(-1.0, abs=0.6)
+    # Its points start again at the cleaning.
+    assert monitor.points[0]["hours"] < 1.0
+    assert all(point["hours"] <= 4.1 for point in monitor.points)
+
+
+def test_cleaned_then_with_the_run_under_way() -> None:
+    monitor = FilterMonitor(position=SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    start = stopped + timedelta(hours=20)
+    _, events = _run(monitor, start, [524.0, 522.0], minutes=40, stop=False)
+    assert events == [EVENT_POWER_UP]
+    monitor.cleaned(datetime.fromisoformat(monitor.power_up["at"]))
+    # The run goes on, and its first stable minutes are the baseline.
+    assert monitor.baseline == pytest.approx(524.0, abs=1.0)
+    assert monitor.runs == []
+    assert monitor.hours == pytest.approx(40 / 60, abs=0.05)
+    assert monitor.deviation == pytest.approx(-0.3, abs=0.4)
+    # Cleaned now, with no time: what the run measured is thrown away.
+    monitor.cleaned()
+    assert monitor.baseline is None
+    assert monitor.hours == 0.0
+    assert monitor.state == FILTER_LEARNING
+
+
+def test_only_the_basket_keeps_the_baseline_and_restarts_the_trend() -> None:
+    monitor = FilterMonitor(position=SUCTION_CLEANER)
+    stopped = _loaded(monitor)
+    baseline, hours = monitor.baseline, monitor.hours
+    assert monitor.trend_per_hour() < -0.3
+    start = stopped + timedelta(hours=20)
+    _run(monitor, start, [520.0, 519.0], minutes=60, stop=False)
+    monitor.basket_cleaned(datetime.fromisoformat(monitor.power_up["at"]))
+    assert monitor.power_up is None
+    assert monitor.baseline == baseline  # the filter is the same
+    assert monitor.hours == pytest.approx(hours + 1.0, abs=0.1)  # and its hours
+    assert len(monitor.runs) == 3
+    # The trend no longer draws a line through the fall of before.
+    assert all(datetime.fromisoformat(p["at"]) > start for p in monitor.points)
+    assert monitor.trend_per_hour() is None

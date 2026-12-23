@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 from datetime import UTC, datetime, timedelta
+import math
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -243,7 +244,7 @@ async def test_poor_photo_asks_for_another(
     freezer: FrozenDateTimeFactory,
     connect: Any,
 ) -> None:
-    """A reflection: take it again, and the AI task is not even asked."""
+    """A reflection: it says what failed, and the AI task is not even asked."""
     await _start(hass, mock_entry, freezer)
     client = await connect()
     ai = FakeAI(hass, {"ph": 7.4, "free_chlorine": 1.0})
@@ -253,9 +254,61 @@ async def test_poor_photo_asks_for_another(
     ]
     assert result["verdict"] == "retake"
     assert result["can_log"] is False
-    assert result["values"] is None
     assert "glare_ph" in result["local"]["issues"]
     assert ai.calls == []
+    # What could be read is still offered, to correct and log as doubtful.
+    assert result["doubtful"] is True
+    assert set(result["values"]) == {"free_chlorine", "ph"}
+    assert result["values"]["free_chlorine"] == pytest.approx(1.0, abs=0.1)
+
+
+async def test_a_doubtful_photo_is_logged_with_its_mark_and_counts_for_less(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+) -> None:
+    """Log is there for a poor photo too: the values are the user's, the
+    reading is kept as doubtful and a probe is judged with twice the doubt."""
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    manager = mock_entry.runtime_data.kit_photo
+    photo = (await _upload(client, REFLECTION))["result"]
+    result = (await _analyze(client, photo["photo_id"], positions=positions()))[
+        "result"
+    ]
+    assert (result["can_log"], result["doubtful"]) == (False, True)
+    probes = mock_entry.runtime_data.probes
+    assert "ph" not in probes.references  # nothing is logged by itself
+    assert manager.pending() == 1
+
+    # A pH between what a good reading and a doubtful one still agree with.
+    probe = probes.health["ph"].settings.reference_tolerance
+    usual, wider = math.hypot(probe, 0.2), math.hypot(probe, 0.4)
+    ph = round(7.4 + (usual + wider) / 2, 2)
+    values = {"ph": ph, "free_chlorine": 1.0, "source": "photo"}
+    await hass.services.async_call(
+        DOMAIN, "log_water_test", {**values, "doubtful": True}, blocking=True
+    )
+    await run(hass, freezer, 2, ph=7.4, orp=700)
+    assert probes.references["ph"]["value"] == ph
+    assert probes.references["ph"]["doubtful"] is True
+    assert probes.references["free_chlorine"]["doubtful"] is True
+    check = probes.lifecycle["ph"].checks[-1]
+    assert (check["source"], check["agreed"]) == ("photo", True)
+    assert manager.pending() == 0  # the photo is done with
+
+    # The same values from a good photo: the probe would be off.
+    await hass.services.async_call(DOMAIN, "log_water_test", values, blocking=True)
+    await run(hass, freezer, 2, ph=7.4, orp=700)
+    assert "doubtful" not in probes.references["ph"]
+    assert probes.lifecycle["ph"].checks[-1]["agreed"] is False
+
+    # Read by eye there is no photo to doubt.
+    await hass.services.async_call(
+        DOMAIN, "log_water_test", {"ph": 7.4, "doubtful": True}, blocking=True
+    )
+    assert "doubtful" not in probes.references["ph"]
 
 
 async def test_ai_agrees(
@@ -310,7 +363,7 @@ async def test_ai_disagrees(
     freezer: FrozenDateTimeFactory,
     connect: Any,
 ) -> None:
-    """The two readings apart: nothing to log, another photo."""
+    """The two readings apart: another photo, or a doubtful reading."""
     await _start(hass, mock_entry, freezer)
     client = await connect()
     FakeAI(hass, {"ph": 7.8, "free_chlorine": 1.0})
@@ -320,7 +373,9 @@ async def test_ai_disagrees(
     ]
     assert result["verdict"] == "disagree"
     assert result["can_log"] is False
-    assert result["values"] is None
+    # Not a reading to trust: logged only as doubtful, from what the colour says.
+    assert result["doubtful"] is True
+    assert result["values"]["ph"] == pytest.approx(7.4, abs=0.07)
     assert result["ai"]["ph"] == 7.8
     assert result["local"]["quality"] == "good"
 

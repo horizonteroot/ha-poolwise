@@ -6,11 +6,14 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { sleep, start } from "./cdp.mjs";
+import { kitProbe } from "./kit.mjs";
 
 const PORT = Number(process.env.PORT || 8141);
 const OUT = fileURLToPath(new URL("../../docs/images/", import.meta.url));
 
-// clip: "card" (the whole card), "top" (header and pool) or "both" (the stage).
+// clip: "card" (the whole card), "top" (header and pool), "both" (the stage)
+// or a selector inside the card (that part alone).
+// run: something to do on the page first, such as reading a photo of the kit.
 // tap: a pill to tap first, to show the detail of its dose or the dialog of
 // the pump. The background effects are full unless the shot says otherwise:
 // what the card would pick by itself depends on the machine taking the shot.
@@ -41,6 +44,9 @@ const SHOTS = [
   { name: "card-pump-button", query: "view=status&flow=off&dose=none", clip: "top", tap: ".pump-chip" },
   { name: "card-suction", query: "view=status&dose=none&suction=cleaner", clip: "top" },
   { name: "card-suction-menu", query: "view=status&dose=none&suction=cleaner", clip: "top", tap: ".suction-chip" },
+  { name: "card-kit-photo", query: "view=status&kit=ai&width=420", clip: "poolwise-kit-photo", run: kitProbe(false) },
+  { name: "card-kit-photo-doubtful", query: "view=status&kit=retake&width=420", clip: "poolwise-kit-photo", run: kitProbe("ask") },
+  { name: "card-filter-question", query: "view=status&kit=none&filter=question&width=420", clip: ".tasks" },
   {
     name: "card-css-variables",
     query: "view=status&dose=both&ph_color=%23fb923c&chlorine_color=%2384cc16",
@@ -52,6 +58,10 @@ const RECT = (tag, part) => `(function () {
   var root = card.shadowRoot;
   var box = card.getBoundingClientRect();
   var top = box.top, bottom = box.bottom;
+  if (!/^(card|top|both)$/.test("${part}")) {
+    var inner = root.querySelector("${part}").getBoundingClientRect();
+    return { x: inner.left - 12, y: inner.top - 12, width: inner.width + 24, height: inner.height + 24 };
+  }
   if ("${part}" === "top") bottom = root.querySelector(".pool").getBoundingClientRect().bottom + 16;
   return { x: box.left - 24, y: top - 24, width: box.width + 48, height: bottom - top + (("${part}" === "top") ? 24 : 48) };
 })()`;
@@ -65,6 +75,7 @@ async function shoot(tab, shot) {
     mobile: false,
   });
   await tab.open(/(^|&)effects=/.test(shot.query) ? shot.query : `${shot.query}&effects=full`);
+  if (shot.run) await tab.evaluate(shot.run);
   if (shot.tap) {
     await tab.evaluate(
       `document.querySelector("${tag}").shadowRoot.querySelector("${shot.tap}").click()`,

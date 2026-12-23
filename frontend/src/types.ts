@@ -97,9 +97,13 @@ export interface KitTubeReading {
 export interface KitResult {
   photo_id: string;
   verdict: "local" | "agree" | "disagree" | "ai_failed" | "retake";
+  /** A good reading: logged without asking twice. */
   can_log: boolean;
+  /** Not a good one: it can still be logged, and is kept as doubtful. */
+  doubtful?: boolean;
   logged: boolean;
-  values: Record<string, number> | null;
+  /** What was read, to correct and log; null where nothing was read. */
+  values: Record<string, number | null> | null;
   local: {
     quality: "good" | "poor";
     issues: string[];

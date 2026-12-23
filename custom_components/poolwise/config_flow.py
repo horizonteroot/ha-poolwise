@@ -135,6 +135,7 @@ from .const import (
     CONF_DOSE_VOLUME_FIELD,
     CONF_ENVIRONMENT_MAX_AGE,
     CONF_FALLBACK_HOURS,
+    CONF_FILTER_CLEANED_RISE,
     CONF_FILTER_CLOG_DROP,
     CONF_FILTER_HOURS,
     CONF_FILTER_NO_FLOW_SHARE,
@@ -592,6 +593,7 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_FILTER_NO_FLOW_SHARE: lambda: _number(5, 90, 5, "%"),
     CONF_FILTER_NO_FLOW_WATTS: lambda: _number(0, 2000, 5, "W"),
     CONF_FILTER_RISE: lambda: _number(2, 100, 1, "%"),
+    CONF_FILTER_CLEANED_RISE: lambda: _number(0, 30, 0.5, "%"),
     CONF_SUCTION_DEFAULT: lambda: _select(SUCTION_POSITIONS, "suction"),
     CONF_CLEANER_STEP_DROP: lambda: _number(2, 30, 0.5, "%"),
     CONF_CLEANER_STEP_MINUTES: lambda: _number(2, 60, 1, MINUTES),
@@ -1013,6 +1015,7 @@ STEP_FILTER = (
     CONF_FILTER_NO_FLOW_SHARE,
     CONF_FILTER_NO_FLOW_WATTS,
     CONF_FILTER_RISE,
+    CONF_FILTER_CLEANED_RISE,
 )
 STEP_CLEANER = (
     CONF_SUCTION_DEFAULT,

@@ -813,7 +813,8 @@
           "filter_clog_drop": "Clogged: power drop",
           "filter_no_flow_share": "No flow: share of the usual power",
           "filter_no_flow_watts": "No flow: power below",
-          "filter_rise": "Mechanical problem: power rise"
+          "filter_rise": "Mechanical problem: power rise",
+          "filter_cleaned_rise": "Cleaned filter: rise of the power that asks"
         },
         "data_description": {
           "filter_hours": "Hours of pump after which PoolWise reminds you to clean the filter. 0: never. Default 40.",
@@ -824,7 +825,8 @@
           "filter_clog_drop": "Sustained drop below the clean-filter power, over several runs, that means a clogged filter. Default 8 %.",
           "filter_no_flow_share": "With the pump on, a power below this share of the clean-filter power means it moves no water. Default 40 %.",
           "filter_no_flow_watts": "With the pump on, a power below this also means no flow, even before a baseline is learned. Default 50 W.",
-          "filter_rise": "Sustained rise over the clean-filter power that suggests a mechanical problem. Default 12 %."
+          "filter_rise": "Sustained rise over the clean-filter power that suggests a mechanical problem. Default 12 %.",
+          "filter_cleaned_rise": "A filter loads up, it never clears by itself. When the pump starts after a stop and draws this much more than when it stopped, with the same suction, PoolWise asks whether you washed the filter or emptied the basket, with a notification and a task. With no answer in 24 hours the question closes and nothing changes. 0: never asked. Default: 4 %."
         }
       },
       "cleaner": {
@@ -3001,6 +3003,12 @@
           },
           "watched_closely": {
             "name": "Watched closely after wind"
+          },
+          "basket_cleaned_at": {
+            "name": "Basket emptied at"
+          },
+          "cleaning_question": {
+            "name": "Asking whether it was cleaned"
           }
         }
       },
@@ -4589,6 +4597,13 @@
         "cleaner": "Pool cleaner",
         "mixed": "Mixed"
       }
+    },
+    "filter_answer": {
+      "options": {
+        "filter_washed": "The filter was washed",
+        "basket_only": "Only the basket",
+        "no": "No, nothing was cleaned"
+      }
     }
   },
   "services": {
@@ -4873,6 +4888,10 @@
         "source": {
           "name": "Source",
           "description": "Where the values come from: the kit read by eye (default) or a photo of the kit. It is kept with the check in the history of the probe."
+        },
+        "doubtful": {
+          "name": "Doubtful photo",
+          "description": "Only with the photo as the source: the photo was not a good one and its values are logged all the same. The reading is kept with that mark and counts for less when a probe is judged: the doubt of the kit is taken as twice as large."
         }
       }
     },
@@ -4906,11 +4925,15 @@
     },
     "filter_cleaned": {
       "name": "Filter cleaned",
-      "description": "The filter was cleaned: its hours start again and the clean-filter power is learned again.",
+      "description": "The filter was cleaned: its hours start again and the clean-filter power is learned again. With a time, it was cleaned then and is only told now: the hours of pump since count, and what the power read since is taken as the clean filter.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
           "description": "Only needed when there is more than one pool."
+        },
+        "at": {
+          "name": "Cleaned at",
+          "description": "Optional. When it was cleaned, if not now. A time in the future counts as now."
         }
       }
     },
@@ -5073,6 +5096,20 @@
         "position": {
           "name": "Position",
           "description": "Where the valves are now."
+        }
+      }
+    },
+    "answer_filter_question": {
+      "name": "Answer: was the filter cleaned?",
+      "description": "Answers the question PoolWise asks when the pump draws clearly more power after a stop. Filter washed: it is logged as cleaned at the time the pump started. Only the basket: it is noted apart; the filter keeps its hours and its clean-filter power, and the trend starts again. No: nothing changes.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "answer": {
+          "name": "Answer",
+          "description": "What was cleaned during the stop."
         }
       }
     }
@@ -5239,6 +5276,12 @@
     },
     "task_dose_changed": {
       "message": "The amount has changed and nothing was logged. The task now says: {task}. Mark it as done again if that is what you added, or log what you added with poolwise.log_manual_dose."
+    },
+    "task_measure_not_logged": {
+      "message": "No test has been logged: the task will come back in {hours} h. Log it with the photo or by hand."
+    },
+    "no_filter_question": {
+      "message": "PoolWise is not asking whether the filter was cleaned."
     }
   },
   "issues": {

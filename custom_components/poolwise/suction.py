@@ -189,6 +189,9 @@ class SuctionManager:
         self.wind_peak: float | None = None
         self.wind_last: datetime | None = None  # last gust over the threshold
         self.wind_task: dict[str, Any] | None = None
+        # When the power last said the cleaner was blocked or taking air:
+        # a power that comes back after that is the cleaner, not the filter.
+        self.troubled_at: datetime | None = None
         self.wind_task_day: str | None = None
 
     # --- persistence -------------------------------------------------------
@@ -353,6 +356,8 @@ class SuctionManager:
         power = coordinator.care.monitor.power
         if watching and power is not None and self._sampled != now:
             self._sample(now, power)
+        if self.step.stuck or self.air.air:
+            self.troubled_at = now
         self._update_wind(now)
         self._learn(now)
         self._update_camera(now, elapsed)
