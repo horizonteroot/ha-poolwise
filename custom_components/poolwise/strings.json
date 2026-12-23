@@ -188,7 +188,8 @@
       "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
       "kit_scale": "Write two or more values that go up, separated by spaces.",
       "aemet_zone": "The warning zone is six digits, for example 722802.",
-      "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
+      "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
+      "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
     }
   },
   "options": {
@@ -214,6 +215,7 @@
           "care": "Good practice",
           "weather": "Weather episodes",
           "filter": "Filter and pump power",
+          "cleaner": "Suction and pool cleaner",
           "cleaning": "Cleaning mode",
           "manual_products": "Chlorine added by hand",
           "verify_probe": "Check a probe in a standard solution",
@@ -769,6 +771,8 @@
           "weather_dust_threshold": "Mud rain: dust",
           "weather_mud_hours": "Mud rain: hours between dust and rain",
           "weather_gust": "Strong wind: gusts",
+          "gust_sensor": "Measured gusts sensor",
+          "leaf_wind_gust": "Wind with leaves: gusts",
           "weather_heat": "Heat: temperature",
           "weather_uv": "Heat: UV index",
           "weather_extra_hours": "Extra hours for an episode",
@@ -788,6 +792,8 @@
           "weather_dust_threshold": "Dust in the air from which rain counts as mud rain. Default: 100 µg/m³.",
           "weather_mud_hours": "Rain this close to the dust still brings it down as mud. Dust with no rain near it is not mud rain. Default: 6 h.",
           "weather_gust": "Forecast gusts from which it counts as strong wind. Default: 60 km/h.",
+          "gust_sensor": "Optional. A sensor of a weather station with the wind gusts (km/h, or another unit of speed it states). When they go over the threshold below you get the task of checking the baskets and the pool cleaner once the wind is over, once a day at most, and with the suction on the cleaner the filter is watched closer for some hours. Empty: off.",
+          "leaf_wind_gust": "Gusts from which leaves are expected in the pool, for example with a tree next to it. It is apart from the strong wind threshold of the episodes: wind well under an episode is enough to fill the baskets. It is used with the measured gusts and with the forecast, which adds a line to the weather of the card. 0: off. Default: 35 km/h.",
           "weather_heat": "Forecast air temperature from which it counts as a heat episode. Default: 35 °C.",
           "weather_uv": "Forecast UV index from which it counts as a heat episode too. Default: 11.",
           "weather_extra_hours": "Filtration hours added for a medium episode: half for a low one, one and a half times for a high one, and corrected with what earlier episodes of the same kind needed. They are added to the hours of the day, so they follow your energy policy. Default: 1 h.",
@@ -819,6 +825,34 @@
           "filter_no_flow_share": "With the pump on, a power below this share of the clean-filter power means it moves no water. Default 40 %.",
           "filter_no_flow_watts": "With the pump on, a power below this also means no flow, even before a baseline is learned. Default 50 W.",
           "filter_rise": "Sustained rise over the clean-filter power that suggests a mechanical problem. Default 12 %."
+        }
+      },
+      "cleaner": {
+        "title": "Suction and pool cleaner",
+        "description": "Where the pump takes its water from changes the flow, and with it the power the pump draws: PoolWise keeps one clean-filter power for each position of the suction, so tell it where the valves are with the Suction select, the chip on the card or the poolwise.set_suction action. With the suction on a pool cleaner that is always connected, the power of the pump also tells when the cleaner gets blocked or takes air, and a camera can tell when it stands still. None of these notices stops the pump or the dosing. They need the power sensor of the pump (set it under Filter).",
+        "data": {
+          "suction_default": "Usual suction",
+          "cleaner_step_drop": "Blocked cleaner: fall of the power",
+          "cleaner_step_minutes": "Blocked cleaner: how long it has to last",
+          "cleaner_air_swing": "Air in the line: swing of the power",
+          "cleaner_air_minutes": "Air in the line: window",
+          "cleaner_camera_check": "Check with a camera that the cleaner moves",
+          "pool_camera": "Pool camera",
+          "cleaner_ai_task": "AI task that compares the images",
+          "cleaner_camera_gap": "Minutes between the two images",
+          "cleaner_camera_every": "Look at the cleaner every"
+        },
+        "data_description": {
+          "suction_default": "Where the pump takes its water from until you say otherwise with the Suction select. Default: skimmers.",
+          "cleaner_step_drop": "With the suction on the pool cleaner (or mixed), a fall of the pump power larger than this within a few minutes, and that stays, counts as a blocked cleaner. The slow fall of a filter that loads up does not count. Default: 5 %.",
+          "cleaner_step_minutes": "Minutes the power has to stay down before you are told. Default: 5.",
+          "cleaner_air_swing": "The pump power going up and down by this much, from the lowest to the highest, means the pump is swallowing air: the hose of the cleaner is out of the water or loose. Default: 10 %.",
+          "cleaner_air_minutes": "Minutes in which the swings are looked for. Default: 5.",
+          "cleaner_camera_check": "A cleaner that stands still without changing the flow cannot be seen in the power. With this on, the suction on the pool cleaner and the pump running, PoolWise takes two images of the camera a few minutes apart and asks the AI task whether the cleaner has changed its place; two answers of no in a row raise the task of checking the cleaner. The images are deleted as soon as the answer comes. It needs the camera and the AI task below: without them it stays off. Default: off.",
+          "pool_camera": "Optional. A camera that sees the floor of the pool. Empty: the cleaner is not looked at.",
+          "cleaner_ai_task": "Optional. An AI task entity that accepts images. Empty: the cleaner is not looked at.",
+          "cleaner_camera_gap": "Default: 10.",
+          "cleaner_camera_every": "Hours of pump, with the suction on the cleaner, between two checks. After an answer of no the next check comes at once. Default: 2 h."
         }
       },
       "cleaning": {
@@ -936,7 +970,8 @@
       "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
       "kit_scale": "Write two or more values that go up, separated by spaces.",
       "aemet_zone": "The warning zone is six digits, for example 722802.",
-      "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
+      "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
+      "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
     },
     "progress": {
       "verify_wait": "Waiting for a stable reading in the {standard} solution…"
@@ -2937,8 +2972,35 @@
           "high_power": {
             "name": "Power higher than usual"
           },
-          "trend_percent_per_day": {
-            "name": "Trend per day"
+          "suction": {
+            "name": "Suction",
+            "state": {
+              "skimmers": "Skimmers",
+              "main_drain": "Main drain",
+              "cleaner": "Pool cleaner",
+              "mixed": "Mixed"
+            }
+          },
+          "learning": {
+            "name": "Learning this position"
+          },
+          "baseline_runs": {
+            "name": "Runs of the baseline"
+          },
+          "baselines": {
+            "name": "Clean-filter power by position"
+          },
+          "relearn": {
+            "name": "Positions to learn again"
+          },
+          "trend_percent_per_hour": {
+            "name": "Trend per hour of filtration"
+          },
+          "hours_to_saturation": {
+            "name": "Hours until saturated"
+          },
+          "watched_closely": {
+            "name": "Watched closely after wind"
           }
         }
       },
@@ -3355,6 +3417,9 @@
           },
           "aemet_key_notice": {
             "name": "AEMET key needs renewing"
+          },
+          "leaf_wind": {
+            "name": "Wind with leaves forecast"
           }
         }
       },
@@ -3648,6 +3713,94 @@
           },
           "choice": {
             "name": "Choice of today"
+          }
+        }
+      },
+      "filter_saturation_hours": {
+        "name": "Filter: hours until saturated",
+        "state_attributes": {
+          "suction": {
+            "name": "Suction",
+            "state": {
+              "skimmers": "Skimmers",
+              "main_drain": "Main drain",
+              "cleaner": "Pool cleaner",
+              "mixed": "Mixed"
+            }
+          },
+          "trend_percent_per_hour": {
+            "name": "Trend per hour of filtration"
+          },
+          "threshold_percent": {
+            "name": "Dirty filter threshold"
+          },
+          "wind_factor": {
+            "name": "Faster because of the wind"
+          },
+          "learned_wind_ratio": {
+            "name": "Learned pace after wind"
+          },
+          "leaf_wind_expected": {
+            "name": "Wind with leaves expected"
+          }
+        }
+      },
+      "pool_cleaner": {
+        "name": "Pool cleaner",
+        "state": {
+          "ok": "Fine",
+          "stuck": "Stuck or blocked",
+          "air": "Taking air",
+          "not_watched": "Not watched"
+        },
+        "state_attributes": {
+          "suction": {
+            "name": "Suction",
+            "state": {
+              "skimmers": "Skimmers",
+              "main_drain": "Main drain",
+              "cleaner": "Pool cleaner",
+              "mixed": "Mixed"
+            }
+          },
+          "power_watched": {
+            "name": "Watched by the power"
+          },
+          "usual_power": {
+            "name": "Usual power"
+          },
+          "blocked_since": {
+            "name": "Blocked since"
+          },
+          "power_drop": {
+            "name": "Fall of the power"
+          },
+          "taking_air_since": {
+            "name": "Taking air since"
+          },
+          "power_swing": {
+            "name": "Swing of the power"
+          },
+          "camera_check": {
+            "name": "Checked with the camera"
+          },
+          "camera_not_moved": {
+            "name": "Checks without moving"
+          },
+          "camera_last_check": {
+            "name": "Last camera check"
+          },
+          "leaf_wind": {
+            "name": "Wind with leaves now"
+          },
+          "leaf_wind_gust": {
+            "name": "Highest gust"
+          },
+          "leaf_wind_last": {
+            "name": "Last gust over the threshold"
+          },
+          "filter_watched_closely": {
+            "name": "Filter watched closely"
           }
         }
       }
@@ -4230,6 +4383,15 @@
           "today": "Today only",
           "days": "For a number of days"
         }
+      },
+      "suction": {
+        "name": "Suction",
+        "state": {
+          "skimmers": "Skimmers",
+          "main_drain": "Main drain",
+          "cleaner": "Pool cleaner",
+          "mixed": "Mixed"
+        }
       }
     },
     "switch": {
@@ -4418,6 +4580,14 @@
         "vacuum": "Vacuum through the filter",
         "vacuum_to_waste": "Vacuum to waste",
         "backwash": "Backwash and rinse the filter"
+      }
+    },
+    "suction": {
+      "options": {
+        "skimmers": "Skimmers",
+        "main_drain": "Main drain",
+        "cleaner": "Pool cleaner",
+        "mixed": "Mixed"
       }
     }
   },
@@ -4891,6 +5061,20 @@
           "description": "Whether it rained mud. Default: yes."
         }
       }
+    },
+    "set_suction": {
+      "name": "Set the suction",
+      "description": "Says where the pump takes its water from after you move the valves: the skimmers, the main drain, the pool cleaner or a mix. Each position has its own clean-filter power, so a change of position is never taken for a dirty filter.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "position": {
+          "name": "Position",
+          "description": "Where the valves are now."
+        }
+      }
     }
   },
   "exceptions": {
@@ -5115,7 +5299,8 @@
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
           "kit_scale": "Write two or more values that go up, separated by spaces.",
           "aemet_zone": "The warning zone is six digits, for example 722802.",
-          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
+          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
+          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5149,7 +5334,8 @@
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
           "kit_scale": "Write two or more values that go up, separated by spaces.",
           "aemet_zone": "The warning zone is six digits, for example 722802.",
-          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
+          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
+          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5183,7 +5369,8 @@
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
           "kit_scale": "Write two or more values that go up, separated by spaces.",
           "aemet_zone": "The warning zone is six digits, for example 722802.",
-          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
+          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
+          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5217,7 +5404,8 @@
           "product_defaults_loaded": "The typical values of the product chosen have been loaded. Check them against the label or the data sheet and submit again to save.",
           "kit_scale": "Write two or more values that go up, separated by spaces.",
           "aemet_zone": "The warning zone is six digits, for example 722802.",
-          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again."
+          "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
+          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."

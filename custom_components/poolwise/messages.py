@@ -2214,6 +2214,113 @@ _TEXTS_0_8_11: tuple[tuple[str, str, str], ...] = (
         "Esta tarea se cierra sola con la clave nueva.",
     ),
 )
+_TEXTS_0_8_12: tuple[tuple[str, str, str], ...] = (
+    (
+        "cleaner_stuck_title",
+        "PoolWise: check the pool cleaner",
+        "PoolWise: revisa el limpiafondos",
+    ),
+    (
+        "cleaner_stuck",
+        "The pump power fell {percent} % within a few minutes and has stayed there: the pool cleaner looks stuck, or its mouth or hose are blocked. Nothing has been stopped.",
+        "La potencia de la bomba ha caído un {percent} % en pocos minutos y se mantiene: el limpiafondos parece atascado, o tiene la boca o la manguera tapadas. No se ha parado nada.",
+    ),
+    (
+        "cleaner_not_moving_title",
+        "PoolWise: check the pool cleaner",
+        "PoolWise: revisa el limpiafondos",
+    ),
+    (
+        "cleaner_not_moving",
+        "The camera shows the pool cleaner in the same place twice in a row: it looks stuck. Nothing has been stopped.",
+        "La cámara muestra el limpiafondos en el mismo sitio dos veces seguidas: parece atascado. No se ha parado nada.",
+    ),
+    (
+        "cleaner_air_title",
+        "PoolWise: the pool cleaner is taking air",
+        "PoolWise: el limpiafondos está tomando aire",
+    ),
+    (
+        "cleaner_air",
+        "The pump power is swinging by {percent} %: there is air in the line. The hose of the pool cleaner may be out of the water or loose. Nothing has been stopped.",
+        "La potencia de la bomba oscila un {percent} %: hay aire en la línea. La manguera del limpiafondos puede estar fuera del agua o desconectada. No se ha parado nada.",
+    ),
+    (
+        "task_check_cleaner",
+        "Check the pool cleaner: it looks stuck or its mouth is blocked",
+        "Revisa el limpiafondos: parece atascado o con la entrada tapada",
+    ),
+    (
+        "task_check_cleaner_why_power",
+        "The pump power fell {percent} % within a few minutes and has not come back.",
+        "La potencia de la bomba ha caído un {percent} % en pocos minutos y no ha vuelto.",
+    ),
+    (
+        "task_check_cleaner_why_camera",
+        "The camera shows it in the same place twice in a row.",
+        "La cámara lo muestra en el mismo sitio dos veces seguidas.",
+    ),
+    (
+        "task_check_cleaner_how",
+        "1. Take the cleaner out of the water.\n2. Remove the leaves from its blades and its mouth.\n3. Empty the pump basket if it is full.\n4. Put it back. This closes by itself when the power is back to its level.",
+        "1. Saca el limpiafondos del agua.\n2. Quita las hojas de las aspas y de la boca.\n3. Vacía el cestillo de la bomba si hace falta.\n4. Vuelve a ponerlo. Se cierra sola cuando la potencia vuelve a su nivel.",
+    ),
+    (
+        "task_cleaner_air",
+        "The pool cleaner is taking air",
+        "El limpiafondos está tomando aire",
+    ),
+    (
+        "task_cleaner_air_how",
+        "The pump power is swinging, as with air in the line. Check that the hose of the cleaner is under water all along and well connected at both ends, and that the water reaches the skimmers. This closes by itself when the power is steady again.",
+        "La potencia de la bomba oscila, como con aire en la línea. Comprueba que la manguera del limpiafondos está bajo el agua en todo su recorrido y bien conectada en los dos extremos, y que el agua llega a los skimmers. Se cierra sola cuando la potencia vuelve a ser estable.",
+    ),
+    (
+        "task_leaf_wind",
+        "Check the baskets and the pool cleaner",
+        "Revisa los cestos y el limpiafondos",
+    ),
+    (
+        "task_leaf_wind_how",
+        "The wind has gusted up to {gust} km/h: enough to fill the pool with leaves. Empty the skimmer baskets and the pump basket and see that the pool cleaner moves freely, then mark this as done.",
+        "Ha habido rachas de hasta {gust} km/h: bastan para llenar la piscina de hojas. Vacía los cestos de los skimmers y el cestillo de la bomba y comprueba que el limpiafondos se mueve libremente, y márcalo como hecho.",
+    ),
+    (
+        "task_vacuum_cleaner",
+        "Check that the pool cleaner covers the floor",
+        "Comprueba que el limpiafondos recorre el fondo",
+    ),
+    (
+        "task_vacuum_how_cleaner",
+        "The suction is already on the pool cleaner: there are no valves to move. See that it goes over the whole floor and does not get stuck; the cleaning mode keeps the pump running with no dosing meanwhile. It is asked again the next day until you say the floor is clean.",
+        "La aspiración ya está en el limpiafondos: no hay que mover válvulas. Comprueba que recorre todo el fondo y no se queda atascado; el modo limpieza mantiene la bomba en marcha sin dosificar entretanto. Se vuelve a pedir al día siguiente hasta que digas que el fondo está limpio.",
+    ),
+    (
+        "cleaning_step_valves_cleaner",
+        "The suction is already on the pool cleaner: there are no valves to move. Press Next: the pump will be kept running for {hours} h, with no dosing.",
+        "La aspiración ya está en el limpiafondos: no hay que mover válvulas. Pulsa Siguiente: la bomba se mantendrá en marcha {hours} h, sin dosificar.",
+    ),
+    (
+        "cleaning_step_to_waste_cleaner",
+        "The pump is stopped. Put the multiport valve on WASTE; the suction is already on the pool cleaner. Then press Next: the pump will run for up to {hours} h, with no dosing.",
+        "La bomba está parada. Pon la válvula selectora en DESAGÜE; la aspiración ya está en el limpiafondos. Luego pulsa Siguiente: la bomba funcionará hasta {hours} h, sin dosificar.",
+    ),
+    (
+        "cleaning_step_vacuuming_cleaner",
+        "The pool cleaner is going over the floor: the pump is kept running until {time}, with no dosing. Press Next for more time, or Stop when the floor is clean.",
+        "El limpiafondos está recorriendo el fondo: la bomba se mantiene en marcha hasta las {time}, sin dosificar. Pulsa Siguiente para tener más tiempo, o Parar cuando el fondo esté limpio.",
+    ),
+    (
+        "cleaning_step_restore_cleaner",
+        "Nothing to put back: the suction stays on the pool cleaner. Press Next.",
+        "No hay nada que volver a poner: la aspiración sigue en el limpiafondos. Pulsa Siguiente.",
+    ),
+    (
+        "cleaning_step_from_waste_cleaner",
+        "The pump is stopped. Put the multiport valve back on FILTER; the suction stays on the pool cleaner. Then press Next.",
+        "La bomba está parada. Vuelve a poner la válvula selectora en FILTRACIÓN; la aspiración sigue en el limpiafondos. Luego pulsa Siguiente.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2225,6 +2332,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_9,
     *_TEXTS_0_8_10,
     *_TEXTS_0_8_11,
+    *_TEXTS_0_8_12,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

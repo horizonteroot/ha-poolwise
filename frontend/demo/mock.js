@@ -86,6 +86,9 @@ const tasksMode = params.get("tasks") || "default";
 const weather = params.get("weather") || "none";
 // ratio: on (default) | none (an integration without the response sensors).
 const ratio = params.get("ratio") || "on";
+// suction: none (default: an integration without the select) | skimmers |
+// main_drain | cleaner | mixed.
+const suction = params.get("suction") || "none";
 
 function hoursAttributes() {
   if (hoursMode === "none") return {};
@@ -162,6 +165,7 @@ const KEYS = {
     ...["acid", "chlorine"].filter(hasPump).map((product) => `${product}_dose_suggested`),
   ],
   number: ["boost_duration"],
+  select: suction === "none" ? [] : ["suction"],
 };
 const entities = {};
 for (const [domain, keys] of Object.entries(KEYS)) {
@@ -548,6 +552,14 @@ if (weather !== "none") {
       }],
       adjustments: { ...QUIET.adjustments, dosing_paused: true },
     }],
+    // Gusts under a wind episode, over the leaves threshold, tomorrow.
+    leaves: ["none", { ...QUIET, leaf_wind: { start: at(34), gust: 46, cleaner: suction === "cleaner" || suction === "mixed" } }],
+    leaves_mud: ["medium", {
+      ...QUIET,
+      next_episode: mud,
+      episodes: [{ ...mud, status: "forecast", plan, actions: ["no_dosing_rain", "hours_after", "mud_vacuum"] }],
+      leaf_wind: { start: at(34), gust: 46, cleaner: true },
+    }],
     failing: ["none", {
       ...QUIET,
       sources_ok: false,
@@ -592,6 +604,7 @@ if (weather !== "none") {
       : ["idle", { mode: null, instructions: null }];
 }
 STATES.tasks = ["1", {}];
+STATES.suction = [suction, { options: ["skimmers", "main_drain", "cleaner", "mixed"] }];
 if (careIssues) {
   STATES.chlorine_status = ["scale_unconfirmed", { mode: "automatic", proposed_dose: 0 }];
 }

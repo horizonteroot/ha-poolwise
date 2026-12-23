@@ -100,6 +100,10 @@ const KIND_ICONS: Record<string, string> = {
   other: "cloudy",
 };
 const EPISODE_KINDS = ["heavy_rain", "storm", "mud_rain", "wind", "heat", "frost"];
+/** Where the pump can take its water from, as the select of PoolWise names them. */
+const SUCTIONS = ["skimmers", "main_drain", "cleaner", "mixed"];
+/** A valve on a pipe. */
+const SUCTION_ICON = "M3 8v10l9-5-9-5zm18 0-9 5 9 5V8zM11 4h2v7h-2V4zM8 2h8v2.500H8V2z";
 const ALERT_KINDS = ["rain", "storm", "wind", "heat", "cold", "coastal", "dust", "other"];
 const ALERT_LEVELS = ["yellow", "orange", "red"];
 const WEATHER_SOURCES = ["forecast", "alert_entities", "aemet", "dust"];
@@ -186,6 +190,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     _logError: { state: true },
     _pump: { state: true },
     _pumpError: { state: true },
+    _suction: { state: true },
     _kit: { state: true },
   };
 
@@ -200,6 +205,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   /** Product whose dose detail is open. */
   private _detail: Product | null = null;
   private _weatherOpen = false;
+  /** Whether the menu of the suction is open. */
+  private _suction = false;
   /** Product whose manual dose is being logged. */
   private _logging: Product | null = null;
   private _logValue = "";
@@ -598,7 +605,93 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   private _togglePump(): void {
     this._pumpError = false;
     this._pump = this._pump ? null : this._pumpAction();
-    if (this._pump) this._detail = null;
+    if (this._pump) {
+      this._detail = null;
+      this._suction = false;
+    }
+  }
+
+  /** Where the pump takes its water from, as the select of PoolWise says. */
+  private _suctionNow(): string | null {
+    const state = this.entity("suction")?.state;
+    return state && SUCTIONS.includes(state) ? state : null;
+  }
+
+  private _toggleSuction(): void {
+    this._suction = !this._suction;
+    if (this._suction) {
+      this._pump = null;
+      this._detail = null;
+    }
+  }
+
+  /** The valves were moved: tell PoolWise, which keeps a baseline for each. */
+  private _setSuction(option: string): void {
+    const entityId = this.eid("suction");
+    this._suction = false;
+    if (!this.hass || !entityId || option === this._suctionNow()) return;
+    Promise.resolve(
+      this.hass.callService("select", "select_option", { entity_id: entityId, option }),
+    ).catch(() => undefined);
+  }
+
+  /** A small chip next to the pump: the suction, and a touch to change it. */
+  private _renderSuctionChip(): TemplateResult | typeof nothing {
+    const now = this._suctionNow();
+    if (!now) return nothing;
+    const lang = this._lang;
+    const label = t(lang, `suction_${now}` as TextKey);
+    return html`<button
+      type="button"
+      class="chip pill suction-chip"
+      aria-haspopup="dialog"
+      aria-expanded=${this._suction ? "true" : "false"}
+      title=${`${t(lang, "suction_title")}: ${label}`}
+      @click=${this._toggleSuction}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${SUCTION_ICON} /></svg>${label}
+    </button>`;
+  }
+
+  /** The four positions of the suction, over the pool like the pump dialog. */
+  private _renderSuctionDialog(): TemplateResult | typeof nothing {
+    const now = this._suctionNow();
+    if (!this._suction || !now) return nothing;
+    const lang = this._lang;
+    return html`<div
+      class="pump-dialog suction"
+      role="dialog"
+      aria-label=${t(lang, "suction_title")}
+      @keydown=${(event: KeyboardEvent) => {
+        if (event.key === "Escape" || event.key === "Esc") {
+          event.stopPropagation();
+          this._suction = false;
+        }
+      }}
+    >
+      <div class="dialog-body">
+        <b>${t(lang, "suction_question")}</b>
+        <div class="suction-options">
+          ${SUCTIONS.map(
+            (option) =>
+              html`<button
+                type="button"
+                class="dialog-button ${option === now ? "confirm" : ""}"
+                aria-pressed=${option === now ? "true" : "false"}
+                @click=${() => this._setSuction(option)}
+              >
+                ${t(lang, `suction_${option}` as TextKey)}
+              </button>`,
+          )}
+        </div>
+        <p class="note">${t(lang, "suction_note")}</p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="dialog-button back" @click=${() => (this._suction = false)}>
+          ${t(lang, "pump_close")}
+        </button>
+      </div>
+    </div>`;
   }
 
   private _pumpKey(event: KeyboardEvent): void {
@@ -851,6 +944,17 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     return line;
   }
 
+  /** Wind with leaves in the forecast: when, and what to look at after it. */
+  private _leafWindLine(attributes: Record<string, any>): string {
+    const leaves = attributes.leaf_wind;
+    if (!leaves || typeof leaves !== "object") return "";
+    const start = new Date(String(leaves.start));
+    if (Number.isNaN(start.getTime())) return "";
+    return t(this._lang, leaves.cleaner === true ? "weather_leaf_wind_cleaner" : "weather_leaf_wind", {
+      day: this._dayOf(start),
+    });
+  }
+
   /** What is wrong with the sources, or with the key of AEMET, in a line. */
   private _weatherNotes(attributes: Record<string, any>): string[] {
     const lang = this._lang;
@@ -897,6 +1001,9 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         ? attributes.next_episode
         : null;
     const notes = this._weatherNotes(attributes);
+    // Leaves on the way: the line when nothing else is coming, a note under
+    // an episode or a warning otherwise. Never more than a low level.
+    const leaves = this._leafWindLine(attributes);
     // An older integration only gives the sentence of the change of plan.
     const legacy =
       attributes.next_episode === undefined && typeof attributes.summary === "string"
@@ -917,7 +1024,11 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     } else if (legacy) {
       line = legacy;
       tone = risk.state === "high" ? "warn" : "accent";
+    } else if (leaves) {
+      line = leaves;
+      icon = WEATHER_ICONS.windy;
     }
+    if (leaves && line !== leaves) notes.unshift(leaves);
     const quiet = !line;
     if (quiet && !notes.length && mode !== "always") return nothing;
     if (quiet) line = notes.length ? notes[0] : t(lang, "weather_none");
@@ -978,6 +1089,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       };
     });
     const notes = this._weatherNotes(attributes);
+    const leaves = this._leafWindLine(attributes);
+    if (leaves && leaves !== line) notes.unshift(leaves);
     return html`<div class="wx-detail">
       <p class="wx-full">${line}</p>
       ${alerts.length
@@ -1167,6 +1280,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
                   ${fan}${pumpText}
                 </button>`
               : html`<span class="chip ${running ? "accent" : ""} pump-chip">${fan}${pumpText}</span>`}
+            ${this._renderSuctionChip()}
             ${PRODUCTS.map((product) => this._renderPill(product, doses[product]))}
             <button
               class="boost ${boostActive ? "active" : ""}"
@@ -1189,7 +1303,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             </button>
           </div>
         </div>
-        ${this._renderPumpDialog(pumpText)}
+        ${this._renderPumpDialog(pumpText)} ${this._renderSuctionDialog()}
       </div>
     </div>`;
   }
@@ -2699,6 +2813,28 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      .suction-chip {
+        display: inline-flex;
+        align-items: center;
+        min-width: 0;
+        color: rgba(234, 247, 255, 0.86);
+        white-space: nowrap;
+      }
+      .suction-chip svg {
+        width: 15px;
+        height: 15px;
+        flex: none;
+        fill: currentColor;
+      }
+      .suction-options {
+        display: flex;
+        flex-wrap: wrap;
+        margin: 6px -3px 0;
+      }
+      .suction-options .dialog-button {
+        margin: 3px;
+        padding: 5px 11px;
       }
       button.pump-chip {
         font: inherit;

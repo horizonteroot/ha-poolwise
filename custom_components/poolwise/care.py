@@ -59,6 +59,7 @@ from .const import (
     CONF_RAIN_EXTRA_HOURS,
     CONF_RAIN_SENSOR,
     CONF_RAIN_THRESHOLD,
+    CONF_SUCTION_DEFAULT,
     CONF_SWIM_WAIT_MINUTES,
     CONF_TABLET_CONCENTRATION,
     CONF_TABLET_DAYS,
@@ -94,6 +95,8 @@ from .model.filter_power import (
     FILTER_CLOGGED,
     FILTER_LEARNING,
     FILTER_OK,
+    SUCTION_POSITIONS,
+    SUCTION_SKIMMERS,
     FilterMonitor,
     FilterSettings,
 )
@@ -194,6 +197,8 @@ def increaser_text(hass: HomeAssistant, amount: float, unit: str) -> str:
     if unit == "mL" and amount >= 1000:
         return f"{number(hass, amount / 1000.0, 1)} L"
     return f"{number(hass, amount, 0)} {unit}"
+
+
 ADVICE_PH_UP = "ph_up"
 # Reasons the acid pump is out for, for which acid alone is suggested by hand.
 ACID_FAULTS = ("out_of_service", "blocked", "unconfirmed", "bottle")
@@ -252,13 +257,15 @@ class CareManager:
         # Filter.
         self.filter_hours = 0.0  # of pump since the filter was cleaned
         self.filter_cleaned_at: datetime | None = None
+        default = options.get(CONF_SUCTION_DEFAULT)
         self.monitor = FilterMonitor(
             FilterSettings(
                 clog_drop=float(options[CONF_FILTER_CLOG_DROP]),
                 no_flow_share=float(options[CONF_FILTER_NO_FLOW_SHARE]),
                 no_flow_watts=float(options[CONF_FILTER_NO_FLOW_WATTS]),
                 rise=float(options[CONF_FILTER_RISE]),
-            )
+            ),
+            default if default in SUCTION_POSITIONS else SUCTION_SKIMMERS,
         )
         # Chlorine by hand.
         self.floater = Floater()
@@ -707,10 +714,13 @@ class CareManager:
 
     # --- filter ------------------------------------------------------------
     async def async_filter_cleaned(self) -> None:
-        """The filter was cleaned: its hours and its baseline start again."""
+        """The filter was cleaned: its hours start again, and so does the
+        baseline of every position of the suction (the one of now at once,
+        the others at their next run)."""
         self.filter_hours = 0.0
         self.filter_cleaned_at = dt_util.utcnow()
         self.monitor.cleaned()
+        self._coordinator.suction.on_filter_cleaned()
         for key in ("filter_hours", "filter_pressure"):
             self._notified.pop(key, None)
         await self._coordinator.async_save_now()
@@ -750,16 +760,27 @@ class CareManager:
         """The filter, for its sensor."""
         monitor = self.monitor
         cleaned = self.filter_cleaned_at
-        trend = monitor.trend_per_day()
+        trend = monitor.trend_per_hour()
+        suction = self._coordinator.suction
         return {
             "hours_since_cleaning": round(self.filter_hours, 1),
             "hours_limit": float(self._options[CONF_FILTER_HOURS]),
             "cleaned_at": _iso(cleaned),
             "pressure_high": self._pressure_high(),
+            "suction": monitor.position,
+            "learning": self.power_configured and monitor.learning,
             "baseline_runs": monitor.baseline_runs,
+            "baselines": {
+                position: item["value"]
+                for position, item in monitor.baselines.items()
+                if item.get("value")
+            },
+            "relearn": sorted(monitor.relearn - {monitor.position}),
             "runs": len(monitor.runs),
             "high_power": monitor.high_power,
-            "trend_percent_per_day": None if trend is None else round(trend, 2),
+            "trend_percent_per_hour": None if trend is None else round(trend, 3),
+            "hours_to_saturation": suction.saturation_hours(),
+            "watched_closely": suction.fine_watch(dt_util.utcnow()),
             "safety_stop": self._coordinator.link.safety,
         }
 
@@ -791,9 +812,19 @@ class CareManager:
                 self._notify("filter", "filter_pressure_high")
         else:
             self._once("filter_pressure", None)
-        if not self.power_configured or coordinator.cleaning.active:
+        if not self.power_configured:
+            return
+        monitor = self.monitor
+        position = coordinator.suction.position
+        if position != monitor.position:
+            # The valves were moved: another flow, another baseline.
+            monitor.set_position(now, position)
+            coordinator.suction.on_position_changed()
+        if coordinator.cleaning.active:
             # With the vacuum on, or the valve on backwash, the power of the
-            # pump says nothing about the filter.
+            # pump says nothing about the filter: the run ends here, so that
+            # nothing measured before a backwash counts after it.
+            monitor.pause(now)
             return
         switch = hass.states.get(str(self._options.get(CONF_PUMP_SWITCH)))
         switched_on = switch is not None and switch.state == STATE_ON
@@ -801,7 +832,8 @@ class CareManager:
         voltage = parse_float(
             get_state(hass, self._options.get(CONF_PUMP_VOLTAGE_SENSOR))
         )
-        for event in self.monitor.feed(now, switched_on, power, voltage):
+        fine = coordinator.suction.fine_watch(now)
+        for event in monitor.feed(now, switched_on, power, voltage, fine):
             if event == EVENT_NO_FLOW:
                 self._no_flow(power)
             elif event == EVENT_CLOGGED:

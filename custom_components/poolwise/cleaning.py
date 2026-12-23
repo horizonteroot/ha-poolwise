@@ -21,6 +21,10 @@ for the time of the step and stops it again.
 Nothing is dosed from the start to the end. While the floor is vacuumed the
 power of the pump is watched: a drop like the one of a dirty filter means
 it is time to backwash. A finished backwash counts as a clean filter.
+
+With the suction already on a pool cleaner that hangs from it all the time
+there are no valves to move to vacuum: the steps say so, and only the
+multiport valve is asked for.
 """
 
 from __future__ import annotations
@@ -125,6 +129,14 @@ POWER_SETTLE = timedelta(minutes=2)  # before the power of a run is a reference
 POWER_LOW_FOR = timedelta(seconds=90)
 HISTORY_KEPT = 20
 NEXT_DAY_HOUR = 8  # a floor still dirty is asked about again from this hour
+# The steps that ask for the valves of the vacuum, or to push it around.
+CLEANER_STEPS = {
+    STATE_VALVES,
+    STATE_TO_WASTE,
+    STATE_VACUUMING,
+    STATE_RESTORE,
+    STATE_FROM_WASTE,
+}
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -576,9 +588,13 @@ class CleaningAssistant:
         ends = (
             dt_util.as_local(self.run_ends).strftime("%H:%M") if self.run_ends else "?"
         )
+        key = f"cleaning_step_{state}"
+        if state in CLEANER_STEPS and self._coordinator.suction.on_cleaner:
+            # The cleaner is already sucking: no valves to move for it.
+            key += "_cleaner"
         words = text(
             hass,
-            f"cleaning_step_{state}",
+            key,
             time=ends,
             hours=number(hass, self._hold_hours()),
             backwash=number(hass, float(self._options[CONF_BACKWASH_SECONDS]), 0),

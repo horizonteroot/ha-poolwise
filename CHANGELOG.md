@@ -7,6 +7,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.12] - 2026-12-23
+
+The suction of the pump, the pool cleaner that hangs from it and the leaves
+the wind brings. The chemistry, the interlock, the protocol with SolarSplit,
+the safety rules of the suggestions and the thresholds of the weather
+episodes are unchanged.
+
+### Added
+
+- **`select.poolwise_suction`** (*Suction*: skimmers, main drain, pool
+  cleaner or mixed), to change when the valves are moved; also a small chip
+  next to the pump on the status card and the `poolwise.set_suction`
+  action. *Usual suction* in the options is where it starts, and it is
+  remembered across restarts.
+- **One clean-filter power for each position of the suction.** A change of
+  position is never a dirty filter; a position with no baseline yet says
+  `learning` until the first stable minutes of its first run. A position
+  first used with a filter that is already dirty takes what the filter had
+  lost into account.
+- **`sensor.poolwise_filter_saturation_hours`** (*Filter: hours until
+  saturated*): hours of filtration left until the dirty-filter threshold at
+  the pace of now; unknown with no trend. The trend of the filter sensor is
+  now `trend_percent_per_hour`, per hour of filtration.
+- **A blocked or stuck pool cleaner.** With the suction on the cleaner (or
+  mixed), a fall of the pump power of more than *Blocked cleaner: fall of
+  the power* (5 %) within minutes that lasts *how long it has to last*
+  (5 min) raises a notice and the task *Check the pool cleaner: it looks
+  stuck or its mouth is blocked*, which closes by itself when the power is
+  back. The slow fall of a filter that loads up is not a step.
+- **A cleaner taking air.** Swings of the power of *Air in the line: swing
+  of the power* (10 %) within *window* (5 min) raise a notice and the task
+  *The pool cleaner is taking air*.
+- **Check with a camera that the cleaner moves** (off by default): two
+  images *Minutes between the two images* (10) apart every *Look at the
+  cleaner every* (2 h of pump) and an AI task that says whether the cleaner
+  changed its place; two answers of no in a row raise the task of checking
+  the cleaner. No image is kept beyond its check. Without a camera or an AI
+  task the option cannot be switched on.
+- **`sensor.poolwise_pool_cleaner`**: fine, stuck or blocked, taking air,
+  or not watched.
+- **Wind with leaves.** *Measured gusts sensor* (empty by default) and
+  *Wind with leaves: gusts* (35 km/h), apart from the strong wind threshold
+  of the episodes. Measured gusts over it raise the task *Check the baskets
+  and the pool cleaner* once the wind is over, once a day at most, and with
+  the suction on the cleaner the filter is watched closer for 12 hours.
+  PoolWise learns how much faster the filter loads up after windy days and
+  uses it for the hours until saturated when the forecast brings such
+  gusts; the history is in the diagnostics.
+- **A line in the weather of the card** for forecast gusts over the leaves
+  threshold, at a low level: *Wind with leaves tomorrow: check the pool
+  cleaner afterwards*, and the `leaf_wind` attribute of
+  `sensor.poolwise_weather_risk`.
+
+### Changed
+
+- **Cleaning mode with the cleaner always on the suction.** The vacuum
+  steps ask for no valves, and the task after mud rain is *Check that the
+  pool cleaner covers the floor*. The guided backwash is unchanged.
+- **A finished backwash, or *Filter cleaned***, starts the baseline of the
+  position of now again and marks the others to be learned at their next
+  run.
+- None of the notices about the cleaner stops the pump or the dosing, and
+  none is repeated while its task is open.
+
+### Fixed
+
+- **The clean-filter power came out too low.** It was the mean of the
+  first three whole runs after a cleaning, so runs in which the filter was
+  already loading up pulled it down; and a run that was open when the
+  filter was cleaned (the guided backwash, or *Filter cleaned* with the
+  pump running) carried what it had measured with the dirty filter into the
+  first run of the new baseline. A pump that drew 531 W and 518 W just
+  cleaned ended with a baseline of 501 W. The baseline is now the first ten
+  stable minutes of the first runs, a run that starts more than 2 % lower
+  no longer counts as clean, and nothing measured before the cleaning is
+  kept.
+- **Deviation `unknown` and no trend for days.** The deviation waited for
+  three finished runs after the cleaning plus one more, and the trend for
+  four, counted against calendar days: a pool that runs once a day in
+  winter showed nothing for most of a week. Both are now worked out as soon
+  as the position of now has data: the deviation from the first stable
+  minutes on, the trend after an hour and a half of filtration.
+
+### Upgrade notes
+
+- The baseline kept by an older version had no position and is learned
+  again from the next run. If the filter is not clean then, the deviation
+  is measured against how it is now until the next cleaning: press *Filter
+  cleaned* after it.
+- Set *Suction* to where your valves are before that run. The default is
+  the skimmers.
+
 ## [0.8.11] - 2026-12-22
 
 The weather at a glance, and an AEMET key that is hidden and told before it

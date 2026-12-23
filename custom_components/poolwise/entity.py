@@ -92,10 +92,14 @@ def unwanted_keys(coordinator: PoolWiseCoordinator) -> set[str]:
                 "pump_power_normalised",
                 "pump_power_baseline",
                 "pump_power_deviation",
+                "filter_saturation_hours",
                 "safety_stop",
                 "acknowledge_safety_stop",
             )
         )
+    suction = coordinator.suction
+    if not (suction.power_watched or suction.camera_active):
+        keys.add("pool_cleaner")
     if not coordinator.options.get(CONF_FROST_PROTECTION):
         keys.add("frost_protection")
     for probe, sensor in ((PROBE_PH, CONF_PH_SENSOR), (PROBE_ORP, CONF_ORP_SENSOR)):

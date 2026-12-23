@@ -114,6 +114,14 @@ from .const import (
     CONF_CHLORINE_SCALE_TARE,
     CONF_CHLORINE_STOP_ACTION,
     CONF_CHLORINE_TYPE,
+    CONF_CLEANER_AI_TASK,
+    CONF_CLEANER_AIR_MINUTES,
+    CONF_CLEANER_AIR_SWING,
+    CONF_CLEANER_CAMERA_CHECK,
+    CONF_CLEANER_CAMERA_EVERY,
+    CONF_CLEANER_CAMERA_GAP,
+    CONF_CLEANER_STEP_DROP,
+    CONF_CLEANER_STEP_MINUTES,
     CONF_CLEANING_HOLD_HOURS,
     CONF_CLOUD_SENSOR,
     CONF_COOPERATIVE,
@@ -144,6 +152,7 @@ from .const import (
     CONF_GRANULAR_PRICE_SENSOR,
     CONF_GRANULAR_TYPE,
     CONF_GRID_POWER_SENSOR,
+    CONF_GUST_SENSOR,
     CONF_HEALTH_RESPONSE_FAIR,
     CONF_HEALTH_RESPONSE_GOOD,
     CONF_HEALTH_SLOPE_FAIR,
@@ -160,6 +169,7 @@ from .const import (
     CONF_KIT_PHOTO_AUTO_LOG,
     CONF_KIT_PHOTO_KEEP_MINUTES,
     CONF_KIT_PROFILE,
+    CONF_LEAF_WIND_GUST,
     CONF_MANAGE_SWITCH,
     CONF_MANUAL_DOSE_FLOW_WAIT,
     CONF_MAX_HOURS,
@@ -209,6 +219,7 @@ from .const import (
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
     CONF_PLAN_SENSOR,
+    CONF_POOL_CAMERA,
     CONF_POOL_COVER,
     CONF_POOL_DEEP_PERCENT,
     CONF_POOL_DEPTH_MAX,
@@ -259,6 +270,7 @@ from .const import (
     CONF_SECONDARY_TEMPERATURE_SENSOR,
     CONF_SMART_MIN_SHARE,
     CONF_SOLAR_EXTRA_HOURS,
+    CONF_SUCTION_DEFAULT,
     CONF_SWIM_WAIT_MINUTES,
     CONF_TABLET_CONCENTRATION,
     CONF_TABLET_DAYS,
@@ -316,6 +328,7 @@ from .const import (
 from .messages import text
 from .model.acid import ACID_TYPES
 from .model.calibration import INCREASER_GRAMS, INCREASER_TYPES, increaser_unit
+from .model.filter_power import SUCTION_POSITIONS
 from .model.geometry import (
     PROFILE_FLAT_SLOPE_FLAT,
     PROFILES,
@@ -579,6 +592,18 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_FILTER_NO_FLOW_SHARE: lambda: _number(5, 90, 5, "%"),
     CONF_FILTER_NO_FLOW_WATTS: lambda: _number(0, 2000, 5, "W"),
     CONF_FILTER_RISE: lambda: _number(2, 100, 1, "%"),
+    CONF_SUCTION_DEFAULT: lambda: _select(SUCTION_POSITIONS, "suction"),
+    CONF_CLEANER_STEP_DROP: lambda: _number(2, 30, 0.5, "%"),
+    CONF_CLEANER_STEP_MINUTES: lambda: _number(2, 60, 1, MINUTES),
+    CONF_CLEANER_AIR_SWING: lambda: _number(3, 60, 1, "%"),
+    CONF_CLEANER_AIR_MINUTES: lambda: _number(2, 30, 1, MINUTES),
+    CONF_CLEANER_CAMERA_CHECK: BooleanSelector,
+    CONF_POOL_CAMERA: lambda: _entity("camera"),
+    CONF_CLEANER_AI_TASK: lambda: _entity("ai_task"),
+    CONF_CLEANER_CAMERA_GAP: lambda: _number(2, 60, 1, MINUTES),
+    CONF_CLEANER_CAMERA_EVERY: lambda: _number(0.5, 24, 0.5, HOURS),
+    CONF_GUST_SENSOR: lambda: _entity("sensor"),
+    CONF_LEAF_WIND_GUST: lambda: _number(0, 200, 1, "km/h"),
     # Chlorine added by hand
     CONF_TABLET_TYPE: lambda: _select(TABLET_TYPES, "manual_chlorine_type"),
     CONF_PH_INCREASER_TYPE: lambda: _select(INCREASER_TYPES, "ph_increaser_type"),
@@ -989,6 +1014,18 @@ STEP_FILTER = (
     CONF_FILTER_NO_FLOW_WATTS,
     CONF_FILTER_RISE,
 )
+STEP_CLEANER = (
+    CONF_SUCTION_DEFAULT,
+    CONF_CLEANER_STEP_DROP,
+    CONF_CLEANER_STEP_MINUTES,
+    CONF_CLEANER_AIR_SWING,
+    CONF_CLEANER_AIR_MINUTES,
+    CONF_CLEANER_CAMERA_CHECK,
+    CONF_POOL_CAMERA,
+    CONF_CLEANER_AI_TASK,
+    CONF_CLEANER_CAMERA_GAP,
+    CONF_CLEANER_CAMERA_EVERY,
+)
 STEP_MANUAL_PRODUCTS = (
     CONF_TABLET_TYPE,
     CONF_TABLET_CONCENTRATION,
@@ -1041,6 +1078,8 @@ STEP_WEATHER = (
     CONF_WEATHER_DUST_THRESHOLD,
     CONF_WEATHER_MUD_HOURS,
     CONF_WEATHER_GUST,
+    CONF_GUST_SENSOR,
+    CONF_LEAF_WIND_GUST,
     CONF_WEATHER_HEAT,
     CONF_WEATHER_UV,
     CONF_WEATHER_EXTRA_HOURS,
@@ -1086,6 +1125,7 @@ OPTIONS_STEPS: dict[str, tuple[str, ...]] = {
     "care": STEP_CARE,
     "weather": STEP_WEATHER,
     "filter": STEP_FILTER,
+    "cleaner": STEP_CLEANER,
     "cleaning": STEP_CLEANING,
     "cost": STEP_COST,
     "manual_products": STEP_MANUAL_PRODUCTS,
@@ -1242,6 +1282,13 @@ def validate(keys: tuple[str, ...], values: dict[str, Any]) -> dict[str, str]:
                 parse_scale(value)
             except ValueError:
                 errors[key] = "kit_scale"
+    if (
+        values.get(CONF_CLEANER_CAMERA_CHECK)
+        and CONF_CLEANER_CAMERA_CHECK in keys
+        and not (values.get(CONF_POOL_CAMERA) and values.get(CONF_CLEANER_AI_TASK))
+    ):
+        # Looking at the cleaner takes a camera and an AI task.
+        errors[CONF_CLEANER_CAMERA_CHECK] = "cleaner_camera_needs"
     for low, high in ORDERED_PAIRS:
         if (
             low in keys

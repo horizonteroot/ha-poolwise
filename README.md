@@ -1281,6 +1281,12 @@ dashboard. `show_pump_button: false` hides the button.
 
 <img src="docs/images/card-pump-button.png" alt="The pump button and its confirmation" width="340">
 
+**Suction.** A small chip next to the pump says where the pump takes its
+water from; touching it offers the four positions, for when you move the
+valves. See [Suction and pool cleaner](#suction-and-pool-cleaner).
+
+<img src="docs/images/card-suction.png" alt="The suction chip next to the pump" width="340"> <img src="docs/images/card-suction-menu.png" alt="The four positions of the suction" width="340">
+
 **Background effects.** The moving waves and the blur behind the card cost
 nearly all of its CPU on a device that draws without a GPU, such as an old
 wall tablet. `background_effects` chooses how much of them to draw:
@@ -1542,14 +1548,32 @@ with no chlorine pump gets the amount of granules to add instead.
   limit* of an optional pressure sensor, `binary_sensor.poolwise_filter_needs_cleaning`
   turns on and PoolWise says so once.
 - **By the power of the pump** (optional *Pump power* sensor, and *Mains
-  voltage* to take the swings of the mains out). After a cleaning the first
-  three runs give the power with a clean filter
-  (`sensor.poolwise_pump_power_baseline`); each run is then compared with it
-  (`sensor.poolwise_pump_power_deviation`). A drop of 8 % kept over several
-  runs is a clogging filter or basket; a rise of 12 % suggests a mechanical
-  problem; noise of a few percent means nothing.
+  voltage* to take the swings of the mains out). After a cleaning, the
+  first stable minutes of the first runs give the power with a clean filter
+  (`sensor.poolwise_pump_power_baseline`): ten minutes after the start-up
+  has settled, never the mean of whole runs, which a filter that loads up
+  fast has already pulled down, and never anything measured before the
+  cleaning. The deviation (`sensor.poolwise_pump_power_deviation`) is known
+  from that moment on: the last ten minutes while the pump runs, the end of
+  the last run otherwise. A drop of 8 % kept over three runs, or for an hour
+  within one run, is a clogging filter or basket; a rise of 12 % suggests a
+  mechanical problem; noise of a few percent means nothing.
   `sensor.poolwise_filter_state` is `learning`, `ok`, `getting_dirty`,
   `clogged` or `no_flow`.
+- **One baseline for each suction.** Skimmers, main drain, pool cleaner or
+  a mix move different amounts of water, so each position has its own
+  clean-filter power: see [Suction and pool cleaner](#suction-and-pool-cleaner).
+  A change of position is never a dirty filter, and a position with no
+  baseline yet says `learning` until the first stable minutes of its first
+  run. A cleaning starts them all again: the position of now at once, the
+  others at their next run.
+- **How long the filter has left.** The trend is measured per hour of
+  filtration, not per day of the calendar (`trend_percent_per_hour` of the
+  filter sensor), from one point every half hour of pump.
+  `sensor.poolwise_filter_saturation_hours` (*Filter: hours until
+  saturated*) is how many more hours of filtration take the filter to the
+  dirty threshold at that pace; unknown while there is no trend or the
+  filter is not loading up.
 - **No flow.** With the pump on, a power below 40 % of the baseline, or
   below 50 W, for three readings in a row after the start-up means the pump
   moves no water (closed valve, lost prime). PoolWise stops both peristaltic
@@ -1557,6 +1581,55 @@ with no chlorine pump gets the amount of granules to add instead.
   cooperative mode, its own switch otherwise), sends an urgent notice and
   turns `binary_sensor.poolwise_safety_stop` on. Nothing starts the pump or
   a dose again until `button.poolwise_acknowledge_safety_stop` is pressed.
+
+### Suction and pool cleaner
+
+Where the pump takes its water from is chosen by hand with valves, and
+PoolWise cannot see them: tell it with `select.poolwise_suction`
+(*Skimmers*, *Main drain*, *Pool cleaner* or *Mixed*), the small chip next
+to the pump on the status card, or `poolwise.set_suction`. It is remembered
+across restarts, and *Usual suction* in the options is where it starts.
+
+With the suction on a cleaner that is always connected (or mixed), the
+power of the pump also tells about the cleaner, under *Suction and pool
+cleaner* in the options:
+
+- **Stuck, or its mouth blocked.** A fall of the power of more than 5 %
+  within a few minutes that stays for 5 minutes is not the slow loading of
+  a filter: you get a notice and the task *Check the pool cleaner: it looks
+  stuck or its mouth is blocked*, with the steps (take it out, clear the
+  blades and the mouth, empty the pump basket). When the power is back to
+  its level the task closes by itself.
+- **Taking air.** The power swinging by 10 % or more within 5 minutes is
+  air in the line, a hose out of the water or loose: a notice and the task
+  *The pool cleaner is taking air*, which closes when the power is steady.
+- **Standing still.** A cleaner that stops moving without changing the flow
+  does not show in the power. *Check with a camera that the cleaner moves*
+  (off by default; it needs a camera that sees the floor and an AI task
+  that accepts images) takes two images 10 minutes apart every 2 hours of
+  pump and asks whether the cleaner has changed its place. Two answers of
+  *no* in a row raise the same task; an answer of *yes* closes it. The
+  images are deleted as soon as the answer comes and are never stored.
+
+None of these stops the pump or the dosing: they only tell, and a notice is
+not repeated while its task is open. `sensor.poolwise_pool_cleaner` is
+`ok`, `stuck`, `air` or `not_watched`.
+
+**Wind with leaves.** With a tree next to the pool, gusts well under a wind
+episode are enough to fill the baskets. *Measured gusts sensor* (a sensor
+of a weather station; empty by default) and *Wind with leaves: gusts*
+(35 km/h, apart from the 60 km/h of a wind episode) are under *Weather
+episodes* in the options. When the measured gusts go over the threshold,
+with the pump running or stopped, the task *Check the baskets and the pool
+cleaner* arrives once the wind is over, once a day at most, and with the
+suction on the cleaner the filter is watched closer for the next 12 hours
+(a drop kept for 20 minutes counts, instead of an hour). PoolWise learns
+how much faster the filter loads up per hour of filtration after windy days
+than after calm ones, and uses it for the hours the filter has left when
+the forecast brings gusts over the threshold; the history is in the
+diagnostics. Forecast gusts over the threshold add a low-level line to the
+weather of the card: *Wind with leaves tomorrow: check the pool cleaner
+afterwards*.
 
 ### A scale under the bottle
 
@@ -1870,6 +1943,13 @@ with a multiport valve, started from the status card, the buttons or
   multiport valve and waits for you; it runs for *Backwash time* (120 s) and
   *Rinse time* (30 s) and stops by itself. It is logged as a clean filter.
 
+With the [suction](#suction-and-pool-cleaner) already on a pool cleaner
+that is always connected, the vacuum steps ask for no valves (only the
+multiport valve, when vacuuming to waste), and the task after mud rain is
+*Check that the pool cleaner covers the floor*. The guided backwash is the
+same, and when it ends the baseline of the position of now starts again and
+the others are learned again at their next run.
+
 After mud rain the vacuum is asked for again every day until you say the
 floor is clean. See [Weather episodes and the cleaning
 mode](docs/weather.md#cleaning-mode).
@@ -1946,7 +2026,10 @@ translated.
 | `binary_sensor.poolwise_frost_protection` | The frost protection wants the pump running (with frost protection on) |
 | `sensor.poolwise_shock`, `button.poolwise_shock`, `button.poolwise_cancel_shock`, `switch.poolwise_automatic_shock` | Shock chlorination |
 | `sensor.poolwise_filter_state`, `_filter_hours`, `_filter_days_since_cleaning`, `binary_sensor.poolwise_filter_needs_cleaning`, `button.poolwise_filter_cleaned` | The filter |
-| `sensor.poolwise_pump_power_normalised`, `_pump_power_baseline`, `_pump_power_deviation` | Power of the pump against a clean filter (with a pump power sensor) |
+| `sensor.poolwise_pump_power_normalised`, `_pump_power_baseline`, `_pump_power_deviation` | Power of the pump against a clean filter, for the suction of now (with a pump power sensor) |
+| `sensor.poolwise_filter_saturation_hours` | Hours of filtration until the filter counts as dirty, at the pace of now (with a pump power sensor) |
+| `select.poolwise_suction` | Where the pump takes its water from: skimmers, main drain, pool cleaner or mixed |
+| `sensor.poolwise_pool_cleaner` | The cleaner on the suction: fine, stuck or blocked, taking air, or not watched; see [Suction and pool cleaner](#suction-and-pool-cleaner) |
 | `binary_sensor.poolwise_safety_stop`, `button.poolwise_acknowledge_safety_stop` | The pump was stopped because it moved no water |
 | `sensor.poolwise_tablets`, `button.poolwise_tablets_removed`, `sensor.poolwise_manual_suggestion` | Chlorine added by hand, and what to add by hand now with its steps |
 | `switch.poolwise_acid_out_of_service`, `switch.poolwise_chlorine_out_of_service` | A dosing pump set aside: nothing is dosed by it and its product is suggested by hand |
@@ -1992,6 +2075,7 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.calibration_next`, `poolwise.calibration_cancel` | Next step of the assistant (the probe is in the solution, or go on with a slow probe); stop it |
 | `poolwise.start_cleaning` | Start the cleaning mode (`mode`: `vacuum`, the default, `vacuum_to_waste` or `backwash`) |
 | `poolwise.cleaning_next`, `poolwise.stop_cleaning` | The step is done (or more time to vacuum); end the cleaning (optional `floor_clean`) |
+| `poolwise.set_suction` | Say where the pump takes its water from after moving the valves (`position`: `skimmers`, `main_drain`, `cleaner` or `mixed`) |
 | `poolwise.report_mud_rain` | Confirm or discard a mud rain (`happened`, yes by default) |
 | `poolwise.reset_learning` | Forget what was learned (optional `models`: `thermal`, `ph`, `chlorine`, `filtration`, `acid_response`, `chlorine_response`, all of them when empty; optional `import_history`) |
 | `poolwise.discard_doses` | Mark the doses of a period as never given (`product`, optional `start` and `end`): out of the statistics and of the learning, not of the bottle |

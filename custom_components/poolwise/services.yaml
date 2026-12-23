@@ -471,6 +471,20 @@ cleaning_next:
   fields:
     config_entry_id: *entry
 
+set_suction:
+  fields:
+    config_entry_id: *entry
+    position:
+      required: true
+      selector:
+        select:
+          translation_key: suction
+          options:
+            - skimmers
+            - main_drain
+            - cleaner
+            - mixed
+
 stop_cleaning:
   fields:
     config_entry_id: *entry

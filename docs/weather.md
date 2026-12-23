@@ -254,6 +254,34 @@ adjustments between half and twice: the extra hours and how far the chlorine
 goes up. The history and what was learned are in the diagnostics, and
 `poolwise.reset_learning` with no models forgets them.
 
+## Wind with leaves
+
+A wind episode starts at gusts of 60 km/h. With a tree next to the pool,
+far less is enough to fill it with leaves: *Wind with leaves: gusts*
+(35 km/h by default, 0 to switch it off) is a threshold of its own and
+changes nothing about the episodes.
+
+- **Measured.** With a *Measured gusts sensor* (a station that reports the
+  gusts; other units of speed are converted), gusts over the threshold mark
+  the wind as blowing. Thirty minutes after the last such gust it is over,
+  and the task *Check the baskets and the pool cleaner* arrives, once a day
+  at most. It does not matter whether the pump was running.
+- **A closer watch.** For 12 hours after the last gust, with the suction on
+  the pool cleaner, a drop of the pump power under the dirty-filter
+  threshold counts after 20 minutes instead of an hour.
+- **Learned.** Every half hour of filtration gives one point of the power
+  of the pump; what the filter lost between two points is filed under
+  *after wind* (gusts over the threshold within the last 24 hours) or
+  *calm*. The ratio between the two paces, never under one, shortens the
+  estimate of `sensor.poolwise_filter_saturation_hours` when the forecast
+  brings such gusts within a day and the pace of now is one of calm. The
+  diagnostics list the days with their highest gust, the hours filtered and
+  what the filter lost.
+- **Forecast.** Gusts over the threshold in the next 48 hours, on a day
+  with no wind episode, add the `leaf_wind` attribute to
+  `sensor.poolwise_weather_risk` and a low-level line to the weather of the
+  card.
+
 ## Cleaning mode
 
 For a pool with a manual vacuum on its own suction line and a filter with a

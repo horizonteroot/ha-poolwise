@@ -17,12 +17,14 @@ from .const import (
     SETTING_ENVIRONMENT_MODE,
     SETTING_FILTRATION_MODE,
     SETTING_FORCED_DURATION,
+    SETTING_SUCTION,
 )
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
 from .entity import DEVICE_MAIN, PoolWiseEntity, unwanted_keys
 from .model.auto_hours import DURATIONS
 from .model.chemistry import MODES
 from .model.energy_policy import POLICIES
+from .model.filter_power import SUCTION_POSITIONS
 from .model.pool import FILTRATION_MODES
 from .model.response import LEARNING_MODES
 from .smart import ENVIRONMENT_MODES
@@ -39,6 +41,11 @@ class PoolWiseSelectDescription(SelectEntityDescription):
 
 
 SELECTS: tuple[PoolWiseSelectDescription, ...] = (
+    PoolWiseSelectDescription(
+        key="suction",
+        setting=SETTING_SUCTION,
+        options=SUCTION_POSITIONS,
+    ),
     PoolWiseSelectDescription(
         key="energy_policy",
         setting=SETTING_ENERGY_POLICY,
@@ -113,6 +120,9 @@ class PoolWiseSettingSelect(PoolWiseEntity, SelectEntity):
     @property
     def current_option(self) -> str | None:
         """Return the setting."""
+        if self.entity_description.setting == SETTING_SUCTION:
+            # Until the user says where the valves are: the default.
+            return self.coordinator.suction.position
         return self.coordinator.live.get(self.entity_description.setting)
 
     async def async_select_option(self, option: str) -> None:

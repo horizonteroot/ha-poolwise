@@ -414,6 +414,20 @@ CONF_FILTER_CLOG_DROP = "filter_clog_drop"  # %
 CONF_FILTER_NO_FLOW_SHARE = "filter_no_flow_share"  # % of the baseline
 CONF_FILTER_NO_FLOW_WATTS = "filter_no_flow_watts"
 CONF_FILTER_RISE = "filter_rise"  # %
+# The suction and the pool cleaner that hangs from it
+CONF_SUCTION_DEFAULT = "suction_default"  # where the pump takes its water from
+CONF_CLEANER_STEP_DROP = "cleaner_step_drop"  # % in a few minutes
+CONF_CLEANER_STEP_MINUTES = "cleaner_step_minutes"  # it has to last
+CONF_CLEANER_AIR_SWING = "cleaner_air_swing"  # % from the lowest to the highest
+CONF_CLEANER_AIR_MINUTES = "cleaner_air_minutes"  # window of the swings
+CONF_CLEANER_CAMERA_CHECK = "cleaner_camera_check"  # does the cleaner move?
+CONF_POOL_CAMERA = "pool_camera"  # camera that sees the floor of the pool
+CONF_CLEANER_AI_TASK = "cleaner_ai_task"  # ai_task entity that compares
+CONF_CLEANER_CAMERA_GAP = "cleaner_camera_gap"  # min between the two images
+CONF_CLEANER_CAMERA_EVERY = "cleaner_camera_every"  # h of pump between checks
+# Wind that fills the pool with leaves, well under a wind episode
+CONF_GUST_SENSOR = "gust_sensor"  # gusts measured by a station
+CONF_LEAF_WIND_GUST = "leaf_wind_gust"  # km/h; 0: off
 
 # --- Chlorine added by hand --------------------------------------------------
 CONF_TABLET_TYPE = "tablet_type"
@@ -455,6 +469,9 @@ ENTITY_KEYS: tuple[str, ...] = (
     CONF_FILTER_PRESSURE_SENSOR,
     CONF_PUMP_POWER_SENSOR,
     CONF_PUMP_VOLTAGE_SENSOR,
+    CONF_POOL_CAMERA,
+    CONF_CLEANER_AI_TASK,
+    CONF_GUST_SENSOR,
 )
 ENTITY_LIST_KEYS: tuple[str, ...] = (
     CONF_PH_CALIBRATION_BUTTONS,
@@ -711,6 +728,15 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_FILTER_NO_FLOW_SHARE: 40.0,
     CONF_FILTER_NO_FLOW_WATTS: 50.0,
     CONF_FILTER_RISE: 12.0,
+    CONF_SUCTION_DEFAULT: "skimmers",
+    CONF_CLEANER_STEP_DROP: 5.0,
+    CONF_CLEANER_STEP_MINUTES: 5.0,
+    CONF_CLEANER_AIR_SWING: 10.0,
+    CONF_CLEANER_AIR_MINUTES: 5.0,
+    CONF_CLEANER_CAMERA_CHECK: False,
+    CONF_CLEANER_CAMERA_GAP: 10.0,
+    CONF_CLEANER_CAMERA_EVERY: 2.0,
+    CONF_LEAF_WIND_GUST: 35.0,
     CONF_TABLET_TYPE: "trichlor",
     CONF_TABLET_CONCENTRATION: None,
     CONF_TABLET_WEIGHT: 200.0,
@@ -735,6 +761,7 @@ SETTING_ENVIRONMENT_MODE = "environment_mode"  # off, shadow or active
 SETTING_DOSE_LEARNING_MODE = "dose_learning_mode"  # off, shadow or active
 SETTING_ENERGY_POLICY = "energy_policy"  # automatic, quality_first or saving
 SETTING_SHOCK_AUTO = "shock_auto"  # shock on its own when the pool asks for it
+SETTING_SUCTION = "suction"  # where the valves are; None: the default
 SETTING_ACID_OUT_OF_SERVICE = "acid_out_of_service"
 SETTING_CHLORINE_OUT_OF_SERVICE = "chlorine_out_of_service"
 OUT_OF_SERVICE_SETTINGS = {
@@ -771,6 +798,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_DOSE_LEARNING_MODE: "shadow",
     SETTING_ENERGY_POLICY: "automatic",
     SETTING_SHOCK_AUTO: False,
+    SETTING_SUCTION: None,
 }
 
 # --- Services --------------------------------------------------------------
@@ -860,6 +888,8 @@ SERVICE_START_CLEANING = "start_cleaning"
 SERVICE_STOP_CLEANING = "stop_cleaning"
 SERVICE_CLEANING_NEXT = "cleaning_next"
 SERVICE_REPORT_MUD_RAIN = "report_mud_rain"
+SERVICE_SET_SUCTION = "set_suction"
+ATTR_POSITION = "position"
 ATTR_FLOOR_CLEAN = "floor_clean"
 ATTR_HAPPENED = "happened"
 ATTR_DURATION = "duration"

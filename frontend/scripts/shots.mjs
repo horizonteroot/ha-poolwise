@@ -39,6 +39,8 @@ const SHOTS = [
   { name: "card-effects-light", query: "view=status&dose=none&effects=light", clip: "top" },
   { name: "card-effects-off", query: "view=status&dose=none&effects=off", clip: "top" },
   { name: "card-pump-button", query: "view=status&flow=off&dose=none", clip: "top", tap: ".pump-chip" },
+  { name: "card-suction", query: "view=status&dose=none&suction=cleaner", clip: "top" },
+  { name: "card-suction-menu", query: "view=status&dose=none&suction=cleaner", clip: "top", tap: ".suction-chip" },
   {
     name: "card-css-variables",
     query: "view=status&dose=both&ph_color=%23fb923c&chlorine_color=%2384cc16",

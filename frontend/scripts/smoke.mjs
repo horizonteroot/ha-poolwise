@@ -423,6 +423,50 @@ const COST_PROBE = `(function () {
 
 // Reads the weather section: its line, its colour, whether it is cut short,
 // and its detail once opened.
+const SUCTION_PROBE = `(async function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
+  var frame = root.querySelector("ha-card").getBoundingClientRect();
+  var out = { card: Math.round(frame.width), over: [], scroll: 0, chip: null };
+  if (window.innerWidth >= frame.width + 60) out.scroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  var measure = function (selector) {
+    Array.prototype.forEach.call(root.querySelectorAll(selector), function (node) {
+      var box = node.getBoundingClientRect();
+      if (!box.width) return;
+      if (box.right > frame.right + 0.5 || box.left < frame.left - 0.5) {
+        out.over.push((node.className && node.className.baseVal === undefined ? node.className : node.tagName) + " " + Math.round(box.left - frame.left) + ".." + Math.round(box.right - frame.left));
+      }
+    });
+  };
+  var chip = root.querySelector(".suction-chip");
+  if (!chip) return JSON.stringify(out);
+  out.chip = text(chip);
+  var pump = root.querySelector(".pump-chip");
+  out.afterPump = !!pump && pump.nextElementSibling === chip;
+  out.expandedBefore = chip.getAttribute("aria-expanded");
+  measure(".pool-actions, .pool-actions *");
+  chip.click();
+  await card.updateComplete;
+  var dialog = root.querySelector(".pump-dialog.suction");
+  out.role = dialog ? dialog.getAttribute("role") : null;
+  out.dialog = text(dialog);
+  var options = dialog ? dialog.querySelectorAll(".suction-options .dialog-button") : [];
+  out.options = Array.prototype.map.call(options, text);
+  out.marked = Array.prototype.filter.call(options, function (node) { return node.getAttribute("aria-pressed") === "true"; }).map(text);
+  measure(".pump-dialog, .pump-dialog *");
+  var box = dialog ? dialog.getBoundingClientRect() : null;
+  var last = dialog ? dialog.querySelector(".dialog-actions").getBoundingClientRect() : null;
+  if (box && last && last.bottom > box.bottom + 0.5) out.over.push("actions below the dialog " + Math.round(last.bottom - box.bottom));
+  if (options.length) options[0].click();
+  await card.updateComplete;
+  out.calls = (window.poolwiseServiceCalls || []).map(function (call) {
+    return call.domain + "." + call.service + " " + call.data.entity_id + " " + call.data.option;
+  });
+  out.closed = !root.querySelector(".pump-dialog.suction");
+  return JSON.stringify(out);
+})()`;
+
 const WX_PROBE = `(async function () {
   var card = document.querySelector("poolwise-card");
   var root = card.shadowRoot;
@@ -968,6 +1012,42 @@ async function main() {
   check("an older integration: its sentence, cut short too", wx.sections === 1 && wx.cut === true && /^Plan adjusted: orange warning of rain and storm/.test(wx.line) && wx.over.length === 0, [wx.line, wx.over]);
   summary = await load("view=editor");
   check("the editor offers the three ways", card(summary, "poolwise-card-editor").labels.includes("Weather (warnings, episodes and the air line)"), card(summary, "poolwise-card-editor").labels);
+
+  console.log("Suction");
+  let suction = await probe("view=status&dose=none", SUCTION_PROBE);
+  check("an integration without the select: no chip", suction.chip === null, suction.chip);
+  suction = await probe("view=status&dose=none&suction=cleaner", SUCTION_PROBE);
+  check("a small chip next to the pump says where the valves are", suction.chip === "Pool cleaner" && suction.afterPump && suction.expandedBefore === "false", suction);
+  check("touched: the four positions, the one of now marked", suction.role === "dialog" && /Where does the pump take its water from\?/.test(suction.dialog) && suction.options.join() === "Skimmers,Main drain,Pool cleaner,Mixed" && suction.marked.join() === "Pool cleaner", suction);
+  check("another position: the select of PoolWise is changed, and it closes", suction.calls.join() === "select.select_option select.poolwise_suction skimmers" && suction.closed, suction);
+  suction = await probe("view=status&dose=none&suction=main_drain&lang=es", SUCTION_PROBE);
+  check("in Spanish", suction.chip === "Sumidero de fondo" && /¿De dónde aspira la bomba\?/.test(suction.dialog) && suction.options.join() === "Skimmers,Sumidero de fondo,Limpiafondos,Mezcla", suction);
+  for (const [name, width] of [["a phone", 320], ["a tablet", 600]]) {
+    for (const lang of ["en", "es"]) {
+      for (const query of ["dose=none&suction=main_drain", "suction=mixed", "flow=off&suction=cleaner&boost=1"]) {
+        suction = await probe(`view=status&${query}&width=${width}&lang=${lang}`, SUCTION_PROBE);
+        check(`${query} stays inside the card on ${name} (${width} px, ${lang})`, suction.chip !== null && suction.over.length === 0 && suction.scroll <= 0 && suction.card <= width, [suction.card, suction.scroll, suction.over.slice(0, 6)]);
+      }
+    }
+  }
+
+  console.log("Wind with leaves");
+  wx = await probe("view=status&weather=leaves&suction=cleaner", WX_PROBE);
+  check("nothing else coming: its line, at a low level", wx.sections === 1 && wx.chip === "chip accent" && wx.line === "Wind with leaves tomorrow: check the pool cleaner afterwards" && wx.notes.length === 0, [wx.chip, wx.line, wx.notes]);
+  wx = await probe("view=status&weather=leaves&suction=cleaner&lang=es", WX_PROBE);
+  check("in Spanish", wx.line === "Viento con hojas mañana: revisa el limpiafondos después", wx.line);
+  wx = await probe("view=status&weather=leaves&suction=skimmers", WX_PROBE);
+  check("with the suction elsewhere: the baskets", wx.line === "Wind with leaves tomorrow: check the baskets afterwards", wx.line);
+  wx = await probe("view=status&weather=leaves_mud&suction=cleaner", WX_PROBE);
+  check("under an episode: a note, and the episode keeps its line", /^Mud rain: tomorrow/.test(wx.line) && wx.chip === "chip warn" && wx.notes.join() === "Wind with leaves tomorrow: check the pool cleaner afterwards", [wx.line, wx.notes]);
+  for (const [name, width] of [["a phone", 320], ["a tablet", 600]]) {
+    for (const lang of ["en", "es"]) {
+      for (const mode of ["leaves", "leaves_mud"]) {
+        wx = await probe(`view=status&weather=${mode}&suction=cleaner&width=${width}&lang=${lang}`, WX_PROBE);
+        check(`${mode} stays inside the card on ${name} (${width} px, ${lang})`, wx.sections === 1 && wx.oneLine && wx.over.length === 0 && wx.scroll <= 0 && wx.card <= width, [wx.card, wx.scroll, wx.over.slice(0, 6)]);
+      }
+    }
+  }
 
   console.log("Failure while drawing");
   summary = await load("view=status&fail=1");

@@ -49,6 +49,7 @@ from .const import (
     ATTR_ORP,
     ATTR_PH,
     ATTR_POINTS,
+    ATTR_POSITION,
     ATTR_POSITIONS,
     ATTR_PROBE,
     ATTR_PROBE_TYPE,
@@ -88,6 +89,7 @@ from .const import (
     SERVICE_RESET_LEARNING,
     SERVICE_RESUME_AUTO,
     SERVICE_SET_FILTRATION_HOURS,
+    SERVICE_SET_SUCTION,
     SERVICE_SHOCK,
     SERVICE_START_CLEANING,
     SERVICE_STOP_CLEANING,
@@ -100,6 +102,7 @@ from .coordinator import PoolWiseCoordinator
 from .kit_photo import async_fetch_image
 from .lifecycle import CHECK_KIT, CHECK_PHOTO
 from .model.auto_hours import DURATIONS
+from .model.filter_power import SUCTION_POSITIONS
 from .model.manual_products import MANUAL_PRODUCTS
 from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL, PROBE_TYPES
 from .model.products import AMOUNT_ML, AMOUNT_UNITS
@@ -129,6 +132,9 @@ START_CLEANING_SCHEMA = vol.Schema(
         **ENTRY_SCHEMA,
         vol.Optional(ATTR_MODE, default=MODE_VACUUM): vol.In(CLEANING_MODES),
     }
+)
+SET_SUCTION_SCHEMA = vol.Schema(
+    {**ENTRY_SCHEMA, vol.Required(ATTR_POSITION): vol.In(SUCTION_POSITIONS)}
 )
 STOP_CLEANING_SCHEMA = vol.Schema(
     {**ENTRY_SCHEMA, vol.Optional(ATTR_FLOOR_CLEAN, default=False): cv.boolean}
@@ -551,6 +557,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
             call.data[ATTR_MODE]
         )
 
+    async def _set_suction(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).suction.async_set_position(
+            call.data[ATTR_POSITION]
+        )
+
     async def _cleaning_next(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).cleaning.async_next()
 
@@ -586,6 +597,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CLEANING_NEXT, _cleaning_next, CANCEL_BOOST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_SUCTION, _set_suction, SET_SUCTION_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_STOP_CLEANING, _stop_cleaning, STOP_CLEANING_SCHEMA

@@ -336,7 +336,7 @@ def test_a_slow_drop_of_ten_percent_warns_of_a_clogged_filter() -> None:
     assert EVENT_NO_FLOW not in events
     assert monitor.state == FILTER_CLOGGED
     assert monitor.deviation == pytest.approx(-10.0, abs=1.5)
-    assert monitor.trend_per_day() is not None
+    assert monitor.trend_per_hour() is not None
 
 
 def test_noise_of_three_percent_says_nothing() -> None:

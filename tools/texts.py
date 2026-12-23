@@ -5504,3 +5504,191 @@ ENTITIES["sensor"]["weather_risk"]["attributes"].update(
         "aemet_key_notice": ("AEMET key needs renewing", "Hay que renovar la clave de AEMET"),
     }
 )
+
+# --- 0.8.12: the suction, the pool cleaner and the wind with leaves ---------
+_SUCTION_STATES: dict[str, Pair] = {
+    "skimmers": ("Skimmers", "Skimmers"),
+    "main_drain": ("Main drain", "Sumidero de fondo"),
+    "cleaner": ("Pool cleaner", "Limpiafondos"),
+    "mixed": ("Mixed", "Mezcla"),
+}
+SELECTORS["suction"] = _SUCTION_STATES
+STEPS["cleaner"] = (
+    ("Suction and pool cleaner", "Aspiración y limpiafondos"),
+    (
+        "Where the pump takes its water from changes the flow, and with it the power the pump draws: PoolWise keeps one clean-filter power for each position of the suction, so tell it where the valves are with the Suction select, the chip on the card or the poolwise.set_suction action. With the suction on a pool cleaner that is always connected, the power of the pump also tells when the cleaner gets blocked or takes air, and a camera can tell when it stands still. None of these notices stops the pump or the dosing. They need the power sensor of the pump (set it under Filter).",
+        "De dónde aspira la bomba cambia el caudal y, con él, la potencia que consume: PoolWise guarda una potencia de filtro limpio para cada posición de la aspiración, así que dile dónde están las válvulas con el selector Aspiración, el chip de la tarjeta o la acción poolwise.set_suction. Con la aspiración en un limpiafondos que está siempre conectado, la potencia de la bomba también dice cuándo se atasca o toma aire, y una cámara puede decir cuándo se queda quieto. Ninguno de estos avisos para la bomba ni la dosificación. Necesitan el sensor de potencia de la bomba (se elige en Filtro).",
+    ),
+)
+MENU_STEPS = (
+    *MENU_STEPS[: MENU_STEPS.index("filter") + 1],
+    "cleaner",
+    *MENU_STEPS[MENU_STEPS.index("filter") + 1 :],
+)
+FIELDS.update(
+    {
+        "suction_default": (
+            ("Usual suction", "Aspiración habitual"),
+            (
+                "Where the pump takes its water from until you say otherwise with the Suction select. Default: skimmers.",
+                "De dónde aspira la bomba mientras no digas otra cosa con el selector Aspiración. Por defecto: skimmers.",
+            ),
+        ),
+        "cleaner_step_drop": (
+            ("Blocked cleaner: fall of the power", "Limpiafondos tapado: caída de potencia"),
+            (
+                "With the suction on the pool cleaner (or mixed), a fall of the pump power larger than this within a few minutes, and that stays, counts as a blocked cleaner. The slow fall of a filter that loads up does not count. Default: 5 %.",
+                "Con la aspiración en el limpiafondos (o en mezcla), una caída de la potencia de la bomba mayor que esta en pocos minutos, y que se mantiene, cuenta como limpiafondos tapado. La bajada lenta de un filtro que se ensucia no cuenta. Por defecto: 5 %.",
+            ),
+        ),
+        "cleaner_step_minutes": (
+            ("Blocked cleaner: how long it has to last", "Limpiafondos tapado: cuánto tiene que durar"),
+            (
+                "Minutes the power has to stay down before you are told. Default: 5.",
+                "Minutos que la potencia tiene que seguir baja antes de avisarte. Por defecto: 5.",
+            ),
+        ),
+        "cleaner_air_swing": (
+            ("Air in the line: swing of the power", "Aire en la línea: oscilación de la potencia"),
+            (
+                "The pump power going up and down by this much, from the lowest to the highest, means the pump is swallowing air: the hose of the cleaner is out of the water or loose. Default: 10 %.",
+                "Que la potencia de la bomba suba y baje esta cantidad, del valor más bajo al más alto, indica que la bomba traga aire: la manguera del limpiafondos está fuera del agua o desconectada. Por defecto: 10 %.",
+            ),
+        ),
+        "cleaner_air_minutes": (
+            ("Air in the line: window", "Aire en la línea: ventana"),
+            (
+                "Minutes in which the swings are looked for. Default: 5.",
+                "Minutos en los que se buscan las oscilaciones. Por defecto: 5.",
+            ),
+        ),
+        "cleaner_camera_check": (
+            ("Check with a camera that the cleaner moves", "Comprobar con una cámara que el limpiafondos se mueve"),
+            (
+                "A cleaner that stands still without changing the flow cannot be seen in the power. With this on, the suction on the pool cleaner and the pump running, PoolWise takes two images of the camera a few minutes apart and asks the AI task whether the cleaner has changed its place; two answers of no in a row raise the task of checking the cleaner. The images are deleted as soon as the answer comes. It needs the camera and the AI task below: without them it stays off. Default: off.",
+                "Un limpiafondos que se queda quieto sin cambiar el caudal no se ve en la potencia. Con esto activado, la aspiración en el limpiafondos y la bomba en marcha, PoolWise toma dos imágenes de la cámara separadas unos minutos y pregunta a la tarea de IA si el limpiafondos ha cambiado de sitio; dos «no» seguidos crean la tarea de revisar el limpiafondos. Las imágenes se borran en cuanto llega la respuesta. Necesita la cámara y la tarea de IA de abajo: sin ellas queda desactivado. Por defecto: desactivado.",
+            ),
+        ),
+        "pool_camera": (
+            ("Pool camera", "Cámara de la piscina"),
+            (
+                "Optional. A camera that sees the floor of the pool. Empty: the cleaner is not looked at.",
+                "Opcional. Una cámara que ve el fondo de la piscina. Vacío: no se mira el limpiafondos.",
+            ),
+        ),
+        "cleaner_ai_task": (
+            ("AI task that compares the images", "Tarea de IA que compara las imágenes"),
+            (
+                "Optional. An AI task entity that accepts images. Empty: the cleaner is not looked at.",
+                "Opcional. Una entidad de tarea de IA que acepte imágenes. Vacío: no se mira el limpiafondos.",
+            ),
+        ),
+        "cleaner_camera_gap": (
+            ("Minutes between the two images", "Minutos entre las dos imágenes"),
+            (
+                "Default: 10.",
+                "Por defecto: 10.",
+            ),
+        ),
+        "cleaner_camera_every": (
+            ("Look at the cleaner every", "Mirar el limpiafondos cada"),
+            (
+                "Hours of pump, with the suction on the cleaner, between two checks. After an answer of no the next check comes at once. Default: 2 h.",
+                "Horas de bomba, con la aspiración en el limpiafondos, entre dos comprobaciones. Tras un «no», la siguiente comprobación llega enseguida. Por defecto: 2 h.",
+            ),
+        ),
+        "gust_sensor": (
+            ("Measured gusts sensor", "Sensor de rachas medidas"),
+            (
+                "Optional. A sensor of a weather station with the wind gusts (km/h, or another unit of speed it states). When they go over the threshold below you get the task of checking the baskets and the pool cleaner once the wind is over, once a day at most, and with the suction on the cleaner the filter is watched closer for some hours. Empty: off.",
+                "Opcional. Un sensor de una estación meteorológica con las rachas de viento (km/h, u otra unidad de velocidad que indique). Cuando superan el umbral de abajo recibes la tarea de revisar los cestos y el limpiafondos al terminar el viento, una al día como mucho, y con la aspiración en el limpiafondos el filtro se vigila más de cerca durante unas horas. Vacío: desactivado.",
+            ),
+        ),
+        "leaf_wind_gust": (
+            ("Wind with leaves: gusts", "Viento con hojas: rachas"),
+            (
+                "Gusts from which leaves are expected in the pool, for example with a tree next to it. It is apart from the strong wind threshold of the episodes: wind well under an episode is enough to fill the baskets. It is used with the measured gusts and with the forecast, which adds a line to the weather of the card. 0: off. Default: 35 km/h.",
+                "Rachas a partir de las cuales se esperan hojas en la piscina, por ejemplo con un árbol al lado. Es independiente del umbral de viento fuerte de los episodios: un viento muy por debajo de un episodio basta para llenar los cestos. Se usa con las rachas medidas y con la previsión, que añade una línea al tiempo de la tarjeta. 0: desactivado. Por defecto: 35 km/h.",
+            ),
+        ),
+    }
+)
+ERRORS["cleaner_camera_needs"] = (
+    "Choose the pool camera and the AI task first: without both the check stays off.",
+    "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada.",
+)
+ENTITIES["select"]["suction"] = {
+    "name": ("Suction", "Aspiración"),
+    "state": _SUCTION_STATES,
+}
+_FILTER_ATTRIBUTES = ENTITIES["sensor"]["filter_state"]["attributes"]
+_FILTER_ATTRIBUTES.pop("trend_percent_per_day", None)
+_FILTER_ATTRIBUTES.update(
+    {
+        "suction": {"name": ("Suction", "Aspiración"), "state": _SUCTION_STATES},
+        "learning": ("Learning this position", "Aprendiendo esta posición"),
+        "baseline_runs": ("Runs of the baseline", "Marchas de la línea base"),
+        "baselines": ("Clean-filter power by position", "Potencia con filtro limpio por posición"),
+        "relearn": ("Positions to learn again", "Posiciones por reaprender"),
+        "trend_percent_per_hour": ("Trend per hour of filtration", "Tendencia por hora de filtrado"),
+        "hours_to_saturation": ("Hours until saturated", "Horas hasta saturarse"),
+        "watched_closely": ("Watched closely after wind", "Vigilancia fina tras el viento"),
+    }
+)
+ENTITIES["sensor"]["filter_saturation_hours"] = {
+    "name": ("Filter: hours until saturated", "Filtro: horas hasta saturarse"),
+    "attributes": {
+        "suction": {"name": ("Suction", "Aspiración"), "state": _SUCTION_STATES},
+        "trend_percent_per_hour": ("Trend per hour of filtration", "Tendencia por hora de filtrado"),
+        "threshold_percent": ("Dirty filter threshold", "Umbral de filtro sucio"),
+        "wind_factor": ("Faster because of the wind", "Aceleración por el viento"),
+        "learned_wind_ratio": ("Learned pace after wind", "Ritmo aprendido tras el viento"),
+        "leaf_wind_expected": ("Wind with leaves expected", "Viento con hojas previsto"),
+    },
+}
+ENTITIES["sensor"]["pool_cleaner"] = {
+    "name": ("Pool cleaner", "Limpiafondos"),
+    "state": {
+        "ok": ("Fine", "Correcto"),
+        "stuck": ("Stuck or blocked", "Atascado o tapado"),
+        "air": ("Taking air", "Tomando aire"),
+        "not_watched": ("Not watched", "Sin vigilar"),
+    },
+    "attributes": {
+        "suction": {"name": ("Suction", "Aspiración"), "state": _SUCTION_STATES},
+        "power_watched": ("Watched by the power", "Vigilado por la potencia"),
+        "usual_power": ("Usual power", "Potencia habitual"),
+        "blocked_since": ("Blocked since", "Tapado desde"),
+        "power_drop": ("Fall of the power", "Caída de la potencia"),
+        "taking_air_since": ("Taking air since", "Tomando aire desde"),
+        "power_swing": ("Swing of the power", "Oscilación de la potencia"),
+        "camera_check": ("Checked with the camera", "Comprobado con la cámara"),
+        "camera_not_moved": ("Checks without moving", "Comprobaciones sin moverse"),
+        "camera_last_check": ("Last camera check", "Última comprobación con la cámara"),
+        "leaf_wind": ("Wind with leaves now", "Viento con hojas ahora"),
+        "leaf_wind_gust": ("Highest gust", "Racha máxima"),
+        "leaf_wind_last": ("Last gust over the threshold", "Última racha sobre el umbral"),
+        "filter_watched_closely": ("Filter watched closely", "Filtro en vigilancia fina"),
+    },
+}
+ENTITIES["sensor"]["weather_risk"]["attributes"]["leaf_wind"] = (
+    "Wind with leaves forecast",
+    "Viento con hojas previsto",
+)
+SERVICES["set_suction"] = {
+    "name": ("Set the suction", "Indicar la aspiración"),
+    "description": (
+        "Says where the pump takes its water from after you move the valves: the skimmers, the main drain, the pool cleaner or a mix. Each position has its own clean-filter power, so a change of position is never taken for a dirty filter.",
+        "Indica de dónde aspira la bomba después de mover las válvulas: los skimmers, el sumidero de fondo, el limpiafondos o una mezcla. Cada posición tiene su propia potencia de filtro limpio, así que un cambio de posición nunca se toma por un filtro sucio.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "position": (
+            ("Position", "Posición"),
+            (
+                "Where the valves are now.",
+                "Dónde están ahora las válvulas.",
+            ),
+        ),
+    },
+}

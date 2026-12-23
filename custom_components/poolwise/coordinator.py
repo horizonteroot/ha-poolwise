@@ -188,6 +188,7 @@ from .probe_health import ProbeManager
 from .pump_link import PumpLink
 from .smart import SmartManager
 from .storage import PoolWiseStore, StoredData
+from .suction import SuctionManager
 from .tasks import TaskManager
 from .weather_sources import KEY_EXPIRED, KEY_REJECTED
 
@@ -373,6 +374,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.care = CareManager(hass, self)
         self.episodes = EpisodeManager(hass, self)
         self.cleaning = CleaningAssistant(hass, self)
+        self.suction = SuctionManager(hass, self)
         self.hours = HoursManager(hass, self)
         self.cost = CostManager(hass, self)
         self.tasks = TaskManager(hass, self)
@@ -474,6 +476,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.episodes.load(data.get("episodes"))
         self.episodes.restore_safety()
         self.cleaning.load(data.get("cleaning"))
+        self.suction.load(data.get("suction"))
         self.cleaning.restore_safety()
         self.hours.load(data.get("hours"))
         self.cost.load(data.get("cost"))
@@ -500,6 +503,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "care": self.care.as_dict(),
             "episodes": self.episodes.as_dict(),
             "cleaning": self.cleaning.as_dict(),
+            "suction": self.suction.as_dict(),
             "hours": self.hours.as_dict(),
             "cost": self.cost.as_dict(),
             "tasks": self.tasks.as_dict(),
@@ -536,7 +540,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.dosing.async_start()
         self.probes.async_start()
         self.link.async_start()
+        self.suction.async_start()
         self.config_entry.async_on_unload(self._cancel_soon)
+        self.config_entry.async_on_unload(self.suction.async_shutdown)
         entities = {
             self.pump_running_entity,
             self.options.get(CONF_PUMP_SWITCH),
@@ -625,6 +631,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.learning.evaluate(now)
         self.smart.evaluate(now, day)
         self.care.evaluate(now, local.date())
+        self.suction.evaluate(now)
         self.episodes.evaluate(now, day)
         self.cleaning.evaluate(now)
         self._update_target(now, day, local)

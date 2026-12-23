@@ -59,6 +59,7 @@ from .model.manual_products import (
     MANUAL_TABLETS,
 )
 from .model.probes import CALIBRATION_CLEAR
+from .suction import TASK_CHECK_CLEANER, TASK_CLEANER_AIR, TASK_LEAF_WIND
 
 if TYPE_CHECKING:
     from .coordinator import PoolWiseCoordinator
@@ -93,6 +94,9 @@ KIND_CONFIRM_MUD = "confirm_mud"  # did it rain mud?
 KIND_VACUUM = "vacuum"
 KIND_BACKWASH = "backwash"
 KIND_RENEW_AEMET_KEY = "renew_aemet_key"  # the key of the warnings expires
+KIND_CHECK_CLEANER = "check_cleaner"  # stuck, or its mouth blocked
+KIND_CLEANER_AIR = "cleaner_air"  # the hose is taking air
+KIND_LEAF_WIND = "leaf_wind"  # baskets and cleaner after wind with leaves
 KINDS = [
     KIND_ADD_ACID,
     KIND_ADD_CHLORINE,
@@ -115,6 +119,9 @@ KINDS = [
     KIND_VACUUM,
     KIND_BACKWASH,
     KIND_RENEW_AEMET_KEY,
+    KIND_CHECK_CLEANER,
+    KIND_CLEANER_AIR,
+    KIND_LEAF_WIND,
 ]
 # Matters that already have a notice of their own: their task is not
 # notified again (one notice per matter).
@@ -133,6 +140,9 @@ OWN_NOTICE = {
     KIND_PREPARE_FILTER,
     KIND_COVER_POOL,
     KIND_BACKWASH,
+    # Told when the power or the camera saw it, and not again while open.
+    KIND_CHECK_CLEANER,
+    KIND_CLEANER_AIR,
 }
 # Told once and never reminded: the task and its repair stay in sight.
 TOLD_ONCE = {KIND_RENEW_AEMET_KEY}
@@ -144,6 +154,12 @@ EPISODE_KINDS = {
     TASK_CONFIRM_MUD: KIND_CONFIRM_MUD,
     TASK_EPISODE_CHECK: KIND_MEASURE_KIT,
     TASK_RENEW_AEMET_KEY: KIND_RENEW_AEMET_KEY,
+}
+# The tasks of the suction: the pool cleaner and the wind with leaves.
+SUCTION_KINDS = {
+    TASK_CHECK_CLEANER: KIND_CHECK_CLEANER,
+    TASK_CLEANER_AIR: KIND_CLEANER_AIR,
+    TASK_LEAF_WIND: KIND_LEAF_WIND,
 }
 # Checks whose cause is already told by a notice of the probe or the dose.
 QUIET_CHECK_REASONS = {"anomaly", "unreliable"}
@@ -346,7 +362,21 @@ class TaskManager:
         found.extend(self._from_equipment(today))
         found.extend(self._from_episodes(now))
         found.extend(self._from_cleaning(now))
+        found.extend(self._from_suction(now))
         return found
+
+    def _from_suction(self, now: datetime) -> list[Wanted]:
+        """The pool cleaner to look at, and the baskets after the wind."""
+        return [
+            Wanted(
+                key=task["key"],
+                kind=SUCTION_KINDS[task["key"]],
+                title=task["title"],
+                description=task["description"],
+                reason=task.get("reason"),
+            )
+            for task in self._coordinator.suction.tasks(now)
+        ]
 
     def _from_episodes(self, now: datetime) -> list[Wanted]:
         """What a weather episode asks of the user, before and after it."""
@@ -368,15 +398,18 @@ class TaskManager:
         found: list[Wanted] = []
         vacuum = cleaning.vacuum_task(now)
         if vacuum is not None:
+            # A cleaner that is always on the suction does the vacuuming:
+            # what is left to a person is to see that it does.
+            fixed = "_cleaner" if self._coordinator.suction.on_cleaner else ""
             found.append(
                 Wanted(
                     key=KIND_VACUUM,
                     kind=KIND_VACUUM,
-                    title=text(hass, "task_vacuum"),
+                    title=text(hass, f"task_vacuum{fixed}"),
                     description="\n".join(
                         (
                             text(hass, f"task_vacuum_why_{vacuum['reason']}"),
-                            text(hass, "task_vacuum_how"),
+                            text(hass, f"task_vacuum_how{fixed}"),
                         )
                     ),
                     reason=vacuum["reason"],
@@ -685,6 +718,8 @@ class TaskManager:
             await coordinator.episodes.async_report_mud(True)
         elif item["key"] in EPISODE_KINDS:
             coordinator.episodes.task_done(item["key"], now)
+        elif item["key"] in SUCTION_KINDS:
+            coordinator.suction.task_done(item["key"])
         elif kind == KIND_NEW_BOTTLE and product:
             await coordinator.async_new_bottle(product)
         elif kind in (KIND_CHECK_STANDARD, KIND_MEASURE_KIT) and item.get("probe"):

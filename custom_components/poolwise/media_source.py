@@ -1,8 +1,9 @@
-"""The photo of the test kit as media, for the AI task that reads it.
+"""The images PoolWise holds as media, for the AI task that looks at them.
 
-An AI task takes its attachments as media source ids. The photo PoolWise
-holds is one only while the AI task is reading it: nothing can be browsed
-here, and an id resolves to the temporary file of that moment.
+An AI task takes its attachments as media source ids. The photo of the test
+kit, and the two images of the pool cleaner, are media only while the AI
+task is looking at them: nothing can be browsed here, and an id resolves to
+the temporary file of that moment.
 """
 
 from __future__ import annotations
@@ -46,7 +47,10 @@ class PoolWiseMediaSource(MediaSource):
             or entry.state is not ConfigEntryState.LOADED
         ):
             raise Unresolvable("Unknown PoolWise entry")
-        path = entry.runtime_data.kit_photo.file_of(photo_id)
+        coordinator = entry.runtime_data
+        path = coordinator.kit_photo.file_of(photo_id) or coordinator.suction.file_of(
+            photo_id
+        )
         if path is None:
             raise Unresolvable("The photo is not being read")
         return PlayMedia("", JPEG_TYPE, path=path)

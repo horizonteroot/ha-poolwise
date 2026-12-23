@@ -68,6 +68,7 @@ from .model.manual_products import (
 )
 from .model.pool import LEVELS
 from .model.probes import CONFIDENCES
+from .suction import CLEANER_STATES
 
 PARALLEL_UPDATES = 0
 
@@ -219,6 +220,22 @@ CARE_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
         value_fn=lambda c: _monitor_value(c, "deviation"),
+    ),
+    PoolWiseSensorDescription(
+        key="filter_saturation_hours",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda c: c.suction.saturation_hours(),
+        attributes_fn=lambda c: c.suction.saturation_attributes(),
+    ),
+    PoolWiseSensorDescription(
+        key="pool_cleaner",
+        device_class=SensorDeviceClass.ENUM,
+        options=CLEANER_STATES,
+        value_fn=lambda c: c.suction.state(),
+        attributes_fn=lambda c: c.suction.attributes(),
     ),
     PoolWiseSensorDescription(
         key="tablets",

@@ -982,6 +982,7 @@ class EpisodeManager:
         return {
             "summary": self.summary(now),
             "next_episode": self.next_episode(now),
+            "leaf_wind": coordinator.suction.leaf_wind_forecast(now),
             "active_alerts": self.active_alerts(now),
             "sources_ok": not failing,
             "sources_failing": failing,

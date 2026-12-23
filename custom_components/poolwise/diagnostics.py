@@ -106,6 +106,7 @@ async def async_get_config_entry_diagnostics(
         "tasks": coordinator.tasks.as_dict(),
         "calibration_assistant": coordinator.calibration.attributes(),
         "weather_episodes": coordinator.episodes.diagnostics(),
+        "suction": coordinator.suction.diagnostics(),
         "cleaning": {
             **coordinator.cleaning.attributes(),
             "state": coordinator.cleaning.state,

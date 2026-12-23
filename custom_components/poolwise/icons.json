@@ -304,6 +304,17 @@
       },
       "hours_chlorine_balance": {
         "default": "mdi:scale-balance"
+      },
+      "filter_saturation_hours": {
+        "default": "mdi:timer-sand"
+      },
+      "pool_cleaner": {
+        "default": "mdi:robot-vacuum",
+        "state": {
+          "stuck": "mdi:robot-vacuum-alert",
+          "air": "mdi:chart-bubble",
+          "not_watched": "mdi:robot-vacuum-off"
+        }
       }
     },
     "binary_sensor": {
@@ -560,6 +571,14 @@
       },
       "forced_duration": {
         "default": "mdi:calendar-clock"
+      },
+      "suction": {
+        "default": "mdi:pipe-valve",
+        "state": {
+          "cleaner": "mdi:robot-vacuum",
+          "main_drain": "mdi:arrow-collapse-down",
+          "skimmers": "mdi:waves"
+        }
       }
     },
     "switch": {
@@ -674,6 +693,9 @@
     },
     "report_mud_rain": {
       "service": "mdi:weather-dust"
+    },
+    "set_suction": {
+      "service": "mdi:pipe-valve"
     }
   }
 }

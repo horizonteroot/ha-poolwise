@@ -188,7 +188,8 @@
       "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
       "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
       "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
-      "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
+      "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
+      "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
     }
   },
   "options": {
@@ -214,6 +215,7 @@
           "care": "Buenas prácticas",
           "weather": "Episodios meteorológicos",
           "filter": "Filtro y consumo de la bomba",
+          "cleaner": "Aspiración y limpiafondos",
           "cleaning": "Modo limpieza",
           "manual_products": "Cloro añadido a mano",
           "verify_probe": "Verificar una sonda con solución patrón",
@@ -769,6 +771,8 @@
           "weather_dust_threshold": "Lluvia de barro: polvo",
           "weather_mud_hours": "Lluvia de barro: horas entre polvo y lluvia",
           "weather_gust": "Viento fuerte: rachas",
+          "gust_sensor": "Sensor de rachas medidas",
+          "leaf_wind_gust": "Viento con hojas: rachas",
           "weather_heat": "Calor: temperatura",
           "weather_uv": "Calor: índice UV",
           "weather_extra_hours": "Horas extra por episodio",
@@ -788,6 +792,8 @@
           "weather_dust_threshold": "Polvo en el aire a partir del cual la lluvia cuenta como lluvia de barro. Por defecto: 100 µg/m³.",
           "weather_mud_hours": "La lluvia así de cerca del polvo todavía lo baja como barro. El polvo sin lluvia cerca no es lluvia de barro. Por defecto: 6 h.",
           "weather_gust": "Rachas previstas a partir de las cuales cuenta como viento fuerte. Por defecto: 60 km/h.",
+          "gust_sensor": "Opcional. Un sensor de una estación meteorológica con las rachas de viento (km/h, u otra unidad de velocidad que indique). Cuando superan el umbral de abajo recibes la tarea de revisar los cestos y el limpiafondos al terminar el viento, una al día como mucho, y con la aspiración en el limpiafondos el filtro se vigila más de cerca durante unas horas. Vacío: desactivado.",
+          "leaf_wind_gust": "Rachas a partir de las cuales se esperan hojas en la piscina, por ejemplo con un árbol al lado. Es independiente del umbral de viento fuerte de los episodios: un viento muy por debajo de un episodio basta para llenar los cestos. Se usa con las rachas medidas y con la previsión, que añade una línea al tiempo de la tarjeta. 0: desactivado. Por defecto: 35 km/h.",
           "weather_heat": "Temperatura del aire prevista a partir de la cual cuenta como episodio de calor. Por defecto: 35 °C.",
           "weather_uv": "Índice UV previsto a partir del cual cuenta también como episodio de calor. Por defecto: 11.",
           "weather_extra_hours": "Horas de filtración que se añaden por un episodio medio: la mitad si es bajo, vez y media si es alto, y corregidas con lo que necesitaron episodios anteriores del mismo tipo. Se suman a las horas del día, así que siguen tu política de energía. Por defecto: 1 h.",
@@ -819,6 +825,34 @@
           "filter_no_flow_share": "Con la bomba encendida, una potencia por debajo de esta parte del consumo con filtro limpio significa que no mueve agua. Por defecto 40 %.",
           "filter_no_flow_watts": "Con la bomba encendida, una potencia por debajo de esta también significa sin caudal, incluso antes de aprender la referencia. Por defecto 50 W.",
           "filter_rise": "Subida sostenida respecto al consumo con filtro limpio que sugiere un problema mecánico. Por defecto 12 %."
+        }
+      },
+      "cleaner": {
+        "title": "Aspiración y limpiafondos",
+        "description": "De dónde aspira la bomba cambia el caudal y, con él, la potencia que consume: PoolWise guarda una potencia de filtro limpio para cada posición de la aspiración, así que dile dónde están las válvulas con el selector Aspiración, el chip de la tarjeta o la acción poolwise.set_suction. Con la aspiración en un limpiafondos que está siempre conectado, la potencia de la bomba también dice cuándo se atasca o toma aire, y una cámara puede decir cuándo se queda quieto. Ninguno de estos avisos para la bomba ni la dosificación. Necesitan el sensor de potencia de la bomba (se elige en Filtro).",
+        "data": {
+          "suction_default": "Aspiración habitual",
+          "cleaner_step_drop": "Limpiafondos tapado: caída de potencia",
+          "cleaner_step_minutes": "Limpiafondos tapado: cuánto tiene que durar",
+          "cleaner_air_swing": "Aire en la línea: oscilación de la potencia",
+          "cleaner_air_minutes": "Aire en la línea: ventana",
+          "cleaner_camera_check": "Comprobar con una cámara que el limpiafondos se mueve",
+          "pool_camera": "Cámara de la piscina",
+          "cleaner_ai_task": "Tarea de IA que compara las imágenes",
+          "cleaner_camera_gap": "Minutos entre las dos imágenes",
+          "cleaner_camera_every": "Mirar el limpiafondos cada"
+        },
+        "data_description": {
+          "suction_default": "De dónde aspira la bomba mientras no digas otra cosa con el selector Aspiración. Por defecto: skimmers.",
+          "cleaner_step_drop": "Con la aspiración en el limpiafondos (o en mezcla), una caída de la potencia de la bomba mayor que esta en pocos minutos, y que se mantiene, cuenta como limpiafondos tapado. La bajada lenta de un filtro que se ensucia no cuenta. Por defecto: 5 %.",
+          "cleaner_step_minutes": "Minutos que la potencia tiene que seguir baja antes de avisarte. Por defecto: 5.",
+          "cleaner_air_swing": "Que la potencia de la bomba suba y baje esta cantidad, del valor más bajo al más alto, indica que la bomba traga aire: la manguera del limpiafondos está fuera del agua o desconectada. Por defecto: 10 %.",
+          "cleaner_air_minutes": "Minutos en los que se buscan las oscilaciones. Por defecto: 5.",
+          "cleaner_camera_check": "Un limpiafondos que se queda quieto sin cambiar el caudal no se ve en la potencia. Con esto activado, la aspiración en el limpiafondos y la bomba en marcha, PoolWise toma dos imágenes de la cámara separadas unos minutos y pregunta a la tarea de IA si el limpiafondos ha cambiado de sitio; dos «no» seguidos crean la tarea de revisar el limpiafondos. Las imágenes se borran en cuanto llega la respuesta. Necesita la cámara y la tarea de IA de abajo: sin ellas queda desactivado. Por defecto: desactivado.",
+          "pool_camera": "Opcional. Una cámara que ve el fondo de la piscina. Vacío: no se mira el limpiafondos.",
+          "cleaner_ai_task": "Opcional. Una entidad de tarea de IA que acepte imágenes. Vacío: no se mira el limpiafondos.",
+          "cleaner_camera_gap": "Por defecto: 10.",
+          "cleaner_camera_every": "Horas de bomba, con la aspiración en el limpiafondos, entre dos comprobaciones. Tras un «no», la siguiente comprobación llega enseguida. Por defecto: 2 h."
         }
       },
       "cleaning": {
@@ -936,7 +970,8 @@
       "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
       "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
       "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
-      "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
+      "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
+      "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
     },
     "progress": {
       "verify_wait": "Esperando una lectura estable en la solución de {standard}…"
@@ -2937,8 +2972,35 @@
           "high_power": {
             "name": "Consumo más alto de lo habitual"
           },
-          "trend_percent_per_day": {
-            "name": "Tendencia diaria"
+          "suction": {
+            "name": "Aspiración",
+            "state": {
+              "skimmers": "Skimmers",
+              "main_drain": "Sumidero de fondo",
+              "cleaner": "Limpiafondos",
+              "mixed": "Mezcla"
+            }
+          },
+          "learning": {
+            "name": "Aprendiendo esta posición"
+          },
+          "baseline_runs": {
+            "name": "Marchas de la línea base"
+          },
+          "baselines": {
+            "name": "Potencia con filtro limpio por posición"
+          },
+          "relearn": {
+            "name": "Posiciones por reaprender"
+          },
+          "trend_percent_per_hour": {
+            "name": "Tendencia por hora de filtrado"
+          },
+          "hours_to_saturation": {
+            "name": "Horas hasta saturarse"
+          },
+          "watched_closely": {
+            "name": "Vigilancia fina tras el viento"
           }
         }
       },
@@ -3355,6 +3417,9 @@
           },
           "aemet_key_notice": {
             "name": "Hay que renovar la clave de AEMET"
+          },
+          "leaf_wind": {
+            "name": "Viento con hojas previsto"
           }
         }
       },
@@ -3648,6 +3713,94 @@
           },
           "choice": {
             "name": "Decisión de hoy"
+          }
+        }
+      },
+      "filter_saturation_hours": {
+        "name": "Filtro: horas hasta saturarse",
+        "state_attributes": {
+          "suction": {
+            "name": "Aspiración",
+            "state": {
+              "skimmers": "Skimmers",
+              "main_drain": "Sumidero de fondo",
+              "cleaner": "Limpiafondos",
+              "mixed": "Mezcla"
+            }
+          },
+          "trend_percent_per_hour": {
+            "name": "Tendencia por hora de filtrado"
+          },
+          "threshold_percent": {
+            "name": "Umbral de filtro sucio"
+          },
+          "wind_factor": {
+            "name": "Aceleración por el viento"
+          },
+          "learned_wind_ratio": {
+            "name": "Ritmo aprendido tras el viento"
+          },
+          "leaf_wind_expected": {
+            "name": "Viento con hojas previsto"
+          }
+        }
+      },
+      "pool_cleaner": {
+        "name": "Limpiafondos",
+        "state": {
+          "ok": "Correcto",
+          "stuck": "Atascado o tapado",
+          "air": "Tomando aire",
+          "not_watched": "Sin vigilar"
+        },
+        "state_attributes": {
+          "suction": {
+            "name": "Aspiración",
+            "state": {
+              "skimmers": "Skimmers",
+              "main_drain": "Sumidero de fondo",
+              "cleaner": "Limpiafondos",
+              "mixed": "Mezcla"
+            }
+          },
+          "power_watched": {
+            "name": "Vigilado por la potencia"
+          },
+          "usual_power": {
+            "name": "Potencia habitual"
+          },
+          "blocked_since": {
+            "name": "Tapado desde"
+          },
+          "power_drop": {
+            "name": "Caída de la potencia"
+          },
+          "taking_air_since": {
+            "name": "Tomando aire desde"
+          },
+          "power_swing": {
+            "name": "Oscilación de la potencia"
+          },
+          "camera_check": {
+            "name": "Comprobado con la cámara"
+          },
+          "camera_not_moved": {
+            "name": "Comprobaciones sin moverse"
+          },
+          "camera_last_check": {
+            "name": "Última comprobación con la cámara"
+          },
+          "leaf_wind": {
+            "name": "Viento con hojas ahora"
+          },
+          "leaf_wind_gust": {
+            "name": "Racha máxima"
+          },
+          "leaf_wind_last": {
+            "name": "Última racha sobre el umbral"
+          },
+          "filter_watched_closely": {
+            "name": "Filtro en vigilancia fina"
           }
         }
       }
@@ -4230,6 +4383,15 @@
           "today": "Solo hoy",
           "days": "Durante N días"
         }
+      },
+      "suction": {
+        "name": "Aspiración",
+        "state": {
+          "skimmers": "Skimmers",
+          "main_drain": "Sumidero de fondo",
+          "cleaner": "Limpiafondos",
+          "mixed": "Mezcla"
+        }
       }
     },
     "switch": {
@@ -4418,6 +4580,14 @@
         "vacuum": "Limpiafondos a través del filtro",
         "vacuum_to_waste": "Limpiafondos a desagüe",
         "backwash": "Lavado y enjuague del filtro"
+      }
+    },
+    "suction": {
+      "options": {
+        "skimmers": "Skimmers",
+        "main_drain": "Sumidero de fondo",
+        "cleaner": "Limpiafondos",
+        "mixed": "Mezcla"
       }
     }
   },
@@ -4891,6 +5061,20 @@
           "description": "Si ha llovido barro. Por defecto: sí."
         }
       }
+    },
+    "set_suction": {
+      "name": "Indicar la aspiración",
+      "description": "Indica de dónde aspira la bomba después de mover las válvulas: los skimmers, el sumidero de fondo, el limpiafondos o una mezcla. Cada posición tiene su propia potencia de filtro limpio, así que un cambio de posición nunca se toma por un filtro sucio.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "position": {
+          "name": "Posición",
+          "description": "Dónde están ahora las válvulas."
+        }
+      }
     }
   },
   "exceptions": {
@@ -5115,7 +5299,8 @@
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
           "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
-          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
+          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
+          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5149,7 +5334,8 @@
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
           "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
-          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
+          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
+          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5183,7 +5369,8 @@
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
           "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
-          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
+          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
+          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5217,7 +5404,8 @@
           "product_defaults_loaded": "Se han cargado los valores típicos del producto elegido. Compruébalos con la etiqueta o la ficha técnica y envía de nuevo para guardar.",
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
           "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
-          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar."
+          "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
+          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
