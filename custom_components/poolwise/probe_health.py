@@ -9,10 +9,12 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CALIBRATION_ACCEPT_KEYS,
     CALIBRATION_BUTTON_KEYS,
     CONF_CHECK_MAX_DAYS,
     CONF_CHECK_START_DAYS,
@@ -25,6 +27,7 @@ from .const import (
     CONF_SECONDARY_HOURS,
     CONF_VALIDATION_CHECKS,
     CONF_VALIDATION_DAYS,
+    DOMAIN,
     PROBE_INSTALLED_KEYS,
     PROBE_LIFE_KEYS,
     PROBE_PRODUCT,
@@ -48,9 +51,23 @@ from .lifecycle import (
 )
 from .messages import number, text
 from .model.alerts import Alerts
-from .model.calibration import check_max_days, combined_tolerance
+from .model.calibration import (
+    HEALTH_UNKNOWN,
+    HEALTHS,
+    POINT_FAILED,
+    Assessment,
+    PointReading,
+    assess,
+    check_max_days,
+    combined_tolerance,
+    near,
+)
 from .model.probes import (
     CALIBRATION_CLEAR,
+    CALIBRATION_HIGH,
+    CALIBRATION_LOW,
+    CALIBRATION_MID,
+    CALIBRATION_SINGLE,
     CONFIDENCE_HIGH,
     CONFIDENCE_LOW,
     ORP_DEFAULTS,
@@ -64,6 +81,9 @@ from .model.probes import (
     TEST_SIGNAL,
     UNRELIABLE_CALIBRATING,
     UNRELIABLE_VALIDATING,
+    WEAR_CALIBRATION,
+    WEAR_MANUAL,
+    WEAR_REASSESSED,
     ProbeHealth,
     ProbeSettings,
     calibration_kind,
@@ -94,6 +114,15 @@ VERIFY_TIMEOUT = 300.0  # s
 VERIFY_HOLD = timedelta(minutes=10)  # dosing stays paused after the check
 VERIFY_TOLERANCE = {PROBE_PH: 0.02, "orp": 3.0}
 NO_DELAY = timedelta(0)
+# Kind of the calibration of one pH point, by its standard.
+POINT_KINDS = {7.0: CALIBRATION_MID, 4.0: CALIBRATION_LOW, 10.0: CALIBRATION_HIGH}
+
+
+def point_kind(probe: str, standard: float) -> str:
+    """Kind of the calibration that sets one point."""
+    if probe != PROBE_PH:
+        return CALIBRATION_SINGLE
+    return POINT_KINDS.get(float(standard), CALIBRATION_SINGLE)
 
 
 def probe_settings(options: dict[str, Any], probe: str) -> ProbeSettings:
@@ -222,8 +251,11 @@ class ProbeManager:
         kind = calibration_kind(probe, entity_id)
         if kind is None:
             return
-        if self._coordinator.calibration.expects(entity_id):
+        calibration = self._coordinator.calibration
+        if calibration.expects(entity_id):
             return  # pressed by the calibration assistant, which logs it
+        if calibration.manual_press(probe, kind):
+            return  # a point of the assistant set by hand: it takes it in
         self.log_calibration(probe, kind, "button")
         self._coordinator.async_evaluate()
 
@@ -236,22 +268,171 @@ class ProbeManager:
         source: str,
         details: dict[str, Any] | None = None,
         history: bool = True,
+        points: list[float] | None = None,
     ) -> None:
         """A calibration was done.
 
         ``details`` carries what the calibration assistant measured: the
-        readings of each point and the health they show.
+        readings of each point and the health they show. ``points`` are the
+        standards that were set.
         """
         now = dt_util.utcnow()
-        self.health[probe].log_calibration(now, kind, source)
+        self.health[probe].log_calibration(now, kind, source, points)
         if history:
             self.lifecycle[probe].calibrated(now, kind, source, details)
-        if details and details.get("health") not in (None, "unknown"):
-            self.health[probe].wear = details["health"]
+        if details and details.get("health") not in (None, HEALTH_UNKNOWN):
+            self.set_wear(probe, details["health"], WEAR_CALIBRATION)
         for key in ("calibration_due", "confidence_low"):
             self.alerts.update(f"{probe}_{key}", False, now, NO_DELAY)
         if kind != CALIBRATION_CLEAR:
             self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
+
+    def set_wear(
+        self, probe: str, wear: str | None, source: str, reason: str | None = None
+    ) -> None:
+        """Set the health of a probe and keep the change in its history."""
+        health = self.health[probe]
+        previous = health.wear
+        health.set_wear(wear, source)
+        self.lifecycle[probe].health_changed(
+            dt_util.utcnow(), wear, source, reason, previous
+        )
+
+    def accept_tolerance(self, probe: str) -> float:
+        """How near its standard a reading must be once a point is set."""
+        return float(self._options[CALIBRATION_ACCEPT_KEYS[probe]])
+
+    def measured_points(
+        self, probe: str, entry: dict[str, Any]
+    ) -> tuple[list[PointReading], bool, bool]:
+        """The points of a calibration by the assistant as they can be
+        judged now: the readings, whether it was the first calibration of
+        the probe and whether its readings describe this probe.
+
+        A calibration kept by an older version says nothing of how each
+        point went: a point whose reading afterwards is away from its
+        standard did not take, unless the same point was set by hand later
+        (then it is set, and its readings say nothing of the probe).
+        """
+        lifecycle = self.lifecycle[probe]
+        at = datetime.fromisoformat(entry["at"])
+        tolerance = self.accept_tolerance(probe)
+        later = {
+            calibration["kind"]
+            for calibration in self.health[probe].calibrations
+            if calibration["source"] != "assistant"
+            and datetime.fromisoformat(calibration["at"]) > at
+        }
+        points: list[PointReading] = []
+        for data in entry.get("points") or []:
+            point = PointReading.from_dict(data)
+            if "status" not in data and not near(
+                point.after, point.standard, tolerance
+            ):
+                if point_kind(probe, point.standard) in later:
+                    point.manual = True
+                else:
+                    point.status = POINT_FAILED
+            points.append(point)
+        first = entry.get("new_probe")
+        if first is None:
+            first = lifecycle.first_calibration(entry)
+        raw = not first or bool(entry.get("cleared"))
+        return points, bool(first), raw
+
+    def assess_entry(self, probe: str, entry: dict[str, Any]) -> Assessment:
+        """Health a calibration by the assistant shows, as it is judged now."""
+        points, first, raw = self.measured_points(probe, entry)
+        return assess(
+            probe,
+            points,
+            self._coordinator.calibration.thresholds(),
+            new_probe=first,
+            raw=raw,
+        )
+
+    @callback
+    def reassess(
+        self, probe: str, health: str | None = None, reason: str | None = None
+    ) -> dict[str, Any]:
+        """Work the health of a probe out again, or set it by hand.
+
+        From the last calibration that kept its readings, counting only the
+        points that can be relied on; the interval to the next calibration
+        follows, with the checks against a reference made since. With
+        ``health`` it is set as given, and the reason is kept in the history.
+        """
+        now = dt_util.utcnow()
+        lifecycle = self.lifecycle[probe]
+        current = self.health[probe]
+        previous = current.wear
+        result: dict[str, Any] = {
+            "probe": probe,
+            "previous": previous or HEALTH_UNKNOWN,
+        }
+        if health is not None:
+            if health not in HEALTHS or health == HEALTH_UNKNOWN:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="reassess_health"
+                )
+            if not (reason or "").strip():
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="reassess_reason"
+                )
+            self.set_wear(probe, health, WEAR_MANUAL, reason)
+            result["source"] = WEAR_MANUAL
+        else:
+            entry = lifecycle.last_measured()
+            found = HEALTH_UNKNOWN
+            if entry is not None:
+                assessment = self.assess_entry(probe, entry)
+                points, first, _ = self.measured_points(probe, entry)
+                entry.update(
+                    {
+                        "points": [point.as_dict() for point in points],
+                        "new_probe": first,
+                        **assessment.as_dict(),
+                        "reassessed_at": now.isoformat(),
+                    }
+                )
+                found = assessment.health
+                result["calibration"] = entry["at"]
+                result.update(assessment.as_dict())
+            self.set_wear(
+                probe, None if found == HEALTH_UNKNOWN else found, WEAR_REASSESSED
+            )
+            result["source"] = WEAR_REASSESSED
+        today = dt_util.now().date()
+        self._update_lifecycle(probe, current, now, today)
+        result["health"] = current.wear or HEALTH_UNKNOWN
+        result["interval_days"] = round(
+            current.interval_days or current.settings.recalibration_days
+        )
+        result["interval_reason"] = self.interval_reasons.get(probe)
+        _LOGGER.info(
+            "Health of the %s probe: %s -> %s (%s)",
+            probe,
+            result["previous"],
+            result["health"],
+            result["source"],
+        )
+        return result
+
+    @callback
+    def set_info(self, probe: str, info: dict[str, Any]) -> dict[str, Any]:
+        """Model, lot, date of manufacture and notes of the probe fitted."""
+        health = self.health[probe]
+        return dict(
+            self.lifecycle[probe].set_info(
+                info, health.installed_on, health.settings.probe_type
+            )
+        )
+
+    @callback
+    def acknowledge_worn(self, probe: str) -> None:
+        """The user has seen that the probe is worn and keeps it for now."""
+        if self.health[probe].wear == "worn":
+            self.lifecycle[probe].acknowledge_worn(dt_util.utcnow())
 
     @callback
     def new_probe(
@@ -742,12 +923,17 @@ class ProbeManager:
         now = dt_util.utcnow()
         lifecycle = self.lifecycle[probe]
         last = lifecycle.last_calibration_details() or {}
+        measured = lifecycle.last_measured() or {}
         planned = lifecycle.next_check(now)
+        health = self.health[probe]
         return {
-            "offset": last.get("offset"),
-            "slope": last.get("slope"),
-            "response_s": last.get("response_s"),
+            "offset": measured.get("offset"),
+            "slope": measured.get("slope"),
+            "response_s": measured.get("response_s"),
             "calibrated_at": last.get("at"),
+            "health_source": health.wear_source,
+            "replace": lifecycle.worn(health),
+            "worn_acknowledged": lifecycle.worn_acknowledged is not None,
             "validating": lifecycle.validating,
             "check_reason": self.check_reason(probe, now),
             "next_check": planned.isoformat() if planned else None,

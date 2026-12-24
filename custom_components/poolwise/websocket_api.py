@@ -49,6 +49,8 @@ from .const import (
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
     CONF_PLAN_SENSOR,
+    CONF_PRIME_MAX_MINUTES,
+    CONF_PRIME_VOLUME,
     CONF_PUMP_SWITCH,
     CONF_TEMPERATURE_MIN_RUN,
     CONF_WATER_TEMPERATURE_SENSOR,
@@ -162,6 +164,11 @@ def entry_config(hass: HomeAssistant, entry: PoolWiseConfigEntry) -> dict[str, A
                     "bottle": coordinator.dosing.has_bottle(product),
                 }
                 for product in PRODUCTS
+            },
+            # Priming a peristaltic pump: what a run moves, and for how long.
+            "prime": {
+                "volume_ml": float(options[CONF_PRIME_VOLUME]),
+                "max_minutes": float(options[CONF_PRIME_MAX_MINUTES]),
             },
         },
         # The test kit can be read from a photo, and with an AI task as well.
@@ -277,7 +284,7 @@ async def ws_kit_photo_upload(
         encoded = encoded.partition(",")[2]
     try:
         data = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         connection.send_error(msg["id"], "kit_photo_invalid", "Not a base64 image")
         return
     manager = entry.runtime_data.kit_photo

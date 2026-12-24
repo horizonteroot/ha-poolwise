@@ -212,6 +212,12 @@ SHOCK_ACTIVE = "active"
 SHOCK_STATES = [SHOCK_IDLE, SHOCK_PENDING, SHOCK_DOSING, SHOCK_ACTIVE]
 
 SAFETY_NO_FLOW = "no_flow"
+# What a pump that is on and moves no water draws: next to nothing means it
+# never started (its own switch is off, a breaker tripped); more than that,
+# it turns dry or blocked.
+STOP_NO_POWER = "no_power"
+STOP_NO_FLOW = "no_flow"
+NO_POWER_WATTS = 15.0
 
 # What made the power of the pump come back up after a stop.
 FILTER_ANSWER_WASHED = "filter_washed"
@@ -296,6 +302,8 @@ class CareManager:
         self.shock: dict[str, Any] = {"state": SHOCK_IDLE}
         self.last_shock_at: datetime | None = None
         self._shock_task: asyncio.Task[None] | None = None
+        # The last safety stop of the pump, until its cause is seen gone.
+        self.stop_notice: dict[str, Any] | None = None
         # Probes that lost their calibration: one incident each.
         self.incidents: dict[str, dict[str, Any]] = {}
         # Bookkeeping.
@@ -345,6 +353,7 @@ class CareManager:
             "shock": dict(self.shock),
             "last_shock_at": _iso(self.last_shock_at),
             "incidents": {k: dict(v) for k, v in self.incidents.items()},
+            "stop_notice": self.stop_notice,
             "notified": dict(self._notified),
             "away_since": _iso(self._away_since),
             "unconfirmed_scale": dict(self.unconfirmed_scale),
@@ -381,6 +390,7 @@ class CareManager:
         self.shock = shock
         self.last_shock_at = _when(data.get("last_shock_at"))
         self.incidents = {k: dict(v) for k, v in (data.get("incidents") or {}).items()}
+        self.stop_notice = data.get("stop_notice") or None
         self._notified = dict(data.get("notified") or {})
         self._away_since = _when(data.get("away_since"))
         self.unconfirmed_scale = dict(data.get("unconfirmed_scale") or {})
@@ -592,9 +602,14 @@ class CareManager:
         }
 
     async def async_acknowledge_probe(self, probe: str) -> None:
-        """The user knows about the probe and wants its product dosed again."""
+        """The user knows about the probe and wants its product dosed again.
+
+        A worn probe is not asked to be replaced again either, until a
+        later check confirms it.
+        """
         if probe in self.incidents:
             self.incidents[probe]["acknowledged"] = True
+        self._coordinator.probes.acknowledge_worn(probe)
         await self._coordinator.async_save_now()
         self._coordinator.async_evaluate()
 
@@ -895,9 +910,10 @@ class CareManager:
         else:
             self._once("filter_pressure", None)
         question = self.filter_question
-        if question is not None and now - datetime.fromisoformat(
-            question["asked"]
-        ) >= FILTER_QUESTION_KEPT:
+        if (
+            question is not None
+            and now - datetime.fromisoformat(question["asked"]) >= FILTER_QUESTION_KEPT
+        ):
             # Not answered: closed, and nothing changes.
             self.filter_question = None
         if not self.power_configured:
@@ -921,7 +937,14 @@ class CareManager:
             get_state(hass, self._options.get(CONF_PUMP_VOLTAGE_SENSOR))
         )
         fine = coordinator.suction.fine_watch(now)
-        for event in monitor.feed(now, switched_on, power, voltage, fine):
+        events = monitor.feed(now, switched_on, power, voltage, fine)
+        notice = self.stop_notice
+        if notice is not None and notice.get("acknowledged_at") and monitor.drawing:
+            # Acknowledged, and the pump now starts and draws as it should:
+            # the cause is gone, and so is the warning.
+            _LOGGER.info("The pump draws power again: the safety stop is closed")
+            self.stop_notice = None
+        for event in events:
             if event == EVENT_NO_FLOW:
                 self._no_flow(power)
             elif event == EVENT_CLOGGED:
@@ -940,20 +963,43 @@ class CareManager:
                 )
 
     def _no_flow(self, power: float | None) -> None:
-        """The pump is on and moves no water: stop everything, and say so."""
+        """The pump is on and moves no water: stop everything, and say so.
+
+        Told once for each stop: the warning stays on the card until the
+        user acknowledges it and the pump is seen to draw power again.
+        """
         coordinator = self._coordinator
         _LOGGER.warning(
             "The filtration pump is on and draws %s W: no flow, stopping it", power
         )
+        detail = (
+            STOP_NO_POWER
+            if power is not None and power < NO_POWER_WATTS
+            else STOP_NO_FLOW
+        )
+        self.stop_notice = {
+            "at": dt_util.utcnow().isoformat(),
+            "detail": detail,
+            "power": None if power is None else round(power, 1),
+            "acknowledged_at": None,
+        }
         coordinator.dosing.stop_all("no_flow")
         coordinator.link.set_safety(SAFETY_NO_FLOW)
         self._notify(
-            "pump_no_flow", "pump_no_flow", power=number(self._hass, power or 0.0, 0)
+            "pump_no_flow",
+            "pump_no_power" if detail == STOP_NO_POWER else "pump_no_flow",
+            power=number(self._hass, power or 0.0, 0),
         )
+
+    def _stop_acknowledged(self) -> None:
+        notice = self.stop_notice
+        if notice is not None and not notice.get("acknowledged_at"):
+            notice["acknowledged_at"] = dt_util.utcnow().isoformat()
 
     async def async_acknowledge_stop(self) -> None:
         """The user has looked at the pump: it may run again."""
         self.monitor.acknowledge()
+        self._stop_acknowledged()
         self._coordinator.link.clear_safety()
         await self._coordinator.async_save_now()
         self._coordinator.async_evaluate()
@@ -962,6 +1008,25 @@ class CareManager:
     def on_safety_acknowledged(self) -> None:
         """The stop was acknowledged in SolarSplit: it counts here too."""
         self.monitor.acknowledge()
+        self._stop_acknowledged()
+
+    def stop_attributes(self) -> dict[str, Any]:
+        """Why the pump was stopped for safety, for the card.
+
+        ``detail`` tells a pump that never started (``no_power``) from one
+        that turns and moves no water (``no_flow``); once acknowledged the
+        notice stays, as ``watching``, until the pump draws power again.
+        """
+        notice = self.stop_notice
+        safety = self._coordinator.link.safety
+        if notice is None or (safety is not None and safety != SAFETY_NO_FLOW):
+            return {"detail": None, "power": None, "since": None, "watching": False}
+        return {
+            "detail": notice["detail"],
+            "power": notice["power"],
+            "since": notice["at"],
+            "watching": bool(notice.get("acknowledged_at")),
+        }
 
     # --- chlorine by hand --------------------------------------------------
     def _volume(self) -> float | None:
@@ -2430,7 +2495,13 @@ class CareManager:
         sentences: list[str] = []
         link = self._coordinator.link
         if link.safety is not None and link.safety not in OWN_SAFETY_WORDS:
-            sentences.append(text(hass, "explain_safety_stop"))
+            no_power = (self.stop_notice or {}).get("detail") == STOP_NO_POWER
+            sentences.append(
+                text(
+                    hass,
+                    "explain_safety_no_power" if no_power else "explain_safety_stop",
+                )
+            )
         if self.frost_active:
             sentences.append(text(hass, "explain_frost"))
         if self.shock_state != SHOCK_IDLE:

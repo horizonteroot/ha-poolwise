@@ -437,7 +437,9 @@
           "dose_volume_field": "Volume field of the dose action",
           "dose_duration_field": "Duration field of the dose action",
           "interlock_all_doses": "Interlock for any dose",
-          "manual_dose_flow_wait": "Flow before a manual dose"
+          "manual_dose_flow_wait": "Flow before a manual dose",
+          "prime_volume": "Priming: volume of a run",
+          "prime_max_minutes": "Priming: longest run"
         },
         "data_description": {
           "min_flow_minutes": "Minutes the pump must have been running before the pH and ORP readings are used.",
@@ -448,7 +450,9 @@
           "dose_volume_field": "Name of the field of the dose action that takes the volume in mL.",
           "dose_duration_field": "Name of the field that takes the duration in minutes. Empty if the action has none (not recommended: the duration bounds the dose).",
           "interlock_all_doses": "On: when the filtration pump stops (or is not known to run) both peristaltic pumps are stopped at once, whoever started the dose and whatever the mode. Off: only the doses PoolWise asked for are stopped.",
-          "manual_dose_flow_wait": "Minutes the water must have been flowing before the dose action starts dosing."
+          "manual_dose_flow_wait": "Minutes the water must have been flowing before the dose action starts dosing.",
+          "prime_volume": "Millilitres a peristaltic pump moves each time you prime it (after new tubes or a new bottle), when the action gives no volume. Default 50.",
+          "prime_max_minutes": "Minutes after which a run of priming is cut and the interlock covers the pump again, whatever it has moved. Default 3."
         }
       },
       "ph": {
@@ -595,13 +599,16 @@
       },
       "lifecycle": {
         "title": "Probes: calibration, checks and tasks",
-        "description": "How the calibration assistant works, when a probe is good, fair or worn, how a new probe is validated, when PoolWise asks for a check against a reference, and how the tasks for you are reminded.",
+        "description": "How the calibration assistant works (when a reading counts as settled, and when a point counts as set), when a probe is good, fair or worn, how a new probe is validated, when PoolWise asks for a check against a reference and how the tasks you have to do are reminded.",
         "data": {
           "calibration_min_wait": "Minimum time in each solution",
-          "calibration_stable_seconds": "Stable for",
-          "ph_stable_tolerance": "pH: stable within",
-          "orp_stable_tolerance": "ORP: stable within",
+          "calibration_stable_seconds": "Settled for",
+          "ph_stable_tolerance": "pH: settled within",
+          "orp_stable_tolerance": "ORP: settled within",
+          "calibration_min_readings": "New readings of the sensor",
           "calibration_max_minutes": "Longest wait in a solution",
+          "ph_calibration_accept": "pH: point set within",
+          "orp_calibration_accept": "ORP: point set within",
           "orp_standard": "ORP calibration solution",
           "health_slope_good": "Good probe: slope from",
           "health_slope_fair": "Fair probe: slope from",
@@ -618,10 +625,13 @@
         },
         "data_description": {
           "calibration_min_wait": "Seconds the calibration assistant waits in each solution before it looks for a stable reading. Default 30.",
-          "calibration_stable_seconds": "Seconds the reading must stay within the tolerance to count as stable. Default 30.",
-          "ph_stable_tolerance": "Largest change of the pH reading over that time for it to be stable. Default 0.02.",
-          "orp_stable_tolerance": "Largest change of the ORP reading over that time for it to be stable, in mV. Default 2.",
-          "calibration_max_minutes": "Minutes after which a reading that does not settle is reported as a slow probe: you can go on with it or cancel. Default 10.",
+          "calibration_stable_seconds": "Seconds the reading must stay within the tolerance, from the lowest to the highest, to count as settled: a reading that still drifts slowly does not pass. Default 60.",
+          "ph_stable_tolerance": "Largest change of the pH reading over that whole time for it to be settled. Default 0.01. With a noisy probe that never passes, raise it.",
+          "orp_stable_tolerance": "Largest change of the ORP reading over that whole time for it to be settled, in mV. Default 2.",
+          "calibration_min_readings": "Reports of the sensor the settled time must span, and why the reading taken once a point is set waits for two new ones: a sensor that has not reported since looks stable and says nothing. Default 3. Set 0 for a sensor that only reports when its value changes: the reports are then not counted, and the reading after a point is taken 10 seconds later.",
+          "calibration_max_minutes": "Minutes after which a reading that still drifts is reported and you are asked: keep waiting, set the point anyway or cancel. The assistant never sets it by itself. Default 10.",
+          "ph_calibration_accept": "Once a point is set the probe must read its solution within this. If it does not, the wait is tried once more; if it still does not, the point is reported as failed and is not kept as calibrated. Default 0.1.",
+          "orp_calibration_accept": "The same for the ORP probe, in mV. Default 10.",
           "orp_standard": "Value of your ORP calibration solution, in mV. Default 225.",
           "health_slope_good": "A pH probe whose answer between two standards is at least this share of the ideal one is good. Default 90 %.",
           "health_slope_fair": "Below this share the probe is worn. Default 80 %.",
@@ -1782,7 +1792,9 @@
               "mid": "Mid point (pH 7)",
               "high": "High point (pH 10)",
               "single": "Single point",
-              "clear": "Calibration cleared"
+              "clear": "Calibration cleared",
+              "two_point": "Two points",
+              "three_point": "Three points"
             }
           },
           "unreliable": {
@@ -1992,7 +2004,9 @@
               "mid": "Mid point (pH 7)",
               "high": "High point (pH 10)",
               "single": "Single point",
-              "clear": "Calibration cleared"
+              "clear": "Calibration cleared",
+              "two_point": "Two points",
+              "three_point": "Three points"
             }
           },
           "unreliable": {
@@ -2537,7 +2551,8 @@
         "state": {
           "idle": "Idle",
           "dosing": "Dosing",
-          "no_flow": "Dosing without flow"
+          "no_flow": "Dosing without flow",
+          "priming": "Priming"
         },
         "state_attributes": {
           "volume_ml": {
@@ -2582,7 +2597,8 @@
         "state": {
           "idle": "Idle",
           "dosing": "Dosing",
-          "no_flow": "Dosing without flow"
+          "no_flow": "Dosing without flow",
+          "priming": "Priming"
         },
         "state_attributes": {
           "volume_ml": {
@@ -4095,6 +4111,9 @@
       },
       "mud_rain_happened": {
         "name": "It rained mud"
+      },
+      "calibration_wait": {
+        "name": "Calibration: keep waiting"
       }
     },
     "number": {
@@ -4462,7 +4481,9 @@
         "mid": "Mid point (pH 7)",
         "high": "High point (pH 10)",
         "single": "Single point",
-        "clear": "Calibration cleared"
+        "clear": "Calibration cleared",
+        "two_point": "Two points",
+        "three_point": "Three points"
       }
     },
     "product": {
@@ -4603,6 +4624,13 @@
         "filter_washed": "The filter was washed",
         "basket_only": "Only the basket",
         "no": "No, nothing was cleaned"
+      }
+    },
+    "probe_health": {
+      "options": {
+        "good": "Good",
+        "fair": "Fair",
+        "worn": "Worn"
       }
     }
   },
@@ -4755,7 +4783,7 @@
     },
     "discard_doses": {
       "name": "Discard doses",
-      "description": "Marks the doses of a period as never given: the controller counted them but the product did not reach the water (a pump that lost its prime). They leave the statistics (dosed today, usual consumption, days left) and what was learned from those days is worked out again. The bottle is not touched: use Adjust a bottle for that.",
+      "description": "Marks the doses of a period as never given: the controller counted them but the product did not reach the water (a pump that lost its prime). They leave the statistics (dosed today, usual consumption, days left) and what was learned from those days is worked out again. The doses you poured by hand and logged are kept, unless you ask for them too. The bottle is not touched: use Adjust a bottle for that.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -4772,12 +4800,16 @@
         "end": {
           "name": "Until",
           "description": "Doses started up to this moment. Empty: until now."
+        },
+        "include_manual": {
+          "name": "Manual doses too",
+          "description": "Also discard the doses poured by hand and logged with Log a manual dose. Off by default: those did reach the water."
         }
       }
     },
     "new_probe": {
       "name": "New probe",
-      "description": "Tells PoolWise that a new probe was fitted: its age, calibrations and checks start again.",
+      "description": "Tells PoolWise that a new probe was fitted: its age, calibrations and checks start again, and the probe it replaces goes to the history of retired probes. To change the details of the probe already fitted use Set probe details.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -4850,6 +4882,10 @@
         "unconfirmed": {
           "name": "Doses without effect",
           "description": "What to do with the doses marked as unconfirmed (see the attributes of the Remaining sensor): give their volume back to the bottle, or keep it counted. Empty: they stay unconfirmed."
+        },
+        "wasted": {
+          "name": "Wasted",
+          "description": "Product that left the bottle and never reached the pool (thrown away after priming, spilled), in the unit below. It is taken off the bottle and counts for nothing else."
         }
       }
     },
@@ -4971,7 +5007,7 @@
     },
     "calibrate_probe": {
       "name": "Calibrate a probe",
-      "description": "Starts the calibration assistant: it tells you each step, waits for a stable reading in each solution, presses the calibration button of the controller and works out the health of the probe. The pump is kept stopped and the product is not dosed while it runs. With mode check nothing is calibrated: the reading in the standard is compared with its value.",
+      "description": "Starts the calibration assistant: it tells you each step, waits for a settled reading in each solution, presses the calibration button of the controller, checks that the probe then reads the solution and works out the health of the probe. A reading that still drifts is never calibrated on: you are asked. The first calibration of a new probe clears the calibration of the controller first, when one of its calibration buttons does that. The pump is kept stopped and the product is not dosed while it runs. With mode check nothing is calibrated: the reading in the standard is compared with its value.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -4993,7 +5029,7 @@
     },
     "calibration_next": {
       "name": "Calibration: next step",
-      "description": "Tells the assistant the probe is in the solution, or goes on with the last reading of a slow probe.",
+      "description": "Tells the assistant the probe is in the solution. When a reading still drifts, it sets the point anyway on the last reading: that point then says nothing about the health of the probe.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -5112,6 +5148,100 @@
           "description": "What was cleaned during the stop."
         }
       }
+    },
+    "calibration_wait": {
+      "name": "Calibration: keep waiting",
+      "description": "When a reading still drifts after the longest wait, gives it that long again before asking once more.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        }
+      }
+    },
+    "reassess_probe": {
+      "name": "Reassess a probe",
+      "description": "Works the health of a probe out again from its last calibration with readings, counting only the points that can be relied on, and with it the interval to the next calibration (the checks against a reference made since count as always). Use it when a probe was judged from a doubtful point. With a health and a reason it is set by hand instead, and the reason is kept in the history; the next calibration by the assistant works it out again.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "probe": {
+          "name": "Probe",
+          "description": "pH or ORP."
+        },
+        "health": {
+          "name": "Health",
+          "description": "Set the health by hand. Empty: work it out again."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Why it is set by hand; needed with a health. It is kept in the history of the probe."
+        }
+      }
+    },
+    "set_probe_info": {
+      "name": "Set probe details",
+      "description": "Keeps what is known of the probe that is fitted: model, lot, date of manufacture and notes. Its age, calibrations and checks are not touched. Give only what you want to change; an empty text clears that detail.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "probe": {
+          "name": "Probe",
+          "description": "pH or ORP."
+        },
+        "model": {
+          "name": "Model",
+          "description": "Model of the probe."
+        },
+        "lot": {
+          "name": "Lot",
+          "description": "Lot or serial number."
+        },
+        "manufactured": {
+          "name": "Manufactured",
+          "description": "Date of manufacture."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Anything else."
+        }
+      }
+    },
+    "prime": {
+      "name": "Prime a dosing pump",
+      "description": "Runs a peristaltic pump to fill its tubes after new tubes or a new bottle, with its outlet out of the injector, in a container. While it lasts the interlock lets that pump, and only that one, run with the filtration pump stopped; the run is cut at the longest time allowed. What it moves is not a dose: it does not count in the statistics, in what is learned or in the bottle. What you throw away afterwards is taken off the bottle with Adjust a bottle (wasted); what you pour into the pool is logged with Log a manual dose.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Acid (pH) or chlorine (ORP)."
+        },
+        "volume": {
+          "name": "Volume",
+          "description": "Millilitres of this run. Empty: the one in the options (50 mL)."
+        },
+        "confirm": {
+          "name": "Outlet in a container",
+          "description": "Confirm that the outlet of the pump is out of the injector, in a container. Without it nothing runs."
+        }
+      }
+    },
+    "cancel_prime": {
+      "name": "Stop priming",
+      "description": "Stops the run of priming in progress; the interlock covers the pump again at once.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        }
+      }
     }
   },
   "exceptions": {
@@ -5173,7 +5303,7 @@
       "message": "The end of the period is before its start."
     },
     "adjust_empty": {
-      "message": "Give what has been used, what is left, or what to do with the unconfirmed doses."
+      "message": "Give what has been used, what is left, what was wasted, or what to do with the unconfirmed doses."
     },
     "accept_ratio_nothing": {
       "message": "Nothing has been learned yet: there is no ratio to accept."
@@ -5282,6 +5412,27 @@
     },
     "no_filter_question": {
       "message": "PoolWise is not asking whether the filter was cleaned."
+    },
+    "calibration_not_slow": {
+      "message": "The assistant is not asking whether to keep waiting."
+    },
+    "reassess_health": {
+      "message": "The health to set must be good, fair or worn."
+    },
+    "reassess_reason": {
+      "message": "Give the reason to set the health by hand: it is kept in the history."
+    },
+    "probe_info_empty": {
+      "message": "Give at least one detail: model, lot, date of manufacture or notes."
+    },
+    "prime_confirm": {
+      "message": "Confirm first that the outlet of the pump is out of the injector, in a container: priming runs the pump with the filtration pump stopped."
+    },
+    "prime_not_running": {
+      "message": "No pump is being primed."
+    },
+    "prime_failed": {
+      "message": "The pump could not be started to prime it: {error}"
     }
   },
   "issues": {

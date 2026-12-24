@@ -12,6 +12,12 @@ Two things live here, on purpose apart:
 * The **loop**. It feeds ``ChemistryController`` with valid readings and
   carries out the doses it asks for, each with a bounded duration.
 
+The one exception is **priming**: after new tubes or a new bottle the user
+runs a pump with its outlet in a container, out of the injector. While that
+lasts, and only for that product, within a volume and a time, the interlock
+lets the pump run with the filtration pump stopped; what it moves is not a
+dose (see ``async_prime``).
+
 The interlock covers every dose, whoever started it: the automatic loop, the
 dose action of PoolWise, the controller itself or another automation. The
 ``interlock_all_doses`` option only decides whether doses PoolWise did not
@@ -86,6 +92,8 @@ from .const import (
     CONF_PH_SETPOINT,
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
+    CONF_PRIME_MAX_MINUTES,
+    CONF_PRIME_VOLUME,
     CONF_PRODUCT_GAP,
     CONF_PUMP_SWITCH,
     CONF_READING_MAX_AGE,
@@ -194,7 +202,19 @@ SUN_ENTITY = "sun.sun"
 DOSE_IDLE = "idle"
 DOSE_DOSING = "dosing"
 DOSE_NO_FLOW = "no_flow"
-DOSE_STATES = [DOSE_IDLE, DOSE_DOSING, DOSE_NO_FLOW]
+DOSE_PRIMING = "priming"  # running on purpose with its outlet in a container
+DOSE_STATES = [DOSE_IDLE, DOSE_DOSING, DOSE_NO_FLOW, DOSE_PRIMING]
+
+# Priming: why a run ended.
+PRIME_DONE = "done"
+PRIME_TIMEOUT = "timeout"
+PRIME_OVER_VOLUME = "over_volume"
+PRIME_CANCELLED = "cancelled"
+PRIME_NOT_STARTED = "not_started"
+PRIME_FAILED = "failed"
+PRIME_VOLUME_MARGIN = 1.5  # times the volume asked for before it is cut
+# The counter of the controller may still add what was primed this long after.
+PRIME_TAIL = timedelta(minutes=2)
 
 ALARM_KEYS = {
     PRODUCT_ACID: (CONF_PH_ALARM_LOW, CONF_PH_ALARM_HIGH),
@@ -299,6 +319,11 @@ class DosingManager:
         # What the counter may still add for a dose that was discarded.
         self._uncounted: dict[str, tuple[datetime, float]] = {}
         self.last_warning: dict[str, dict[str, Any] | None] = dict.fromkeys(PRODUCTS)
+        # Priming: the run in progress (one pump at a time) and the last one.
+        self.priming: dict[str, Any] | None = None
+        self.last_prime: dict[str, Any] | None = None
+        self._prime_timer: CALLBACK_TYPE | None = None
+        self._prime_tail: dict[str, tuple[datetime, float]] = {}
         # Cooperative mode: holds asked for, refusals and the stop announced.
         self._hold_asked: dict[str, datetime] = {}
         self.refusals: dict[str, dict[str, Any]] = {}
@@ -375,6 +400,7 @@ class DosingManager:
             "interlock_trips": self.interlock_trips,
             "last_interlock": self.last_interlock,
             "last_warning": dict(self.last_warning),
+            "last_prime": self.last_prime,
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -389,6 +415,8 @@ class DosingManager:
         }
         self.interlock_trips = int(data.get("interlock_trips", 0))
         self.last_interlock = data.get("last_interlock")
+        # A run of priming never outlives a restart: the interlock is back.
+        self.last_prime = data.get("last_prime")
         self.last_warning = {
             product: (data.get("last_warning") or {}).get(product)
             for product in PRODUCTS
@@ -462,6 +490,12 @@ class DosingManager:
     @callback
     def _cancel_stop_timers(self) -> None:
         self._unloaded = True
+        if self.priming is not None:
+            # The entry goes away during a run of priming: the pump is
+            # asked to stop, and the interlock is whole again.
+            product, self.priming = self.priming["product"], None
+            self._hass.async_create_task(self._async_call_stop(product))
+        self._cancel_prime_timer()
         for cancel in (*self._stop_timers.values(), *self._quiet_timers.values()):
             cancel()
         self._stop_timers.clear()
@@ -481,6 +515,8 @@ class DosingManager:
             return
         now = dt_util.utcnow()
         for product in PRODUCTS:
+            if self.is_priming(product):
+                continue  # its outlet is in a container
             dose = self.controller.states[product].active
             if self.peristaltic(product) is not False or dose is not None:
                 self._trip(product, now, "pump_stopped")
@@ -502,6 +538,10 @@ class DosingManager:
         """The state of a peristaltic pump changed."""
         now = dt_util.utcnow()
         running = self.peristaltic(product)
+        if self.is_priming(product):
+            self._prime_seen(running)
+            self._coordinator.async_evaluate()
+            return
         if running is True and not self.flow():
             self._trip(product, now, "dosing_without_flow")
         elif running is False and product in self._stop_timers:
@@ -519,6 +559,8 @@ class DosingManager:
     @callback
     def _trip(self, product: str, now: datetime, reason: str) -> None:
         """Stop a peristaltic pump because water is not flowing."""
+        if self.is_priming(product):
+            return  # priming: its outlet is in a container, not in the pipe
         dose = self.controller.states[product].active
         own = dose is not None and dose.origin in OWN_ORIGINS
         if not own and not self.interlock_all:
@@ -816,7 +858,7 @@ class DosingManager:
     @callback
     def _interlock_check(self, product: str, reason: str) -> None:
         """Evaluate the interlock of a product again, now that it can be stopped."""
-        if self.flow():
+        if self.flow() or self.is_priming(product):
             return
         dose = self.controller.states[product].active
         if product in self._stop_timers:
@@ -899,6 +941,14 @@ class DosingManager:
     @callback
     def on_volume(self, product: str, now: datetime, day: date, volume: float) -> float:
         """The counter of the controller moved; returns the volume counted."""
+        primed = self._take_primed(product, now, volume)
+        if primed > 0:
+            # Priming is not a dose: it leaves no trace in the statistics,
+            # in what is learned or in the bottle.
+            self._give_back(product, day, primed)
+            volume -= primed
+            if volume <= 0:
+                return 0.0
         ignored = self._take_uncounted(product, now, volume)
         if ignored > 0:
             # The pump turned, but the scale said nothing left the bottle.
@@ -942,6 +992,9 @@ class DosingManager:
             dose = self.controller.states[product].active
             running = self.peristaltic(product)
             known = self._entity(PUMP_STATE_KEYS, product) is not None
+            if self.is_priming(product):
+                self._prime_seen(running, now)
+                continue
             if running is not True:
                 self._discarding.discard(product)
             if dose is None:
@@ -1038,6 +1091,8 @@ class DosingManager:
                 # Not started: the loop proposes it again at the next step.
                 self.statuses[command.product] = gate
                 continue
+            if self.priming is not None:
+                continue  # a pump is being primed: proposed again afterwards
             self._execute(command, now, own=True)
         for event in result.events:
             self._notify_event(event)
@@ -1446,7 +1501,8 @@ class DosingManager:
         gap = timedelta(minutes=self.controller.loop.product_gap_minutes)
         other_end = states[other].last_end
         return (
-            states[product].active is not None
+            self.priming is not None
+            or states[product].active is not None
             or states[other].active is not None
             or self.peristaltic(product) is True
             or self.peristaltic(other) is True
@@ -1663,9 +1719,183 @@ class DosingManager:
         self._coordinator.cost.on_dose(product, volume)
         self._coordinator.probes.on_dose_ended(product, at or now)
 
+    # --- priming -----------------------------------------------------------
+    def is_priming(self, product: str) -> bool:
+        """Whether a pump is being primed: its outlet is in a container."""
+        return self.priming is not None and self.priming["product"] == product
+
+    async def async_prime(
+        self, product: str, volume: float | None = None, confirm: bool = False
+    ) -> dict[str, Any]:
+        """Run a peristaltic pump to fill its tubes, with its outlet out of
+        the injector (in a container).
+
+        Only once the user has confirmed where the outlet is. While it
+        lasts the interlock lets that pump, and only that one, run with the
+        filtration pump stopped; it is cut at the time allowed, and when
+        the counter goes well past the volume asked for. Nothing of it is a
+        dose: it stays out of the statistics, of what is learned and of
+        the bottle.
+        """
+        options = self._options
+        if not confirm:
+            raise self._refusal("prime_confirm")
+        if not self._entity(DOSE_ACTION_KEYS, product):
+            raise self._refusal("dose_not_configured")
+        state = self.controller.states[product]
+        if (
+            self.priming is not None
+            or self._manual_busy
+            or state.active is not None
+            or self.peristaltic(product) is True
+            or product in self._stop_timers
+        ):
+            raise self._refusal("dose_busy")
+        now = dt_util.utcnow()
+        volume = float(volume or options[CONF_PRIME_VOLUME])
+        longest = float(options[CONF_PRIME_MAX_MINUTES])
+        minutes = max(1, min(self.duration_minutes(product, volume), int(longest)))
+        self.priming = {
+            "product": product,
+            "target_ml": volume,
+            "volume_ml": 0.0,
+            "started_at": now.isoformat(),
+            "until": (now + timedelta(minutes=longest)).isoformat(),
+            "seen_running": False,
+        }
+        self._prime_timer = async_call_later(
+            self._hass, longest * 60.0, self._prime_time_over
+        )
+        self.controller.log_decision(now, product, "prime", volume=volume)
+        _LOGGER.info(
+            "Priming the %s pump: %.0f mL, outlet in a container", product, volume
+        )
+        action = str(self._entity(DOSE_ACTION_KEYS, product))
+        domain, name = action.split(".", 1)
+        data: dict[str, Any] = {str(options[CONF_DOSE_VOLUME_FIELD]): volume}
+        if duration_field := options.get(CONF_DOSE_DURATION_FIELD):
+            data[str(duration_field)] = int(minutes)
+        try:
+            await self._hass.services.async_call(domain, name, data, blocking=True)
+        except Exception as err:
+            _LOGGER.warning("Could not call %s to prime: %s", action, err)
+            self._end_prime(PRIME_FAILED)
+            raise self._failure("prime_failed", error=str(err)) from err
+        if self.priming is not None and self._entity(PUMP_STATE_KEYS, product) is None:
+            # Nothing tells when the pump stops: the run is over once the
+            # time it was asked for has passed.
+            self._cancel_prime_timer()
+            self._prime_timer = async_call_later(
+                self._hass, minutes * 60.0, partial(self._end_prime, PRIME_DONE)
+            )
+        self._coordinator.async_evaluate()
+        return {"product": product, "volume": volume, "max_minutes": longest}
+
+    async def async_cancel_prime(self) -> None:
+        """Stop the run of priming in progress; the interlock is back at once."""
+        if self.priming is None:
+            raise self._refusal("prime_not_running")
+        self._end_prime(PRIME_CANCELLED)
+
+    def _cancel_prime_timer(self) -> None:
+        if (cancel := self._prime_timer) is not None:
+            self._prime_timer = None
+            cancel()
+
+    @callback
+    def _prime_time_over(self, _now: datetime | None = None) -> None:
+        self._prime_timer = None
+        self._end_prime(PRIME_TIMEOUT)
+
+    @callback
+    def _prime_seen(self, running: bool | None, now: datetime | None = None) -> None:
+        """What the pump being primed does."""
+        prime = self.priming
+        if prime is None:
+            return
+        if running is True:
+            prime["seen_running"] = True
+        elif running is False and prime["seen_running"]:
+            self._end_prime(PRIME_DONE)
+        elif (
+            running is False
+            and now is not None
+            and now - datetime.fromisoformat(prime["started_at"]) >= START_TIMEOUT
+        ):
+            self._end_prime(PRIME_NOT_STARTED)
+
+    def _take_primed(self, product: str, now: datetime, volume: float) -> float:
+        """Part of a counter step that was priming, not a dose."""
+        prime = self.priming
+        if prime is not None and prime["product"] == product:
+            prime["volume_ml"] = round(prime["volume_ml"] + volume, 1)
+            if prime["volume_ml"] > prime["target_ml"] * PRIME_VOLUME_MARGIN:
+                self._end_prime(PRIME_OVER_VOLUME)
+            return volume
+        found = self._prime_tail.get(product)
+        if found is None:
+            return 0.0
+        until, left = found
+        if now > until or left <= 0:
+            self._prime_tail.pop(product, None)
+            return 0.0
+        taken = min(left, volume)
+        self._prime_tail[product] = (until, left - taken)
+        last = self.last_prime
+        if last is not None and last["product"] == product:
+            last["volume_ml"] = round(last["volume_ml"] + taken, 1)
+        return taken
+
+    @callback
+    def _end_prime(self, reason: str, _now: datetime | None = None) -> None:
+        """The run of priming is over: the interlock covers the pump again."""
+        prime, self.priming = self.priming, None
+        self._cancel_prime_timer()
+        if prime is None:
+            return
+        product = prime["product"]
+        now = dt_util.utcnow()
+        # The counter of the controller may still add a little afterwards.
+        left = max(prime["target_ml"] * PRIME_VOLUME_MARGIN - prime["volume_ml"], 0.0)
+        self._prime_tail[product] = (now + PRIME_TAIL, left)
+        self.last_prime = {
+            "product": product,
+            "target_ml": prime["target_ml"],
+            "volume_ml": prime["volume_ml"],
+            "started_at": prime["started_at"],
+            "ended_at": now.isoformat(),
+            "reason": reason,
+        }
+        self.controller.log_decision(
+            now, product, "prime_end", reason=reason, volume=prime["volume_ml"]
+        )
+        _LOGGER.info(
+            "Priming of the %s pump over (%s): %.0f mL",
+            product,
+            reason,
+            prime["volume_ml"],
+        )
+        if reason != PRIME_DONE and self.peristaltic(product) is not False:
+            # Still running, or nothing tells: it is stopped, as the
+            # interlock would, without counting it as one of its trips.
+            self._discarding.add(product)
+            self._stop_now(product)
+        if reason in (PRIME_TIMEOUT, PRIME_OVER_VOLUME, PRIME_NOT_STARTED):
+            self._notify(
+                f"prime_{product}",
+                f"prime_{reason}",
+                product=product,
+                volume=number(self._hass, prime["volume_ml"], 0),
+            )
+        self._changed.set()
+        self._coordinator.async_schedule_save()
+        self._coordinator.async_evaluate()
+
     # --- the dose in progress, for the entities ------------------------------
     def dose_state(self, product: str) -> str:
-        """Idle, dosing, or dosing without flow (from the real pump state)."""
+        """Idle, dosing, priming, or dosing without flow (from the real pump state)."""
+        if self.is_priming(product):
+            return DOSE_PRIMING
         running = self.peristaltic(product)
         if self._entity(PUMP_STATE_KEYS, product) is None:
             running = self.controller.states[product].active is not None
@@ -1687,6 +1917,12 @@ class DosingManager:
             "last_dose": state.last_dose,
             "warning": self.last_warning[product],
             "refusal": self.refusal(product),
+            "priming": self.priming if self.is_priming(product) else None,
+            "last_prime": (
+                self.last_prime
+                if self.last_prime and self.last_prime["product"] == product
+                else None
+            ),
         }
         if dose is None or self.dose_state(product) == DOSE_IDLE:
             return attributes

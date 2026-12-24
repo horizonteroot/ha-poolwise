@@ -8,12 +8,17 @@ point is set, the probe reads a standard solution of a known value:
 
 * the **offset**: what it reads in the midpoint (pH 7, or the ORP standard)
   less the value of the standard;
-* the **slope**: how much of the ideal answer it gives between two points,
-  in percent (a new pH probe gives 95-100 %, a worn one less than 80 %);
+* the **slope**: how much of the ideal answer it gives between the midpoint,
+  once it is set, and each of the other points, in percent (a new pH probe
+  gives 95-100 %, a worn one less than 80 %);
 * the **response time**: how long the reading takes to settle in a
   solution (a worn junction is slow).
 
-From those the probe is good, fair or worn. The interval to the next
+From those the probe is good, fair or worn. Only the points that can be
+relied on count: one that never settled, one set by hand or one whose
+calibration did not take says nothing about the probe, for better or worse.
+
+The interval to the next
 calibration starts from the type of the probe and follows what the checks
 against a reference show: shorter when the probe drifts, longer when it
 stays put. The checks themselves are asked for only when there is a reason,
@@ -34,6 +39,11 @@ HEALTH_FAIR = "fair"
 HEALTH_WORN = "worn"
 HEALTH_UNKNOWN = "unknown"
 HEALTHS = [HEALTH_GOOD, HEALTH_FAIR, HEALTH_WORN, HEALTH_UNKNOWN]
+
+# What became of a point of a calibration.
+POINT_OK = "ok"  # set, and the reading afterwards is at the standard
+POINT_FAILED = "failed"  # the reading afterwards stayed away from the standard
+POINT_STATUSES = [POINT_OK, POINT_FAILED]
 
 INTERVAL_TYPE = "type"
 INTERVAL_DRIFT = "drift"
@@ -95,6 +105,13 @@ class PointReading:
     response_s: float  # time the reading took to settle
     after: float | None = None  # reading once the point was set
     slow: bool = False  # it never settled within the time allowed
+    status: str = POINT_OK
+    manual: bool = False  # set by hand with the button of the controller
+
+    @property
+    def solid(self) -> bool:
+        """Whether the reading before the point was set can be relied on."""
+        return self.status == POINT_OK and not self.slow and not self.manual
 
     def as_dict(self) -> dict[str, Any]:
         """Serialise."""
@@ -104,6 +121,8 @@ class PointReading:
             "after": None if self.after is None else round(self.after, 3),
             "response_s": round(self.response_s, 1),
             "slow": self.slow,
+            "status": self.status,
+            "manual": self.manual,
         }
 
     @classmethod
@@ -115,6 +134,8 @@ class PointReading:
             response_s=float(data.get("response_s") or 0.0),
             after=None if data.get("after") is None else float(data["after"]),
             slow=bool(data.get("slow", False)),
+            status=str(data.get("status") or POINT_OK),
+            manual=bool(data.get("manual", False)),
         )
 
 
@@ -142,20 +163,64 @@ def stable(samples: list[float], tolerance: float) -> bool:
     return len(samples) >= 2 and max(samples) - min(samples) <= tolerance
 
 
+def settled(
+    samples: list[tuple[float, float, Any]],
+    window: float,
+    tolerance: float,
+    min_reports: int,
+) -> bool:
+    """Whether a reading has stopped moving.
+
+    ``samples`` are (seconds, value, report) with ``report`` whatever tells
+    one report of the sensor from the next (the time it last reported). The
+    readings of the last ``window`` seconds must span the whole window,
+    stay within ``tolerance`` from the lowest to the highest and come from
+    at least ``min_reports`` different reports: a sensor that has not
+    reported since looks perfectly stable, and says nothing.
+    """
+    if not samples:
+        return False
+    end = samples[-1][0]
+    if end - samples[0][0] < window:
+        return False
+    recent = [sample for sample in samples if end - sample[0] <= window]
+    values = [value for _, value, _ in recent]
+    if len(values) < 2 or max(values) - min(values) > tolerance:
+        return False
+    return len({report for _, _, report in recent}) >= min_reports
+
+
+def near(reading: float | None, standard: float, tolerance: float) -> bool:
+    """Whether a reading is at its standard once the point is set."""
+    return reading is not None and abs(reading - standard) <= tolerance
+
+
+def _midpoint(points: list[PointReading]) -> PointReading | None:
+    return next((p for p in points if abs(p.standard - PH_MIDPOINT) < 0.5), None)
+
+
 def ph_slope(points: list[PointReading]) -> float | None:
     """Slope of a pH probe in %: its answer between two standards over the ideal.
 
-    Between the midpoint and the point farthest from it; None with one point.
+    The points are set one after the other, the midpoint first, so each of
+    the other readings is taken with the midpoint already at its standard:
+    the answer is measured from what the midpoint reads once set, not from
+    what it read before (that would count the offset as a lack of slope).
+    Each side has its own slope; the lowest one is the slope of the probe.
+    None with one point, or when the midpoint did not take.
     """
-    mid = next((p for p in points if abs(p.standard - PH_MIDPOINT) < 0.5), None)
-    others = [p for p in points if p is not mid]
-    if mid is None or not others:
+    mid = _midpoint(points)
+    if mid is None or mid.status != POINT_OK:
         return None
-    other = max(others, key=lambda p: abs(p.standard - mid.standard))
-    ideal = other.standard - mid.standard
-    if abs(ideal) < 1.0:
-        return None
-    return 100.0 * (other.before - mid.before) / ideal
+    reference = mid.standard if mid.after is None else mid.after
+    slopes = [
+        100.0 * (point.before - reference) / (point.standard - mid.standard)
+        for point in points
+        if point is not mid
+        and point.solid
+        and abs(point.standard - mid.standard) >= 1.0
+    ]
+    return min(slopes, default=None)
 
 
 def classify(
@@ -163,7 +228,7 @@ def classify(
 ) -> str:
     """Good, fair or worn from the slope and the response time.
 
-    The worse of both decides; a probe that was too slow to settle is worn.
+    The worse of both decides.
     """
     marks: list[str] = []
     if slope is not None:
@@ -189,21 +254,45 @@ def classify(
 
 
 def assess(
-    probe: str, points: list[PointReading], thresholds: HealthThresholds
+    probe: str,
+    points: list[PointReading],
+    thresholds: HealthThresholds,
+    *,
+    new_probe: bool = False,
+    raw: bool = True,
 ) -> Assessment:
-    """Health of a probe from the readings before each point was set."""
-    if not points:
+    """Health of a probe from the points of a calibration that can be relied on.
+
+    ``new_probe``: the first calibration of a probe. A probe out of its
+    storage solution takes a while to wake up, so the time its first point
+    took only counts when it was short. ``raw``: whether the readings
+    before each point describe this probe. They do not when the controller
+    still held the calibration of the probe before it: then neither the
+    offset nor the slope is worked out, and the health comes from how fast
+    the probe answers.
+    """
+    solid = [point for point in points if point.solid]
+    if not solid:
         return Assessment(HEALTH_UNKNOWN, None, None, None)
-    response = max(p.response_s for p in points)
-    if any(p.slow for p in points):
-        response = max(response, thresholds.response_fair)
-    if probe == PROBE_PH:
-        mid = next((p for p in points if abs(p.standard - PH_MIDPOINT) < 0.5), None)
-        offset = None if mid is None else mid.before - mid.standard
-        slope = ph_slope(points)
-    else:
-        offset = points[0].before - points[0].standard
-        slope = None
+    times = [
+        point.response_s
+        for point in solid
+        if not (
+            new_probe
+            and point is points[0]
+            and point.response_s >= thresholds.response_good
+        )
+    ]
+    response = max(times, default=None)
+    offset: float | None = None
+    slope: float | None = None
+    if raw:
+        if probe == PROBE_PH:
+            mid = _midpoint(solid)
+            offset = None if mid is None else mid.before - mid.standard
+            slope = ph_slope(points)
+        else:
+            offset = solid[0].before - solid[0].standard
     return Assessment(classify(slope, response, thresholds), offset, slope, response)
 
 

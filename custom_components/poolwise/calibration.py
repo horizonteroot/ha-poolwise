@@ -5,15 +5,29 @@ A calibration goes point by point, always from the midpoint (pH 7) out:
 
 1. *prepare*: stop the pump and close the valves, take the probe out, rinse
    it and put it in the first solution; the user says when it is in;
-2. *settling*: PoolWise waits a minimum time and then for a stable reading,
-   keeps that reading and the time it took, presses the calibration button
-   of the controller for that point and reads again;
+2. *settling*: PoolWise waits a minimum time and then for a settled reading
+   (a whole window with next to no change, over several reports of the
+   sensor), keeps that reading and the time it took, presses the
+   calibration button of the controller for that point, waits for the
+   sensor to report twice and checks that it now reads the standard;
 3. *rinse*: rinse the probe and put it in the next solution; then 2 again;
-4. *done*: the health of the probe is worked out from the readings taken
-   before each point was set (offset, slope, response time) and kept.
+4. *done*: the health of the probe is worked out from the points that can
+   be relied on (offset, slope, response time) and kept.
 
-If a reading never settles, the assistant stops at *slow*: the user can go
-on with the last reading (the probe is slow, which is noted) or cancel.
+If a reading never settles, the assistant stops at *slow* and asks: keep
+waiting, set the point anyway (it then says nothing of the health of the
+probe) or cancel. It never sets a point on a reading that still drifts by
+itself. A point whose reading stays away from its standard once set is
+*failed*: it is said, and it is not kept as calibrated.
+
+The first calibration of a new probe starts by clearing the calibration of
+the controller, when it has a button for it: the readings then describe the
+new probe, not the correction of the old one. Without that button neither
+the offset nor the slope is worked out from them.
+
+A point set by hand with the button of the controller, during the
+calibration or shortly after it, is taken in: read again and judged with
+the rest.
 
 A check is the same without pressing anything: the reading in a standard
 solution against its value, a better reference than any test kit.
@@ -26,7 +40,7 @@ told in a cooperative session; without it PoolWise keeps the pump off).
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -38,6 +52,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CALIBRATION_BUTTON_KEYS,
     CONF_CALIBRATION_MAX_MINUTES,
+    CONF_CALIBRATION_MIN_READINGS,
     CONF_CALIBRATION_MIN_WAIT,
     CONF_CALIBRATION_STABLE_SECONDS,
     CONF_HEALTH_RESPONSE_FAIR,
@@ -53,20 +68,28 @@ from .const import (
     PROBE_PRODUCT,
     PROBE_SENSOR_KEYS,
 )
-from .inputs import read_float
+from .inputs import get_state, parse_float
 from .messages import number, text
 from .model.calibration import (
+    HEALTH_UNKNOWN,
     HEALTH_WORN,
+    POINT_FAILED,
+    POINT_OK,
     HealthThresholds,
     PointReading,
     assess,
-    stable,
+    near,
+    settled,
 )
 from .model.probes import (
+    CALIBRATION_CLEAR,
     CALIBRATION_HIGH,
     CALIBRATION_LOW,
     CALIBRATION_MID,
     CALIBRATION_SINGLE,
+    CALIBRATION_THREE_POINT,
+    CALIBRATION_TWO_POINT,
+    WEAR_CALIBRATION,
     calibration_kind,
 )
 
@@ -104,8 +127,15 @@ ACTIVE_STATES = {STATE_PREPARE, STATE_SETTLING, STATE_SLOW, STATE_RINSE}
 DEFAULT_PH_POINTS = [7.0, 4.0]
 PH_POINTS = (7.0, 4.0, 10.0)
 SAMPLE_INTERVAL = 5.0  # s between readings
-AFTER_PRESS = 10.0  # s from pressing a calibration button to reading again
+AFTER_PRESS = 10.0  # s to read again when the reports of the sensor are not counted
+AFTER_INTERVAL = 1.0  # s between looks at the sensor once a point is set
+AFTER_REPORTS = 2  # new reports of the sensor waited for once a point is set
+AFTER_TIMEOUT = 60.0  # s waited for them, each time
 SLEEP_SCALE = 1.0  # real seconds slept for each second of the assistant (tests)
+# A point set by hand this long after the assistant ended is still taken in.
+FOLLOW_UP = timedelta(minutes=30)
+PHASE_SETTLE = "settle"
+PHASE_TAKE = "take"
 POINT_KIND = {7.0: CALIBRATION_MID, 4.0: CALIBRATION_LOW, 10.0: CALIBRATION_HIGH}
 
 
@@ -146,8 +176,14 @@ class CalibrationAssistant:
         self.last_reading: float | None = None
         self.elapsed = 0.0
         self._task: asyncio.Task[None] | None = None
+        self._recheck: asyncio.Task[None] | None = None
         self._expected: set[str] = set()
         self._set_safety = False
+        self._phase: str | None = None
+        self.new_probe = False  # the first calibration of a probe just fitted
+        self.cleared = False  # the calibration of the controller was cleared
+        self._entry: dict[str, Any] | None = None  # the calibration as kept
+        self.finished_at: datetime | None = None
 
     # --- state -------------------------------------------------------------
     def active(self, probe: str | None = None) -> bool:
@@ -167,7 +203,7 @@ class CalibrationAssistant:
             return None
         return self.points[self.index]
 
-    def _settings(self) -> tuple[float, float, float, float]:
+    def _settings(self) -> tuple[float, float, float, float, int]:
         options = self._options
         tolerance = float(
             options[
@@ -181,7 +217,17 @@ class CalibrationAssistant:
             float(options[CONF_CALIBRATION_STABLE_SECONDS]),
             tolerance,
             float(options[CONF_CALIBRATION_MAX_MINUTES]) * 60.0,
+            int(options[CONF_CALIBRATION_MIN_READINGS]),
         )
+
+    def _sample(self) -> tuple[float | None, Any]:
+        """What the probe reads now, and what tells this report of the
+        sensor from the next one (when it last reported)."""
+        assert self.probe is not None
+        state = get_state(self._hass, self._options[PROBE_SENSOR_KEYS[self.probe]])
+        if state is None:
+            return None, None
+        return parse_float(state), state.last_reported
 
     def thresholds(self) -> HealthThresholds:
         """Limits between a good, a fair and a worn probe, from the options."""
@@ -200,6 +246,21 @@ class CalibrationAssistant:
             if calibration_kind(probe, entity_id) == wanted:
                 return entity_id
         return None
+
+    def clear_button(self, probe: str) -> str | None:
+        """Button of the controller that clears the calibration, if any."""
+        for entity_id in self._options.get(CALIBRATION_BUTTON_KEYS[probe]) or []:
+            if calibration_kind(probe, entity_id) == CALIBRATION_CLEAR:
+                return entity_id
+        return None
+
+    def _is_new(self, probe: str) -> bool:
+        """Whether this is the first calibration of a probe just fitted."""
+        probes = self._coordinator.probes
+        return probes.lifecycle[probe].validating and not any(
+            calibration["kind"] != CALIBRATION_CLEAR
+            for calibration in probes.health[probe].calibrations
+        )
 
     # --- actions -----------------------------------------------------------
     async def async_start(
@@ -236,16 +297,37 @@ class CalibrationAssistant:
         self.last_reading = None
         self.elapsed = 0.0
         self.started_at = dt_util.utcnow()
+        self.finished_at = None
+        self._entry = None
+        self._phase = None
+        self.new_probe = mode == MODE_CALIBRATE and self._is_new(probe)
+        self.cleared = False
         self.state = STATE_PREPARE
         link = self._coordinator.link
         self._set_safety = link.safety is None
         if self._set_safety:
             link.set_safety(SAFETY_PROBE_MAINTENANCE)
+        if self.new_probe:
+            await self._async_clear(probe)
         self._notify_step()
         self._changed()
 
+    async def _async_clear(self, probe: str) -> None:
+        """A new probe: the calibration of the old one goes first."""
+        button = self.clear_button(probe)
+        if button is None:
+            return
+        self._expected.add(button)
+        try:
+            await self._async_press(button)
+        except Exception as err:  # the calibration goes on without it
+            _LOGGER.warning("Could not clear the calibration with %s: %s", button, err)
+            return
+        self.cleared = True
+        self._coordinator.probes.log_calibration(probe, CALIBRATION_CLEAR, "assistant")
+
     async def async_next(self) -> None:
-        """The user says the probe is in the solution (or goes on when slow)."""
+        """The user says the probe is in the solution (or sets it anyway when slow)."""
         if self.state in (STATE_PREPARE, STATE_RINSE):
             self._run(self._async_settle())
             self.state = STATE_SETTLING
@@ -264,6 +346,16 @@ class CalibrationAssistant:
             translation_domain=DOMAIN, translation_key="calibration_not_waiting"
         )
 
+    async def async_wait(self) -> None:
+        """The reading still drifts and the user gives it more time."""
+        if self.state != STATE_SLOW:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="calibration_not_slow"
+            )
+        self.state = STATE_SETTLING
+        self._run(self._async_settle(resume=True))
+        self._changed()
+
     async def async_cancel(self) -> None:
         """Stop the calibration or check; nothing is kept."""
         if not self.active():
@@ -271,6 +363,8 @@ class CalibrationAssistant:
                 translation_domain=DOMAIN, translation_key="calibration_not_running"
             )
         self._stop_task()
+        self._stop_recheck()
+        self._phase = None
         self.state = STATE_CANCELLED
         self._release()
         self._changed()
@@ -279,6 +373,7 @@ class CalibrationAssistant:
     def async_shutdown(self) -> None:
         """Home Assistant stops or the entry unloads: drop what is under way."""
         self._stop_task()
+        self._stop_recheck()
         if self.active():
             self.state = STATE_CANCELLED
             self._release()
@@ -302,62 +397,135 @@ class CalibrationAssistant:
         if task is not None and not task.done() and task is not asyncio.current_task():
             task.cancel()
 
-    async def _async_settle(self) -> None:
-        """Wait for a stable reading in the solution."""
+    def _stop_recheck(self) -> None:
+        task, self._recheck = self._recheck, None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _async_sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds * SLEEP_SCALE)
+
+    async def _async_settle(self, resume: bool = False) -> None:
+        """Wait for a settled reading in the solution.
+
+        ``resume``: the user gave a slow reading more time; the time it has
+        taken so far still counts.
+        """
         assert self.probe is not None
-        entity_id = self._options[PROBE_SENSOR_KEYS[self.probe]]
-        min_wait, window, tolerance, longest = self._settings()
-        needed = max(round(window / SAMPLE_INTERVAL), 2)
-        samples: list[float] = []
-        self.elapsed = 0.0
+        min_wait, window, tolerance, longest, reports = self._settings()
+        samples: list[tuple[float, float, Any]] = []
+        self._phase = PHASE_SETTLE
+        if not resume:
+            self.elapsed = 0.0
+        deadline = self.elapsed + longest
         while True:
-            await asyncio.sleep(SAMPLE_INTERVAL * SLEEP_SCALE)
+            await self._async_sleep(SAMPLE_INTERVAL)
             self.elapsed += SAMPLE_INTERVAL
-            value = read_float(self._hass, entity_id)
+            value, report = self._sample()
             if value is None:
                 samples.clear()
-                continue
-            self.last_reading = value
-            samples.append(value)
-            del samples[:-needed]
-            if (
-                self.elapsed >= min_wait
-                and len(samples) == needed
-                and stable(samples, tolerance)
-            ):
-                response = max(self.elapsed - window, 0.0)
-                await self._async_take(sum(samples) / len(samples), response)
-                return
-            if self.elapsed >= longest:
+            else:
+                self.last_reading = value
+                samples.append((self.elapsed, value, report))
+                while self.elapsed - samples[0][0] > window:
+                    samples.pop(0)
+                if self.elapsed >= min_wait and settled(
+                    samples, window, tolerance, reports
+                ):
+                    values = [sample[1] for sample in samples]
+                    response = max(self.elapsed - window, 0.0)
+                    await self._async_take(sum(values) / len(values), response)
+                    return
+            if self.elapsed >= deadline:
+                # It still drifts: the user decides, never the assistant.
+                self._phase = None
                 self.state = STATE_SLOW
                 self._notify_step()
                 self._changed()
                 return
             self._coordinator.async_update_listeners()
 
+    async def _async_after(self, report: Any) -> tuple[float | None, Any]:
+        """The reading once a point is set: the controller needs a moment to
+        apply it and the sensor to report it, so it is the reading of the
+        second report after ``report`` (the one seen when it was set).
+        """
+        if int(self._options[CONF_CALIBRATION_MIN_READINGS]) <= 0:
+            # The reports of this sensor are not counted: a plain wait.
+            await self._async_sleep(AFTER_PRESS)
+            return self._sample()
+        value: float | None = None
+        seen, waited = 0, 0.0
+        while waited < AFTER_TIMEOUT and seen < AFTER_REPORTS:
+            await self._async_sleep(AFTER_INTERVAL)
+            waited += AFTER_INTERVAL
+            found, latest = self._sample()
+            if found is None or latest == report:
+                continue
+            value, report = found, latest
+            seen += 1
+        if seen == 0:
+            # Nothing new was reported: the reading stayed where it was.
+            return self._sample()
+        return value, report
+
+    async def _async_verify(self, reading: PointReading, report: Any) -> None:
+        """Read a point that was just set and judge it against its standard."""
+        assert self.probe is not None
+        tolerance = self._coordinator.probes.accept_tolerance(self.probe)
+        after, report = await self._async_after(report)
+        if not near(after, reading.standard, tolerance):
+            # Once more: a controller may take a little longer to apply it.
+            after, report = await self._async_after(report)
+        reading.after = after
+        reading.status = (
+            POINT_OK if near(after, reading.standard, tolerance) else POINT_FAILED
+        )
+
     async def _async_take(
-        self, before: float, response: float, slow: bool = False
+        self,
+        before: float,
+        response: float,
+        slow: bool = False,
+        manual: bool = False,
     ) -> None:
-        """Keep the reading of a point, set it and go on."""
+        """Keep the reading of a point, set it and go on.
+
+        ``manual``: the user set it with the button of the controller.
+        """
         assert self.probe is not None and self.point is not None
         probe, point = self.probe, self.point
-        reading = PointReading(point, before, response, slow=slow)
+        self._phase = PHASE_TAKE
+        reading = PointReading(point, before, response, slow=slow, manual=manual)
         if self.mode == MODE_CALIBRATE:
-            button = self.button_for(probe, point)
-            if button is None:
-                self._fail("calibration_no_button")
-                return
-            self._expected.add(button)
-            try:
-                await self._async_press(button)
-            except Exception as err:  # any failure of the controller ends it
-                _LOGGER.warning("Calibration button %s failed: %s", button, err)
-                self._fail("calibration_press_failed")
-                return
-            await asyncio.sleep(AFTER_PRESS * SLEEP_SCALE)
-            reading.after = read_float(
-                self._hass, self._options[PROBE_SENSOR_KEYS[probe]]
-            )
+            _, report = self._sample()
+            if not manual:
+                button = self.button_for(probe, point)
+                if button is None:
+                    self._fail("calibration_no_button")
+                    return
+                self._expected.add(button)
+                try:
+                    await self._async_press(button)
+                except Exception as err:  # any failure of the controller ends it
+                    _LOGGER.warning("Calibration button %s failed: %s", button, err)
+                    self._fail("calibration_press_failed")
+                    return
+            await self._async_verify(reading, report)
+            if reading.status == POINT_FAILED:
+                _LOGGER.warning(
+                    "Calibration of the %s probe: it reads %s in %s once set",
+                    probe,
+                    reading.after,
+                    point,
+                )
+                self._notify(
+                    "calibration_point_failed",
+                    probe=text(self._hass, f"probe_{probe}"),
+                    solution=self._point_text(point),
+                    reading=self._figure(reading.after),
+                )
+        self._phase = None
         self.readings.append(reading)
         self.index += 1
         if self.index < len(self.points):
@@ -373,51 +541,162 @@ class CalibrationAssistant:
             "button", "press", {ATTR_ENTITY_ID: entity_id}, blocking=True
         )
 
+    # --- points set by hand ------------------------------------------------
+    def _standard_of(self, kind: str) -> float | None:
+        """The point of this calibration a button of the controller sets."""
+        if self.probe == PROBE_ORP:
+            return self.points[0] if self.points else None
+        for standard, known in POINT_KIND.items():
+            if known == kind and standard in self.points:
+                return standard
+        return None
+
+    @callback
+    def manual_press(self, probe: str, kind: str) -> bool:
+        """A calibration button was pressed by hand: whether the assistant
+        takes it in (during the calibration, or shortly after it ended)."""
+        if probe != self.probe or self.mode != MODE_CALIBRATE:
+            return False
+        if kind == CALIBRATION_CLEAR:
+            return False
+        standard = self._standard_of(kind)
+        if standard is None:
+            return False
+        if self.state in (STATE_SETTLING, STATE_SLOW) and self.point == standard:
+            if self._phase == PHASE_TAKE:
+                return True  # being read already
+            # The point in hand, set by the user: read it and go on.
+            self.state = STATE_SETTLING
+            self._run(
+                self._async_take(
+                    standard if self.last_reading is None else self.last_reading,
+                    self.elapsed,
+                    manual=True,
+                )
+            )
+            self._changed()
+            return True
+        index = next(
+            (i for i, r in enumerate(self.readings) if r.standard == standard), None
+        )
+        if index is None:
+            return False
+        recent = (
+            self.state == STATE_DONE
+            and self.finished_at is not None
+            and dt_util.utcnow() - self.finished_at <= FOLLOW_UP
+        )
+        if self.state != STATE_RINSE and not recent:
+            return False
+        self._stop_recheck()
+        self._recheck = self._coordinator.config_entry.async_create_background_task(
+            self._hass, self._async_recheck(index), "poolwise calibration recheck"
+        )
+        return True
+
+    async def _async_recheck(self, index: int) -> None:
+        """A point already taken was set again by hand: read it again."""
+        reading = self.readings[index]
+        _, report = self._sample()
+        reading.manual = True
+        await self._async_verify(reading, report)
+        if self.state == STATE_DONE:
+            self._store(notify=True)
+        self._changed()
+
+    # --- result ------------------------------------------------------------
+    def _kind(self, points: list[PointReading]) -> str:
+        """Kind of the calibration, by the points that were set."""
+        if self.probe == PROBE_ORP:
+            return CALIBRATION_SINGLE
+        if len(points) >= 3:
+            return CALIBRATION_THREE_POINT
+        if len(points) == 2:
+            return CALIBRATION_TWO_POINT
+        return POINT_KIND[points[0].standard]
+
+    def _store(self, notify: bool) -> None:
+        """Keep the calibration, or what a point set by hand changed in it."""
+        assert self.probe is not None
+        probe = self.probe
+        probes = self._coordinator.probes
+        done = [r for r in self.readings if r.status == POINT_OK]
+        assessment = assess(
+            probe,
+            self.readings,
+            self.thresholds(),
+            new_probe=self.new_probe,
+            raw=not self.new_probe or self.cleared,
+        )
+        details = {
+            "points": [r.as_dict() for r in self.readings],
+            "new_probe": self.new_probe,
+            "cleared": self.cleared,
+            **assessment.as_dict(),
+        }
+        kind = self._kind(done)
+        standards = [r.standard for r in done]
+        if self._entry is None:
+            probes.log_calibration(probe, kind, "assistant", details, points=standards)
+            self._entry = probes.lifecycle[probe].calibrations[-1]
+        else:
+            # The same calibration, with a point set again by hand.
+            self._entry.update({"kind": kind, **details})
+            probes.log_calibration(
+                probe, kind, "assistant", history=False, points=standards
+            )
+            probes.set_wear(
+                probe,
+                None if assessment.health == HEALTH_UNKNOWN else assessment.health,
+                WEAR_CALIBRATION,
+            )
+        self.result = {"mode": self.mode, "kind": kind, **details}
+        if not notify:
+            return
+        failed = [r for r in self.readings if r.status == POINT_FAILED]
+        message = "calibration_done"
+        if failed:
+            message = "calibration_done_failed"
+        elif assessment.health == HEALTH_WORN:
+            message = "calibration_done_worn"
+        elif assessment.health == HEALTH_UNKNOWN:
+            message = "calibration_done_unknown"
+        self._notify(
+            message,
+            probe=text(self._hass, f"probe_{probe}"),
+            health=text(self._hass, f"health_{assessment.health}"),
+            offset=self._figure(assessment.offset),
+            slope="?"
+            if assessment.slope is None
+            else number(self._hass, assessment.slope, 0),
+            response="?"
+            if assessment.response_s is None
+            else number(self._hass, assessment.response_s, 0),
+            points=", ".join(self._point_text(r.standard) for r in failed),
+        )
+
     def _finish(self) -> None:
         assert self.probe is not None
         probe = self.probe
         coordinator = self._coordinator
         probes = coordinator.probes
         if self.mode == MODE_CALIBRATE:
-            assessment = assess(probe, self.readings, self.thresholds())
-            details = {
-                "points": [r.as_dict() for r in self.readings],
-                **assessment.as_dict(),
-            }
-            for reading in self.readings:
-                kind = (
-                    CALIBRATION_SINGLE
-                    if probe == PROBE_ORP
-                    else POINT_KIND[reading.standard]
+            if not any(r.status == POINT_OK for r in self.readings):
+                # No point took: nothing is kept as calibrated.
+                self.result = {
+                    "mode": self.mode,
+                    "error": "calibration_points_failed",
+                    "points": [r.as_dict() for r in self.readings],
+                }
+                self.state = STATE_FAILED
+                self._release()
+                self._notify(
+                    "calibration_points_failed_notice",
+                    probe=text(self._hass, f"probe_{probe}"),
                 )
-                # One entry in the history, with the last point: the whole
-                # calibration and what it showed.
-                last = reading is self.readings[-1]
-                probes.log_calibration(
-                    probe,
-                    kind,
-                    "assistant",
-                    details if last else None,
-                    history=last,
-                )
-            self.result = {"mode": self.mode, **details}
-            message = (
-                "calibration_done_worn"
-                if assessment.health == HEALTH_WORN
-                else "calibration_done"
-            )
-            self._notify(
-                message,
-                probe=text(self._hass, f"probe_{probe}"),
-                health=text(self._hass, f"health_{assessment.health}"),
-                offset=self._figure(assessment.offset),
-                slope="?"
-                if assessment.slope is None
-                else number(self._hass, assessment.slope, 0),
-                response="?"
-                if assessment.response_s is None
-                else number(self._hass, assessment.response_s, 0),
-            )
+                self._changed()
+                return
+            self._store(notify=True)
         else:
             first = self.readings[0]
             now = dt_util.utcnow()
@@ -445,10 +724,12 @@ class CalibrationAssistant:
                 result=text(self._hass, f"check_result_{status}"),
             )
         self.state = STATE_DONE
+        self.finished_at = dt_util.utcnow()
         self._release()
         self._changed()
 
     def _fail(self, reason: str) -> None:
+        self._phase = None
         self.state = STATE_FAILED
         self.result = {"mode": self.mode, "error": reason}
         self._release()
@@ -518,6 +799,8 @@ class CalibrationAssistant:
             "reading": self.last_reading,
             "elapsed_s": round(self.elapsed) if self.active() else None,
             "readings": [r.as_dict() for r in self.readings],
+            "new_probe": self.new_probe if self.probe else None,
+            "calibration_cleared": self.cleared if self.probe else None,
             "result": self.result,
             "started_at": self.started_at.isoformat() if self.started_at else None,
         }

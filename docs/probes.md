@@ -179,23 +179,88 @@ hours apply).
 
 `poolwise.calibrate_probe` (or the *Calibrate probe* button of a probe)
 guides a calibration point by point, from the midpoint out: pH 7, pH 4 and,
-if asked, pH 10; the ORP solution of the options (225 mV by default). In
-each solution it waits a minimum time (30 s) and then for a reading that
-stays within a tolerance (0.02 pH, 2 mV) for 30 s; it keeps that reading and
-the time it took, presses the calibration button of the controller for that
-point and reads again. A reading that does not settle within 10 minutes
-stops at `slow`: *next step* goes on with the last reading, *cancel* drops
-everything. While it runs the product of the probe is not dosed and the
-pump is kept stopped with a safety stop (`probe_maintenance`), released at
-the end, on cancel, or by a restart of Home Assistant.
+if asked, pH 10; the ORP solution of the options (225 mV by default). While
+it runs the product of the probe is not dosed and the pump is kept stopped
+with a safety stop (`probe_maintenance`), released at the end, on cancel,
+or by a restart of Home Assistant.
 
-The readings before each point tell how the probe is:
+### A settled reading
 
-- **offset**: the reading in the midpoint less its value;
-- **slope**: the answer between the midpoint and the farthest point as a
-  share of the ideal one (`(reading at 4 − reading at 7) / (4 − 7)`);
-- **response**: the slowest time to settle; a point that never settled
-  counts as slow.
+In each solution the assistant waits a minimum time (30 s) and then for a
+reading that has stopped moving. It samples the sensor every 5 s and keeps
+the time each value was last reported; the reading is settled when, over
+the last 60 s (*Settled for*):
+
+- the samples span the whole window;
+- the highest less the lowest is within the tolerance (*settled within*:
+  0.01 pH, 2 mV);
+- they come from at least 3 different reports of the sensor (*New readings
+  of the sensor*): a sensor that has not reported again looks perfectly
+  stable and says nothing. Set it to 0 for a sensor that only reports when
+  its value changes.
+
+A probe that creeps 0.02 pH every 10 s, as a new one does in pH 10 for
+several minutes, never passes. After the longest wait (10 min) the
+assistant stops at `slow` and asks; it never calibrates by itself:
+
+- *Calibration: keep waiting* (`poolwise.calibration_wait`) gives the
+  reading as long again;
+- *next step* (*Calibrate anyway* on the card) sets the point on the last
+  reading, marked `slow`;
+- *cancel* drops everything.
+
+### A point that took
+
+Once the button of the controller is pressed, the assistant waits for two
+new reports of the sensor (with *New readings* at 0, 10 s) and reads again.
+The probe must now read its solution within *point set within* (0.1 pH,
+10 mV). If it does not, the wait is repeated once; if the reading is still
+away, the point is `failed`: a notice says so, it is not kept as
+calibrated, and a calibration with no point that took is not logged at all.
+
+### A new probe
+
+The first calibration after *New probe* (the probe is still `validating`
+and has no calibration) is different in two ways:
+
+- **The controller is cleared first**, when one of the *calibration
+  buttons* of the probe is its *clear calibration* button. The readings
+  before each point are then the raw ones of the new probe (`cleared` in
+  the entry of the history).
+- **Without a clear button** the controller still holds the calibration of
+  the probe before it, and what the new probe reads through it describes
+  neither of them: no offset and no slope are worked out. The health comes
+  from the response time and from the reading once each point is set.
+
+A probe out of its storage solution takes a while to wake up: the time of
+the first point of that first calibration only counts when it was short
+(under the *good* threshold).
+
+### Buttons pressed by hand
+
+The calibration buttons of the controller are watched:
+
+- pressed while the assistant waits in that solution (settling or `slow`),
+  it is that point, set by hand (`manual`); the assistant goes on;
+- pressed up to 30 minutes after the assistant ended, for a point it set,
+  the reading is taken again and the point, the health and the interval are
+  worked out again in the same entry of the history;
+- any other press is a calibration of its own, as before.
+
+### Health
+
+Only the points that can be relied on count: status `ok`, not `slow`, not
+`manual`. From them:
+
+- **offset**: the reading in the midpoint, before it was set, less its
+  value;
+- **slope**: the answer between the midpoint and each of the other points
+  as a share of the ideal one. The points are set one after the other, so
+  the other readings are taken with the midpoint already at its standard:
+  the answer is measured from what the midpoint reads *once set*,
+  `(reading at 4 − reading at 7 once set) / (4 − 7)`. Each side has its own
+  slope and the lower one counts. None when the midpoint did not take;
+- **response**: the slowest time to settle.
 
 | Health | Slope | Response |
 | --- | --- | --- |
@@ -203,13 +268,49 @@ The readings before each point tell how the probe is:
 | fair | ≥ 80 % | < 180 s |
 | worn | < 80 % | ≥ 180 s |
 
-The worse of both decides (the thresholds are options). A worn probe adds a
-warning (`wear`) to the confidence, halves the interval to the next
+The worse of both decides (the thresholds are options); with no point to
+rely on the health is `unknown`, never worse than it was. A worn probe adds
+a warning (`wear`) to the confidence, halves the interval to the next
 calibration and gets the task *Replace the probe*.
 
-Example: a consumer pH probe of two and a half years read 8.08 in pH 7.00
-and took more than four minutes to reach 5.73 in pH 4.00: offset +1.08,
-slope 78 %, slow: worn.
+Example: a consumer pH probe of two and a half years read 8.08 in pH 7.00,
+and with that point set took more than four minutes to settle at 4.65 in
+pH 4.00: offset +1.08, slope 78 %, slow: worn.
+
+Example of what the rules above avoid: a new laboratory probe on a
+controller that still held the calibration of the old one read 6.59 in
+pH 7 (6.99 once set, after 190 s), 5.33 in pH 4 (3.99 once set) and was
+still climbing past 8.52 in pH 10 when that point was set. Measuring the
+slope from the reading in pH 7 *before* it was set, `(5.33 − 6.59) / −3`,
+gives 42 %: worn, for a probe that reads 3.99, 6.99 and 10.01 in its three
+solutions.
+
+The history keeps one entry for each calibration, with the kind it really
+was (`single`, `mid`, `low`, `high`, `two_point`, `three_point`) and each
+point with `before`, `after`, `response_s`, `slow`, `status` and `manual`.
+
+### Reassessing a probe
+
+`poolwise.reassess_probe` (`probe`) works the health out again from the
+last calibration with readings, with the rules above, and the interval to
+the next calibration with it. For a calibration kept by an older version
+the status of each point is worked out from its readings: a point whose
+reading afterwards is away from its standard counts as `manual` when its
+button was pressed again later, and as `failed` otherwise. The answer
+carries the health before and after, the slope, the offset, the response
+time and the interval with its reason.
+
+With `health` and `reason` the health is set by hand; both are required
+together. Every change is kept in `health_history` (when, from, to, source
+and reason) and `health_source` says where the current one comes from:
+`calibration`, `reassessed` or `manual`. The next calibration by the
+assistant works it out again.
+
+A probe judged worn that is kept: marking the task *Replace the probe* as
+done, or pressing *Acknowledge* for the probe, records it
+(`worn_acknowledged`). The task and the card stop asking for a new probe
+(`replace` is false) although the health is still `worn`; a later check
+against a reference that fails brings the request back.
 
 The check mode (`mode: check`, *Check in pH 7*) presses nothing: the reading
 in the standard against its value is the verification test, and a check
@@ -217,11 +318,16 @@ against a reference for the life cycle.
 
 ## History
 
-Each probe keeps the probes fitted (type, date, model) and retired (age,
-health, last calibration), every calibration with the readings of each point
+Each probe keeps the probes fitted (type, date, model) and retired (the
+dates it was fitted and retired, type, model, lot, date of manufacture and
+notes, age, health, last calibration and its kind), every calibration with the readings of each point
 and the health they showed, and every check against a reference (kit,
 standard solution) with its deviation. The latest ones are in the attributes
 of `sensor.poolwise_<probe>_health`; all of them in the diagnostics.
+
+`poolwise.set_probe_info` (`probe`, and any of `model`, `lot`,
+`manufactured`, `notes`) writes down what is known of the probe in use
+without touching its age, its validation or its calibrations.
 
 ## Recalibration interval
 

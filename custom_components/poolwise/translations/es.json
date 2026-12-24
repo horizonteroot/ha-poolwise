@@ -437,7 +437,9 @@
           "dose_volume_field": "Campo de volumen de la acción de dosis",
           "dose_duration_field": "Campo de duración de la acción de dosis",
           "interlock_all_doses": "Enclavamiento para cualquier dosis",
-          "manual_dose_flow_wait": "Caudal antes de una dosis manual"
+          "manual_dose_flow_wait": "Caudal antes de una dosis manual",
+          "prime_volume": "Cebado: volumen de una tanda",
+          "prime_max_minutes": "Cebado: duración máxima"
         },
         "data_description": {
           "min_flow_minutes": "Minutos que la bomba debe llevar en marcha antes de usar las lecturas de pH y ORP.",
@@ -448,7 +450,9 @@
           "dose_volume_field": "Nombre del campo de la acción de dosis que recibe el volumen en mL.",
           "dose_duration_field": "Nombre del campo que recibe la duración en minutos. Vacío si la acción no lo tiene (no recomendado: la duración acota la dosis).",
           "interlock_all_doses": "Activado: cuando la depuradora se para (o no se sabe si funciona) se paran las dos peristálticas al momento, las haya arrancado quien las haya arrancado y en cualquier modo. Desactivado: solo se paran las dosis que pidió PoolWise.",
-          "manual_dose_flow_wait": "Minutos que el agua debe llevar circulando antes de que la acción de dosis empiece a dosificar."
+          "manual_dose_flow_wait": "Minutos que el agua debe llevar circulando antes de que la acción de dosis empiece a dosificar.",
+          "prime_volume": "Mililitros que mueve una peristáltica cada vez que la cebas (tras cambiar tubos o garrafa), si la acción no indica volumen. Por defecto 50.",
+          "prime_max_minutes": "Minutos tras los que se corta una tanda de cebado y el enclavamiento vuelve a cubrir la bomba, haya movido lo que haya movido. Por defecto 3."
         }
       },
       "ph": {
@@ -595,13 +599,16 @@
       },
       "lifecycle": {
         "title": "Sondas: calibración, comprobaciones y tareas",
-        "description": "Cómo funciona el asistente de calibración, cuándo una sonda está bien, regular o gastada, cómo se valida una sonda nueva, cuándo pide PoolWise una comprobación con una referencia y cómo se recuerdan las tareas que tienes que hacer.",
+        "description": "Cómo funciona el asistente de calibración (cuándo una lectura se da por asentada y cuándo un punto se da por calibrado), cuándo una sonda está bien, regular o gastada, cómo se valida una sonda nueva, cuándo pide PoolWise una comprobación con una referencia y cómo se recuerdan las tareas que tienes que hacer.",
         "data": {
           "calibration_min_wait": "Tiempo mínimo en cada solución",
-          "calibration_stable_seconds": "Estable durante",
-          "ph_stable_tolerance": "pH: estable dentro de",
-          "orp_stable_tolerance": "ORP: estable dentro de",
+          "calibration_stable_seconds": "Asentada durante",
+          "ph_stable_tolerance": "pH: asentada dentro de",
+          "orp_stable_tolerance": "ORP: asentada dentro de",
+          "calibration_min_readings": "Lecturas nuevas del sensor",
           "calibration_max_minutes": "Espera máxima en una solución",
+          "ph_calibration_accept": "pH: punto calibrado dentro de",
+          "orp_calibration_accept": "ORP: punto calibrado dentro de",
           "orp_standard": "Solución de calibración de ORP",
           "health_slope_good": "Sonda buena: pendiente desde",
           "health_slope_fair": "Sonda regular: pendiente desde",
@@ -618,10 +625,13 @@
         },
         "data_description": {
           "calibration_min_wait": "Segundos que el asistente de calibración espera en cada solución antes de buscar una lectura estable. Por defecto 30.",
-          "calibration_stable_seconds": "Segundos que la lectura debe mantenerse dentro de la tolerancia para darla por estable. Por defecto 30.",
-          "ph_stable_tolerance": "Variación máxima de la lectura de pH en ese tiempo para darla por estable. Por defecto 0,02.",
-          "orp_stable_tolerance": "Variación máxima de la lectura de ORP en ese tiempo para darla por estable, en mV. Por defecto 2.",
-          "calibration_max_minutes": "Minutos tras los que una lectura que no se estabiliza se avisa como sonda lenta: puedes seguir con ella o cancelar. Por defecto 10.",
+          "calibration_stable_seconds": "Segundos que la lectura debe mantenerse dentro de la tolerancia, de la más baja a la más alta, para darla por asentada: una lectura que aún deriva despacio no pasa. Por defecto 60.",
+          "ph_stable_tolerance": "Variación máxima de la lectura de pH en todo ese tiempo para darla por asentada. Por defecto 0,01. Si una sonda con ruido no pasa nunca, súbela.",
+          "orp_stable_tolerance": "Variación máxima de la lectura de ORP en todo ese tiempo para darla por asentada, en mV. Por defecto 2.",
+          "calibration_min_readings": "Envíos del sensor que debe abarcar el tiempo de asentamiento, y motivo por el que la lectura posterior a un punto espera a dos envíos nuevos: un sensor que no ha enviado nada parece estable y no dice nada. Por defecto 3. Pon 0 si tu sensor solo envía cuando cambia el valor: entonces no se cuentan los envíos, y la lectura posterior se toma 10 segundos después.",
+          "calibration_max_minutes": "Minutos tras los que se avisa de una lectura que aún deriva y se te pregunta: seguir esperando, calibrar el punto igualmente o cancelar. El asistente nunca lo calibra por su cuenta. Por defecto 10.",
+          "ph_calibration_accept": "Una vez calibrado un punto, la sonda debe leer su solución con esta diferencia como mucho. Si no, se repite la espera una vez; si sigue lejos, el punto se da por fallido y no se guarda como calibrado. Por defecto 0,1.",
+          "orp_calibration_accept": "Lo mismo para la sonda de ORP, en mV. Por defecto 10.",
           "orp_standard": "Valor de tu solución de calibración de ORP, en mV. Por defecto 225.",
           "health_slope_good": "Una sonda de pH cuya respuesta entre dos patrones es al menos este porcentaje de la ideal está bien. Por defecto 90 %.",
           "health_slope_fair": "Por debajo de este porcentaje la sonda está gastada. Por defecto 80 %.",
@@ -1782,7 +1792,9 @@
               "mid": "Punto medio (pH 7)",
               "high": "Punto alto (pH 10)",
               "single": "Punto único",
-              "clear": "Calibración borrada"
+              "clear": "Calibración borrada",
+              "two_point": "Dos puntos",
+              "three_point": "Tres puntos"
             }
           },
           "unreliable": {
@@ -1992,7 +2004,9 @@
               "mid": "Punto medio (pH 7)",
               "high": "Punto alto (pH 10)",
               "single": "Punto único",
-              "clear": "Calibración borrada"
+              "clear": "Calibración borrada",
+              "two_point": "Dos puntos",
+              "three_point": "Tres puntos"
             }
           },
           "unreliable": {
@@ -2537,7 +2551,8 @@
         "state": {
           "idle": "En reposo",
           "dosing": "Dosificando",
-          "no_flow": "Dosificando sin caudal"
+          "no_flow": "Dosificando sin caudal",
+          "priming": "Cebando"
         },
         "state_attributes": {
           "volume_ml": {
@@ -2582,7 +2597,8 @@
         "state": {
           "idle": "En reposo",
           "dosing": "Dosificando",
-          "no_flow": "Dosificando sin caudal"
+          "no_flow": "Dosificando sin caudal",
+          "priming": "Cebando"
         },
         "state_attributes": {
           "volume_ml": {
@@ -4095,6 +4111,9 @@
       },
       "mud_rain_happened": {
         "name": "Ha llovido barro"
+      },
+      "calibration_wait": {
+        "name": "Calibración: seguir esperando"
       }
     },
     "number": {
@@ -4462,7 +4481,9 @@
         "mid": "Punto medio (pH 7)",
         "high": "Punto alto (pH 10)",
         "single": "Punto único",
-        "clear": "Calibración borrada"
+        "clear": "Calibración borrada",
+        "two_point": "Dos puntos",
+        "three_point": "Tres puntos"
       }
     },
     "product": {
@@ -4603,6 +4624,13 @@
         "filter_washed": "Filtro lavado",
         "basket_only": "Solo el cestillo",
         "no": "No, no se ha limpiado nada"
+      }
+    },
+    "probe_health": {
+      "options": {
+        "good": "Buena",
+        "fair": "Regular",
+        "worn": "Gastada"
       }
     }
   },
@@ -4755,7 +4783,7 @@
     },
     "discard_doses": {
       "name": "Descartar dosis",
-      "description": "Marca como no dosificadas las dosis de un periodo: el controlador las contó pero el producto no llegó al agua (una peristáltica descebada). Salen de las estadísticas (dosificado hoy, consumo medio, días restantes) y se rehace lo aprendido de esos días. No toca la garrafa: para eso usa Ajustar una garrafa.",
+      "description": "Marca como no dosificadas las dosis de un periodo: el controlador las contó pero el producto no llegó al agua (una peristáltica descebada). Salen de las estadísticas (dosificado hoy, consumo medio, días restantes) y se rehace lo aprendido de esos días. Las dosis que echaste a mano y anotaste se conservan, salvo que pidas descartarlas también. No toca la garrafa: para eso usa Ajustar una garrafa.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -4772,12 +4800,16 @@
         "end": {
           "name": "Hasta",
           "description": "Dosis iniciadas hasta este momento. Vacío: hasta ahora."
+        },
+        "include_manual": {
+          "name": "También las manuales",
+          "description": "Descarta también las dosis echadas a mano y anotadas con Anotar una dosis manual. Desactivado por defecto: esas sí llegaron al agua."
         }
       }
     },
     "new_probe": {
       "name": "Sonda nueva",
-      "description": "Indica a PoolWise que se ha puesto una sonda nueva: su edad, calibraciones y pruebas empiezan de cero.",
+      "description": "Indica a PoolWise que se ha puesto una sonda nueva: su edad, calibraciones y pruebas empiezan de cero, y la sonda que sustituye pasa al historial de sondas retiradas. Para cambiar los datos de la sonda ya instalada usa Datos de la sonda.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -4850,6 +4882,10 @@
         "unconfirmed": {
           "name": "Dosis sin efecto",
           "description": "Qué hacer con las dosis marcadas como sin confirmar (mira los atributos del sensor Restante): devolver su volumen a la garrafa, o dejarlo contado. Vacío: siguen sin confirmar."
+        },
+        "wasted": {
+          "name": "Desechado",
+          "description": "Producto que salió de la garrafa y no llegó a la piscina (tirado tras cebar, derramado), en la unidad de abajo. Se descuenta de la garrafa y no cuenta para nada más."
         }
       }
     },
@@ -4971,7 +5007,7 @@
     },
     "calibrate_probe": {
       "name": "Calibrar una sonda",
-      "description": "Inicia el asistente de calibración: te dice cada paso, espera una lectura estable en cada solución, pulsa el botón de calibración del controlador y calcula la salud de la sonda. Mientras dura, la bomba se mantiene parada y no se dosifica el producto. Con el modo comprobar no se calibra nada: se compara la lectura en el patrón con su valor.",
+      "description": "Inicia el asistente de calibración: te dice cada paso, espera una lectura asentada en cada solución, pulsa el botón de calibración del controlador, comprueba que la sonda lee después la solución y calcula la salud de la sonda. Nunca calibra con una lectura que aún deriva: te pregunta. La primera calibración de una sonda nueva borra antes la calibración del controlador, si uno de sus botones de calibración hace eso. Mientras dura, la bomba se mantiene parada y no se dosifica el producto. Con el modo comprobar no se calibra nada: se compara la lectura en el patrón con su valor.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -4993,7 +5029,7 @@
     },
     "calibration_next": {
       "name": "Calibración: siguiente paso",
-      "description": "Indica al asistente que la sonda está en la solución, o sigue con la última lectura de una sonda lenta.",
+      "description": "Indica al asistente que la sonda está en la solución. Cuando una lectura aún deriva, calibra el punto igualmente con la última lectura: ese punto no cuenta entonces para la salud de la sonda.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -5112,6 +5148,100 @@
           "description": "Qué se limpió durante la parada."
         }
       }
+    },
+    "calibration_wait": {
+      "name": "Calibración: seguir esperando",
+      "description": "Cuando una lectura aún deriva tras la espera máxima, le da otro tanto antes de volver a preguntar.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        }
+      }
+    },
+    "reassess_probe": {
+      "name": "Reevaluar una sonda",
+      "description": "Vuelve a calcular la salud de una sonda con su última calibración con lecturas, contando solo los puntos fiables, y con ella el intervalo hasta la próxima calibración (las comprobaciones con una referencia hechas desde entonces cuentan como siempre). Úsala cuando una sonda se juzgó con un punto dudoso. Con una salud y un motivo se fija a mano, y el motivo queda en el historial; la próxima calibración con el asistente la vuelve a calcular.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "probe": {
+          "name": "Sonda",
+          "description": "pH u ORP."
+        },
+        "health": {
+          "name": "Salud",
+          "description": "Fija la salud a mano. Vacío: se vuelve a calcular."
+        },
+        "reason": {
+          "name": "Motivo",
+          "description": "Por qué se fija a mano; obligatorio si indicas una salud. Queda en el historial de la sonda."
+        }
+      }
+    },
+    "set_probe_info": {
+      "name": "Datos de la sonda",
+      "description": "Guarda lo que se sabe de la sonda instalada: modelo, lote, fecha de fabricación y notas. No toca su edad, sus calibraciones ni sus comprobaciones. Indica solo lo que quieras cambiar; un texto vacío borra ese dato.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "probe": {
+          "name": "Sonda",
+          "description": "pH u ORP."
+        },
+        "model": {
+          "name": "Modelo",
+          "description": "Modelo de la sonda."
+        },
+        "lot": {
+          "name": "Lote",
+          "description": "Lote o número de serie."
+        },
+        "manufactured": {
+          "name": "Fabricación",
+          "description": "Fecha de fabricación."
+        },
+        "notes": {
+          "name": "Notas",
+          "description": "Cualquier otra cosa."
+        }
+      }
+    },
+    "prime": {
+      "name": "Cebar una peristáltica",
+      "description": "Hace girar una peristáltica para llenar sus tubos tras cambiar tubos o garrafa, con la salida fuera del inyector, en un recipiente. Mientras dura, el enclavamiento permite esa bomba, y solo esa, con la depuradora parada; la tanda se corta al llegar al tiempo máximo. Lo que mueve no es una dosis: no cuenta en las estadísticas, en lo aprendido ni en la garrafa. Lo que tires después se descuenta de la garrafa con Ajustar una garrafa (desechado); lo que eches a la piscina se anota con Anotar una dosis manual.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        },
+        "product": {
+          "name": "Producto",
+          "description": "Ácido (pH) o cloro (ORP)."
+        },
+        "volume": {
+          "name": "Volumen",
+          "description": "Mililitros de esta tanda. Vacío: el de las opciones (50 mL)."
+        },
+        "confirm": {
+          "name": "Salida en un recipiente",
+          "description": "Confirma que la salida de la bomba está fuera del inyector, en un recipiente. Sin esto no se hace nada."
+        }
+      }
+    },
+    "cancel_prime": {
+      "name": "Parar el cebado",
+      "description": "Para la tanda de cebado en curso; el enclavamiento vuelve a cubrir la bomba al momento.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Entrada de PoolWise",
+          "description": "Solo hace falta cuando hay más de una piscina."
+        }
+      }
     }
   },
   "exceptions": {
@@ -5173,7 +5303,7 @@
       "message": "El final del periodo es anterior a su inicio."
     },
     "adjust_empty": {
-      "message": "Indica lo consumido, lo que queda, o qué hacer con las dosis sin confirmar."
+      "message": "Indica lo consumido, lo que queda, lo desechado, o qué hacer con las dosis sin confirmar."
     },
     "accept_ratio_nothing": {
       "message": "Todavía no se ha aprendido nada: no hay ratio que aceptar."
@@ -5282,6 +5412,27 @@
     },
     "no_filter_question": {
       "message": "PoolWise no está preguntando si se ha limpiado el filtro."
+    },
+    "calibration_not_slow": {
+      "message": "El asistente no está preguntando si seguir esperando."
+    },
+    "reassess_health": {
+      "message": "La salud que se fija debe ser buena, regular o gastada."
+    },
+    "reassess_reason": {
+      "message": "Indica el motivo para fijar la salud a mano: queda en el historial."
+    },
+    "probe_info_empty": {
+      "message": "Indica al menos un dato: modelo, lote, fecha de fabricación o notas."
+    },
+    "prime_confirm": {
+      "message": "Confirma antes que la salida de la bomba está fuera del inyector, en un recipiente: el cebado hace girar la bomba con la depuradora parada."
+    },
+    "prime_not_running": {
+      "message": "No se está cebando ninguna bomba."
+    },
+    "prime_failed": {
+      "message": "No se ha podido arrancar la bomba para cebarla: {error}"
     }
   },
   "issues": {

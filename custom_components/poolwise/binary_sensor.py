@@ -158,6 +158,7 @@ BINARY_SENSORS: tuple[PoolWiseBinarySensorDescription, ...] = (
             "stopped_by": (
                 "solarsplit" if c.link.safety_status == "accepted" else "poolwise"
             ),
+            **c.care.stop_attributes(),
         },
     ),
     PoolWiseBinarySensorDescription(

@@ -26,5 +26,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/horizonteroot/ha-poolwise/issues",
   "requirements": [],
-  "version": "0.8.13"
+  "version": "0.8.14"
 }

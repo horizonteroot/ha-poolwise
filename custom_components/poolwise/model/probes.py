@@ -85,14 +85,25 @@ CALIBRATION_MID = "mid"
 CALIBRATION_HIGH = "high"
 CALIBRATION_SINGLE = "single"
 CALIBRATION_MANUAL = "manual"
+# A whole calibration of a pH probe by the assistant, by its points.
+CALIBRATION_TWO_POINT = "two_point"
+CALIBRATION_THREE_POINT = "three_point"
 CALIBRATION_KINDS = [
     CALIBRATION_LOW,
     CALIBRATION_MID,
     CALIBRATION_HIGH,
     CALIBRATION_SINGLE,
     CALIBRATION_MANUAL,
+    CALIBRATION_TWO_POINT,
+    CALIBRATION_THREE_POINT,
     CALIBRATION_CLEAR,
 ]
+
+# Where the health of a probe comes from.
+WEAR_CALIBRATION = "calibration"
+WEAR_REASSESSED = "reassessed"
+WEAR_MANUAL = "manual"
+WEAR_SOURCES = [WEAR_CALIBRATION, WEAR_REASSESSED, WEAR_MANUAL]
 
 # Why a probe is not fit to work a dose out from.
 UNRELIABLE_DECALIBRATED = "decalibrated"
@@ -270,6 +281,7 @@ class ProbeHealth:
         self.installed_on: date | None = None
         # Good, fair or worn, from the last calibration with its readings.
         self.wear: str | None = None
+        self.wear_source: str | None = None
         # Days between calibrations worked out from the history; None: the
         # usual interval of the type.
         self.interval_days: float | None = None
@@ -313,6 +325,7 @@ class ProbeHealth:
             "flat_seconds": self._flat_seconds,
             "settling": list(self.settling),
             "wear": self.wear,
+            "wear_source": self.wear_source,
             "interval_days": self.interval_days,
         }
 
@@ -332,6 +345,9 @@ class ProbeHealth:
         self._flat_seconds = float(data.get("flat_seconds", 0.0))
         self.settling = [float(v) for v in data.get("settling", [])]
         self.wear = data.get("wear")
+        self.wear_source = data.get("wear_source") or (
+            WEAR_CALIBRATION if self.wear else None
+        )
         interval = data.get("interval_days")
         self.interval_days = float(interval) if interval else None
 
@@ -385,11 +401,23 @@ class ProbeHealth:
         interval = self.interval_days or self.settings.recalibration_days
         return interval - (today - since).days
 
-    def log_calibration(self, now: datetime, kind: str, source: str) -> None:
+    def set_wear(self, wear: str | None, source: str | None) -> None:
+        """The health of the probe, and where it comes from."""
+        self.wear = wear
+        self.wear_source = source if wear else None
+
+    def log_calibration(
+        self,
+        now: datetime,
+        kind: str,
+        source: str,
+        points: list[float] | None = None,
+    ) -> None:
         """A calibration was done (or cleared)."""
-        self.calibrations.append(
-            {"at": now.isoformat(), "kind": kind, "source": source}
-        )
+        entry: dict[str, Any] = {"at": now.isoformat(), "kind": kind, "source": source}
+        if points:
+            entry["points"] = list(points)
+        self.calibrations.append(entry)
         del self.calibrations[:-CALIBRATIONS_KEPT]
         # What was measured before no longer describes the probe.
         for name in (TEST_REFERENCE, TEST_VERIFICATION, TEST_SECONDARY, TEST_MODEL):

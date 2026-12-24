@@ -5285,7 +5285,10 @@ ENTITIES["number"].update(
             "attributes": _PRICE_ATTRIBUTES,
         },
         "granular_package": {
-            "name": ("Granular chlorine package size", "Tamaño del envase de cloro granulado"),
+            "name": (
+                "Granular chlorine package size",
+                "Tamaño del envase de cloro granulado",
+            ),
             "attributes": _PRICE_ATTRIBUTES,
         },
         "tablets_price": {
@@ -5301,7 +5304,10 @@ ENTITIES["number"].update(
             "attributes": _PRICE_ATTRIBUTES,
         },
         "ph_increaser_package": {
-            "name": ("pH increaser package size", "Tamaño del envase de incrementador de pH"),
+            "name": (
+                "pH increaser package size",
+                "Tamaño del envase de incrementador de pH",
+            ),
             "attributes": _PRICE_ATTRIBUTES,
         },
     }
@@ -5325,7 +5331,10 @@ ENTITIES["sensor"].update(
             "name": ("Cost today", "Coste de hoy"),
             "attributes": {
                 **_COST_ATTRIBUTES,
-                "buy_price": ("Electricity price now", "Precio de la electricidad ahora"),
+                "buy_price": (
+                    "Electricity price now",
+                    "Precio de la electricidad ahora",
+                ),
                 "sell_price": ("Surplus price now", "Precio de los excedentes ahora"),
                 "month": ("This month", "Este mes"),
                 "daily_average": ("Daily average", "Media diaria"),
@@ -5347,15 +5356,9 @@ ENTITIES["sensor"].update(
         "product_cost_today": {
             "name": ("Product cost today", "Coste de producto de hoy")
         },
-        "pump_energy_today": {
-            "name": ("Pump energy today", "Energía de la bomba hoy")
-        },
-        "pump_solar_share": {
-            "name": ("Pump solar share", "Parte solar de la bomba")
-        },
-        "cost_daily_average": {
-            "name": ("Average daily cost", "Coste medio diario")
-        },
+        "pump_energy_today": {"name": ("Pump energy today", "Energía de la bomba hoy")},
+        "pump_solar_share": {"name": ("Pump solar share", "Parte solar de la bomba")},
+        "cost_daily_average": {"name": ("Average daily cost", "Coste medio diario")},
         "cheapest_hours": {
             "name": ("Cheapest hours", "Horas más baratas"),
             "attributes": {
@@ -5366,8 +5369,14 @@ ENTITIES["sensor"].update(
                         "energy_coordinator": ("SolarSplit", "SolarSplit"),
                     },
                 },
-                "hours_missing": ("Guaranteed hours missing", "Horas garantizadas que faltan"),
-                "hours_solar_expected": ("Hours expected from the sun", "Horas esperadas del sol"),
+                "hours_missing": (
+                    "Guaranteed hours missing",
+                    "Horas garantizadas que faltan",
+                ),
+                "hours_solar_expected": (
+                    "Hours expected from the sun",
+                    "Horas esperadas del sol",
+                ),
                 "hours_to_buy": ("Hours to buy", "Horas a comprar"),
                 "deadline": ("Deadline", "Hora límite"),
                 "slots": ("Cheapest periods", "Periodos más baratos"),
@@ -5385,7 +5394,10 @@ ENTITIES["sensor"].update(
             },
             "attributes": {
                 "days": ("Days of data", "Días de datos"),
-                "saved_ml_per_hour": ("Chlorine saved per hour more", "Cloro ahorrado por hora más"),
+                "saved_ml_per_hour": (
+                    "Chlorine saved per hour more",
+                    "Cloro ahorrado por hora más",
+                ),
                 "t_value": ("Strength of the effect", "Claridad del efecto"),
                 "hours_spread": ("Spread of the hours", "Variación de las horas"),
                 "confidence": ("Confidence", "Confianza"),
@@ -5393,7 +5405,10 @@ ENTITIES["sensor"].update(
                 "enabled": ("Decides", "Decide"),
                 "extra_hours": ("Hours added today", "Horas añadidas hoy"),
                 "hour_cost": ("Cost of an hour more", "Coste de una hora más"),
-                "chlorine_saved_cost": ("Chlorine an hour more saves", "Cloro que ahorra una hora más"),
+                "chlorine_saved_cost": (
+                    "Chlorine an hour more saves",
+                    "Cloro que ahorra una hora más",
+                ),
                 "choice": ("Choice of today", "Decisión de hoy"),
             },
         },
@@ -5444,7 +5459,10 @@ FIELDS.update(
             ),
         ),
         "aemet_key_notice_days": (
-            ("Warn before the AEMET key expires", "Avisar antes de que caduque la clave de AEMET"),
+            (
+                "Warn before the AEMET key expires",
+                "Avisar antes de que caduque la clave de AEMET",
+            ),
             (
                 "AEMET OpenData keys expire. This many days before, a task asks you to renew it and you are notified once. 0: no notice ahead. Default 14.",
                 "Las claves de AEMET OpenData caducan. Estos días antes, una tarea te pide renovarla y se te avisa una vez. 0: sin aviso previo. Por defecto 14.",
@@ -5466,8 +5484,10 @@ ISSUES["aemet_key_expired"] = {
         "{name}: la clave de AEMET ha caducado",
     ),
     "description": (
-        "The AEMET OpenData key has expired, so the official warnings of AEMET no longer come. " + _AEMET_KEY_HOW[0],
-        "La clave de AEMET OpenData ha caducado, así que ya no llegan los avisos oficiales de AEMET. " + _AEMET_KEY_HOW[1],
+        "The AEMET OpenData key has expired, so the official warnings of AEMET no longer come. "
+        + _AEMET_KEY_HOW[0],
+        "La clave de AEMET OpenData ha caducado, así que ya no llegan los avisos oficiales de AEMET. "
+        + _AEMET_KEY_HOW[1],
     ),
 }
 ISSUES["aemet_key_rejected"] = {
@@ -5476,8 +5496,10 @@ ISSUES["aemet_key_rejected"] = {
         "{name}: AEMET rechaza la clave",
     ),
     "description": (
-        "AEMET OpenData refuses the key (it may have expired or been replaced), so the official warnings of AEMET no longer come. PoolWise looks again once a day. " + _AEMET_KEY_HOW[0],
-        "AEMET OpenData rechaza la clave (puede haber caducado o haberse sustituido), así que ya no llegan los avisos oficiales de AEMET. PoolWise vuelve a probar una vez al día. " + _AEMET_KEY_HOW[1],
+        "AEMET OpenData refuses the key (it may have expired or been replaced), so the official warnings of AEMET no longer come. PoolWise looks again once a day. "
+        + _AEMET_KEY_HOW[0],
+        "AEMET OpenData rechaza la clave (puede haber caducado o haberse sustituido), así que ya no llegan los avisos oficiales de AEMET. PoolWise vuelve a probar una vez al día. "
+        + _AEMET_KEY_HOW[1],
     ),
 }
 ENTITIES["binary_sensor"]["weather_alert"] = {
@@ -5501,7 +5523,10 @@ ENTITIES["sensor"]["weather_risk"]["attributes"].update(
         "sources_ok": ("Sources working", "Fuentes en buen estado"),
         "sources_failing": ("Sources failing", "Fuentes con fallo"),
         "aemet_key_expires": ("AEMET key expires", "La clave de AEMET caduca"),
-        "aemet_key_notice": ("AEMET key needs renewing", "Hay que renovar la clave de AEMET"),
+        "aemet_key_notice": (
+            "AEMET key needs renewing",
+            "Hay que renovar la clave de AEMET",
+        ),
     }
 )
 
@@ -5535,21 +5560,30 @@ FIELDS.update(
             ),
         ),
         "cleaner_step_drop": (
-            ("Blocked cleaner: fall of the power", "Limpiafondos tapado: caída de potencia"),
+            (
+                "Blocked cleaner: fall of the power",
+                "Limpiafondos tapado: caída de potencia",
+            ),
             (
                 "With the suction on the pool cleaner (or mixed), a fall of the pump power larger than this within a few minutes, and that stays, counts as a blocked cleaner. The slow fall of a filter that loads up does not count. Default: 5 %.",
                 "Con la aspiración en el limpiafondos (o en mezcla), una caída de la potencia de la bomba mayor que esta en pocos minutos, y que se mantiene, cuenta como limpiafondos tapado. La bajada lenta de un filtro que se ensucia no cuenta. Por defecto: 5 %.",
             ),
         ),
         "cleaner_step_minutes": (
-            ("Blocked cleaner: how long it has to last", "Limpiafondos tapado: cuánto tiene que durar"),
+            (
+                "Blocked cleaner: how long it has to last",
+                "Limpiafondos tapado: cuánto tiene que durar",
+            ),
             (
                 "Minutes the power has to stay down before you are told. Default: 5.",
                 "Minutos que la potencia tiene que seguir baja antes de avisarte. Por defecto: 5.",
             ),
         ),
         "cleaner_air_swing": (
-            ("Air in the line: swing of the power", "Aire en la línea: oscilación de la potencia"),
+            (
+                "Air in the line: swing of the power",
+                "Aire en la línea: oscilación de la potencia",
+            ),
             (
                 "The pump power going up and down by this much, from the lowest to the highest, means the pump is swallowing air: the hose of the cleaner is out of the water or loose. Default: 10 %.",
                 "Que la potencia de la bomba suba y baje esta cantidad, del valor más bajo al más alto, indica que la bomba traga aire: la manguera del limpiafondos está fuera del agua o desconectada. Por defecto: 10 %.",
@@ -5563,7 +5597,10 @@ FIELDS.update(
             ),
         ),
         "cleaner_camera_check": (
-            ("Check with a camera that the cleaner moves", "Comprobar con una cámara que el limpiafondos se mueve"),
+            (
+                "Check with a camera that the cleaner moves",
+                "Comprobar con una cámara que el limpiafondos se mueve",
+            ),
             (
                 "A cleaner that stands still without changing the flow cannot be seen in the power. With this on, the suction on the pool cleaner and the pump running, PoolWise takes two images of the camera a few minutes apart and asks the AI task whether the cleaner has changed its place; two answers of no in a row raise the task of checking the cleaner. The images are deleted as soon as the answer comes. It needs the camera and the AI task below: without them it stays off. Default: off.",
                 "Un limpiafondos que se queda quieto sin cambiar el caudal no se ve en la potencia. Con esto activado, la aspiración en el limpiafondos y la bomba en marcha, PoolWise toma dos imágenes de la cámara separadas unos minutos y pregunta a la tarea de IA si el limpiafondos ha cambiado de sitio; dos «no» seguidos crean la tarea de revisar el limpiafondos. Las imágenes se borran en cuanto llega la respuesta. Necesita la cámara y la tarea de IA de abajo: sin ellas queda desactivado. Por defecto: desactivado.",
@@ -5577,7 +5614,10 @@ FIELDS.update(
             ),
         ),
         "cleaner_ai_task": (
-            ("AI task that compares the images", "Tarea de IA que compara las imágenes"),
+            (
+                "AI task that compares the images",
+                "Tarea de IA que compara las imágenes",
+            ),
             (
                 "Optional. An AI task entity that accepts images. Empty: the cleaner is not looked at.",
                 "Opcional. Una entidad de tarea de IA que acepte imágenes. Vacío: no se mira el limpiafondos.",
@@ -5628,22 +5668,40 @@ _FILTER_ATTRIBUTES.update(
         "suction": {"name": ("Suction", "Aspiración"), "state": _SUCTION_STATES},
         "learning": ("Learning this position", "Aprendiendo esta posición"),
         "baseline_runs": ("Runs of the baseline", "Marchas de la línea base"),
-        "baselines": ("Clean-filter power by position", "Potencia con filtro limpio por posición"),
+        "baselines": (
+            "Clean-filter power by position",
+            "Potencia con filtro limpio por posición",
+        ),
         "relearn": ("Positions to learn again", "Posiciones por reaprender"),
-        "trend_percent_per_hour": ("Trend per hour of filtration", "Tendencia por hora de filtrado"),
+        "trend_percent_per_hour": (
+            "Trend per hour of filtration",
+            "Tendencia por hora de filtrado",
+        ),
         "hours_to_saturation": ("Hours until saturated", "Horas hasta saturarse"),
-        "watched_closely": ("Watched closely after wind", "Vigilancia fina tras el viento"),
+        "watched_closely": (
+            "Watched closely after wind",
+            "Vigilancia fina tras el viento",
+        ),
     }
 )
 ENTITIES["sensor"]["filter_saturation_hours"] = {
     "name": ("Filter: hours until saturated", "Filtro: horas hasta saturarse"),
     "attributes": {
         "suction": {"name": ("Suction", "Aspiración"), "state": _SUCTION_STATES},
-        "trend_percent_per_hour": ("Trend per hour of filtration", "Tendencia por hora de filtrado"),
+        "trend_percent_per_hour": (
+            "Trend per hour of filtration",
+            "Tendencia por hora de filtrado",
+        ),
         "threshold_percent": ("Dirty filter threshold", "Umbral de filtro sucio"),
         "wind_factor": ("Faster because of the wind", "Aceleración por el viento"),
-        "learned_wind_ratio": ("Learned pace after wind", "Ritmo aprendido tras el viento"),
-        "leaf_wind_expected": ("Wind with leaves expected", "Viento con hojas previsto"),
+        "learned_wind_ratio": (
+            "Learned pace after wind",
+            "Ritmo aprendido tras el viento",
+        ),
+        "leaf_wind_expected": (
+            "Wind with leaves expected",
+            "Viento con hojas previsto",
+        ),
     },
 }
 ENTITIES["sensor"]["pool_cleaner"] = {
@@ -5667,8 +5725,14 @@ ENTITIES["sensor"]["pool_cleaner"] = {
         "camera_last_check": ("Last camera check", "Última comprobación con la cámara"),
         "leaf_wind": ("Wind with leaves now", "Viento con hojas ahora"),
         "leaf_wind_gust": ("Highest gust", "Racha máxima"),
-        "leaf_wind_last": ("Last gust over the threshold", "Última racha sobre el umbral"),
-        "filter_watched_closely": ("Filter watched closely", "Filtro en vigilancia fina"),
+        "leaf_wind_last": (
+            "Last gust over the threshold",
+            "Última racha sobre el umbral",
+        ),
+        "filter_watched_closely": (
+            "Filter watched closely",
+            "Filtro en vigilancia fina",
+        ),
     },
 }
 ENTITIES["sensor"]["weather_risk"]["attributes"]["leaf_wind"] = (
@@ -5695,7 +5759,10 @@ SERVICES["set_suction"] = {
 
 # --- 0.8.13: what is done by hand and was not written down ------------------
 FIELDS["filter_cleaned_rise"] = (
-    ("Cleaned filter: rise of the power that asks", "Filtro limpiado: subida de potencia que pregunta"),
+    (
+        "Cleaned filter: rise of the power that asks",
+        "Filtro limpiado: subida de potencia que pregunta",
+    ),
     (
         "A filter loads up, it never clears by itself. When the pump starts after a stop and draws this much more than when it stopped, with the same suction, PoolWise asks whether you washed the filter or emptied the basket, with a notification and a task. With no answer in 24 hours the question closes and nothing changes. 0: never asked. Default: 4 %.",
         "Un filtro se carga, nunca se limpia solo. Cuando la bomba arranca tras una parada y consume esta cantidad más que cuando paró, con la misma aspiración, PoolWise pregunta si has lavado el filtro o vaciado el cestillo, con una notificación y una tarea. Sin respuesta en 24 horas la pregunta se cierra sin cambiar nada. 0: no se pregunta nunca. Por defecto: 4 %.",
@@ -5721,7 +5788,10 @@ SERVICES["filter_cleaned"]["fields"] = {
     ),
 }
 SERVICES["answer_filter_question"] = {
-    "name": ("Answer: was the filter cleaned?", "Responder: ¿se ha limpiado el filtro?"),
+    "name": (
+        "Answer: was the filter cleaned?",
+        "Responder: ¿se ha limpiado el filtro?",
+    ),
     "description": (
         "Answers the question PoolWise asks when the pump draws clearly more power after a stop. Filter washed: it is logged as cleaned at the time the pump started. Only the basket: it is noted apart; the filter keeps its hours and its clean-filter power, and the trend starts again. No: nothing changes.",
         "Responde a la pregunta que hace PoolWise cuando la bomba consume claramente más tras una parada. Filtro lavado: se anota como limpiado a la hora en que arrancó la bomba. Solo el cestillo: se anota aparte; el filtro conserva sus horas y su consumo con filtro limpio, y la tendencia empieza de nuevo. No: no cambia nada.",
@@ -5759,6 +5829,254 @@ EXCEPTIONS.update(
 ENTITIES["sensor"]["filter_state"]["attributes"].update(
     {
         "basket_cleaned_at": ("Basket emptied at", "Cestillo vaciado"),
-        "cleaning_question": ("Asking whether it was cleaned", "Preguntando si se ha limpiado"),
+        "cleaning_question": (
+            "Asking whether it was cleaned",
+            "Preguntando si se ha limpiado",
+        ),
+    }
+)
+
+# --- 0.8.14: a calibration that waits for a settled reading, the health of a
+# probe worked out again, what is known of a probe, priming -----------------
+STEPS["lifecycle"] = (
+    STEPS["lifecycle"][0],
+    (
+        "How the calibration assistant works (when a reading counts as settled, and when a point counts as set), when a probe is good, fair or worn, how a new probe is validated, when PoolWise asks for a check against a reference and how the tasks you have to do are reminded.",
+        "Cómo funciona el asistente de calibración (cuándo una lectura se da por asentada y cuándo un punto se da por calibrado), cuándo una sonda está bien, regular o gastada, cómo se valida una sonda nueva, cuándo pide PoolWise una comprobación con una referencia y cómo se recuerdan las tareas que tienes que hacer.",
+    ),
+)
+FIELDS.update(
+    {
+        "calibration_stable_seconds": (
+            ("Settled for", "Asentada durante"),
+            (
+                "Seconds the reading must stay within the tolerance, from the lowest to the highest, to count as settled: a reading that still drifts slowly does not pass. Default 60.",
+                "Segundos que la lectura debe mantenerse dentro de la tolerancia, de la más baja a la más alta, para darla por asentada: una lectura que aún deriva despacio no pasa. Por defecto 60.",
+            ),
+        ),
+        "ph_stable_tolerance": (
+            ("pH: settled within", "pH: asentada dentro de"),
+            (
+                "Largest change of the pH reading over that whole time for it to be settled. Default 0.01. With a noisy probe that never passes, raise it.",
+                "Variación máxima de la lectura de pH en todo ese tiempo para darla por asentada. Por defecto 0,01. Si una sonda con ruido no pasa nunca, súbela.",
+            ),
+        ),
+        "orp_stable_tolerance": (
+            ("ORP: settled within", "ORP: asentada dentro de"),
+            (
+                "Largest change of the ORP reading over that whole time for it to be settled, in mV. Default 2.",
+                "Variación máxima de la lectura de ORP en todo ese tiempo para darla por asentada, en mV. Por defecto 2.",
+            ),
+        ),
+        "calibration_min_readings": (
+            ("New readings of the sensor", "Lecturas nuevas del sensor"),
+            (
+                "Reports of the sensor the settled time must span, and why the reading taken once a point is set waits for two new ones: a sensor that has not reported since looks stable and says nothing. Default 3. Set 0 for a sensor that only reports when its value changes: the reports are then not counted, and the reading after a point is taken 10 seconds later.",
+                "Envíos del sensor que debe abarcar el tiempo de asentamiento, y motivo por el que la lectura posterior a un punto espera a dos envíos nuevos: un sensor que no ha enviado nada parece estable y no dice nada. Por defecto 3. Pon 0 si tu sensor solo envía cuando cambia el valor: entonces no se cuentan los envíos, y la lectura posterior se toma 10 segundos después.",
+            ),
+        ),
+        "calibration_max_minutes": (
+            ("Longest wait in a solution", "Espera máxima en una solución"),
+            (
+                "Minutes after which a reading that still drifts is reported and you are asked: keep waiting, set the point anyway or cancel. The assistant never sets it by itself. Default 10.",
+                "Minutos tras los que se avisa de una lectura que aún deriva y se te pregunta: seguir esperando, calibrar el punto igualmente o cancelar. El asistente nunca lo calibra por su cuenta. Por defecto 10.",
+            ),
+        ),
+        "ph_calibration_accept": (
+            ("pH: point set within", "pH: punto calibrado dentro de"),
+            (
+                "Once a point is set the probe must read its solution within this. If it does not, the wait is tried once more; if it still does not, the point is reported as failed and is not kept as calibrated. Default 0.1.",
+                "Una vez calibrado un punto, la sonda debe leer su solución con esta diferencia como mucho. Si no, se repite la espera una vez; si sigue lejos, el punto se da por fallido y no se guarda como calibrado. Por defecto 0,1.",
+            ),
+        ),
+        "orp_calibration_accept": (
+            ("ORP: point set within", "ORP: punto calibrado dentro de"),
+            (
+                "The same for the ORP probe, in mV. Default 10.",
+                "Lo mismo para la sonda de ORP, en mV. Por defecto 10.",
+            ),
+        ),
+        "prime_volume": (
+            ("Priming: volume of a run", "Cebado: volumen de una tanda"),
+            (
+                "Millilitres a peristaltic pump moves each time you prime it (after new tubes or a new bottle), when the action gives no volume. Default 50.",
+                "Mililitros que mueve una peristáltica cada vez que la cebas (tras cambiar tubos o garrafa), si la acción no indica volumen. Por defecto 50.",
+            ),
+        ),
+        "prime_max_minutes": (
+            ("Priming: longest run", "Cebado: duración máxima"),
+            (
+                "Minutes after which a run of priming is cut and the interlock covers the pump again, whatever it has moved. Default 3.",
+                "Minutos tras los que se corta una tanda de cebado y el enclavamiento vuelve a cubrir la bomba, haya movido lo que haya movido. Por defecto 3.",
+            ),
+        ),
+    }
+)
+CALIBRATION_KIND_STATES.update(
+    {
+        "two_point": ("Two points", "Dos puntos"),
+        "three_point": ("Three points", "Tres puntos"),
+    }
+)
+DOSE_STATE_STATES["priming"] = ("Priming", "Cebando")
+SELECTORS["probe_health"] = {
+    "good": ("Good", "Buena"),
+    "fair": ("Fair", "Regular"),
+    "worn": ("Worn", "Gastada"),
+}
+ENTITIES["button"]["calibration_wait"] = {
+    "name": ("Calibration: keep waiting", "Calibración: seguir esperando")
+}
+SERVICES["calibrate_probe"]["description"] = (
+    "Starts the calibration assistant: it tells you each step, waits for a settled reading in each solution, presses the calibration button of the controller, checks that the probe then reads the solution and works out the health of the probe. A reading that still drifts is never calibrated on: you are asked. The first calibration of a new probe clears the calibration of the controller first, when one of its calibration buttons does that. The pump is kept stopped and the product is not dosed while it runs. With mode check nothing is calibrated: the reading in the standard is compared with its value.",
+    "Inicia el asistente de calibración: te dice cada paso, espera una lectura asentada en cada solución, pulsa el botón de calibración del controlador, comprueba que la sonda lee después la solución y calcula la salud de la sonda. Nunca calibra con una lectura que aún deriva: te pregunta. La primera calibración de una sonda nueva borra antes la calibración del controlador, si uno de sus botones de calibración hace eso. Mientras dura, la bomba se mantiene parada y no se dosifica el producto. Con el modo comprobar no se calibra nada: se compara la lectura en el patrón con su valor.",
+)
+SERVICES["calibration_next"]["description"] = (
+    "Tells the assistant the probe is in the solution. When a reading still drifts, it sets the point anyway on the last reading: that point then says nothing about the health of the probe.",
+    "Indica al asistente que la sonda está en la solución. Cuando una lectura aún deriva, calibra el punto igualmente con la última lectura: ese punto no cuenta entonces para la salud de la sonda.",
+)
+SERVICES["calibration_wait"] = {
+    "name": ("Calibration: keep waiting", "Calibración: seguir esperando"),
+    "description": (
+        "When a reading still drifts after the longest wait, gives it that long again before asking once more.",
+        "Cuando una lectura aún deriva tras la espera máxima, le da otro tanto antes de volver a preguntar.",
+    ),
+    "fields": {"config_entry_id": ENTRY_FIELD},
+}
+SERVICES["reassess_probe"] = {
+    "name": ("Reassess a probe", "Reevaluar una sonda"),
+    "description": (
+        "Works the health of a probe out again from its last calibration with readings, counting only the points that can be relied on, and with it the interval to the next calibration (the checks against a reference made since count as always). Use it when a probe was judged from a doubtful point. With a health and a reason it is set by hand instead, and the reason is kept in the history; the next calibration by the assistant works it out again.",
+        "Vuelve a calcular la salud de una sonda con su última calibración con lecturas, contando solo los puntos fiables, y con ella el intervalo hasta la próxima calibración (las comprobaciones con una referencia hechas desde entonces cuentan como siempre). Úsala cuando una sonda se juzgó con un punto dudoso. Con una salud y un motivo se fija a mano, y el motivo queda en el historial; la próxima calibración con el asistente la vuelve a calcular.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "probe": PROBE_FIELD,
+        "health": (
+            ("Health", "Salud"),
+            (
+                "Set the health by hand. Empty: work it out again.",
+                "Fija la salud a mano. Vacío: se vuelve a calcular.",
+            ),
+        ),
+        "reason": (
+            ("Reason", "Motivo"),
+            (
+                "Why it is set by hand; needed with a health. It is kept in the history of the probe.",
+                "Por qué se fija a mano; obligatorio si indicas una salud. Queda en el historial de la sonda.",
+            ),
+        ),
+    },
+}
+SERVICES["set_probe_info"] = {
+    "name": ("Set probe details", "Datos de la sonda"),
+    "description": (
+        "Keeps what is known of the probe that is fitted: model, lot, date of manufacture and notes. Its age, calibrations and checks are not touched. Give only what you want to change; an empty text clears that detail.",
+        "Guarda lo que se sabe de la sonda instalada: modelo, lote, fecha de fabricación y notas. No toca su edad, sus calibraciones ni sus comprobaciones. Indica solo lo que quieras cambiar; un texto vacío borra ese dato.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "probe": PROBE_FIELD,
+        "model": (("Model", "Modelo"), ("Model of the probe.", "Modelo de la sonda.")),
+        "lot": (
+            ("Lot", "Lote"),
+            ("Lot or serial number.", "Lote o número de serie."),
+        ),
+        "manufactured": (
+            ("Manufactured", "Fabricación"),
+            ("Date of manufacture.", "Fecha de fabricación."),
+        ),
+        "notes": (("Notes", "Notas"), ("Anything else.", "Cualquier otra cosa.")),
+    },
+}
+SERVICES["new_probe"]["description"] = (
+    "Tells PoolWise that a new probe was fitted: its age, calibrations and checks start again, and the probe it replaces goes to the history of retired probes. To change the details of the probe already fitted use Set probe details.",
+    "Indica a PoolWise que se ha puesto una sonda nueva: su edad, calibraciones y pruebas empiezan de cero, y la sonda que sustituye pasa al historial de sondas retiradas. Para cambiar los datos de la sonda ya instalada usa Datos de la sonda.",
+)
+SERVICES["prime"] = {
+    "name": ("Prime a dosing pump", "Cebar una peristáltica"),
+    "description": (
+        "Runs a peristaltic pump to fill its tubes after new tubes or a new bottle, with its outlet out of the injector, in a container. While it lasts the interlock lets that pump, and only that one, run with the filtration pump stopped; the run is cut at the longest time allowed. What it moves is not a dose: it does not count in the statistics, in what is learned or in the bottle. What you throw away afterwards is taken off the bottle with Adjust a bottle (wasted); what you pour into the pool is logged with Log a manual dose.",
+        "Hace girar una peristáltica para llenar sus tubos tras cambiar tubos o garrafa, con la salida fuera del inyector, en un recipiente. Mientras dura, el enclavamiento permite esa bomba, y solo esa, con la depuradora parada; la tanda se corta al llegar al tiempo máximo. Lo que mueve no es una dosis: no cuenta en las estadísticas, en lo aprendido ni en la garrafa. Lo que tires después se descuenta de la garrafa con Ajustar una garrafa (desechado); lo que eches a la piscina se anota con Anotar una dosis manual.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "product": PRODUCT_FIELD,
+        "volume": (
+            ("Volume", "Volumen"),
+            (
+                "Millilitres of this run. Empty: the one in the options (50 mL).",
+                "Mililitros de esta tanda. Vacío: el de las opciones (50 mL).",
+            ),
+        ),
+        "confirm": (
+            ("Outlet in a container", "Salida en un recipiente"),
+            (
+                "Confirm that the outlet of the pump is out of the injector, in a container. Without it nothing runs.",
+                "Confirma que la salida de la bomba está fuera del inyector, en un recipiente. Sin esto no se hace nada.",
+            ),
+        ),
+    },
+}
+SERVICES["cancel_prime"] = {
+    "name": ("Stop priming", "Parar el cebado"),
+    "description": (
+        "Stops the run of priming in progress; the interlock covers the pump again at once.",
+        "Para la tanda de cebado en curso; el enclavamiento vuelve a cubrir la bomba al momento.",
+    ),
+    "fields": {"config_entry_id": ENTRY_FIELD},
+}
+SERVICES["discard_doses"]["description"] = (
+    "Marks the doses of a period as never given: the controller counted them but the product did not reach the water (a pump that lost its prime). They leave the statistics (dosed today, usual consumption, days left) and what was learned from those days is worked out again. The doses you poured by hand and logged are kept, unless you ask for them too. The bottle is not touched: use Adjust a bottle for that.",
+    "Marca como no dosificadas las dosis de un periodo: el controlador las contó pero el producto no llegó al agua (una peristáltica descebada). Salen de las estadísticas (dosificado hoy, consumo medio, días restantes) y se rehace lo aprendido de esos días. Las dosis que echaste a mano y anotaste se conservan, salvo que pidas descartarlas también. No toca la garrafa: para eso usa Ajustar una garrafa.",
+)
+SERVICES["discard_doses"]["fields"]["include_manual"] = (
+    ("Manual doses too", "También las manuales"),
+    (
+        "Also discard the doses poured by hand and logged with Log a manual dose. Off by default: those did reach the water.",
+        "Descarta también las dosis echadas a mano y anotadas con Anotar una dosis manual. Desactivado por defecto: esas sí llegaron al agua.",
+    ),
+)
+SERVICES["adjust_bottle"]["fields"]["wasted"] = (
+    ("Wasted", "Desechado"),
+    (
+        "Product that left the bottle and never reached the pool (thrown away after priming, spilled), in the unit below. It is taken off the bottle and counts for nothing else.",
+        "Producto que salió de la garrafa y no llegó a la piscina (tirado tras cebar, derramado), en la unidad de abajo. Se descuenta de la garrafa y no cuenta para nada más.",
+    ),
+)
+EXCEPTIONS.update(
+    {
+        "adjust_empty": (
+            "Give what has been used, what is left, what was wasted, or what to do with the unconfirmed doses.",
+            "Indica lo consumido, lo que queda, lo desechado, o qué hacer con las dosis sin confirmar.",
+        ),
+        "calibration_not_slow": (
+            "The assistant is not asking whether to keep waiting.",
+            "El asistente no está preguntando si seguir esperando.",
+        ),
+        "reassess_health": (
+            "The health to set must be good, fair or worn.",
+            "La salud que se fija debe ser buena, regular o gastada.",
+        ),
+        "reassess_reason": (
+            "Give the reason to set the health by hand: it is kept in the history.",
+            "Indica el motivo para fijar la salud a mano: queda en el historial.",
+        ),
+        "probe_info_empty": (
+            "Give at least one detail: model, lot, date of manufacture or notes.",
+            "Indica al menos un dato: modelo, lote, fecha de fabricación o notas.",
+        ),
+        "prime_confirm": (
+            "Confirm first that the outlet of the pump is out of the injector, in a container: priming runs the pump with the filtration pump stopped.",
+            "Confirma antes que la salida de la bomba está fuera del inyector, en un recipiente: el cebado hace girar la bomba con la depuradora parada.",
+        ),
+        "prime_not_running": (
+            "No pump is being primed.",
+            "No se está cebando ninguna bomba.",
+        ),
+        "prime_failed": (
+            "The pump could not be started to prime it: {error}",
+            "No se ha podido arrancar la bomba para cebarla: {error}",
+        ),
     }
 )

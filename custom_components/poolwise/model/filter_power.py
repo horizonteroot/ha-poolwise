@@ -274,6 +274,18 @@ class FilterMonitor:
         if not self._runs_clogged():
             self._notified.discard(EVENT_CLOGGED)
 
+    @property
+    def drawing(self) -> bool:
+        """Whether the pump is on, past its start, and draws what a pump
+        that moves water draws."""
+        if self._run_start is None or self._fed is None or self.power is None:
+            return False
+        return (
+            self._fed - self._run_start >= NO_FLOW_GRACE
+            and self._low == 0
+            and not self.no_flow
+        )
+
     def acknowledge(self) -> None:
         """The user has seen the no-flow stop."""
         self.no_flow = False

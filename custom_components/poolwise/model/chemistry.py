@@ -880,7 +880,11 @@ class ChemistryController:
             self._recent[product].clear()
 
     def discard_doses(
-        self, product: str, start: datetime | None, end: datetime | None
+        self,
+        product: str,
+        start: datetime | None,
+        end: datetime | None,
+        include_manual: bool = False,
     ) -> list[dict[str, Any]]:
         """Mark the doses of a period as never given; returns them.
 
@@ -889,6 +893,9 @@ class ChemistryController:
         a dose still waiting to be checked is not checked, and if one of
         them had taught a response, the responses of the product are
         forgotten (nothing tells which sample came from which dose).
+
+        A dose poured by hand and logged did reach the water: it is kept,
+        unless ``include_manual`` asks for those too.
         """
         state = self.states[product]
         discarded: list[dict[str, Any]] = []
@@ -900,6 +907,8 @@ class ChemistryController:
             if (start is not None and started < start) or (
                 end is not None and started > end
             ):
+                continue
+            if dose.get("origin") == ORIGIN_LOGGED and not include_manual:
                 continue
             dose["discarded"] = True
             taught = taught or dose.get("response") is not None

@@ -458,6 +458,9 @@
       "calibration_next": {
         "default": "mdi:skip-next"
       },
+      "calibration_wait": {
+        "default": "mdi:timer-sand"
+      },
       "calibration_cancel": {
         "default": "mdi:close-circle-outline"
       },
@@ -681,6 +684,21 @@
     },
     "calibration_cancel": {
       "service": "mdi:close-circle-outline"
+    },
+    "calibration_wait": {
+      "service": "mdi:timer-sand"
+    },
+    "reassess_probe": {
+      "service": "mdi:heart-pulse"
+    },
+    "set_probe_info": {
+      "service": "mdi:tag-text-outline"
+    },
+    "prime": {
+      "service": "mdi:water-pump"
+    },
+    "cancel_prime": {
+      "service": "mdi:water-pump-off"
     },
     "start_cleaning": {
       "service": "mdi:robot-vacuum"

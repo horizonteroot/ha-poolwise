@@ -21,11 +21,15 @@ from .const import (
     CONF_ACID_DENSITY,
     CONF_ACID_PRODUCT_CONFIRMED,
     CONF_ACID_TYPE,
+    CONF_CALIBRATION_STABLE_SECONDS,
     CONF_IRRADIANCE_SENSOR,
+    CONF_PH_STABLE_TOLERANCE,
     CONF_UV_SENSOR,
     CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     DOMAIN,
+    OLD_CALIBRATION_STABLE_SECONDS,
+    OLD_PH_STABLE_TOLERANCE,
     PRODUCTS,
 )
 from .coordinator import PoolWiseConfigEntry, PoolWiseCoordinator
@@ -130,6 +134,17 @@ async def async_migrate_entry(hass: HomeAssistant, entry: PoolWiseConfigEntry) -
             and options.get(CONF_ACID_DENSITY) is None
         )
         options[CONF_ACID_PRODUCT_CONFIRMED] = not untouched
+    if entry.minor_version < 4:
+        # 0.8.14: the calibration assistant took a reading that still
+        # drifted for a settled one. Where the old defaults were saved as
+        # they came, the new ones take their place; a value the user chose
+        # stays.
+        if options.get(CONF_CALIBRATION_STABLE_SECONDS) == (
+            OLD_CALIBRATION_STABLE_SECONDS
+        ):
+            options.pop(CONF_CALIBRATION_STABLE_SECONDS)
+        if options.get(CONF_PH_STABLE_TOLERANCE) == OLD_PH_STABLE_TOLERANCE:
+            options.pop(CONF_PH_STABLE_TOLERANCE)
     if entry.minor_version < CONFIG_ENTRY_MINOR_VERSION:
         hass.config_entries.async_update_entry(
             entry, options=options, minor_version=CONFIG_ENTRY_MINOR_VERSION

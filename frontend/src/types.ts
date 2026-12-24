@@ -62,6 +62,8 @@ export interface PoolWiseConfig {
     temperature_min_run?: number;
     /** What each product has: a peristaltic pump, a bottle to draw. */
     dosing?: Partial<Record<Product, { pump?: boolean; bottle?: boolean }>>;
+    /** Priming a peristaltic pump: millilitres of a run, and its longest time. */
+    prime?: { volume_ml: number; max_minutes: number };
   };
   /** The integration can read the test kit from a photo. */
   kit_photo?: { ai?: boolean };

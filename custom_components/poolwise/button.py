@@ -157,6 +157,10 @@ BUTTONS: tuple[PoolWiseButtonDescription, ...] = (
         press_fn=lambda c: c.calibration.async_next(),
     ),
     PoolWiseButtonDescription(
+        key="calibration_wait",
+        press_fn=lambda c: c.calibration.async_wait(),
+    ),
+    PoolWiseButtonDescription(
         key="calibration_cancel",
         press_fn=lambda c: c.calibration.async_cancel(),
     ),

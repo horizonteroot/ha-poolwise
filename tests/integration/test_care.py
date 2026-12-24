@@ -782,6 +782,108 @@ class TestPumpPower:
         await _press(hass, "acknowledge_safety_stop")
         assert _binary(hass, "safety_stop").state == "off"
 
+    async def test_switched_on_with_no_power_is_told_and_clears_by_itself(
+        self,
+        hass: HomeAssistant,
+        mock_entry: MockConfigEntry,
+        freezer: FrozenDateTimeFactory,
+        doser: FakeDoser,
+        switch_calls: list[ServiceCall],
+    ) -> None:
+        """The relay is switched on with the pump's own switch off: 0 W.
+
+        One warning that says so, the relay goes off whenever it is switched
+        on until the stop is acknowledged, and once the pump starts and
+        draws as usual the warning goes by itself."""
+        notifications = async_mock_service(hass, "notify", "phone")
+        freezer.move_to(START)
+        set_sources(hass, pump="off", ph="7.4", orp="700")
+        _power(hass, 0)
+        await setup_entry(hass, mock_entry)
+        await self._baseline(hass, freezer)
+        care = mock_entry.runtime_data.care
+        assert _binary(hass, "safety_stop").attributes["detail"] is None
+
+        hass.states.async_set(PUMP, "on")
+        _power(hass, 0)
+        await run(hass, freezer, 6, ph=7.4, orp=700)
+
+        stop = _binary(hass, "safety_stop")
+        assert stop.state == "on"
+        assert stop.attributes["reason"] == "no_flow"
+        assert stop.attributes["detail"] == "no_power"
+        assert stop.attributes["power"] == 0
+        assert stop.attributes["watching"] is False
+        assert hass.states.get(PUMP).state == "off"
+        assert "switched on and drew no power" in _text(hass)
+        told = [
+            call
+            for call in notifications
+            if call.data.get("title")
+            == "PoolWise: the pump was switched on and drew no power"
+        ]
+        assert len(told) == 1
+        assert "manual switch and the circuit breaker" in told[0].data["message"]
+
+        # Switched on again and again: off each time, and not a word more.
+        count = len(notifications)
+        for _ in range(3):
+            hass.states.async_set(PUMP, "on")
+            await run(hass, freezer, 2, ph=7.4, orp=700)
+            assert hass.states.get(PUMP).state == "off"
+        assert len(notifications) == count
+        assert _binary(hass, "safety_stop").attributes["detail"] == "no_power"
+
+        # Acknowledged: the pump may run, and PoolWise watches its start.
+        await _press(hass, "acknowledge_safety_stop")
+        stop = _binary(hass, "safety_stop")
+        assert stop.state == "off"
+        assert stop.attributes["detail"] == "no_power"
+        assert stop.attributes["watching"] is True
+        assert care.stop_notice is not None
+
+        # It starts and draws what it always did: the alarm is over.
+        hass.states.async_set(PUMP, "on")
+        _power(hass, 750)
+        await run(hass, freezer, 5, ph=7.4, orp=700)
+        stop = _binary(hass, "safety_stop")
+        assert stop.state == "off"
+        assert stop.attributes["detail"] is None
+        assert stop.attributes["watching"] is False
+        assert care.stop_notice is None
+        assert hass.states.get(PUMP).state == "on"
+        assert len(notifications) == count
+
+    async def test_acknowledged_and_still_no_power_stops_again(
+        self,
+        hass: HomeAssistant,
+        mock_entry: MockConfigEntry,
+        freezer: FrozenDateTimeFactory,
+        doser: FakeDoser,
+        switch_calls: list[ServiceCall],
+    ) -> None:
+        notifications = async_mock_service(hass, "notify", "phone")
+        freezer.move_to(START)
+        set_sources(hass, pump="off", ph="7.4", orp="700")
+        _power(hass, 0)
+        await setup_entry(hass, mock_entry)
+        await self._baseline(hass, freezer)
+
+        hass.states.async_set(PUMP, "on")
+        await run(hass, freezer, 6, ph=7.4, orp=700)
+        assert _binary(hass, "safety_stop").state == "on"
+        await _press(hass, "acknowledge_safety_stop")
+        count = len(notifications)
+
+        # The manual switch is still off: a new stop, told again.
+        hass.states.async_set(PUMP, "on")
+        await run(hass, freezer, 6, ph=7.4, orp=700)
+        stop = _binary(hass, "safety_stop")
+        assert stop.state == "on"
+        assert stop.attributes["detail"] == "no_power"
+        assert stop.attributes["watching"] is False
+        assert len(notifications) == count + 1
+
     async def test_no_flow_is_a_safety_stop_for_solarsplit(
         self,
         hass: HomeAssistant,

@@ -6,7 +6,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -24,8 +23,8 @@ from custom_components.poolwise.const import (
     DOMAIN,
 )
 
+from .calibration_fake import FakeController, fake_controller
 from .conftest import (
-    PH,
     POOL,
     FakeDoser,
     checked,
@@ -39,7 +38,6 @@ START = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
 PH7 = "button.g1_ph_calibration_7_00"
 PH4 = "button.g1_ph_calibration_4_00"
 ORP_BUTTON = "button.pool_controller_orp_calibration_2"
-FAST = patch("custom_components.poolwise.calibration.SLEEP_SCALE", 0)
 TASK_TITLES = ("PoolWise: a task for you", "PoolWise: task still open")
 
 
@@ -56,18 +54,16 @@ def entry_options(entry_options: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.fixture
-def presses() -> Iterator[list[str]]:
+def controller(hass: HomeAssistant) -> Iterator[FakeController]:
+    """The controller of the probes: readings, reports and calibrations."""
+    with fake_controller(hass) as fake:
+        yield fake
+
+
+@pytest.fixture
+def presses(controller: FakeController) -> list[str]:
     """Presses of the calibration buttons of the controller."""
-    pressed: list[str] = []
-
-    async def _press(_self: Any, entity_id: str) -> None:
-        pressed.append(entity_id)
-
-    with patch(
-        "custom_components.poolwise.calibration.CalibrationAssistant._async_press",
-        _press,
-    ):
-        yield pressed
+    return controller.pressed
 
 
 def _sensor(hass: HomeAssistant, key: str) -> Any:
@@ -120,6 +116,7 @@ async def test_calibration_assistant_7_then_4(
     hass: HomeAssistant,
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
+    controller: FakeController,
     presses: list[str],
 ) -> None:
     freezer.move_to(START)
@@ -128,31 +125,29 @@ async def test_calibration_assistant_7_then_4(
     await setup_entry(hass, mock_entry)
     coordinator = mock_entry.runtime_data
 
-    with FAST:
-        await _press(hass, "ph_calibrate")
-        await hass.async_block_till_done()
-        assistant = _sensor(hass, "calibration_assistant")
-        assert assistant.state == "prepare"
-        assert assistant.attributes["points"] == [7.0, 4.0]
-        assert "pH 7" in assistant.attributes["instructions"]
-        # The pump is kept stopped and the acid is not dosed meanwhile.
-        assert coordinator.link.safety == "probe_maintenance"
-        assert hass.states.get("switch.pool_pump").state == "off"
-        assert coordinator.probes_verifying()["acid"] is True
+    await _press(hass, "ph_calibrate")
+    await hass.async_block_till_done()
+    assistant = _sensor(hass, "calibration_assistant")
+    assert assistant.state == "prepare"
+    assert assistant.attributes["points"] == [7.0, 4.0]
+    assert "pH 7" in assistant.attributes["instructions"]
+    # The pump is kept stopped and the acid is not dosed meanwhile.
+    assert coordinator.link.safety == "probe_maintenance"
+    assert hass.states.get("switch.pool_pump").state == "off"
+    assert coordinator.probes_verifying()["acid"] is True
 
-        # In pH 7 the probe reads 7.02, stable: the point is set.
-        hass.states.async_set(PH, "7.02")
-        await _press(hass, "calibration_next")
-        await _settle(hass)
-        assert presses == [PH7]
-        assert _sensor(hass, "calibration_assistant").state == "rinse"
-        assert (
-            "pH 4" in _sensor(hass, "calibration_assistant").attributes["instructions"]
-        )
+    # In pH 7 the probe reads 7.02, stable: the point is set.
+    controller.put(7.0, 7.02)
+    await _press(hass, "calibration_next")
+    await _settle(hass)
+    assert presses == [PH7]
+    assert _sensor(hass, "calibration_assistant").state == "rinse"
+    assert "pH 4" in _sensor(hass, "calibration_assistant").attributes["instructions"]
 
-        hass.states.async_set(PH, "4.05")
-        await _press(hass, "calibration_next")
-        await _settle(hass)
+    # With pH 7 set, 4.03 in pH 4: 99 % of the ideal answer.
+    controller.put(4.0, 4.05)
+    await _press(hass, "calibration_next")
+    await _settle(hass)
 
     assert presses == [PH7, PH4]
     assistant = _sensor(hass, "calibration_assistant")
@@ -167,12 +162,20 @@ async def test_calibration_assistant_7_then_4(
     calibrations = health.attributes["last_calibrations"]
     assert len(calibrations) == 1
     assert calibrations[0]["source"] == "assistant"
+    assert calibrations[0]["kind"] == "two_point"
     assert [p["standard"] for p in calibrations[0]["points"]] == [7.0, 4.0]
-    # Its presses were not logged again as button calibrations.
-    assert [c["source"] for c in coordinator.probes.health["ph"].calibrations] == [
-        "assistant",
-        "assistant",
+    # Once set, each point reads its solution.
+    assert [p["after"] for p in calibrations[0]["points"]] == [7.0, 4.0]
+    assert [p["status"] for p in calibrations[0]["points"]] == ["ok", "ok"]
+    # Its presses were not logged again as button calibrations: the whole
+    # calibration is one, of two points.
+    logged = coordinator.probes.health["ph"].calibrations
+    assert [(c["source"], c["kind"], c["points"]) for c in logged] == [
+        ("assistant", "two_point", [7.0, 4.0])
     ]
+    assert _sensor(hass, "ph_confidence").attributes["last_calibration_kind"] == (
+        "two_point"
+    )
     # A calibration by the assistant needs no check to confirm it.
     assert "check_standard" not in _open(hass)
     assert any("probe calibrated" in n.data["title"] for n in notifications), (
@@ -185,38 +188,31 @@ async def test_the_worn_probe_is_slow_and_worn(
     hass: HomeAssistant,
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
-    presses: list[str],
+    controller: FakeController,
 ) -> None:
-    """The probe of December: 8.08 in pH 7, and 5.7 that never settles in pH 4."""
+    """A worn probe: four minutes to settle in pH 7, and 70 % of the answer."""
     freezer.move_to(START)
     notifications = async_mock_service(hass, "notify", "phone")
     set_sources(hass, pump="on", ph="8.3")
     await setup_entry(hass, mock_entry)
 
-    seven = _readings(8.3, 8.2, 8.12, 8.08)
-    four = iter([5.9, 5.7] * 200)
-    source = {"values": seven}
-
-    def _read(_hass: HomeAssistant, entity_id: str | None) -> float | None:
-        return next(source["values"])
-
-    with FAST, patch("custom_components.poolwise.calibration.read_float", _read):
-        await _call(hass, "calibrate_probe", probe="ph")
-        await _call(hass, "calibration_next")
-        await _settle(hass)
-        assert _sensor(hass, "calibration_assistant").state == "rinse"
-        source["values"] = four
-        await _call(hass, "calibration_next")
-        await _settle(hass)
-        # Ten minutes and no stable reading: the user decides.
-        assert _sensor(hass, "calibration_assistant").state == "slow"
-        assert any("slow" in n.data["title"] for n in notifications)
-        await _call(hass, "calibration_next")
-        await _settle(hass)
+    # It creeps for four minutes before it settles at 8.08.
+    creep = [round(8.6 - 0.01 * step, 2) for step in range(48)]
+    controller.put(7.0, *creep, 8.08)
+    await _call(hass, "calibrate_probe", probe="ph")
+    await _call(hass, "calibration_next")
+    await _settle(hass)
+    assert _sensor(hass, "calibration_assistant").state == "rinse"
+    # With pH 7 set it reads 4.9 in pH 4.
+    controller.put(4.0, 5.98)
+    await _call(hass, "calibration_next")
+    await _settle(hass)
 
     result = _sensor(hass, "calibration_assistant").attributes["result"]
     assert result["health"] == "worn"
     assert result["offset"] == pytest.approx(1.08, abs=0.01)
+    assert result["slope"] == pytest.approx(70.0, abs=0.5)
+    assert result["response_s"] >= 240
     assert _sensor(hass, "ph_health").state == "worn"
     # Worn: trusted less, calibrated more often, and to be replaced.
     confidence = _sensor(hass, "ph_confidence")
@@ -241,13 +237,12 @@ async def test_cancel_releases_the_pump(
     await setup_entry(hass, mock_entry)
     coordinator = mock_entry.runtime_data
 
-    with FAST:
-        await _call(hass, "calibrate_probe", probe="orp")
-        assert coordinator.link.safety == "probe_maintenance"
-        with pytest.raises(ServiceValidationError):
-            await _call(hass, "calibrate_probe", probe="ph")
-        await _press(hass, "calibration_cancel")
-        await _settle(hass)
+    await _call(hass, "calibrate_probe", probe="orp")
+    assert coordinator.link.safety == "probe_maintenance"
+    with pytest.raises(ServiceValidationError):
+        await _call(hass, "calibrate_probe", probe="ph")
+    await _press(hass, "calibration_cancel")
+    await _settle(hass)
 
     assert _sensor(hass, "calibration_assistant").state == "cancelled"
     assert coordinator.link.safety is None
@@ -262,6 +257,7 @@ async def test_check_in_a_standard_solution(
     hass: HomeAssistant,
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
+    controller: FakeController,
     presses: list[str],
 ) -> None:
     """Nothing is pressed: the reading in pH 7 is compared with 7.00."""
@@ -270,11 +266,10 @@ async def test_check_in_a_standard_solution(
     set_sources(hass, pump="on", ph="7.4")
     await setup_entry(hass, mock_entry)
 
-    with FAST:
-        await _press(hass, "ph_check")
-        hass.states.async_set(PH, "7.31")
-        await _press(hass, "calibration_next")
-        await _settle(hass)
+    await _press(hass, "ph_check")
+    controller.put(7.0, 7.31)
+    await _press(hass, "calibration_next")
+    await _settle(hass)
 
     assert presses == []
     result = _sensor(hass, "calibration_assistant").attributes["result"]
@@ -308,7 +303,7 @@ async def test_a_new_probe_is_validated_before_it_doses(
     hass: HomeAssistant,
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
-    presses: list[str],
+    controller: FakeController,
     doser: FakeDoser,
 ) -> None:
     freezer.move_to(START)
@@ -329,12 +324,12 @@ async def test_a_new_probe_is_validated_before_it_doses(
     assert any(n.data["title"] == TASK_TITLES[0] for n in notifications)
 
     # Calibrated with the assistant: now it has to agree with a reference.
-    with FAST:
-        await _call(hass, "calibrate_probe", probe="ph")
-        await _call(hass, "calibration_next")
-        await _settle(hass)
-        await _call(hass, "calibration_next")
-        await _settle(hass)
+    await _call(hass, "calibrate_probe", probe="ph")
+    await _call(hass, "calibration_next")
+    await _settle(hass)
+    controller.put(4.0)
+    await _call(hass, "calibration_next")
+    await _settle(hass)
     # The probe is back in its place and the pump runs again.
     hass.states.async_set("switch.pool_pump", "on")
     await run(hass, freezer, 2, ph=7.4)

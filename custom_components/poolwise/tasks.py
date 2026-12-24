@@ -764,6 +764,14 @@ class TaskManager:
             )
             self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
             unlogged = True
+        elif (
+            kind == KIND_REPLACE_PROBE
+            and item.get("probe")
+            and item.get("reason") == "worn"
+        ):
+            # Seen: the probe stays for now, and it is not asked again
+            # unless a later check confirms that it is worn.
+            coordinator.probes.acknowledge_worn(item["probe"])
         else:
             self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
         self._complete(item, now, BY_USER)

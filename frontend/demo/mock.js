@@ -158,7 +158,7 @@ const KEYS = {
   ],
   todo: (kit === "on" || kit === "none") && weather === "none" && tasksMode !== "long" && filterMode !== "question" ? [] : ["tasks"],
   button: [
-    "boost", "cancel_boost",
+    "boost", "cancel_boost", "acknowledge_safety_stop",
     ...(weather === "none"
       ? []
       : [
@@ -205,6 +205,7 @@ const config = {
       acid: { pump: hasPump("acid"), bottle: hasPump("acid") },
       chlorine: { pump: hasPump("chlorine"), bottle: hasPump("chlorine") },
     },
+    prime: { volume_ml: 50, max_minutes: 3 },
   },
   ...(kit === "none" ? {} : { kit_photo: { ai: kit === "ai" || kit === "disagree" } }),
 };
@@ -292,8 +293,8 @@ const STATES = {
   irradiance: ["812", { source: "estimated", source_entity: null, unit_of_measurement: "W/m²" }],
   irradiation_today: ["4.1", { unit_of_measurement: "kWh/m²" }],
   forecast_24h: ["sunny", {}],
-  acid_dose: ["idle", { volume_ml: 0, target_ml: null, started_at: null, origin: null, mode: "auto", remaining_minutes: null, last_dose: null }],
-  chlorine_dose: ["idle", { volume_ml: 0, target_ml: null, started_at: null, origin: null, mode: "auto", remaining_minutes: null, last_dose: null }],
+  acid_dose: ["idle", { volume_ml: 0, target_ml: null, started_at: null, origin: null, mode: "auto", remaining_minutes: null, last_dose: null, priming: null, last_prime: null }],
+  chlorine_dose: ["idle", { volume_ml: 0, target_ml: null, started_at: null, origin: null, mode: "auto", remaining_minutes: null, last_dose: null, priming: null, last_prime: null }],
   acid_dose_suggested: ["unknown", {}],
   chlorine_dose_suggested: ["unknown", {}],
 };
@@ -744,6 +745,33 @@ if (flow === "on") {
   if (!hasPump("acid")) {
     patch("acid_status", "would_dose");
     states[SOURCES.acid_pump_state].state = "off";
+  }
+}
+// dose=priming: the chlorine pump is being primed, its outlet in a
+// container, with the filtration pump stopped. It is no dose without flow.
+if (dose === "priming") {
+  setDose("chlorine", "priming", {
+    priming: {
+      product: "chlorine", target_ml: 50, volume_ml: 18, started_at: minutesAgo(1),
+      until: new Date(now + 2 * 60000).toISOString(), seen_running: true,
+    },
+  });
+  states[SOURCES.pump_running].state = "off";
+  patch("pump_running", "off", { since: null });
+  patch("filtration_status", "pending");
+}
+// care=stop: the pump was switched on and drew no power (its own switch
+// was off); care=watching: the stop has just been acknowledged.
+if (care === "stop" || care === "watching") {
+  const acknowledged = care === "watching";
+  patch("safety_stop", acknowledged ? "off" : "on", {
+    reason: acknowledged ? null : "no_flow", stopped_by: acknowledged ? null : "poolwise",
+    detail: "no_power", power: 0, since: minutesAgo(6), watching: acknowledged,
+  });
+  if (!acknowledged) {
+    states[SOURCES.pump_running].state = "off";
+    patch("pump_running", "off", { since: null });
+    patch("filtration_status", "pending");
   }
 }
 // A dose that ended and is waiting for the water to mix: the status sensor

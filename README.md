@@ -543,7 +543,10 @@ The doses stay in the log, marked, and stop counting: dosed today, average
 consumption and days left are worked out again, the dose responses learned
 in the period are dropped and the pH or chlorine part of the model is
 learned again from the history without them. The bottle is not touched:
-`poolwise.adjust_bottle` corrects what it holds.
+`poolwise.adjust_bottle` corrects what it holds. The doses poured by hand
+and logged with `poolwise.log_manual_dose` did reach the water and are
+kept (the answer says how many, `manual_doses_kept`); `include_manual:
+true` discards them as well.
 
 **While a dose mixes.** After a dose the product waits for it to mix before
 it measures again, and says which dose and for how long: *Acid: waiting for
@@ -848,37 +851,96 @@ follow the steps on the card, in the notifications or in
 1. Stop the pump, close the valves, take the probe out, rinse it and put it
    in the first solution (pH 7, or the ORP solution); press *Calibration:
    next step*.
-2. PoolWise waits at least 30 s and then for a reading that stays within
-   0.02 pH (2 mV) for 30 s. It keeps that reading and the time it took,
-   presses the calibration button of the controller for that point and reads
-   again.
-3. Rinse and put the probe in the next solution (pH 4, and pH 10 if you
+2. PoolWise waits at least 30 s and then for a reading that has really
+   settled: for 60 s it must stay within 0.01 pH (2 mV) from its lowest to
+   its highest value, over at least 3 new reports of the sensor (a sensor
+   that has not reported again looks stable and says nothing). It keeps that
+   reading and the time it took and presses the calibration button of the
+   controller for that point.
+3. It waits for two new reports of the sensor and checks that the probe now
+   reads the solution (within 0.1 pH, or 10 mV). If it does not, it waits
+   once more; if the reading is still away, the point is reported as
+   **failed** and is not kept as calibrated.
+4. Rinse and put the probe in the next solution (pH 4, and pH 10 if you
    asked for it); press *next step* again.
 
-A reading that does not settle within 10 minutes is reported as a slow probe:
-*next step* goes on with the last reading (and notes that the probe is
-slow), *Calibration: cancel* stops without keeping anything. While the
-assistant runs the product is not dosed and the pump is kept stopped (a
-safety stop with the reason `probe_maintenance`, told to SolarSplit in a
-cooperative session); it is released at the end. *Check in pH 7* does the
-same without calibrating anything: the reading in the standard against its
-value, a better reference than any test kit.
+A reading that still drifts after 10 minutes is never calibrated on. The
+assistant stops and asks: *Calibration: keep waiting* gives it as long
+again, *next step* (*Calibrate anyway* on the card) sets the point on the
+last reading, and *Calibration: cancel* stops without keeping anything. A
+point set anyway, a failed one and one set by hand say nothing about the
+health of the probe, for better or worse.
 
-**Health.** From the readings taken before each point was set PoolWise works
-out the offset at the midpoint, the slope (the answer between pH 7 and pH 4
-as a share of the ideal one) and the response time:
+While the assistant runs the product is not dosed and the pump is kept
+stopped (a safety stop with the reason `probe_maintenance`, told to
+SolarSplit in a cooperative session); it is released at the end. *Check in
+pH 7* does the same without calibrating anything: the reading in the
+standard against its value, a better reference than any test kit.
+
+**A new probe.** The first calibration after *New probe* starts by clearing
+the calibration of the controller, when one of the *calibration buttons* of
+the probe is its *clear calibration* button: the readings before each point
+are then the raw ones of the new probe. Without such a button the
+controller still holds the calibration of the probe before, so neither the
+offset nor the slope is worked out from those readings: the health comes
+from how fast the probe answers and from the reading once each point is
+set. A probe out of its storage solution also takes a while to wake up, so
+the time of its very first point only counts when it was short.
+
+**Buttons pressed by hand.** A calibration button of the controller pressed
+while the assistant waits in that solution is that point, set by hand. One
+pressed up to 30 minutes after the assistant ended sets one of its points
+again: the reading is taken again, the point and the health are worked out
+again and the same entry of the history is updated.
+
+**Health.** From the points that can be relied on PoolWise works out the
+offset at the midpoint, the slope and the response time. The slope is the
+answer between pH 7 and each of the other points as a share of the ideal
+one, measured from what the probe reads in pH 7 *once that point is set*
+(the points are set one after the other, so an offset is not a lack of
+slope); with pH 4 and pH 10 the lower of both counts.
 
 | Health | Slope | Response |
 | --- | --- | --- |
 | Good | 90 % or more | under 60 s |
 | Fair | 80–90 % | under 3 min |
-| Worn | under 80 % | 3 min or more, or it never settled |
+| Worn | under 80 % | 3 min or more |
 
 The worse of both decides. A worn probe counts as a warning in the
 confidence (medium), is calibrated twice as often and gets the task
 *Replace the probe*. The history of each probe (probes fitted and retired,
 every calibration with its readings, every check against a reference) is in
-the attributes of its health sensor and in the diagnostics.
+the attributes of its health sensor and in the diagnostics. A calibration
+is one entry, with the kind it really was (`mid`, `two_point`,
+`three_point`…) and what became of each point (`status`: `ok` or `failed`;
+`slow`; `manual`).
+
+**A health that was judged wrongly.** `poolwise.reassess_probe` works the
+health out again from the last calibration with readings, with the rules
+above, and with it the interval to the next calibration:
+
+```yaml
+action: poolwise.reassess_probe
+data:
+  probe: ph
+response_variable: result   # previous, health, interval_days, interval_reason…
+```
+
+With `health` (`good`, `fair` or `worn`) and a `reason` it is set by hand
+instead, and the reason stays in the history (`health_history`, with
+`health_source`: `calibration`, `reassessed` or `manual`). And a probe
+judged worn that you decide to keep: mark the task *Replace the probe* as
+done (or press `button.poolwise_<probe>_acknowledge_probe`). The card stops
+asking to replace
+it, even though its health is still `worn`, until a later check against a
+reference fails.
+
+**What is known of a probe.** `poolwise.set_probe_info` (`probe`, and any of
+`model`, `lot`, `manufactured`, `notes`) writes it down without touching
+the age of the probe or its calibrations; *New probe* is only for a probe
+that was really changed. The probe it retires is kept under `retired`, with
+the dates it was fitted and retired, its type, what was known of it, its
+last calibration and its health.
 
 **Recalibration interval.** It starts from the type of the probe and follows
 the checks made since the last calibration: a drift that would reach the
@@ -921,9 +983,11 @@ free chlorine by default, added to the tolerance of the probe.
 
 | Option (Probes: calibration, checks and tasks) | Default |
 | --- | --- |
-| Minimum time in each solution / stable for | 30 s / 30 s |
-| pH, ORP: stable within | 0.02 pH, 2 mV |
-| Longest wait in a solution | 10 min |
+| Minimum time in each solution / settled for | 30 s / 60 s |
+| pH, ORP: settled within | 0.01 pH, 2 mV |
+| New readings of the sensor (0: do not count the reports) | 3 |
+| Longest wait in a solution before asking | 10 min |
+| pH, ORP: point set within | 0.1 pH, 10 mV |
 | ORP calibration solution | 225 mV |
 | Good probe: slope from / settles within | 90 % / 60 s |
 | Fair probe: slope from / settles within | 80 % / 180 s |
@@ -1623,6 +1687,20 @@ with no chlorine pump gets the amount of granules to add instead.
   cooperative mode, its own switch otherwise), sends an urgent notice and
   turns `binary_sensor.poolwise_safety_stop` on. Nothing starts the pump or
   a dose again until `button.poolwise_acknowledge_safety_stop` is pressed.
+- **Switched on, and it never started.** A pump that draws under 15 W is not
+  one that moves no water: it did not start (its own manual switch is off,
+  or its circuit breaker tripped, and only the relay was switched on). The
+  stop is the same, and it says so: the notice (one for each stop), the
+  explanation and the card read *the pump was switched on and drew no
+  power: check its manual switch or the circuit breaker*, and the sensor
+  carries `detail` (`no_power` or `no_flow`), `power` and `since`. Until it
+  is acknowledged the relay is switched off every time it is switched on;
+  the card has the *Acknowledge* button in the warning itself. Once
+  acknowledged, the warning goes by itself the first time the pump starts
+  and draws as usual (`watching` until then); if it still draws nothing, it
+  is a new stop and a new notice.
+
+  <img src="docs/images/card-safety-stop.png" alt="The warning of a pump that was switched on and drew no power" width="340">
 
 ### Suction and pool cleaner
 
@@ -1883,6 +1961,35 @@ restarted counter can show. `poolwise.adjust_bottle` (`product` and either
 `consumed` or `remaining`, in mL, L or kg with `unit`) corrects what the
 bottle holds without touching the statistics or anything learned.
 
+**Priming a pump.** After new tubes or a new bottle the peristaltic pump
+has to fill its tubes. Take its outlet out of the injector, put it in a
+container and press *Prime* on the bottle of the card (or call
+`poolwise.prime`): the card asks to confirm where the outlet is, and the
+pump then runs for 50 mL (*Priming: volume of a run*; `volume` in the
+action), 3 minutes at most (*Priming: longest run*).
+
+```yaml
+action: poolwise.prime
+data:
+  product: chlorine
+  volume: 50        # optional
+  confirm: true     # the outlet is out of the injector, in a container
+```
+
+While it lasts the interlock lets that pump, and only that one, run with
+the filtration pump stopped. The other pump is covered as always, and so is
+this one as soon as the run ends, is cut at its longest time or is stopped
+(*Stop* on the card, `poolwise.cancel_prime`). The explanation says *Priming the chlorine pump:
+50 mL, outlet in a container*. What the pump moves is not a dose: it is
+not in the statistics, in what is learned or in the daily limit, and it is
+not taken from the bottle. Afterwards, what you throw away comes off the
+bottle with `poolwise.adjust_bottle` and `wasted` (mL), and what you pour
+into the pool is logged with `poolwise.log_manual_dose`.
+
+| | |
+| --- | --- |
+| <img src="docs/images/card-prime-ask.png" alt="The card asks where the outlet is before priming" width="340"> | <img src="docs/images/card-priming.png" alt="The chlorine pump being primed" width="340"> |
+
 **Bottles sold by weight.** Carboys are usually labelled in kilograms, so
 the size of a bottle is entered in kg or in L (23 kg by default) and
 kilograms are converted with the density of the product: 23 kg are 19.2 L of
@@ -2048,7 +2155,7 @@ translated.
 | `button.poolwise_<probe>_new_probe` | A new probe was fitted |
 | `sensor.poolwise_<probe>_health` | Good, fair or worn from the last calibration; history, validation and next check in its attributes |
 | `button.poolwise_<probe>_calibrate`, `button.poolwise_<probe>_check` | Start the calibration assistant, or a check in a standard solution |
-| `sensor.poolwise_calibration_assistant`, `button.poolwise_calibration_next`, `button.poolwise_calibration_cancel` | The calibration under way, its step and what to do |
+| `sensor.poolwise_calibration_assistant`, `button.poolwise_calibration_next`, `button.poolwise_calibration_wait`, `button.poolwise_calibration_cancel` | The calibration under way, its step and what to do; keep waiting for a reading that still drifts |
 | `todo.poolwise_tasks`, `sensor.poolwise_open_tasks` | What PoolWise needs you to do; see [Tasks for you](#tasks-for-you) |
 | `calendar.poolwise_maintenance` | What is coming: calibrations, end of life, filter, bottles, tablets, checks |
 | `number.poolwise_reference_ph`, `_reference_orp`, `_reference_free_chlorine`, `_reference_total_alkalinity`, `_reference_cyanuric_acid` | Readings of a test kit or photometer |
@@ -2110,18 +2217,21 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.shock` | Plan a shock chlorination (optional `now`, and `confirm` to go over the daily limit) |
 | `poolwise.tablets_removed`, `poolwise.filter_cleaned` | The floater was emptied; the filter was cleaned (optional `at`: when, if not now) |
 | `poolwise.answer_filter_question` | Answer *Have you cleaned the filter or the basket?* (`answer`: `filter_washed`, `basket_only` or `no`) |
-| `poolwise.adjust_bottle` | Correct what a bottle holds (`product`, `consumed` or `remaining` with its `unit`: `ml`, `l` or `kg`; `unconfirmed`: `refund` or `keep` the doses counted without effect) |
+| `poolwise.adjust_bottle` | Correct what a bottle holds (`product`, `consumed` or `remaining` with its `unit`: `ml`, `l` or `kg`; `wasted`: millilitres thrown away, taken off the bottle and off nothing else; `unconfirmed`: `refund` or `keep` the doses counted without effect) |
+| `poolwise.prime`, `poolwise.cancel_prime` | Prime a peristaltic pump with its outlet in a container (`product`, optional `volume`, `confirm`); stop it |
 | `poolwise.reference_reading` | Readings of a test kit or photometer (`ph`, `orp`, `free_chlorine`, `total_alkalinity`, `cyanuric_acid`) |
-| `poolwise.log_calibration` | A probe was calibrated (`probe`, optional `kind`) |
+| `poolwise.log_calibration` | A probe was calibrated (`probe`, optional `kind`: `single`, `mid`, `low`, `high`, `two_point`, `three_point`, `manual` or `clear`) |
 | `poolwise.new_probe` | A new probe was fitted (`probe`, optional `probe_type` and `model`) |
 | `poolwise.calibrate_probe` | Start the calibration assistant (`probe`, optional `mode`: `calibrate` or `check`, optional `points`) |
-| `poolwise.calibration_next`, `poolwise.calibration_cancel` | Next step of the assistant (the probe is in the solution, or go on with a slow probe); stop it |
+| `poolwise.calibration_next`, `poolwise.calibration_wait`, `poolwise.calibration_cancel` | Next step of the assistant (the probe is in the solution, or set the point anyway on a reading that still drifts); keep waiting for that reading; stop it |
+| `poolwise.reassess_probe` | Work the health of a probe out again from its last calibration (`probe`), or set it by hand (`health` and `reason`) |
+| `poolwise.set_probe_info` | Write down what is known of a probe without resetting it (`probe`, optional `model`, `lot`, `manufactured`, `notes`) |
 | `poolwise.start_cleaning` | Start the cleaning mode (`mode`: `vacuum`, the default, `vacuum_to_waste` or `backwash`) |
 | `poolwise.cleaning_next`, `poolwise.stop_cleaning` | The step is done (or more time to vacuum); end the cleaning (optional `floor_clean`) |
 | `poolwise.set_suction` | Say where the pump takes its water from after moving the valves (`position`: `skimmers`, `main_drain`, `cleaner` or `mixed`) |
 | `poolwise.report_mud_rain` | Confirm or discard a mud rain (`happened`, yes by default) |
 | `poolwise.reset_learning` | Forget what was learned (optional `models`: `thermal`, `ph`, `chlorine`, `filtration`, `acid_response`, `chlorine_response`, all of them when empty; optional `import_history`) |
-| `poolwise.discard_doses` | Mark the doses of a period as never given (`product`, optional `start` and `end`): out of the statistics and of the learning, not of the bottle |
+| `poolwise.discard_doses` | Mark the doses of a period as never given (`product`, optional `start` and `end`; `include_manual` for the ones logged by hand too): out of the statistics and of the learning, not of the bottle |
 
 ## Documentation
 

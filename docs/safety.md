@@ -226,6 +226,36 @@ informs: it changes no dose. The days with chlorine added by hand are left
 out of the learned chlorine demand, so that tablets do not teach the model
 that the pool needs less.
 
+## Priming a peristaltic pump
+
+The one case in which a peristaltic pump may turn with the filtration pump
+stopped. After new tubes or a new bottle the tubes are empty, and the pump
+has to run with its outlet **out of the injector, in a container**:
+`poolwise.prime` (`product`, optional `volume`, `confirm: true`), or
+*Prime* on the bottle of the card, which asks where the outlet is first.
+Without the confirmation nothing runs.
+
+- The exception is for that pump only: the other one is stopped by the
+  interlock as always, and nothing else is dosed while it lasts.
+- It ends when the volume asked for is reached (50 mL by default), when
+  the pump stops, at the longest time (3 min by default) or on
+  `poolwise.cancel_prime`. A pump that did not stop by itself is stopped,
+  with the same sequence as an interlock trip, and a notice says why; a
+  pump that never started is told as well.
+- The volume is capped too: a run that goes past one and a half times what
+  was asked for is cut.
+- The moment it ends the interlock covers that pump again. Nothing of a
+  run is an interlock trip.
+- What the pump moved is not a dose: it does not enter the log of doses,
+  the statistics, what is learned, the daily limit or the bottle. What the
+  counter still adds for two minutes after a run was cut is taken as
+  priming as well.
+
+Afterwards, what is thrown away is taken off the bottle with
+`poolwise.adjust_bottle` and `wasted`, and what is poured into the pool is
+logged with `poolwise.log_manual_dose`. `poolwise.discard_doses` leaves the
+doses logged by hand alone unless it is called with `include_manual`.
+
 ## The pump moves no water
 
 With a *Pump power* sensor, a pump that is on and draws almost nothing
@@ -236,6 +266,18 @@ SolarSplit refuses it, or outside a cooperative session, PoolWise switches
 the pump off itself and keeps switching it off if something turns it on.
 Nothing is dosed and no pump run is asked for (not even for frost) until
 *Acknowledge safety stop* is pressed in PoolWise or in SolarSplit.
+
+A pump that draws under 15 W did not start at all: the relay was switched
+on with the manual switch of the pump off, or with its circuit breaker
+tripped. The stop is the same, and it says what it is (`detail`:
+`no_power`, against `no_flow` for a pump that turns and moves no water):
+*the pump was switched on and drew no power: check its manual switch or
+the circuit breaker*, in the notice, in the explanation and on the card,
+which has the button to acknowledge in the warning itself. There is one
+notice for each stop, not one for every time the relay is switched off
+again. Once acknowledged the warning stays as `watching` and goes by itself
+the first time the pump is past its start and draws as a pump that moves
+water does; if it still draws nothing, that is a new stop.
 
 ## In cooperative mode
 

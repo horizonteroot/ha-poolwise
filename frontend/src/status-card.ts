@@ -128,7 +128,7 @@ const WEATHER_ALIASES: Record<string, string> = {
 
 /** What a product is doing, for its pill. */
 interface DoseView {
-  kind: "idle" | "dosing" | "no_flow" | "last";
+  kind: "idle" | "dosing" | "no_flow" | "last" | "priming";
   sensor?: HassEntity;
   last?: Record<string, any>;
 }
@@ -198,6 +198,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     _logError: { state: true },
     _pump: { state: true },
     _pumpError: { state: true },
+    _prime: { state: true },
+    _primeError: { state: true },
     _suction: { state: true },
     _kit: { state: true },
     _notice: { state: true },
@@ -223,6 +225,9 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   /** What the open dialog of the pump pill is about. */
   private _pump: PumpAction | null = null;
   private _pumpError = false;
+  /** The product whose priming is being asked about. */
+  private _prime: Product | null = null;
+  private _primeError: string | null = null;
   /** The test being logged: from a photo of the kit, by hand, or none. */
   private _kit: "" | "photo" | "manual" = "";
   /** Something the user has to know about what was just done, or not done. */
@@ -563,6 +568,9 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         ? this._pool?.sources.acid_pump_state
         : this._pool?.sources.chlorine_pump_state;
     const pumping = isOn(this.hass, source) === true;
+    // Priming: the pump turns with its outlet in a container, and that is
+    // no dose without flow.
+    if (sensor?.state === "priming") return { kind: "priming", sensor };
     if (sensor?.state === "no_flow" || (pumping && this.on("pump_running") === false)) {
       return { kind: "no_flow", sensor };
     }
@@ -842,6 +850,16 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         ${this._alarmIcon()}${t(lang, "dose_no_flow")} · ${name}
       </button>`;
     }
+    if (view.kind === "priming") {
+      const priming = attributes.priming ?? {};
+      return html`<button class="chip pill dose priming ${product}" aria-expanded=${open} @click=${click}>
+        <span class="dot"></span>${t(lang, "prime_progress", {
+          product: name.toLowerCase(),
+          done: num(lang, Number(priming.volume_ml) || 0, 0),
+          target: num(lang, Number(priming.target_ml) || 0, 0),
+        })}
+      </button>`;
+    }
     if (view.kind === "last") {
       const last = view.last!;
       const response = this._response(product, last.response);
@@ -876,6 +894,16 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   private _renderDetail(product: Product, view: DoseView): TemplateResult | typeof nothing {
     if (this._detail !== product || view.kind === "idle") return nothing;
     const lang = this._lang;
+    if (view.kind === "priming") {
+      const started = Date.parse(view.sensor?.attributes.priming?.started_at);
+      return html`<div class="dose-detail ${product}">
+        <b>${t(lang, product)}</b>
+        <span>${t(lang, "prime_note")}</span>
+        ${Number.isFinite(started)
+          ? html`<span><i>${t(lang, "dose_started")}</i> ${clock(started)}</span>`
+          : nothing}
+      </div>`;
+    }
     const data: Record<string, any> = view.kind === "last" ? view.last! : (view.sensor?.attributes ?? {});
     const text = (prefix: string, value: unknown): string | null => {
       if (typeof value !== "string" || !value) return null;
@@ -1763,7 +1791,71 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     const shown = PRODUCTS.filter((product) => this._hasBottle(product));
     if (!shown.length) return nothing;
     return html`<div class="bottles ${shown.length === 1 ? "single" : ""}">
-      ${shown.map((product) => this._renderBottle(product))}
+        ${shown.map((product) => this._renderBottle(product))}
+      </div>
+      ${this._renderPrimeDialog()}`;
+  }
+
+  /** Whether the integration can prime the pump of a product (0.8.14 on). */
+  private _canPrime(product: Product): boolean {
+    const dose = this.entity(`${product}_dose`);
+    return this._hasPump(product) && dose !== undefined && "priming" in dose.attributes;
+  }
+
+  private _openPrime(product: Product): void {
+    this._primeError = null;
+    this._prime = this._prime === product ? null : product;
+  }
+
+  /** The outlet is in a container, says the user: the pump may turn. */
+  private _confirmPrime(): void {
+    const product = this._prime;
+    if (!this.hass || !product) return;
+    this._primeError = null;
+    Promise.resolve(this.hass.callService("poolwise", "prime", { product, confirm: true }))
+      .then(() => {
+        if (this._prime === product) this._prime = null;
+      })
+      .catch((error: { message?: string } | null) => {
+        this._primeError = error?.message || t(this._lang, "pump_failed");
+      });
+  }
+
+  private _stopPrime(): void {
+    if (!this.hass) return;
+    Promise.resolve(this.hass.callService("poolwise", "cancel_prime", {})).catch(() => undefined);
+  }
+
+  /** Asks where the outlet is before a pump is primed. */
+  private _renderPrimeDialog(): TemplateResult | typeof nothing {
+    const product = this._prime;
+    if (!product || !this._canPrime(product)) return nothing;
+    const lang = this._lang;
+    const prime = this._pool?.settings.prime;
+    const name = t(lang, product).toLowerCase();
+    return html`<div class="panel prime-dialog ${product}" role="dialog" aria-label=${t(lang, "prime_question", { product: name })}>
+      <b>${t(lang, "prime_question", { product: name })}</b>
+      <p>${t(lang, "prime_outlet")}</p>
+      <p class="muted">
+        ${prime
+          ? t(lang, "prime_limits", {
+              volume: num(lang, prime.volume_ml, 0),
+              minutes: num(lang, prime.max_minutes, 0),
+            })
+          : nothing}
+        ${t(lang, "prime_not_a_dose")}
+      </p>
+      ${this._primeError
+        ? html`<p class="bad-text prime-failed">${this._alarmIcon()}${this._primeError}</p>`
+        : nothing}
+      <span class="task-actions">
+        <button type="button" class="task-button" @click=${() => (this._prime = null)}>
+          ${t(lang, "pump_back")}
+        </button>
+        <button type="button" class="task-button prime-confirm" @click=${this._confirmPrime}>
+          ${t(lang, "prime_confirm")}
+        </button>
+      </span>
     </div>`;
   }
 
@@ -1786,6 +1878,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         ? attributes.remaining_kg
         : null;
     const unconfirmed = Number(attributes.unconfirmed_ml);
+    const dose = this.entity(`${product}_dose`);
+    const priming = dose?.state === "priming" ? (dose.attributes.priming ?? {}) : null;
     return html`<div class="panel bottle ${product} ${low ? "low" : ""}">
       <svg viewBox="0 0 34 56" aria-hidden="true">
         <defs>
@@ -1822,6 +1916,30 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
               ${this._alarmIcon()}${t(lang, "bottle_unconfirmed", { amount: this._amount(unconfirmed) })}
             </span>`
           : nothing}
+        ${priming
+          ? html`<span class="prime-row small">
+              <span class="priming-text">
+                ${t(lang, "prime_running", {
+                  done: num(lang, Number(priming.volume_ml) || 0, 0),
+                  target: num(lang, Number(priming.target_ml) || 0, 0),
+                })}
+              </span>
+              <button type="button" class="task-button prime-button" @click=${this._stopPrime}>
+                ${t(lang, "prime_stop")}
+              </button>
+            </span>`
+          : this._canPrime(product)
+            ? html`<span class="prime-row small">
+                <button
+                  type="button"
+                  class="task-button prime-button"
+                  aria-expanded=${this._prime === product ? "true" : "false"}
+                  @click=${() => this._openPrime(product)}
+                >
+                  ${t(lang, "prime")}
+                </button>
+              </span>`
+            : nothing}
       </div>
     </div>`;
   }
@@ -1903,7 +2021,13 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     if (state === "good" || state === "fair") {
       return html`<span class="muted"> · ${t(lang, state === "good" ? "health_good" : "health_fair")}</span>`;
     }
-    if (state === "worn") return html`<span class="warn-text"> · ${t(lang, "health_worn")}</span>`;
+    if (state === "worn") {
+      // Acknowledged: the probe is kept, and nothing asks to replace it
+      // unless a later check says so again.
+      return health.attributes.replace === false
+        ? html`<span class="muted"> · ${t(lang, "health_worn_kept")}</span>`
+        : html`<span class="warn-text"> · ${t(lang, "health_worn")}</span>`;
+    }
     return nothing;
   }
 
@@ -1936,9 +2060,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
                 ? html`<span class="muted"> · ${t(lang, "calib_reading", { value: num(lang, reading, assistant!.attributes.probe === "ph" ? 2 : 0) })}</span>`
                 : nothing}
               <span class="task-actions">
+                ${assistant!.state === "slow" && this.eid("calibration_wait")
+                  ? html`<button class="task-button" @click=${() => this._press("calibration_wait")}>
+                      ${t(lang, "calib_wait")}
+                    </button>`
+                  : nothing}
                 ${assistant!.state !== "settling"
                   ? html`<button class="task-button" @click=${() => this._press("calibration_next")}>
-                      ${t(lang, "calib_next")}
+                      ${t(lang, assistant!.state === "slow" ? "calib_anyway" : "calib_next")}
                     </button>`
                   : nothing}
                 <button class="task-button" @click=${() => this._press("calibration_cancel")}>
@@ -2232,11 +2361,28 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     const stop = this.entity("safety_stop");
     if (stop?.state === "on") {
       const reason = stop.attributes.reason;
-      row(
-        "bad",
-        t(lang, "safety_stop"),
-        reason === "no_flow" ? t(lang, "safety_no_flow") : careLabel(lang, "filter", reason),
-      );
+      const noPower = reason === "no_flow" && stop.attributes.detail === "no_power";
+      // Only a stop of PoolWise's own is acknowledged here.
+      const own = reason === "no_flow" && this.eid("acknowledge_safety_stop");
+      rows.push(html`<div class="probe care-row safety-alert" role="alert">
+        <span class="chip bad">${this._alarmIcon()}${t(lang, "safety_stop")}</span>
+        <span class="probe-text">
+          ${noPower
+            ? t(lang, "safety_no_power")
+            : reason === "no_flow"
+              ? t(lang, "safety_no_flow")
+              : careLabel(lang, "filter", reason)}
+          ${own
+            ? html`<span class="task-actions">
+                <button class="task-button" @click=${() => this._press("acknowledge_safety_stop")}>
+                  ${t(lang, "safety_acknowledge")}
+                </button>
+              </span>`
+            : nothing}
+        </span>
+      </div>`);
+    } else if (stop?.attributes.watching === true) {
+      row("warn", t(lang, "safety_acknowledged"), t(lang, "safety_watching"));
     }
 
     const link = this.entity("coordination");
@@ -3879,6 +4025,60 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         display: flex;
         align-items: center;
         gap: 4px;
+      }
+      .prime-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+      }
+      .priming-text {
+        color: var(--pw-product-line);
+        font-weight: 600;
+      }
+      .task-button.prime-button {
+        font-size: 11px;
+        padding: 2px 10px;
+      }
+      .prime-dialog {
+        font-size: 12.500px;
+        line-height: 1.350;
+        border-color: var(--pw-acid);
+      }
+      .prime-dialog.chlorine {
+        border-color: var(--pw-chlorine);
+      }
+      .prime-dialog b {
+        display: block;
+        font-size: 14px;
+        font-weight: 650;
+      }
+      .prime-dialog p {
+        margin: 4px 0 0;
+      }
+      .prime-dialog .task-actions {
+        margin-top: 8px;
+      }
+      .prime-failed {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .prime-failed .alarm-icon,
+      .safety-alert .chip .alarm-icon {
+        width: 12px;
+        height: 12px;
+        flex: none;
+        animation: none;
+      }
+      .safety-alert {
+        padding: 6px 8px;
+        border-radius: 10px;
+        border: 1px solid var(--pw-bad);
+      }
+      .safety-alert .chip .alarm-icon {
+        margin-right: 5px;
       }
       .unconfirmed .alarm-icon {
         width: 12px;

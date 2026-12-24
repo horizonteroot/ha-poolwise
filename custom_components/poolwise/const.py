@@ -11,7 +11,7 @@ CONFIGURATION_URL = "https://github.com/horizonteroot/ha-poolwise"
 DEFAULT_NAME = "PoolWise"
 
 CONFIG_ENTRY_VERSION = 1
-CONFIG_ENTRY_MINOR_VERSION = 3
+CONFIG_ENTRY_MINOR_VERSION = 4
 
 STORAGE_VERSION = 1
 STORAGE_MINOR_VERSION = 1
@@ -343,6 +343,21 @@ CONF_VALIDATION_DAYS = "validation_days"
 CONF_CHECK_START_DAYS = "check_start_days"
 CONF_CHECK_MAX_DAYS = "check_max_days"  # None: by the type of probe
 CONF_BIG_CORRECTION_SHARE = "big_correction_share"  # % of the daily limit
+# --- 0.8.14: a calibration that waits for a settled reading, priming --------
+# Reports of the sensor a settled reading must span (0: not asked for).
+CONF_CALIBRATION_MIN_READINGS = "calibration_min_readings"
+# How near its standard a reading must be once a point is set.
+CONF_PH_CALIBRATION_ACCEPT = "ph_calibration_accept"
+CONF_ORP_CALIBRATION_ACCEPT = "orp_calibration_accept"  # mV
+CALIBRATION_ACCEPT_KEYS = {
+    PROBE_PH: CONF_PH_CALIBRATION_ACCEPT,
+    PROBE_ORP: CONF_ORP_CALIBRATION_ACCEPT,
+}
+CONF_PRIME_VOLUME = "prime_volume"  # mL of one run of priming
+CONF_PRIME_MAX_MINUTES = "prime_max_minutes"  # longest run of priming
+# The defaults a reading that still drifted got through with, until 0.8.13.
+OLD_CALIBRATION_STABLE_SECONDS = 30.0
+OLD_PH_STABLE_TOLERANCE = 0.02
 CONF_KIT_PH_UNCERTAINTY = "kit_ph_uncertainty"
 CONF_KIT_CHLORINE_UNCERTAINTY = "kit_chlorine_uncertainty"  # ppm
 CONF_TASK_REMINDER_HOURS = "task_reminder_hours"
@@ -663,8 +678,13 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_WATER_TEST_DAYS: 14.0,
     CONF_KIT_REMINDER_DAYS: 7.0,
     CONF_CALIBRATION_MIN_WAIT: 30.0,
-    CONF_CALIBRATION_STABLE_SECONDS: 30.0,
-    CONF_PH_STABLE_TOLERANCE: 0.02,
+    CONF_CALIBRATION_STABLE_SECONDS: 60.0,
+    CONF_PH_STABLE_TOLERANCE: 0.01,
+    CONF_CALIBRATION_MIN_READINGS: 3.0,
+    CONF_PH_CALIBRATION_ACCEPT: 0.1,
+    CONF_ORP_CALIBRATION_ACCEPT: 10.0,
+    CONF_PRIME_VOLUME: 50.0,
+    CONF_PRIME_MAX_MINUTES: 3.0,
     CONF_ORP_STABLE_TOLERANCE: 2.0,
     CONF_CALIBRATION_MAX_MINUTES: 10.0,
     CONF_ORP_STANDARD: 225.0,
@@ -826,6 +846,17 @@ SERVICE_RESUME_AUTO = "resume_auto"
 SERVICE_CALIBRATE_PROBE = "calibrate_probe"
 SERVICE_CALIBRATION_NEXT = "calibration_next"
 SERVICE_CALIBRATION_CANCEL = "calibration_cancel"
+SERVICE_CALIBRATION_WAIT = "calibration_wait"
+SERVICE_REASSESS_PROBE = "reassess_probe"
+SERVICE_SET_PROBE_INFO = "set_probe_info"
+SERVICE_PRIME = "prime"
+SERVICE_CANCEL_PRIME = "cancel_prime"
+ATTR_HEALTH = "health"
+ATTR_REASON = "reason"
+ATTR_LOT = "lot"
+ATTR_NOTES = "notes"
+ATTR_INCLUDE_MANUAL = "include_manual"
+ATTR_WASTED = "wasted"
 ATTR_POINTS = "points"
 ATTR_MODE = "mode"
 ATTR_PROBE_TYPE = "probe_type"

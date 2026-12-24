@@ -2364,6 +2364,123 @@ _TEXTS_0_8_13: tuple[tuple[str, str, str], ...] = (
         "La bomba consume un {percent} % más que cuando paró la última vez, con la misma aspiración. Filtro lavado: marca la tarea como hecha y se anota como limpiado cuando arrancó la bomba. Solo el cestillo: usa el botón de la tarjeta de PoolWise o poolwise.answer_filter_question; el filtro conserva sus horas y la tendencia empieza de nuevo. No: elimina la tarea. Sin respuesta en 24 horas se cierra sin cambiar nada.",
     ),
 )
+_TEXTS_0_8_14: tuple[tuple[str, str, str], ...] = (
+    (
+        "calibration_slow_title",
+        "PoolWise: the reading still drifts",
+        "PoolWise: la lectura sigue derivando",
+    ),
+    (
+        "calibration_slow",
+        "The reading in {solution} has not settled. Keep waiting, set the point anyway (it will not count for the health of the probe) or cancel the calibration. Nothing is calibrated until you choose.",
+        "La lectura en {solution} no se ha asentado. Sigue esperando, calibra el punto igualmente (no contará para la salud de la sonda) o cancela la calibración. No se calibra nada hasta que elijas.",
+    ),
+    (
+        "calibration_step_slow",
+        "The reading in {solution} still drifts. Keep waiting gives it more time; Calibrate anyway sets the point on the last reading, which then says nothing about the health of the probe; Cancel stops the calibration.",
+        "La lectura en {solution} sigue derivando. Seguir esperando le da más tiempo; Calibrar igualmente fija el punto con la última lectura, que entonces no cuenta para la salud de la sonda; Cancelar detiene la calibración.",
+    ),
+    (
+        "calibration_step_settling",
+        "Leave the probe still in {solution}: waiting for a settled reading, then checking that the point is set.",
+        "Deja la sonda quieta en {solution}: esperando una lectura asentada y comprobando después que el punto queda calibrado.",
+    ),
+    (
+        "calibration_point_failed_title",
+        "PoolWise: a calibration point did not take",
+        "PoolWise: un punto de calibración no ha quedado bien",
+    ),
+    (
+        "calibration_point_failed",
+        "After setting {solution} the {probe} probe reads {reading}: the point is not kept as calibrated. Check that the solution is the right one and fresh, and set that point again with the button of the controller while the probe is in it: PoolWise reads it again.",
+        "Tras calibrar {solution}, la sonda de {probe} lee {reading}: el punto no se guarda como calibrado. Comprueba que la solución es la correcta y está en buen estado, y vuelve a calibrar ese punto con el botón del controlador mientras la sonda está en ella: PoolWise lo vuelve a leer.",
+    ),
+    (
+        "calibration_done_failed_title",
+        "PoolWise: calibration finished with a failed point",
+        "PoolWise: calibración terminada con un punto fallido",
+    ),
+    (
+        "calibration_done_failed",
+        "The calibration of the {probe} probe finished, but these points did not take and are not kept as calibrated: {points}. Health from the rest: {health} (offset {offset}, slope {slope} %, settles in {response} s). Set those points again with the buttons of the controller within half an hour and PoolWise takes them in, or run the calibration again.",
+        "La calibración de la sonda de {probe} ha terminado, pero estos puntos no han quedado bien y no se guardan como calibrados: {points}. Salud con el resto: {health} (desvío {offset}, pendiente {slope} %, se estabiliza en {response} s). Vuelve a calibrar esos puntos con los botones del controlador antes de media hora y PoolWise los tendrá en cuenta, o repite la calibración.",
+    ),
+    (
+        "calibration_done_unknown_title",
+        "PoolWise: probe calibrated",
+        "PoolWise: sonda calibrada",
+    ),
+    (
+        "calibration_done_unknown",
+        "The {probe} probe is calibrated. Its health could not be worked out from this calibration (no point with a settled reading to judge it by), so it stays as it was. Put it back in its place and open the valves.",
+        "La sonda de {probe} está calibrada. Su salud no se ha podido calcular con esta calibración (ningún punto con una lectura asentada con la que juzgarla), así que queda como estaba. Vuelve a ponerla en su sitio y abre las válvulas.",
+    ),
+    (
+        "calibration_points_failed_notice_title",
+        "PoolWise: calibration failed",
+        "PoolWise: calibración fallida",
+    ),
+    (
+        "calibration_points_failed_notice",
+        "No point of the calibration of the {probe} probe took: after setting each one the probe did not read its solution. Nothing is kept as calibrated. Check the solutions and the calibration buttons of the controller, and run it again.",
+        "Ningún punto de la calibración de la sonda de {probe} ha quedado bien: tras calibrar cada uno la sonda no leía su solución. No se guarda nada como calibrado. Revisa las soluciones y los botones de calibración del controlador, y repítela.",
+    ),
+    (
+        "explain_priming",
+        "Priming the {product} pump: {volume} mL, outlet in a container.",
+        "Cebando la bomba de {product}: {volume} mL, salida en un recipiente.",
+    ),
+    (
+        "prime_timeout_title",
+        "PoolWise: priming stopped",
+        "PoolWise: cebado detenido",
+    ),
+    (
+        "prime_timeout",
+        "The priming of the {product} pump reached its longest time and was stopped ({volume} mL counted). The interlock covers the pump again. Prime again if the tubes are not full yet.",
+        "El cebado de la bomba de {product} ha llegado a su tiempo máximo y se ha detenido ({volume} mL contados). El enclavamiento vuelve a cubrir la bomba. Vuelve a cebar si los tubos aún no están llenos.",
+    ),
+    (
+        "prime_over_volume_title",
+        "PoolWise: priming stopped",
+        "PoolWise: cebado detenido",
+    ),
+    (
+        "prime_over_volume",
+        "The priming of the {product} pump went well past the volume asked for and was stopped ({volume} mL counted). The interlock covers the pump again.",
+        "El cebado de la bomba de {product} ha superado con mucho el volumen pedido y se ha detenido ({volume} mL contados). El enclavamiento vuelve a cubrir la bomba.",
+    ),
+    (
+        "prime_not_started_title",
+        "PoolWise: the pump did not start to prime",
+        "PoolWise: la bomba no ha arrancado para cebar",
+    ),
+    (
+        "prime_not_started",
+        "The {product} pump was asked to prime and did not start. If the controller has its own interlock with the filtration pump, it refuses to run with the pump stopped: prime with the filtration pump running, or from the controller.",
+        "Se pidió cebar la bomba de {product} y no ha arrancado. Si el controlador tiene su propio enclavamiento con la depuradora, se niega a girar con la bomba parada: ceba con la depuradora en marcha, o desde el controlador.",
+    ),
+    (
+        "pump_no_power_title",
+        "PoolWise: the pump was switched on and drew no power",
+        "PoolWise: la bomba se encendió y no consumía",
+    ),
+    (
+        "pump_no_power",
+        "The pump was switched on and drew only {power} W: it did not start. Check its manual switch and the circuit breaker. PoolWise switches it off for safety every time it is switched on, until you press Acknowledge the safety stop.",
+        "La bomba se encendió y solo consumía {power} W: no llegó a arrancar. Revisa el interruptor manual y el magnetotérmico. PoolWise la apaga por seguridad cada vez que se enciende, hasta que pulses Reconocer la parada de seguridad.",
+    ),
+    (
+        "explain_safety_no_power",
+        "The pump is stopped for safety: it was switched on and drew no power. Check its manual switch or the circuit breaker and press Acknowledge the safety stop; until then PoolWise switches it off whenever it is switched on.",
+        "La bomba está parada por seguridad: se encendió y no consumía. Revisa el interruptor manual o el magnetotérmico y pulsa Reconocer la parada de seguridad; hasta entonces PoolWise la apaga cada vez que se enciende.",
+    ),
+    (
+        "task_replace_why_worn",
+        "Its last calibration showed it worn (slow or with little slope). When you fit the new one, press New probe. If you think it was judged wrongly, run Reassess a probe. Marking this task as done keeps the probe: PoolWise will not ask again unless a later check confirms it.",
+        "Su última calibración la dio por gastada (lenta o con poca pendiente). Cuando pongas la nueva, pulsa Sonda nueva. Si crees que se juzgó mal, usa Reevaluar una sonda. Marcar esta tarea como hecha conserva la sonda: PoolWise no volverá a pedirlo salvo que una comprobación posterior lo confirme.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2377,6 +2494,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_11,
     *_TEXTS_0_8_12,
     *_TEXTS_0_8_13,
+    *_TEXTS_0_8_14,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

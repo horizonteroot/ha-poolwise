@@ -141,6 +141,14 @@ adjust_bottle:
           max: 1000000
           step: 0.01
           mode: box
+    wasted:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 0.01
+          mode: box
     unit: *unit
     unconfirmed:
       required: false
@@ -221,7 +229,78 @@ log_calibration:
             - mid
             - high
             - single
+            - two_point
+            - three_point
             - clear
+
+reassess_probe:
+  fields:
+    config_entry_id: *entry
+    probe: *probe
+    health:
+      required: false
+      selector:
+        select:
+          translation_key: probe_health
+          options:
+            - good
+            - fair
+            - worn
+    reason:
+      required: false
+      example: Marked worn by a point that was still drifting
+      selector:
+        text:
+
+set_probe_info:
+  fields:
+    config_entry_id: *entry
+    probe: *probe
+    model:
+      required: false
+      example: ENV-40-pH
+      selector:
+        text:
+    lot:
+      required: false
+      selector:
+        text:
+    manufactured:
+      required: false
+      selector:
+        date:
+    notes:
+      required: false
+      selector:
+        text:
+          multiline: true
+
+prime:
+  fields:
+    config_entry_id: *entry
+    product: *product
+    volume:
+      required: false
+      selector:
+        number:
+          min: 5
+          max: 500
+          step: 5
+          unit_of_measurement: mL
+          mode: box
+    confirm:
+      required: true
+      default: false
+      selector:
+        boolean:
+
+cancel_prime:
+  fields:
+    config_entry_id: *entry
+
+calibration_wait:
+  fields:
+    config_entry_id: *entry
 
 new_probe:
   fields:
@@ -277,6 +356,11 @@ discard_doses:
       required: false
       selector:
         datetime:
+    include_manual:
+      required: false
+      default: false
+      selector:
+        boolean:
 
 log_water_test:
   fields:

@@ -1477,8 +1477,13 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         consumed_ml: float | None = None,
         remaining_ml: float | None = None,
         refund_unconfirmed: bool | None = None,
+        wasted_ml: float | None = None,
     ) -> None:
         """Correct what a bottle holds; statistics and learning stay.
+
+        ``wasted_ml`` is product that left the bottle and never reached the
+        pool (thrown away after priming, spilled): it comes off the bottle
+        and counts for nothing else.
 
         ``refund_unconfirmed`` settles the doses that were counted but had
         no effect: True gives them back to the bottle, False keeps them
@@ -1488,6 +1493,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         if refund_unconfirmed is not None:
             bottle.settle_unconfirmed(refund_unconfirmed)
         bottle.adjust(consumed_ml=consumed_ml, remaining_ml=remaining_ml)
+        if wasted_ml:
+            bottle.adjust(consumed_ml=bottle.consumed_ml + wasted_ml)
         await self.async_save_now()
         self.async_evaluate()
 
@@ -1562,6 +1569,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     ) -> None:
         """A new probe was fitted (of another type, maybe)."""
         self.probes.new_probe(probe, probe_type, model)
+        self.care.incidents.pop(probe, None)
         await self.async_save_now()
         self.async_evaluate()
         entry = self.config_entry
@@ -1593,6 +1601,24 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         settings = self.dosing.controller.settings[product]
         share = float(self.options[CONF_BIG_CORRECTION_SHARE]) / 100.0
         return share > 0 and correction.reading_ml > share * settings.daily_limit
+
+    async def async_reassess_probe(
+        self, probe: str, health: str | None = None, reason: str | None = None
+    ) -> dict[str, Any]:
+        """Work the health of a probe out again, or set it by hand."""
+        result = self.probes.reassess(probe, health, reason)
+        await self.async_save_now()
+        self.async_evaluate()
+        return result
+
+    async def async_set_probe_info(
+        self, probe: str, info: dict[str, Any]
+    ) -> dict[str, Any]:
+        """What is known of the probe fitted; its age and calibrations stay."""
+        result = self.probes.set_info(probe, info)
+        await self.async_save_now()
+        self.async_update_listeners()
+        return result
 
     async def async_log_calibration(self, probe: str, kind: str) -> None:
         """A calibration was done by hand."""
@@ -1674,6 +1700,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         product: str,
         start: datetime | None = None,
         end: datetime | None = None,
+        include_manual: bool = False,
     ) -> dict[str, Any]:
         """Mark the doses of a period as never given.
 
@@ -1682,11 +1709,27 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         (dosed today, usual consumption, days left) and what was learned
         from those days is worked out again without them. The bottle is not
         touched: that is what "Adjust a bottle" is for.
+
+        The doses poured by hand and logged are kept (they did reach the
+        water) unless ``include_manual`` asks for them too.
         """
         now = dt_util.utcnow()
         end = min(end, now) if end is not None else now
         controller = self.dosing.controller
-        discarded = controller.discard_doses(product, start, end)
+        kept = 0
+        if not include_manual:
+            kept = sum(
+                1
+                for dose in controller.doses
+                if dose["product"] == product
+                and dose.get("origin") == ORIGIN_LOGGED
+                and not dose.get("discarded")
+                and (
+                    start is None or datetime.fromisoformat(dose["started_at"]) >= start
+                )
+                and datetime.fromisoformat(dose["started_at"]) <= end
+            )
+        discarded = controller.discard_doses(product, start, end, include_manual)
         today = controller.states[product].day
         by_day: dict[date, float] = {}
         for dose in discarded:
@@ -1713,6 +1756,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         return {
             "product": product,
             "doses": len(discarded),
+            "manual_doses_kept": kept,
             "volume_ml": round(volume, 1),
             "days": sorted(day.isoformat() for day in by_day),
             "response_samples_dropped": samples,
@@ -1821,6 +1865,16 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         sentences[0:0] = self.episodes.describe(dt_util.utcnow())
         if self.cleaning.active:
             sentences.insert(0, text(self.hass, "explain_cleaning"))
+        if (prime := self.dosing.priming) is not None:
+            sentences.insert(
+                0,
+                text(
+                    self.hass,
+                    "explain_priming",
+                    product=text(self.hass, f"product_{prime['product']}"),
+                    volume=number(self.hass, prime["target_ml"], 0),
+                ),
+            )
         sentences.extend(self._explain_link())
         sentences.extend(self.cost.describe(dt_util.utcnow()))
         sentences.extend(self.care.describe())

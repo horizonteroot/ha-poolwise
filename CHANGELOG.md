@@ -7,6 +7,90 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.14] - 2026-12-24
+
+A new probe judged worn by its first calibration, and a pump primed against
+the interlock: what a day of maintenance showed.
+
+### Fixed
+
+- **A new probe came out worn (slope 42 %) from a good calibration.** The
+  slope was worked out from the reading in pH 7 *before* that point was set
+  and the readings of the other points taken *after* it, so the offset the
+  midpoint corrected counted as a lack of slope. It is now measured from
+  what the midpoint reads once set, each side by itself, and the lower one
+  counts.
+- **A reading that still drifted passed for a settled one.** Settled meant
+  two samples within 0.02 pH over 30 s; a probe climbing 0.02 every 10 s got
+  through. It now means 60 s within 0.01 pH (2 mV) from the lowest to the
+  highest, over at least 3 new reports of the sensor. The saved defaults
+  are migrated; values you chose are kept.
+- **The reading after a point was taken too soon**, 10 s after the button,
+  before the controller had published one. The assistant now waits for two
+  new reports of the sensor.
+- **A calibration of three points was logged as `high`** (its last point).
+  It is one entry with its real kind: `two_point`, `three_point`.
+- **New probe** did not keep the probe it retired when that one had no
+  date of installation.
+- **Discarding doses took the ones logged by hand with them.**
+  `poolwise.discard_doses` now keeps the doses of `poolwise.log_manual_dose`
+  unless called with `include_manual`.
+
+### Added
+
+- **The assistant asks, and never calibrates on a drifting reading.** After
+  the longest wait it stops: *Keep waiting* (`poolwise.calibration_wait`,
+  `button.poolwise_calibration_wait`), *Calibrate anyway* or *Cancel*.
+- **A point that did not take is told.** Once set, the probe must read its
+  solution within 0.1 pH (10 mV); the wait is tried once more and then the
+  point is `failed`, not kept as calibrated.
+- **Doubtful points never lower the health**: one set anyway, one that
+  failed and one set by hand say nothing of the probe.
+- **The first calibration of a new probe** clears the calibration of the
+  controller first when it has a *clear calibration* button among the
+  calibration buttons; without one, no slope is worked out from readings
+  that still carry the calibration of the old probe. The slow first point
+  of a probe out of its storage solution is not held against it.
+- **Calibration buttons pressed by hand** during the assistant, or up to
+  30 minutes after it, are seen: the point and the health are worked out
+  again.
+- **`poolwise.reassess_probe`**: the health and the recalibration interval
+  worked out again from the last calibration, or set by hand with a reason
+  that stays in the history.
+- **A worn probe you keep**: mark *Replace the probe* as done and the card
+  stops asking, until a later check confirms it.
+- **`poolwise.set_probe_info`**: model, lot, date of manufacture and notes
+  of the probe in use, without resetting it. The probe retired by *New
+  probe* keeps its dates, type, details, last calibration and health.
+- **Guided priming.** `poolwise.prime` and *Prime* on each bottle of the
+  card: with the outlet confirmed to be in a container, the interlock lets
+  that pump alone run with the filtration pump stopped, for 50 mL and
+  3 minutes at most, and covers it again when the run ends or is stopped
+  (`poolwise.cancel_prime`). The primed volume is not a dose: no
+  statistics, no learning, no bottle. `poolwise.adjust_bottle` takes
+  `wasted` for what was thrown away.
+- **A safety stop that says why.** A pump switched on that draws nothing
+  (its manual switch off, a tripped breaker) is told as such, once for each
+  stop, with a visible warning and its *Acknowledge* button on the card;
+  after acknowledging, the warning goes by itself when the pump starts and
+  draws as usual.
+
+### Changed
+
+- New options, under *Probes: calibration, checks and tasks*: *New readings
+  of the sensor* (3), *pH: point set within* (0.1), *ORP: point set within*
+  (10 mV); *Settled for* is 60 s and *pH: settled within* 0.01 by default.
+  Under *Chemistry*: *Priming: volume of a run* (50 mL) and *Priming:
+  longest run* (3 min).
+
+### After updating
+
+- A probe judged worn by a calibration of an earlier version: call
+  `poolwise.reassess_probe` with its `probe`.
+- To have the first calibration of a new probe start from a cleared
+  controller, add its *clear calibration* button to the calibration buttons
+  of the probe.
+
 ## [0.8.13] - 2026-12-23
 
 What is done by hand and was not written down: a test that was read and

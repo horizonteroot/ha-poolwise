@@ -40,14 +40,18 @@ from .const import (
     ATTR_FREE_CHLORINE,
     ATTR_HALF,
     ATTR_HAPPENED,
+    ATTR_HEALTH,
     ATTR_HOURS,
     ATTR_IMPORT_HISTORY,
+    ATTR_INCLUDE_MANUAL,
     ATTR_KIND,
+    ATTR_LOT,
     ATTR_MANUFACTURED,
     ATTR_MEDIA,
     ATTR_MODE,
     ATTR_MODEL,
     ATTR_MODELS,
+    ATTR_NOTES,
     ATTR_NOW,
     ATTR_ORP,
     ATTR_PH,
@@ -57,6 +61,7 @@ from .const import (
     ATTR_PROBE,
     ATTR_PROBE_TYPE,
     ATTR_PRODUCT,
+    ATTR_REASON,
     ATTR_REMAINING,
     ATTR_SOURCE,
     ATTR_START,
@@ -67,6 +72,7 @@ from .const import (
     ATTR_UNIT,
     ATTR_USE_SUGGESTED,
     ATTR_VOLUME,
+    ATTR_WASTED,
     DOMAIN,
     LEARNED_MODELS,
     PROBES,
@@ -78,7 +84,9 @@ from .const import (
     SERVICE_CALIBRATE_PROBE,
     SERVICE_CALIBRATION_CANCEL,
     SERVICE_CALIBRATION_NEXT,
+    SERVICE_CALIBRATION_WAIT,
     SERVICE_CANCEL_BOOST,
+    SERVICE_CANCEL_PRIME,
     SERVICE_CLEANING_NEXT,
     SERVICE_DISCARD_DOSES,
     SERVICE_DOSE,
@@ -88,11 +96,14 @@ from .const import (
     SERVICE_LOG_WATER_TEST,
     SERVICE_NEW_BOTTLE,
     SERVICE_NEW_PROBE,
+    SERVICE_PRIME,
+    SERVICE_REASSESS_PROBE,
     SERVICE_REFERENCE_READING,
     SERVICE_REPORT_MUD_RAIN,
     SERVICE_RESET_LEARNING,
     SERVICE_RESUME_AUTO,
     SERVICE_SET_FILTRATION_HOURS,
+    SERVICE_SET_PROBE_INFO,
     SERVICE_SET_SUCTION,
     SERVICE_SHOCK,
     SERVICE_START_CLEANING,
@@ -106,6 +117,7 @@ from .coordinator import PoolWiseCoordinator
 from .kit_photo import async_fetch_image
 from .lifecycle import CHECK_KIT, CHECK_PHOTO
 from .model.auto_hours import DURATIONS
+from .model.calibration import HEALTH_FAIR, HEALTH_GOOD, HEALTH_WORN
 from .model.filter_power import SUCTION_POSITIONS
 from .model.manual_products import MANUAL_PRODUCTS
 from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL, PROBE_TYPES
@@ -252,6 +264,19 @@ ADJUST_BOTTLE_SCHEMA = vol.Schema(
         vol.Exclusive(ATTR_REMAINING, "amount"): vol.All(
             vol.Coerce(float), vol.Range(min=0)
         ),
+        # Product that left the bottle and never reached the pool.
+        vol.Optional(ATTR_WASTED): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    }
+)
+PRIME_SCHEMA = vol.Schema(
+    {
+        **ENTRY_SCHEMA,
+        vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
+        vol.Optional(ATTR_VOLUME): vol.All(
+            vol.Coerce(float), vol.Range(min=5, max=500)
+        ),
+        # The outlet of the pump is out of the injector, in a container.
+        vol.Optional(ATTR_CONFIRM, default=False): cv.boolean,
     }
 )
 
@@ -289,9 +314,25 @@ DISCARD_DOSES_SCHEMA = vol.Schema(
         vol.Required(ATTR_PRODUCT): vol.In(PRODUCTS),
         vol.Optional(ATTR_START): cv.datetime,
         vol.Optional(ATTR_END): cv.datetime,
+        # The doses poured by hand and logged did reach the water.
+        vol.Optional(ATTR_INCLUDE_MANUAL, default=False): cv.boolean,
     }
 )
 PROBE_SCHEMA = vol.Schema({**ENTRY_SCHEMA, vol.Required(ATTR_PROBE): vol.In(PROBES)})
+REASSESS_SCHEMA = PROBE_SCHEMA.extend(
+    {
+        vol.Optional(ATTR_HEALTH): vol.In([HEALTH_GOOD, HEALTH_FAIR, HEALTH_WORN]),
+        vol.Optional(ATTR_REASON): vol.All(cv.string, vol.Length(max=200)),
+    }
+)
+PROBE_INFO_SCHEMA = PROBE_SCHEMA.extend(
+    {
+        vol.Optional(ATTR_MODEL): vol.All(cv.string, vol.Length(max=60)),
+        vol.Optional(ATTR_LOT): vol.All(cv.string, vol.Length(max=60)),
+        vol.Optional(ATTR_MANUFACTURED): cv.date,
+        vol.Optional(ATTR_NOTES): vol.All(cv.string, vol.Length(max=500)),
+    }
+)
 NEW_PROBE_SCHEMA = PROBE_SCHEMA.extend(
     {
         vol.Optional(ATTR_PROBE_TYPE): vol.In(PROBE_TYPES),
@@ -477,7 +518,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         consumed = call.data.get(ATTR_CONSUMED)
         remaining = call.data.get(ATTR_REMAINING)
         unconfirmed = call.data.get(ATTR_UNCONFIRMED)
-        if consumed is None and remaining is None and unconfirmed is None:
+        wasted = call.data.get(ATTR_WASTED)
+        if (
+            consumed is None
+            and remaining is None
+            and unconfirmed is None
+            and wasted is None
+        ):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="adjust_empty"
             )
@@ -497,6 +544,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
             ),
             refund_unconfirmed=(
                 None if unconfirmed is None else unconfirmed == UNCONFIRMED_REFUND
+            ),
+            wasted_ml=(
+                None
+                if wasted is None
+                else coordinator.amount_ml(product, float(wasted), unit)
             ),
         )
 
@@ -547,9 +599,55 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 translation_domain=DOMAIN, translation_key="period_reversed"
             )
         result = await async_get_coordinator(hass, call).async_discard_doses(
-            call.data[ATTR_PRODUCT], start, end
+            call.data[ATTR_PRODUCT], start, end, bool(call.data[ATTR_INCLUDE_MANUAL])
         )
         return result if call.return_response else None
+
+    async def _reassess_probe(call: ServiceCall) -> ServiceResponse:
+        result = await async_get_coordinator(hass, call).async_reassess_probe(
+            call.data[ATTR_PROBE],
+            call.data.get(ATTR_HEALTH),
+            call.data.get(ATTR_REASON),
+        )
+        return result if call.return_response else None
+
+    async def _set_probe_info(call: ServiceCall) -> ServiceResponse:
+        info = {
+            key: (
+                call.data[key].isoformat()
+                if key == ATTR_MANUFACTURED
+                else str(call.data[key]).strip()
+            )
+            for key in (ATTR_MODEL, ATTR_LOT, ATTR_MANUFACTURED, ATTR_NOTES)
+            if key in call.data
+        }
+        if not info:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="probe_info_empty"
+            )
+        manufactured = call.data.get(ATTR_MANUFACTURED)
+        if manufactured is not None and manufactured > dt_util.now().date():
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="time_in_future"
+            )
+        result = await async_get_coordinator(hass, call).async_set_probe_info(
+            call.data[ATTR_PROBE], info
+        )
+        return result if call.return_response else None
+
+    async def _prime(call: ServiceCall) -> ServiceResponse:
+        result = await async_get_coordinator(hass, call).dosing.async_prime(
+            call.data[ATTR_PRODUCT],
+            call.data.get(ATTR_VOLUME),
+            bool(call.data[ATTR_CONFIRM]),
+        )
+        return result if call.return_response else None
+
+    async def _cancel_prime(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).dosing.async_cancel_prime()
+
+    async def _calibration_wait(call: ServiceCall) -> None:
+        await async_get_coordinator(hass, call).calibration.async_wait()
 
     async def _new_probe(call: ServiceCall) -> None:
         await async_get_coordinator(hass, call).async_new_probe(
@@ -611,6 +709,33 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CALIBRATION_NEXT, _calibration_next, CANCEL_BOOST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CALIBRATION_WAIT, _calibration_wait, CANCEL_BOOST_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_REASSESS_PROBE,
+        _reassess_probe,
+        REASSESS_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_PROBE_INFO,
+        _set_probe_info,
+        PROBE_INFO_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_PRIME,
+        _prime,
+        PRIME_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CANCEL_PRIME, _cancel_prime, CANCEL_BOOST_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_START_CLEANING, _start_cleaning, START_CLEANING_SCHEMA

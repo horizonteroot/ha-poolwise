@@ -6,7 +6,9 @@ For each probe PoolWise keeps:
   readings before each point, and every check against a reference (a test
   kit, a standard solution, a photo of the kit);
 * its health from the last calibration (good, fair or worn), which lowers
-  the confidence and shortens the interval to the next calibration;
+  the confidence and shortens the interval to the next calibration; it can
+  be worked out again, or set by hand with a reason, and every change is
+  kept;
 * the validation of a new probe: nothing is dosed from it until it is
   calibrated and has agreed with a reference a few times;
 * when it should be checked against a reference again, and why: only when
@@ -56,6 +58,9 @@ CHECK_REASONS = [
 BIG_CORRECTION_REFERENCE = timedelta(hours=24)
 SNOOZE = timedelta(hours=12)  # a check marked as done without a reading
 
+# What is known of the probe that is fitted, besides its type.
+INFO_FIELDS = ("model", "lot", "manufactured", "notes")
+
 
 @dataclass(frozen=True)
 class LifecycleSettings:
@@ -94,6 +99,11 @@ class ProbeLifecycle:
         # Since when the checks of this probe are followed (the update that
         # brought them, or the installation of the probe).
         self.tracked_since: datetime | None = None
+        # Every change of the health of the probe, with where it came from.
+        self.health_log: list[dict[str, Any]] = []
+        # The user has seen that the probe is worn: it is not asked to be
+        # replaced again unless a later check confirms it.
+        self.worn_acknowledged: datetime | None = None
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -110,6 +120,8 @@ class ProbeLifecycle:
             "calibrated_pending": _iso(self.calibrated_pending),
             "snoozed": dict(self.snoozed),
             "tracked_since": _iso(self.tracked_since),
+            "health_log": list(self.health_log),
+            "worn_acknowledged": _iso(self.worn_acknowledged),
         }
 
     def load(self, data: dict[str, Any] | None) -> None:
@@ -127,6 +139,8 @@ class ProbeLifecycle:
         self.calibrated_pending = _when(data.get("calibrated_pending"))
         self.snoozed = dict(data.get("snoozed") or {})
         self.tracked_since = _when(data.get("tracked_since"))
+        self.health_log = list(data.get("health_log", []))
+        self.worn_acknowledged = _when(data.get("worn_acknowledged"))
 
     @staticmethod
     def _keep(items: list[dict[str, Any]]) -> None:
@@ -143,25 +157,47 @@ class ProbeLifecycle:
         settings: LifecycleSettings,
     ) -> None:
         """A new probe was fitted: the old one is retired, the new one validated."""
-        if previous.installed_on is not None or self.installs:
-            last = previous.last_calibration
+        install = self.installs[-1] if self.installs else {}
+        if (
+            previous.installed_on is not None
+            or self.installs
+            or previous.calibrations
+            or self.calibrations
+            or self.checks
+            or self.tracked_since is not None
+        ):
+            # Anything known of a probe before this one: it goes to the
+            # history, with or without an installation date.
+            last = self.last_calibration_details()
             self.retired.append(
                 {
                     "on": today.isoformat(),
                     "installed_on": (
                         previous.installed_on.isoformat()
                         if previous.installed_on
-                        else None
+                        else install.get("on")
                     ),
-                    "probe_type": previous.settings.probe_type,
+                    "probe_type": install.get("probe_type")
+                    or previous.settings.probe_type,
+                    **{
+                        key: install[key]
+                        for key in INFO_FIELDS
+                        if install.get(key) is not None
+                    },
                     "age_days": previous.age_days(today),
                     "health": previous.wear,
                     "last_calibration": last["at"] if last else None,
+                    "last_calibration_kind": last["kind"] if last else None,
                 }
             )
             self._keep(self.retired)
         self.installs.append(
-            {"on": today.isoformat(), "probe_type": probe_type, "model": model}
+            {
+                "on": today.isoformat(),
+                "at": now.isoformat(),
+                "probe_type": probe_type,
+                "model": model,
+            }
         )
         self._keep(self.installs)
         self.validation = {"since": now.isoformat(), "checks": []}
@@ -170,6 +206,54 @@ class ProbeLifecycle:
         self.anomaly_since = None
         self.calibrated_pending = None
         self.snoozed = {}
+        self.worn_acknowledged = None
+
+    def set_info(
+        self, info: dict[str, Any], installed_on: date | None, probe_type: str
+    ) -> dict[str, Any]:
+        """What is known of the probe that is fitted: model, lot, date of
+        manufacture, notes. Its age, calibrations and checks stay as they are.
+        """
+        if not self.installs:
+            # A probe followed since before PoolWise kept this history.
+            self.installs.append(
+                {
+                    "on": installed_on.isoformat() if installed_on else None,
+                    "probe_type": probe_type,
+                    "model": None,
+                }
+            )
+        install = self.installs[-1]
+        for key in INFO_FIELDS:
+            if key in info:
+                install[key] = info[key] or None
+        return install
+
+    def health_changed(
+        self,
+        now: datetime,
+        health: str | None,
+        source: str,
+        reason: str | None = None,
+        previous: str | None = None,
+    ) -> None:
+        """The health of the probe was worked out or set: keep it."""
+        entry: dict[str, Any] = {
+            "at": now.isoformat(),
+            "health": health or HEALTH_UNKNOWN,
+            "source": source,
+        }
+        if previous is not None:
+            entry["previous"] = previous
+        if reason:
+            entry["reason"] = reason
+        self.health_log.append(entry)
+        self._keep(self.health_log)
+        self.worn_acknowledged = None
+
+    def acknowledge_worn(self, now: datetime) -> None:
+        """The user knows the probe is worn and keeps it for now."""
+        self.worn_acknowledged = now
 
     def calibrated(
         self,
@@ -276,11 +360,63 @@ class ProbeLifecycle:
         return _when(last["at"]) if last else None
 
     def last_calibration_details(self) -> dict[str, Any] | None:
-        """Last calibration with its readings (a clear is skipped)."""
+        """Last calibration (a clear is skipped)."""
         for entry in reversed(self.calibrations):
             if entry["kind"] != CALIBRATION_CLEAR:
                 return entry
         return None
+
+    def last_measured(self) -> dict[str, Any] | None:
+        """Last calibration of the probe fitted now that kept its readings:
+        the one the health is worked out from."""
+        begin = self.installed_at()
+        for entry in reversed(self.calibrations):
+            if begin is not None and datetime.fromisoformat(entry["at"]) < begin:
+                break
+            if entry["kind"] != CALIBRATION_CLEAR and entry.get("points"):
+                return entry
+        return None
+
+    def installed_at(self) -> datetime | None:
+        """When the probe fitted now started to be followed, if it is known."""
+        if self.validation is not None:
+            return datetime.fromisoformat(self.validation["since"])
+        if self.installs and self.installs[-1].get("at"):
+            return datetime.fromisoformat(self.installs[-1]["at"])
+        return None
+
+    def first_calibration(self, entry: dict[str, Any]) -> bool:
+        """Whether a calibration is the first one of the probe fitted now."""
+        if not self.installs:
+            return False
+        at = datetime.fromisoformat(entry["at"])
+        begin = self.installed_at()
+        on = self.installs[-1].get("on")
+        for other in self.calibrations:
+            if other is entry or other["kind"] == CALIBRATION_CLEAR:
+                continue
+            when = datetime.fromisoformat(other["at"])
+            if when >= at:
+                continue
+            if begin is not None:
+                if when >= begin:
+                    return False
+            elif on is None or when.date().isoformat() >= on:
+                return False
+        if begin is not None:
+            return at >= begin
+        return on is not None and at.date().isoformat() >= on
+
+    def confirmed_worn(self) -> bool:
+        """Whether a check failed after the user took note of a worn probe."""
+        since = self.worn_acknowledged
+        if since is None:
+            return False
+        return any(
+            not entry.get("agreed", True)
+            and datetime.fromisoformat(entry["at"]) > since
+            for entry in self.checks
+        )
 
     def checks_since(self, since: datetime) -> list[tuple[float, float]]:
         """Checks after a moment, as (days after it, deviation)."""
@@ -370,10 +506,17 @@ class ProbeLifecycle:
             "last_calibrations": self.calibrations[-3:],
             "last_checks": self.checks[-5:],
             "retired": self.retired[-3:],
+            "health_history": self.health_log[-5:],
             "validation": self.validation,
             "check_interval_days": round(self.check_interval, 1),
         }
 
     def worn(self, health: ProbeHealth) -> bool:
-        """Whether the last calibration found the probe worn."""
-        return health.wear == HEALTH_WORN
+        """Whether the probe is worn and should be replaced.
+
+        Once the user has taken note it is not asked again, whatever the
+        health says, until a later check against a reference fails.
+        """
+        if health.wear != HEALTH_WORN:
+            return False
+        return self.worn_acknowledged is None or self.confirmed_worn()
