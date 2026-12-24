@@ -430,6 +430,10 @@
         "description": "Rules shared by both products. PoolWise never doses without flow; whether the doses it did not ask for are stopped too is the interlock option below.",
         "data": {
           "min_flow_minutes": "Flow before trusting the probes",
+          "start_settle_minutes": "After a pump start: settled over",
+          "start_settle_ph": "After a pump start: pH settled within",
+          "start_settle_orp": "After a pump start: ORP settled within",
+          "start_settle_max_minutes": "After a pump start: longest wait",
           "reading_max_age": "Reading valid for",
           "product_gap": "Pause between products",
           "chlorine_max_ph": "Highest pH to dose chlorine",
@@ -443,6 +447,10 @@
         },
         "data_description": {
           "min_flow_minutes": "Minutes the pump must have been running before the pH and ORP readings are used.",
+          "start_settle_minutes": "Some probes jump when the pump starts and take a long time to come back. Besides the minutes of flow above, the reading only counts once it has stopped drifting: over this many minutes, its second half must read as its first. A reading that never moved counts at once. 0: only the minutes of flow are asked for. Default 10.",
+          "start_settle_ph": "Largest change of the pH between both halves of that time for the reading to count. Default 0.02.",
+          "start_settle_orp": "The same for the ORP, in mV. Default 5.",
+          "start_settle_max_minutes": "Minutes of flow after which a reading that still drifts is used as it is. Default 90.",
           "reading_max_age": "A reading not reported for this many minutes is not used.",
           "product_gap": "Minutes between the end of a dose of one product and a dose of the other. The two are never dosed at once.",
           "chlorine_max_ph": "Chlorine is only dosed with the pH below this: the ORP depends on the pH, and at a high pH chlorine hardly acts.",
@@ -1492,7 +1500,8 @@
           "safety_stop": "Pump stopped for safety",
           "awaiting_check": "Waiting for a check of the probe",
           "rain_pause": "Paused while it rains",
-          "cleaning": "Paused for the cleaning"
+          "cleaning": "Paused for the cleaning",
+          "reading_settling": "Reading settling"
         },
         "state_attributes": {
           "mode": {
@@ -1597,7 +1606,8 @@
           "safety_stop": "Pump stopped for safety",
           "awaiting_check": "Waiting for a check of the probe",
           "rain_pause": "Paused while it rains",
-          "cleaning": "Paused for the cleaning"
+          "cleaning": "Paused for the cleaning",
+          "reading_settling": "Reading settling"
         },
         "state_attributes": {
           "mode": {

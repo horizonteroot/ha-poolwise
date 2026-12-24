@@ -430,6 +430,10 @@
         "description": "Reglas comunes a los dos productos. PoolWise nunca dosifica sin caudal; que pare también las dosis que no ha pedido es la opción de enclavamiento de abajo.",
         "data": {
           "min_flow_minutes": "Caudal antes de fiarse de las sondas",
+          "start_settle_minutes": "Tras arrancar la bomba: asentada durante",
+          "start_settle_ph": "Tras arrancar la bomba: pH asentado dentro de",
+          "start_settle_orp": "Tras arrancar la bomba: ORP asentado dentro de",
+          "start_settle_max_minutes": "Tras arrancar la bomba: espera máxima",
           "reading_max_age": "Validez de una lectura",
           "product_gap": "Pausa entre productos",
           "chlorine_max_ph": "pH máximo para dosificar cloro",
@@ -443,6 +447,10 @@
         },
         "data_description": {
           "min_flow_minutes": "Minutos que la bomba debe llevar en marcha antes de usar las lecturas de pH y ORP.",
+          "start_settle_minutes": "Algunas sondas dan un salto al arrancar la bomba y tardan mucho en volver. Además de los minutos de caudal de arriba, la lectura solo cuenta cuando deja de derivar: en estos minutos, su segunda mitad debe leer lo mismo que la primera. Una lectura que no se ha movido cuenta enseguida. 0: solo se piden los minutos de caudal. Por defecto 10.",
+          "start_settle_ph": "Variación máxima del pH entre las dos mitades de ese tiempo para que la lectura cuente. Por defecto 0,02.",
+          "start_settle_orp": "Lo mismo para el ORP, en mV. Por defecto 5.",
+          "start_settle_max_minutes": "Minutos de caudal tras los que una lectura que sigue derivando se usa tal cual. Por defecto 90.",
           "reading_max_age": "Una lectura que lleva estos minutos sin actualizarse no se usa.",
           "product_gap": "Minutos entre el final de una dosis de un producto y una dosis del otro. Nunca se dosifican los dos a la vez.",
           "chlorine_max_ph": "El cloro solo se dosifica con el pH por debajo de esto: el ORP depende del pH y con el pH alto el cloro apenas actúa.",
@@ -1492,7 +1500,8 @@
           "safety_stop": "Bomba parada por seguridad",
           "awaiting_check": "Esperando una comprobación de la sonda",
           "rain_pause": "En pausa mientras llueve",
-          "cleaning": "En pausa por la limpieza"
+          "cleaning": "En pausa por la limpieza",
+          "reading_settling": "Lectura asentándose"
         },
         "state_attributes": {
           "mode": {
@@ -1597,7 +1606,8 @@
           "safety_stop": "Bomba parada por seguridad",
           "awaiting_check": "Esperando una comprobación de la sonda",
           "rain_pause": "En pausa mientras llueve",
-          "cleaning": "En pausa por la limpieza"
+          "cleaning": "En pausa por la limpieza",
+          "reading_settling": "Lectura asentándose"
         },
         "state_attributes": {
           "mode": {

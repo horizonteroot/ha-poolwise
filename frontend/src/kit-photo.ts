@@ -42,27 +42,113 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
+/** As much of a file as may hold the EXIF data of a photo. */
+const EXIF_BYTES = 262144;
 /**
- * The photo as a JPEG data URL, no larger than needed. The browser draws
- * it upright and in sRGB, so the marks and the colours PoolWise sees are
- * the ones on screen.
+ * A JPEG of 2 × 1 pixels whose EXIF data says "turn me a quarter": a
+ * browser that draws photos upright reads it as 1 × 2.
+ */
+const TURNED =
+  "data:image/jpeg;base64,/9j/4QAiRXhpZgAASUkqAAgAAAABABIBAwABAAAABgAAAAAAAAD/2wBDACgcHiMeGSgjISMtKygwPGRBPDc3PHtYXUlkkYCZlo+AjIqgtObDoKrarYqMyP/L2u71////m8H////6/+b9//j/2wBDASstLTw1PHZBQXb4pYyl+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj/wAARCAABAAIDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AAA//2Q==";
+
+/**
+ * How a photo must be turned to stand upright, from its EXIF data: 1 (as it
+ * is) to 8. A phone keeps the pixels as its sensor gave them and writes
+ * down how it was held. 1 for anything that is not a JPEG that says so.
+ */
+export function exifOrientation(bytes: Uint8Array): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const size = view.byteLength;
+  if (size < 4 || view.getUint16(0) !== 0xffd8) return 1;
+  let offset = 2;
+  while (offset + 4 <= size) {
+    if (view.getUint8(offset) !== 0xff) return 1;
+    const marker = view.getUint8(offset + 1);
+    // The image itself starts: no EXIF data before it.
+    if (marker === 0xda || marker === 0xd9) return 1;
+    const length = view.getUint16(offset + 2);
+    if (length < 2) return 1;
+    const start = offset + 4;
+    if (marker === 0xe1 && start + 14 <= size && view.getUint32(start) === 0x45786966 && view.getUint16(start + 4) === 0) {
+      const tiff = start + 6;
+      const order = view.getUint16(tiff);
+      if (order !== 0x4949 && order !== 0x4d4d) return 1;
+      const little = order === 0x4949;
+      const directory = tiff + view.getUint32(tiff + 4, little);
+      if (directory + 2 > size) return 1;
+      const entries = view.getUint16(directory, little);
+      for (let index = 0; index < entries; index += 1) {
+        const entry = directory + 2 + index * 12;
+        if (entry + 12 > size) return 1;
+        if (view.getUint16(entry, little) === 0x0112) {
+          const value = view.getUint16(entry + 8, little);
+          return value >= 1 && value <= 8 ? value : 1;
+        }
+      }
+      return 1;
+    }
+    offset = start + length - 2;
+  }
+  return 1;
+}
+
+function readStart(file: Blob): Promise<Uint8Array> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.onerror = () => resolve(new Uint8Array(0));
+    reader.readAsArrayBuffer(file.slice(0, EXIF_BYTES));
+  });
+}
+
+let upright: Promise<boolean> | undefined;
+/** Whether this browser draws a photo as its EXIF data says to hold it. */
+function drawsUpright(): Promise<boolean> {
+  upright ??= loadImage(TURNED).then(
+    (image) => image.naturalWidth === 1 && image.naturalHeight === 2,
+    () => false,
+  );
+  return upright;
+}
+
+/**
+ * The photo as a JPEG data URL, upright and no larger than needed, whether
+ * it comes from the camera or from the photo library. A current browser
+ * draws it as its EXIF data says; for one that does not, it is turned
+ * here. Either way the marks and the colours PoolWise sees are the ones on
+ * screen.
  */
 export async function preparePhoto(file: Blob): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
-    const image = await loadImage(url);
+    const [image, start, turnedAlready] = await Promise.all([loadImage(url), readStart(file), drawsUpright()]);
     const width = image.naturalWidth;
     const height = image.naturalHeight;
     if (!width || !height) throw new Error("not an image");
+    const orientation = turnedAlready ? 1 : exifOrientation(start);
     const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
+    const w = Math.max(1, Math.round(width * scale));
+    const h = Math.max(1, Math.round(height * scale));
+    const sideways = orientation >= 5;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.width = sideways ? h : w;
+    canvas.height = sideways ? w : h;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("no canvas");
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const turns: Record<number, [number, number, number, number, number, number]> = {
+      2: [-1, 0, 0, 1, w, 0],
+      3: [-1, 0, 0, -1, w, h],
+      4: [1, 0, 0, -1, 0, h],
+      5: [0, 1, 1, 0, 0, 0],
+      6: [0, 1, -1, 0, h, 0],
+      7: [0, -1, -1, 0, h, w],
+      8: [0, -1, 1, 0, 0, w],
+    };
+    const turn = turns[orientation];
+    if (turn) context.transform(...turn);
+    context.drawImage(image, 0, 0, w, h);
     let encoded = canvas.toDataURL("image/jpeg", 0.92);
-    for (const quality of [0.8, 0.6]) {
+    for (const quality of [0.8, 0.6, 0.4]) {
       if (encoded.length <= MAX_LENGTH) break;
       encoded = canvas.toDataURL("image/jpeg", quality);
     }
@@ -73,6 +159,9 @@ export async function preparePhoto(file: Blob): Promise<string> {
 }
 
 export class PoolWiseKitPhoto extends LitElement {
+  /** How a file becomes the photo that is sent (also for the tests). */
+  static prepare = preparePhoto;
+
   static properties = {
     hass: { attribute: false },
     entryId: { attribute: false },
@@ -106,6 +195,8 @@ export class PoolWiseKitPhoto extends LitElement {
   /** A doubtful photo is being logged: asked once more. */
   private _confirm = false;
   private _logged: Record<string, number> = {};
+  /** What PoolWise said of the reading logged, when it checked nothing. */
+  private _notes: string[] = [];
   /** Whether a task was waiting when the reading was logged: it is closed by now. */
   private _taskClosed = false;
   private _image = "";
@@ -394,12 +485,23 @@ export class PoolWiseKitPhoto extends LitElement {
     }
     this._busy = true;
     try {
-      await this.hass.callService("poolwise", "log_water_test", {
-        config_entry_id: this.entryId,
-        ...values,
-        source: manual ? "kit" : "photo",
-        ...(doubtful ? { doubtful: true } : {}),
-      });
+      // The answer says whether the reading could check the probes; an
+      // older Home Assistant gives none, and nothing is said then.
+      const answer = (await this.hass.callService(
+        "poolwise",
+        "log_water_test",
+        {
+          config_entry_id: this.entryId,
+          ...values,
+          source: manual ? "kit" : "photo",
+          ...(doubtful ? { doubtful: true } : {}),
+        },
+        undefined,
+        true,
+        true,
+      )) as { response?: { notes?: unknown } } | undefined;
+      const notes = answer?.response?.notes;
+      this._notes = Array.isArray(notes) ? notes.filter((note): note is string => typeof note === "string") : [];
       this._discard();
       this._logged = values;
       this._taskClosed = this.task;
@@ -444,11 +546,21 @@ export class PoolWiseKitPhoto extends LitElement {
     }
   }
 
+  /**
+   * Two ways to give a photo: the camera, and one already taken. An input
+   * with `capture` opens the camera of a phone at once; one without it
+   * lets the system offer the photo library and the files (and, on a
+   * computer, both simply open the file dialog).
+   */
   private _renderPicker(label: TextKey, primary: boolean): TemplateResult {
-    return html`<label class="button ${primary ? "primary" : ""} picker">
-      ${this._t(label)}
-      <input type="file" accept="image/*" capture="environment" @change=${this._picked} />
-    </label>`;
+    return html`<label class="button ${primary ? "primary" : ""} picker camera">
+        ${this._t(label)}
+        <input type="file" accept="image/*" capture="environment" @change=${this._picked} />
+      </label>
+      <label class="button picker library">
+        ${this._t("kit_choose")}
+        <input type="file" accept="image/*" @change=${this._picked} />
+      </label>`;
   }
 
   private _renderTips(): TemplateResult {
@@ -657,6 +769,7 @@ export class PoolWiseKitPhoto extends LitElement {
     return html`<div class="verdict good logged" role="status">
         ${this._t("kit_logged", { values: parts.join(", ") })}${this._taskClosed ? ` ${this._t("kit_logged_task")}` : ""}
       </div>
+      ${this._notes.map((note) => html`<div class="verdict doubtful log-note" role="status">${note}</div>`)}
       <div class="actions">
         <button type="button" class="button primary done" @click=${this._close}>${this._t("kit_close")}</button>
       </div>`;
@@ -893,6 +1006,11 @@ export class PoolWiseKitPhoto extends LitElement {
     .verdict,
     .hint {
       overflow-wrap: anywhere;
+    }
+    .log-note {
+      margin-top: 6px;
+      font-weight: 500;
+      color: var(--pw-warn, #b7791f);
     }
     .verdict.good {
       color: var(--pw-ok, #2e9e5b);

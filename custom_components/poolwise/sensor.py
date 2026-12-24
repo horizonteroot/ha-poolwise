@@ -778,6 +778,10 @@ def _reading_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
         last = c.dosing.last_valid.get(product)
         return {
             "valid_now": c.dosing.values[product] is not None,
+            # Why the reading does not count now, and how far it still
+            # drifts after a pump start.
+            "waiting_reason": c.dosing.waiting_reason(product),
+            "settling": c.dosing.controller.settling[product],
             "measured_at": dt_util.as_local(last[1]).isoformat() if last else None,
             "setpoint": settings.setpoint,
             "band_low": settings.band_low,

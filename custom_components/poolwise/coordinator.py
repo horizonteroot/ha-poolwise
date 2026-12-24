@@ -152,6 +152,7 @@ from .model.chemistry import (
     ORIGIN_LOGGED,
     ORIGIN_MANUAL,
     STATUS_DOSE_REQUESTED,
+    STATUS_LOW_CONFIDENCE,
     STATUS_WOULD_DOSE,
 )
 from .model.correction import Correction
@@ -171,7 +172,12 @@ from .model.filtration import (
 from .model.geometry import PROFILE_SLOPE, PoolGeometry
 from .model.manual_products import MANUAL_PRODUCTS
 from .model.pool import MODEL_FILTRATION, MODELS as POOL_MODELS
-from .model.probes import CONFIDENCE_LOW, CONFIDENCE_MEDIUM, PROBE_ORP
+from .model.probes import (
+    CONFIDENCE_LOW,
+    CONFIDENCE_MEDIUM,
+    PROBE_ORP,
+    UNRELIABLE_VALIDATING,
+)
 from .model.products import (
     ACID_DEFAULTS,
     CHLORINE_HYPOCHLORITE,
@@ -1631,18 +1637,20 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         readings: dict[str, float],
         source: str = CHECK_KIT,
         doubtful: bool = False,
-    ) -> None:
+    ) -> dict[str, Any]:
         """Manual readings from a test kit (or a photo of it) or a photometer.
 
         ``doubtful``: read from a photo that was not good, and logged by
-        the user all the same.
+        the user all the same. Returns what became of the checks of the
+        probes, with notes for the user when a reading checked nothing.
         """
-        self.probes.log_references(readings, source, doubtful)
+        result = self.probes.log_references(readings, source, doubtful)
         for kind, value in readings.items():
             self.learning.on_reference(kind, value, dt_util.utcnow())
         self.care.log_water_test(readings)
         await self.async_save_now()
         self.async_evaluate()
+        return result
 
     async def async_reset_learning(
         self, import_history: bool = False, models: list[str] | None = None
@@ -1958,6 +1966,12 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         if status in (STATUS_WOULD_DOSE, STATUS_DOSE_REQUESTED) and volume is None:
             volume = 0.0
         key = f"chem_{status}"
+        if (
+            status == STATUS_LOW_CONFIDENCE
+            and self.probes.unreliable(probe) == UNRELIABLE_VALIDATING
+        ):
+            # A new probe waiting for its checks is not a probe gone wrong.
+            key = "chem_validating"
         time, minutes = "", ""
         mixing = dosing.mixing_attributes(product)
         if mixing["mixing_dose"] is not None and status in MIXING_STATUSES:

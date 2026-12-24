@@ -2481,6 +2481,50 @@ _TEXTS_0_8_14: tuple[tuple[str, str, str], ...] = (
         "Su última calibración la dio por gastada (lenta o con poca pendiente). Cuando pongas la nueva, pulsa Sonda nueva. Si crees que se juzgó mal, usa Reevaluar una sonda. Marcar esta tarea como hecha conserva la sonda: PoolWise no volverá a pedirlo salvo que una comprobación posterior lo confirme.",
     ),
 )
+# 0.8.15: a reading that still drifts after a pump start, a probe that is
+# only waiting to be validated, a test that checked nothing.
+_TEXTS_0_8_15: tuple[tuple[str, str, str], ...] = (
+    (
+        "chem_reading_settling",
+        "{probe}: the reading still drifts after the pump start; it is not used, and nothing is asked for it, until it settles.",
+        "{probe}: la lectura sigue derivando tras arrancar la bomba; no se usa, ni se pide nada por ella, hasta que se asiente.",
+    ),
+    (
+        "chem_validating",
+        "{probe} {value}: the probe is new and still has to be validated with the test kit; {product} is not dosed until then.",
+        "{probe} {value}: la sonda es nueva y está pendiente de validar con el kit; hasta entonces no se dosifica {product}.",
+    ),
+    (
+        "test_unused_title",
+        "PoolWise: the test did not check the {probe} probe",
+        "PoolWise: el análisis no ha servido para comprobar la sonda de {probe}",
+    ),
+    (
+        "test_unused_no_ph",
+        "The free chlorine you logged ({value} ppm) was not compared with the ORP probe: the free chlorine is only compared with the ORP when the pH is known too, and the pH probe cannot be relied on now (it is not trusted, or still has to be validated). Log the pH of the same test as well.",
+        "El cloro libre que anotaste ({value} ppm) no se ha comparado con la sonda de ORP: el cloro libre solo se compara con el ORP si también se conoce el pH, y ahora no se puede contar con la sonda de pH (no es fiable, o está pendiente de validar). Anota también el pH del mismo análisis.",
+    ),
+    (
+        "test_unused_dose",
+        "The test you logged was not compared with the {probe} probe: product was added before the probe gave a valid reading, so the water was no longer the one you tested. Measure again with the pump running.",
+        "El análisis que anotaste no se ha comparado con la sonda de {probe}: se añadió producto antes de que la sonda diera una lectura válida, así que el agua ya no era la que mediste. Vuelve a medir con la bomba en marcha.",
+    ),
+    (
+        "test_unused_no_reading",
+        "The test you logged was not compared with the {probe} probe: the probe gave no valid reading in the hours after it (the pump has to run until the reading settles). Measure again with the pump running.",
+        "El análisis que anotaste no se ha comparado con la sonda de {probe}: la sonda no dio una lectura válida en las horas siguientes (la bomba tiene que estar en marcha hasta que la lectura se asiente). Vuelve a medir con la bomba en marcha.",
+    ),
+    (
+        "test_note_no_ph",
+        "The free chlorine is only compared with the ORP probe if you also log the pH: this test does not count to validate it.",
+        "El cloro libre solo se compara con la sonda de ORP si también apuntas el pH: este análisis no cuenta para validarla.",
+    ),
+    (
+        "test_note_pending",
+        "The {probe} probe has no valid reading now: the test will be compared with the next one, with the pump running.",
+        "La sonda de {probe} no tiene ahora una lectura válida: el análisis se comparará con la siguiente, con la bomba en marcha.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2495,6 +2539,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_12,
     *_TEXTS_0_8_13,
     *_TEXTS_0_8_14,
+    *_TEXTS_0_8_15,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

@@ -447,7 +447,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             product, float(amount), at
         )
 
-    async def _log_water_test(call: ServiceCall) -> None:
+    async def _log_water_test(call: ServiceCall) -> ServiceResponse:
         readings = {
             key: float(call.data[key])
             for key in WATER_TEST_KEYS
@@ -459,12 +459,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
             )
         coordinator = async_get_coordinator(hass, call)
         source = call.data[ATTR_SOURCE]
-        await coordinator.async_reference(
+        result = await coordinator.async_reference(
             readings, source, source == CHECK_PHOTO and call.data[ATTR_DOUBTFUL]
         )
         if source == CHECK_PHOTO:
             # The photo that was read has done its job.
             coordinator.kit_photo.async_finish()
+        return result if call.return_response else None
 
     async def _analyze_kit_photo(call: ServiceCall) -> ServiceResponse:
         coordinator = async_get_coordinator(hass, call)
@@ -773,7 +774,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_ADJUST_BOTTLE, _adjust_bottle, ADJUST_BOTTLE_SCHEMA
     )
     hass.services.async_register(
-        DOMAIN, SERVICE_LOG_WATER_TEST, _log_water_test, WATER_TEST_SCHEMA
+        DOMAIN,
+        SERVICE_LOG_WATER_TEST,
+        _log_water_test,
+        WATER_TEST_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN,

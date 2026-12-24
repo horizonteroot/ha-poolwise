@@ -547,3 +547,105 @@ def test_without_a_sizing_the_loop_falls_back_on_its_own_response() -> None:
     assert pool.controller.dose_for(ACID, 7.8) == 150  # the fixed dose
     pool.controller.states[ACID].responses = [0.002, 0.002]
     assert pool.controller.dose_for(ACID, 7.8) == 200
+
+
+# --- a reading that still drifts after a pump start ---------------------------
+SETTLE = {"settle_tolerance": {ACID: 0.02, CHLORINE: 5.0}}
+
+
+def _start(pool: Pool) -> None:
+    """The pump starts now."""
+    pool.flow_since = pool.now
+
+
+def test_a_reading_that_drifts_after_the_start_is_not_valid_yet() -> None:
+    pool = Pool(**SETTLE)
+    _start(pool)
+    status = ""
+    # 8.0 at the start, coming down 0.01 a minute: not the pH of the water.
+    for minute in range(1, 31):
+        pool.ph = 8.0 - 0.01 * minute
+        result = pool.step(1)
+        status = result.statuses[ACID]
+        assert result.values[ACID] is None
+        assert not result.commands
+        assert status == ("waiting_flow" if minute < 15 else "reading_settling")
+    assert pool.controller.invalid[ACID] == "reading_settling"
+    assert pool.controller.settling[ACID]["drift"] == pytest.approx(-0.05, abs=0.011)
+    assert pool.controller.start_drift(ACID, pool.now) == pytest.approx(
+        -0.05, abs=0.011
+    )
+    # The ORP did not move: valid as soon as the water had flowed enough.
+    assert result.values[CHLORINE] == 700.0
+    assert pool.controller.settling[CHLORINE] is None
+    # It stops: valid once the window shows it.
+    pool.ph = 7.7
+    waited = 0
+    while pool.step(1).values[ACID] is None:
+        waited += 1
+        assert waited < 15
+    assert 4 <= waited <= 10
+    assert pool.controller.settling[ACID] is None
+    # Decided once for a run: what moves afterwards is the water.
+    pool.ph = 7.9
+    assert pool.step(1).values[ACID] == 7.9
+
+
+def test_noise_is_not_drift() -> None:
+    pool = Pool(**SETTLE)
+    _start(pool)
+    for minute in range(1, 17):
+        pool.ph = 7.40 + (0.015 if minute % 2 else -0.015)
+        result = pool.step(1)
+    assert result.values[ACID] is not None
+
+
+def test_the_drift_needs_most_of_the_window() -> None:
+    pool = Pool(min_flow_minutes=2.0, **SETTLE)
+    _start(pool)
+    for _ in range(5):
+        result = pool.step(1)
+    # Flat for five minutes of a window of ten: too little to tell.
+    assert result.statuses[ACID] == "reading_settling"
+    assert pool.controller.start_drift(ACID, pool.now) is None
+    assert pool.controller.settling[ACID]["drift"] is None
+    for _ in range(4):
+        result = pool.step(1)
+    assert result.values[ACID] == 7.4
+
+
+def test_a_stopped_pump_starts_the_wait_again() -> None:
+    pool = Pool(**SETTLE)
+    _start(pool)
+    assert pool.step(16).values[ACID] == 7.4
+    pool.flow_since = None
+    assert pool.step(5).statuses[ACID] == "pump_off"
+    _start(pool)
+    for minute in range(1, 21):
+        pool.ph = 8.0 - 0.01 * minute
+        result = pool.step(1)
+    assert result.statuses[ACID] == "reading_settling"
+
+
+def test_the_longest_wait_and_no_wait_at_all() -> None:
+    pool = Pool(settle_max_minutes=40.0, **SETTLE)
+    _start(pool)
+    for minute in range(1, 40):
+        pool.ph = 7.0 + 0.01 * minute
+        assert pool.step(1).values[ACID] is None
+    pool.ph = 7.40
+    assert pool.step(1).values[ACID] == 7.40
+
+    pool = Pool(settle_minutes=0.0, **SETTLE)
+    _start(pool)
+    for minute in range(1, 16):
+        pool.ph = 8.0 - 0.01 * minute
+        result = pool.step(1)
+    assert result.values[ACID] == 7.85
+    # And a loop given no tolerances asks for nothing more than flow.
+    pool = Pool()
+    _start(pool)
+    for minute in range(1, 16):
+        pool.ph = 8.0 - 0.01 * minute
+        result = pool.step(1)
+    assert result.values[ACID] == 7.85

@@ -80,7 +80,10 @@ The pump does not have to be running. Without a recent reading with flow the
 value is kept (`reference_comparison: pending`) and compared with the next
 valid reading with flow, if it comes within 3 hours and nothing was dosed or
 added by hand in between; else the comparison is left out
-(`skipped_no_reading`, `skipped_dose`).
+(`skipped_no_reading`, `skipped_dose`). A reading with flow is one that
+counts: after the minutes of flow, and once it has stopped drifting after
+the pump start. Whenever a comparison is left out a notification says why,
+and what to do.
 
 The free chlorine of the kit (`number.poolwise_reference_free_chlorine`)
 checks the ORP probe. The probe answers to the hypochlorous acid, the share

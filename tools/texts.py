@@ -6080,3 +6080,53 @@ EXCEPTIONS.update(
         ),
     }
 )
+
+# --- 0.8.15: a reading that still drifts after a pump start -----------------
+FIELDS.update(
+    {
+        "start_settle_minutes": (
+            (
+                "After a pump start: settled over",
+                "Tras arrancar la bomba: asentada durante",
+            ),
+            (
+                "Some probes jump when the pump starts and take a long time to come back. Besides the minutes of flow above, the reading only counts once it has stopped drifting: over this many minutes, its second half must read as its first. A reading that never moved counts at once. 0: only the minutes of flow are asked for. Default 10.",
+                "Algunas sondas dan un salto al arrancar la bomba y tardan mucho en volver. Además de los minutos de caudal de arriba, la lectura solo cuenta cuando deja de derivar: en estos minutos, su segunda mitad debe leer lo mismo que la primera. Una lectura que no se ha movido cuenta enseguida. 0: solo se piden los minutos de caudal. Por defecto 10.",
+            ),
+        ),
+        "start_settle_ph": (
+            (
+                "After a pump start: pH settled within",
+                "Tras arrancar la bomba: pH asentado dentro de",
+            ),
+            (
+                "Largest change of the pH between both halves of that time for the reading to count. Default 0.02.",
+                "Variación máxima del pH entre las dos mitades de ese tiempo para que la lectura cuente. Por defecto 0,02.",
+            ),
+        ),
+        "start_settle_orp": (
+            (
+                "After a pump start: ORP settled within",
+                "Tras arrancar la bomba: ORP asentado dentro de",
+            ),
+            (
+                "The same for the ORP, in mV. Default 5.",
+                "Lo mismo para el ORP, en mV. Por defecto 5.",
+            ),
+        ),
+        "start_settle_max_minutes": (
+            (
+                "After a pump start: longest wait",
+                "Tras arrancar la bomba: espera máxima",
+            ),
+            (
+                "Minutes of flow after which a reading that still drifts is used as it is. Default 90.",
+                "Minutos de caudal tras los que una lectura que sigue derivando se usa tal cual. Por defecto 90.",
+            ),
+        ),
+    }
+)
+CHEMISTRY_STATUS_STATES["reading_settling"] = (
+    "Reading settling",
+    "Lectura asentándose",
+)

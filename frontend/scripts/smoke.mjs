@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { kitProbe } from "./kit.mjs";
+import { kitProbe, photoProbe } from "./kit.mjs";
 
 const PORT = Number(process.env.PORT || 8137);
 const DEBUG_PORT = PORT + 1;
@@ -327,6 +327,7 @@ const handProbe = (press, values = {}) => `(async function () {
     await wait(100);
     await kit.updateComplete;
     out.logged = text(inside.querySelector(".logged"));
+    out.note = text(inside.querySelector(".log-note"));
   } else if (PRESS === "done") {
     buttons[buttons.length - 1].click();
     await wait(100);
@@ -537,6 +538,12 @@ async function main() {
   status = card(summary, "poolwise-card");
   check("no errors", clean(summary), [summary.failure, summary.errors]);
   check("says how long is left", status.flags.join() === "valid in 6 min,valid in 6 min" && /valid in 1 min/.test(status.sub), [status.flags, status.sub]);
+
+  console.log("Reading settling after the pump start");
+  summary = await load("view=status&flow=settling&dose=none");
+  status = card(summary, "poolwise-card");
+  check("no errors", clean(summary), [summary.failure, summary.errors]);
+  check("the pH says why it does not count, the ORP counts", status.rawGauges === 1 && status.flags.join() === "still settling", [status.rawGauges, status.flags]);
 
   console.log("Old validated reading");
   summary = await load("view=status&flow=old");
@@ -856,12 +863,21 @@ async function main() {
   kit = await probe("view=status&kit=task&lang=es", kitProbe("close"));
   check("and so does a good one, in Spanish", kit.notice === "El análisis no se ha guardado", kit.notice);
 
+  check("two ways to give a photo: the camera, and one already taken", kit.pickers.length === 2 && kit.pickers[0].label === "Hacer foto" && kit.pickers[1].label === "Elegir foto" && kit.pickers[0].capture === "environment" && kit.pickers[1].capture === null && kit.pickers[1].accept === "image/*", kit.pickers);
+  let photo = await probe("view=status&kit=task", photoProbe());
+  check("a photo is drawn as its EXIF data says to hold it", photo.turned[1] === "400 200 red blue" && photo.turned[3] === "400 200 blue red" && photo.turned[6] === "200 400 red blue" && photo.turned[8] === "200 400 blue red", photo.turned);
+  check("a large photo is made smaller before it is sent", photo.big === "1600 1200" && photo.bigLength <= 3000000, [photo.big, photo.bigBytes, photo.bigLength]);
+  check("a file that is no photo is refused", photo.notImage === "not an image", photo.notImage);
+  check("a photo chosen from the library is sent upright", photo.libraryCapture === null && photo.uploads === 1 && photo.sent === "200 400 red", photo);
+
   console.log("Done by hand");
   let hand = await probe("view=status&kit=task", handProbe("manual", { free_chlorine: "1.5", ph: "7.3" }));
   check("the task to measure has a button to log by hand", hand.buttons.join() === "Analyse kit photo,Log by hand,Done" && hand.inProbes, hand.buttons);
   check("it asks for the two values and for no photo", hand.manualTitle === "Log a test by hand" && hand.fields.join() === "Free chlorine (ppm),pH" && hand.picker === false && /Write the free chlorine/.test(hand.emptyError), hand);
   logged = hand.calls.filter((call) => call.name === "poolwise.log_water_test");
   check("and logs them as read on the kit", logged.length === 1 && logged[0].data.source === "kit" && logged[0].data.ph === 7.3 && logged[0].data.free_chlorine === 1.5 && logged[0].data.doubtful === undefined && hand.logged === "Logged: free chlorine 1.5 ppm, pH 7.30. Task closed.", [hand.calls, hand.logged]);
+  hand = await probe("view=status&kit=task", handProbe("manual", { free_chlorine: "1.5" }));
+  check("free chlorine alone: logged, and told that it does not check the ORP", /^Logged: free chlorine 1\.5 ppm\./.test(hand.logged) && /only compared with the ORP probe if you also log the pH/.test(hand.note), [hand.logged, hand.note]);
   hand = await probe("view=status&kit=task", handProbe("done"));
   check("the task marked as done with no test logged says so", hand.notice === "No test has been logged: the task will come back in 12 h. Log it with the photo or by hand." && hand.alert === "alert", hand);
   hand = await probe("view=status&kit=none&filter=question", handProbe(1));

@@ -464,7 +464,7 @@ class ProbeManager:
         readings: dict[str, float],
         source: str = CHECK_KIT,
         doubtful: bool = False,
-    ) -> None:
+    ) -> dict[str, Any]:
         """Manual readings from a kit or a photometer, with or without flow.
 
         ``source`` says where they come from: the kit read by eye, or a
@@ -472,7 +472,8 @@ class ProbeManager:
         user logged it all the same. They are kept with their time at once.
         Those that check a probe are
         compared with its reading now when it is a valid one; else with the
-        next valid one, see ``_compare_pending``.
+        next valid one, see ``_compare_pending``. Returns what became of
+        each check, and what the user should know when one checks nothing.
         """
         now = dt_util.utcnow()
         for kind, value in readings.items():
@@ -494,6 +495,52 @@ class ProbeManager:
             last = self._coordinator.dosing.last_valid.get(PROBE_PRODUCT[probe])
             if last is not None and now - last[1] <= REFERENCE_MAX_AGE:
                 self._compare(kind, now, last[0])
+        comparisons: dict[str, str] = {}
+        notes: list[str] = []
+        for kind in readings:
+            probe = self._probe_checked(kind)
+            if probe is None:
+                continue
+            status = self.references[kind].get("comparison")
+            comparisons[kind] = status
+            no_ph = kind == REFERENCE_FREE_CHLORINE and (
+                status == COMPARISON_NO_PH
+                or (status == COMPARISON_PENDING and self._reliable_ph(now) is None)
+            )
+            if no_ph:
+                notes.append(text(self._hass, "test_note_no_ph"))
+            elif status == COMPARISON_PENDING:
+                notes.append(
+                    text(
+                        self._hass,
+                        "test_note_pending",
+                        probe=text(self._hass, f"probe_{probe}"),
+                    )
+                )
+        return {"comparisons": comparisons, "notes": notes}
+
+    def _unused(self, kind: str, why: str) -> None:
+        """Tell the user, once, that a test checked nothing, and why."""
+        probe = self._probe_checked(kind)
+        if probe is None:
+            return
+        entry = self.references[kind]
+        self._hass.async_create_task(
+            self._coordinator.notifier.async_send(
+                f"test_unused_{kind}_{entry['at']}",
+                text(
+                    self._hass,
+                    "test_unused_title",
+                    probe=text(self._hass, f"probe_{probe}"),
+                ),
+                text(
+                    self._hass,
+                    f"test_unused_{why}",
+                    probe=text(self._hass, f"probe_{probe}"),
+                    value=number(self._hass, float(entry["value"]), 1),
+                ),
+            )
+        )
 
     def _probe_checked(self, kind: str) -> str | None:
         """The probe a manual reading is a check of, if it is fitted."""
@@ -552,6 +599,7 @@ class ProbeManager:
         ph = self._reliable_ph(now)
         if ph is None:
             entry["comparison"] = COMPARISON_NO_PH
+            self._unused(kind, "no_ph")
             return
         curve = self._coordinator.care.curve
         error = curve.error(reading, ph, value)
@@ -667,8 +715,10 @@ class ProbeManager:
             at = datetime.fromisoformat(entry["at"])
             if self._dosed_since(probe, at):
                 entry["comparison"] = COMPARISON_DOSED
+                self._unused(kind, "dose")
             elif now - at > COMPARE_WINDOW:
                 entry["comparison"] = COMPARISON_NO_READING
+                self._unused(kind, "no_reading")
             else:
                 reading = dosing.values.get(PROBE_PRODUCT[probe])
                 if reading is not None:

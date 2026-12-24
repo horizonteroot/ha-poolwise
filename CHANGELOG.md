@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.15] - 2026-12-24
+
+Readings taken while a probe was still coming back from a pump start, and
+a photo of the kit that could only come from the camera.
+
+### Fixed
+
+- **A reading that still drifted after a pump start counted as valid.** A
+  probe that jumps when the water starts to move (7.17 stopped, 8.02 five
+  seconds after the start, an hour to settle at 7.40) was read at the 15
+  minutes of flow as a pH of 7.6 to 8.4: acid, urgency and extra hours of
+  circulation (*the chemistry needs a correction*) for a pH that was never
+  in the water. Besides the minutes of flow, the reading now has to have
+  stopped drifting: over 10 minutes, the median of the second half within
+  0.02 pH (5 mV) of the first. A reading that never moved is valid as
+  before; the wait ends at 90 minutes of flow at most.
+- **"The probe is not trusted" for a probe that was only new.** The
+  explanation now says *ORP 620: the probe is new and still has to be
+  validated with the test kit; chlorine is not dosed until then*.
+- **A test that checked nothing was dropped in silence**
+  (`free_chlorine_comparison: skipped_no_ph`). The card and a notification
+  now say *The free chlorine is only compared with the ORP probe if you
+  also log the pH*, and the same goes for a test left out because product
+  was added first or because no valid reading followed it.
+- **The photo of the kit could only be taken with the camera.** *Choose
+  photo* takes one from the photo library or the files, in the Companion
+  apps and in mobile and desktop browsers.
+
+### Added
+
+- New status *Reading settling* (`reading_settling`), and
+  the attributes `waiting_reason` and `settling` of `sensor.poolwise_ph`
+  and `sensor.poolwise_orp`: why the reading does not count now, the drift
+  measured and the one allowed. The gauge of the card says *still settling*.
+- Options under *Chemistry: common rules*: *After a pump start: settled
+  over* (10 min; 0 switches it off), *pH settled within* (0.02), *ORP
+  settled within* (5 mV) and *longest wait* (90 min).
+- `poolwise.log_water_test` returns, when asked, what became of each check
+  (`comparisons`) and what to do when one checked nothing (`notes`).
+- A photo of the kit is drawn upright from its EXIF data also by browsers
+  that do not do it themselves, and a large one is made smaller before it
+  is sent.
+
 ## [0.8.14] - 2026-12-24
 
 A new probe judged worn by its first calibration, and a pump primed against

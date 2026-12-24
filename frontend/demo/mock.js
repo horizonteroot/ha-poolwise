@@ -666,7 +666,17 @@ if (careByHand) {
     },
   );
 }
-if (flow !== "on") {
+if (flow === "settling") {
+  // Flow for long enough, but the pH probe is still coming back from the
+  // jump it gave when the pump started; the ORP never moved.
+  states[SOURCES.ph].state = "7.61";
+  patch("pump_running", "on", { since: new Date(now - 25 * 60000).toISOString() });
+  patch("ph", "unknown", {
+    valid_now: false, measured_at: null, waiting_reason: "reading_settling",
+    settling: { drift: -0.06, tolerance: 0.02, window_minutes: 10 },
+  });
+  patch("acid_status", "reading_settling");
+} else if (flow !== "on") {
   const stopped = flow !== "waiting";
   // The raw probes read on, whatever the pump does.
   states[SOURCES.ph].state = "7.61";
@@ -823,13 +833,13 @@ const STATE_TEXT = {
     running: "Filtering", pending: "Pending", done: "Done", boost: "Boost",
     guaranteed_done: "Guaranteed hours done", dosing: "Dosing", in_band: "In band",
     high: "High", medium: "Medium", low: "Low", pump_off: "Waiting for the pump",
-    waiting_flow: "Waiting for flow", scale_unconfirmed: "Dose not confirmed by the scale", in_range: "Fine", would_dose: "Would dose (shadow)",
+    waiting_flow: "Waiting for flow", reading_settling: "Reading settling", scale_unconfirmed: "Dose not confirmed by the scale", in_range: "Fine", would_dose: "Would dose (shadow)",
   },
   es: {
     running: "Filtrando", pending: "Pendiente", done: "Hecho", boost: "Boost",
     guaranteed_done: "Horas garantizadas hechas", dosing: "Dosificando", in_band: "En banda",
     high: "Alta", medium: "Media", low: "Baja", pump_off: "Esperando a la bomba",
-    waiting_flow: "Esperando caudal", scale_unconfirmed: "Dosis no confirmada por la báscula", in_range: "Correcto", would_dose: "Dosificaría (sombra)",
+    waiting_flow: "Esperando caudal", reading_settling: "Lectura asentándose", scale_unconfirmed: "Dosis no confirmada por la báscula", in_range: "Correcto", would_dose: "Dosificaría (sombra)",
   },
 };
 
@@ -1197,6 +1207,19 @@ export const hass = {
         translation_domain: "poolwise",
         translation_key: "task_measure_not_logged",
         translation_placeholders: { hours: "12" },
+      };
+    }
+    if (domain === "poolwise" && service === "log_water_test" && data.free_chlorine !== undefined && data.ph === undefined) {
+      // Free chlorine alone, with no pH to judge the ORP with.
+      return {
+        response: {
+          comparisons: { free_chlorine: "skipped_no_ph" },
+          notes: [
+            language === "es"
+              ? "El cloro libre solo se compara con la sonda de ORP si también apuntas el pH: este análisis no cuenta para validarla."
+              : "The free chlorine is only compared with the ORP probe if you also log the pH: this test does not count to validate it.",
+          ],
+        },
       };
     }
   },

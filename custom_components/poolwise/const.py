@@ -208,6 +208,11 @@ INITIAL_CONSUMED_KEYS = {
 # --- Chemistry ---------------------------------------------------------------
 CONF_MIN_FLOW_MINUTES = "min_flow_minutes"
 CONF_READING_MAX_AGE = "reading_max_age"
+# A reading only counts after a pump start once it has stopped drifting.
+CONF_START_SETTLE_MINUTES = "start_settle_minutes"
+CONF_START_SETTLE_PH = "start_settle_ph"
+CONF_START_SETTLE_ORP = "start_settle_orp"
+CONF_START_SETTLE_MAX_MINUTES = "start_settle_max_minutes"
 CONF_PRODUCT_GAP = "product_gap"
 CONF_CHLORINE_MAX_PH = "chlorine_max_ph"
 CONF_ALARM_DELAY = "alarm_delay"
@@ -609,6 +614,10 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_MANUAL_DOSE_FLOW_WAIT: 2.0,
     CONF_MIN_FLOW_MINUTES: 15.0,
     CONF_READING_MAX_AGE: 10.0,
+    CONF_START_SETTLE_MINUTES: 10.0,
+    CONF_START_SETTLE_PH: 0.02,
+    CONF_START_SETTLE_ORP: 5.0,
+    CONF_START_SETTLE_MAX_MINUTES: 90.0,
     CONF_PRODUCT_GAP: 15.0,
     CONF_CHLORINE_MAX_PH: 7.8,
     CONF_ALARM_DELAY: 30.0,

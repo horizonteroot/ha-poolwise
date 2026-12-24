@@ -91,6 +91,10 @@ export const kitProbe = (log, edit = {}) => `(function () {
       out.tips = texts(kit().shadowRoot, ".tips li");
       out.capture = inside(".picker input").getAttribute("capture");
       out.accept = inside(".picker input").getAttribute("accept");
+      out.pickers = Array.prototype.map.call(kit().shadowRoot.querySelectorAll(".picker"), function (label) {
+        var input = label.querySelector("input");
+        return { label: text(label), capture: input.getAttribute("capture"), accept: input.getAttribute("accept") };
+      });
       return kitFile();
     })
     .then(give)
@@ -173,6 +177,138 @@ export const kitProbe = (log, edit = {}) => `(function () {
     })
     .then(function () {
       out.kitCalls = window.poolwiseKitCalls.map(function (call) { return call.type.split("/").pop(); });
+      return JSON.stringify(out);
+    });
+})()`;
+
+// A photo that is chosen and not taken: through the input with no capture,
+// turned as its EXIF data says, and made smaller when it is large.
+export const photoProbe = () => `(function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var until = function (test, what) {
+    var tries = 0;
+    return new Promise(function (resolve, reject) {
+      (function again() {
+        var found = test();
+        if (found) return resolve(found);
+        if (++tries > 100) return reject(new Error("timed out waiting for " + what));
+        setTimeout(again, 50);
+      })();
+    });
+  };
+  var kit = function () { return root.querySelector("poolwise-kit-photo"); };
+  var inside = function (selector) { return kit() && kit().shadowRoot ? kit().shadowRoot.querySelector(selector) : null; };
+  var prepare = customElements.get("poolwise-kit-photo").prepare;
+  var jpeg = function (width, height, paint) {
+    var canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    paint(canvas.getContext("2d"));
+    return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.95); });
+  };
+  // The same bytes with EXIF data that says how the camera was held.
+  var turned = function (blob, orientation) {
+    return new Response(blob).arrayBuffer().then(function (buffer) {
+      var exif = new Uint8Array([
+        0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00,
+        0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08, 0x00, 0x01,
+        0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+      ]);
+      var bytes = new Uint8Array(buffer);
+      return new File([bytes.slice(0, 2), exif, bytes.slice(2)], "photo.jpg", { type: "image/jpeg" });
+    });
+  };
+  var read = function (url) {
+    return new Promise(function (resolve, reject) {
+      var image = new Image();
+      image.onload = function () {
+        var canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        var context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        var pixel = function (x, y) {
+          var data = context.getImageData(Math.round(x * (canvas.width - 1)), Math.round(y * (canvas.height - 1)), 1, 1).data;
+          return data[0] > 150 && data[2] < 100 ? "red" : data[2] > 150 && data[0] < 100 ? "blue" : "other";
+        };
+        resolve({ width: canvas.width, height: canvas.height, length: url.length, pixel: pixel });
+      };
+      image.onerror = reject;
+      image.src = url;
+    });
+  };
+  // Red on the left, blue on the right, wider than tall.
+  var halves = function (context) {
+    context.fillStyle = "rgb(230,20,20)";
+    context.fillRect(0, 0, 200, 200);
+    context.fillStyle = "rgb(20,20,230)";
+    context.fillRect(200, 0, 200, 200);
+  };
+  var out = { turned: {} };
+  var chain = Promise.resolve();
+  [1, 3, 6, 8].forEach(function (orientation) {
+    chain = chain
+      .then(function () { return jpeg(400, 200, halves); })
+      .then(function (blob) { return turned(blob, orientation); })
+      .then(prepare)
+      .then(read)
+      .then(function (photo) {
+        out.turned[orientation] = [
+          photo.width, photo.height,
+          photo.pixel(0.1, 0.1), photo.pixel(0.9, 0.9),
+        ].join(" ");
+      });
+  });
+  return chain
+    .then(function () {
+      // A photo of 12 megapixels, with detail that does not compress well.
+      return jpeg(4000, 3000, function (context) {
+        for (var y = 0; y < 3000; y += 40) {
+          for (var x = 0; x < 4000; x += 40) {
+            context.fillStyle = "rgb(" + (x * 7 + y) % 256 + "," + (x + y * 5) % 256 + "," + (x * 3 + y * 11) % 256 + ")";
+            context.fillRect(x, y, 40, 40);
+          }
+        }
+      });
+    })
+    .then(function (blob) { out.bigBytes = blob.size; return prepare(blob); })
+    .then(read)
+    .then(function (photo) {
+      out.big = [photo.width, photo.height].join(" ");
+      out.bigLength = photo.length;
+      return prepare(new Blob(["not a photo"], { type: "image/jpeg" })).then(
+        function () { out.notImage = "accepted"; },
+        function (error) { out.notImage = error.message; }
+      );
+    })
+    .then(function () {
+      // Chosen from the library: the second input, which has no capture.
+      root.querySelector(".kit-button").click();
+      return card.updateComplete;
+    })
+    .then(function () { return until(function () { return inside(".tips"); }, "the tips"); })
+    .then(function () { return jpeg(400, 200, halves); })
+    .then(function (blob) { return turned(blob, 6); })
+    .then(function (file) {
+      var input = inside(".picker.library input");
+      out.libraryCapture = input.getAttribute("capture");
+      var transfer = new DataTransfer();
+      transfer.items.add(file);
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return until(function () { return inside(".photo.editable img") || inside(".photo.editable"); }, "the chosen photo");
+    })
+    .then(function () {
+      var image = kit().shadowRoot.querySelector(".photo img");
+      out.chosen = image ? image.getAttribute("src").slice(0, 23) : null;
+      out.uploads = window.poolwiseKitCalls.filter(function (call) { return call.type === "poolwise/kit_photo/upload"; }).length;
+      // The photo on screen is the one that was sent.
+      return image ? read(image.getAttribute("src")) : null;
+    })
+    .then(function (photo) {
+      out.sent = photo ? [photo.width, photo.height, photo.pixel(0.1, 0.1)].join(" ") : null;
       return JSON.stringify(out);
     });
 })()`;

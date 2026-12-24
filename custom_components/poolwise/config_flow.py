@@ -276,6 +276,10 @@ from .const import (
     CONF_SECONDARY_TEMPERATURE_SENSOR,
     CONF_SMART_MIN_SHARE,
     CONF_SOLAR_EXTRA_HOURS,
+    CONF_START_SETTLE_MAX_MINUTES,
+    CONF_START_SETTLE_MINUTES,
+    CONF_START_SETTLE_ORP,
+    CONF_START_SETTLE_PH,
     CONF_SUCTION_DEFAULT,
     CONF_SWIM_WAIT_MINUTES,
     CONF_TABLET_CONCENTRATION,
@@ -513,6 +517,10 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     # Chemistry
     CONF_MIN_FLOW_MINUTES: lambda: _number(1, 120, 1, MINUTES),
     CONF_READING_MAX_AGE: lambda: _number(1, 120, 1, MINUTES),
+    CONF_START_SETTLE_MINUTES: lambda: _number(0, 60, 1, MINUTES),
+    CONF_START_SETTLE_PH: lambda: _number(0.005, 0.5, 0.005, "pH"),
+    CONF_START_SETTLE_ORP: lambda: _number(1, 50, 1, "mV"),
+    CONF_START_SETTLE_MAX_MINUTES: lambda: _number(15, 360, 5, MINUTES),
     CONF_PRODUCT_GAP: lambda: _number(0, 240, 1, MINUTES),
     CONF_CHLORINE_MAX_PH: lambda: _number(6.5, 9, 0.05, "pH"),
     CONF_ALARM_DELAY: lambda: _number(0, 720, 1, MINUTES),
@@ -928,6 +936,10 @@ def shown_types(values: dict[str, Any]) -> dict[str, Any]:
 
 STEP_CHEMISTRY = (
     CONF_MIN_FLOW_MINUTES,
+    CONF_START_SETTLE_MINUTES,
+    CONF_START_SETTLE_PH,
+    CONF_START_SETTLE_ORP,
+    CONF_START_SETTLE_MAX_MINUTES,
     CONF_READING_MAX_AGE,
     CONF_PRODUCT_GAP,
     CONF_CHLORINE_MAX_PH,

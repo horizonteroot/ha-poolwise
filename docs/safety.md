@@ -192,6 +192,7 @@ These are fixed by your options and nothing learned can go past them:
 | Daily limit per product | 1000 mL | same; it counts everything the controller dosed, whoever asked |
 | Credible range of a reading | pH 6.0–9.0, ORP 150–950 mV | same; a reading outside is a probe fault and nothing is dosed on it |
 | Flow before trusting the probes | 15 min | *Chemistry: common rules* |
+| After a pump start, the reading must have stopped drifting | 0.02 pH, 5 mV over 10 min; 90 min at most | same |
 | Reading valid for | 10 min | same |
 | Never two products at once; pause between products | 15 min | same |
 | Highest pH to dose chlorine | 7.8 | same |

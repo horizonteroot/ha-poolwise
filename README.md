@@ -486,6 +486,27 @@ range (pH 6.0–9.0, ORP 150–950 mV). Otherwise the product waits and its stat
 says why. `sensor.poolwise_ph` and `sensor.poolwise_orp` hold the last valid
 readings.
 
+**A reading that jumps when the pump starts.** Some probes jump when the
+water starts to move and take long to come back: one seen on a real pool
+read 7.17 with the pump stopped (as the test kit did), 8.02 five seconds
+after the start, and needed about an hour to settle at 7.40. After the 15
+minutes of flow the reading was 7.6 and still coming down, and a pH that
+was never in the water asked for acid and for more hours of pump. So,
+besides the minutes of flow, a reading only counts once it has stopped
+drifting: over the last 10 minutes, the median of the second half must be
+within 0.02 pH (5 mV) of the median of the first. A reading that never
+moved passes as soon as the minutes of flow are over, so nothing changes
+for a probe that does not jump; noise is not drift. Until then the status
+is *Reading settling*, the reading takes no part in a
+dose, in the urgency or in the extra hours of circulation, and the
+attributes of `sensor.poolwise_ph` and `sensor.poolwise_orp` say so:
+`waiting_reason` (`pump_off`, `waiting_flow`, `reading_settling`,
+`no_reading`, `stale_reading` or `out_of_range`) and `settling` (the drift
+measured and the one allowed). It is decided once for each run of the pump;
+a reading that still drifts after 90 minutes is used as it is.
+
+<img src="docs/images/card-reading-settling.png" alt="The pH is still settling after the pump start; the ORP already counts" width="340">
+
 **The loop.** pH goes first: acid is dosed when the pH is above the setpoint
 plus the hysteresis (7.4 + 0.1). Chlorine is dosed when the ORP is below the
 setpoint minus the hysteresis (700 − 20 mV), and only with the pH below 7.8,
@@ -749,6 +770,9 @@ button to log the dose.
 | Option (section) | Default | Meaning |
 |------------------|---------|---------|
 | Flow before trusting the probes (common) | 15 min | Pump run needed before a reading is valid |
+| After a pump start: settled over (common) | 10 min | The reading must also have stopped drifting over this time; 0: only the minutes of flow |
+| After a pump start: pH / ORP settled within (common) | 0.02 pH / 5 mV | Largest change between both halves of that time |
+| After a pump start: longest wait (common) | 90 min | A reading that still drifts is then used as it is |
 | Reading valid for (common) | 10 min | Older readings are not used |
 | Pause between products (common) | 15 min | Never two at once |
 | Highest pH to dose chlorine (common) | 7.8 | Chlorine waits above it |
@@ -1028,6 +1052,15 @@ of the ORP.
 For a photo that can be read: daylight without direct sun, a white
 background, no shadows or reflections on the tubes, each tube in front of
 its strips, and the camera straight on with the kit filling the photo.
+
+**The camera, or a photo already taken.** *Take photo* opens the camera of
+the phone; *Choose photo* lets the system offer the photo library and the
+files, in the Companion app for iOS and Android as in a mobile or a desktop
+browser (where both open the file dialog). Either way the photo is drawn
+upright, as its EXIF data says the phone was held (a browser that does not
+do it by itself gets it turned by the card), and made smaller before it is
+sent: 1600 pixels on its longest side, as a JPEG that fits in one message
+to Home Assistant.
 
 **Where the tubes and the strips are.** The first time, the card asks you to
 touch the centre of each tube and of the first and the last strip of its
@@ -1576,6 +1609,17 @@ Otherwise that comparison is left out. The attributes `reference_comparison`
 and `free_chlorine_comparison` of the confidence sensors say which:
 `compared`, `pending`, `skipped_dose`, `skipped_no_reading` or
 `skipped_no_ph`.
+
+A test that checked nothing is never dropped in silence. The free chlorine
+is only compared with the ORP when the pH is known too (of the same test,
+or of a pH probe that can be relied on): logged alone with a pH probe that
+is new or not trusted, the card says *The free chlorine is only compared
+with the ORP probe if you also log the pH: this test does not count to
+validate it*, and a notification says the same. So does a test that could
+not be compared because product was added first, or because no valid
+reading came in the three hours after it. `poolwise.log_water_test` returns
+it when asked for an answer: `comparisons` for each reading that checks a
+probe, and `notes` with what to do.
 
 A test of the free chlorine also settles whether the pool needs chlorine:
 with the kit at or above the recommended minimum no chlorine is suggested,
@@ -2212,7 +2256,7 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` with its `unit`: `ml`, `l` or `kg`, optional `manufactured` date) |
 | `poolwise.dose` | Safe manual dose (`product`; `volume` in mL or `use_suggested`, optional `half` and `duration_min`): starts a boost if the pump is stopped, waits for flow, respects the limits |
 | `poolwise.log_manual_dose` | Log a dose poured by hand (`product`: `acid` or `chlorine` with `volume`, `tablets`, `granular` or `ph_increaser` with `amount`, which for the pH increaser is grams of a powder or millilitres of the liquid one; optional `time`) |
-| `poolwise.log_water_test` | A test of the water (`ph`, `free_chlorine`, `total_alkalinity`, `calcium_hardness`, `cyanuric_acid`, `tds`; all optional; `source`: `kit`, the default, or `photo`; `doubtful`: the photo was not a good one) |
+| `poolwise.log_water_test` | A test of the water (`ph`, `free_chlorine`, `total_alkalinity`, `calcium_hardness`, `cyanuric_acid`, `tds`; all optional; `source`: `kit`, the default, or `photo`; `doubtful`: the photo was not a good one); returns, when asked, whether each reading could check its probe (`comparisons`, `notes`) |
 | `poolwise.analyze_kit_photo` | Read the pH and the free chlorine from a photo of the test kit (`entity_id` of an image or camera, or `media`; optional `positions`); returns the reading |
 | `poolwise.shock` | Plan a shock chlorination (optional `now`, and `confirm` to go over the daily limit) |
 | `poolwise.tablets_removed`, `poolwise.filter_cleaned` | The floater was emptied; the filter was cleaned (optional `at`: when, if not now) |

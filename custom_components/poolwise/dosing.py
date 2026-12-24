@@ -98,6 +98,10 @@ from .const import (
     CONF_PUMP_SWITCH,
     CONF_READING_MAX_AGE,
     CONF_SCALE_TOLERANCE,
+    CONF_START_SETTLE_MAX_MINUTES,
+    CONF_START_SETTLE_MINUTES,
+    CONF_START_SETTLE_ORP,
+    CONF_START_SETTLE_PH,
     COUNTER_KEYS,
     DOMAIN,
     DOSE_ACTION_KEYS,
@@ -278,6 +282,12 @@ class DosingManager:
             LoopSettings(
                 min_flow_minutes=float(options[CONF_MIN_FLOW_MINUTES]),
                 reading_max_age_minutes=float(options[CONF_READING_MAX_AGE]),
+                settle_minutes=float(options[CONF_START_SETTLE_MINUTES]),
+                settle_max_minutes=float(options[CONF_START_SETTLE_MAX_MINUTES]),
+                settle_tolerance={
+                    PRODUCT_ACID: float(options[CONF_START_SETTLE_PH]),
+                    PRODUCT_CHLORINE: float(options[CONF_START_SETTLE_ORP]),
+                },
                 product_gap_minutes=float(options[CONF_PRODUCT_GAP]),
                 chlorine_max_ph=float(options[CONF_CHLORINE_MAX_PH]),
             ),
@@ -2089,6 +2099,12 @@ class DosingManager:
             if started.date() == day and float(dose.get("volume_ml") or 0.0) > 0:
                 count += 1
         return count
+
+    def waiting_reason(self, product: str) -> str | None:
+        """Why the reading of a product does not count now; None: it does."""
+        if self.values.get(product) is not None:
+            return None
+        return self.controller.invalid.get(product)
 
     def waiting_for_flow(self, product: str) -> bool:
         """Whether a product is only waiting for water to flow."""

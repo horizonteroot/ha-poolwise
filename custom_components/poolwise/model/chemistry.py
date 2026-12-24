@@ -41,6 +41,8 @@ STATUS_MANAGEMENT_OFF = "management_off"
 STATUS_NOT_CONFIGURED = "not_configured"
 STATUS_PUMP_OFF = "pump_off"
 STATUS_WAITING_FLOW = "waiting_flow"
+# With flow for long enough, but the reading still drifts after the start.
+STATUS_READING_SETTLING = "reading_settling"
 STATUS_NO_READING = "no_reading"
 STATUS_STALE_READING = "stale_reading"
 STATUS_OUT_OF_RANGE = "out_of_range"
@@ -77,6 +79,7 @@ STATUSES = [
     STATUS_NOT_CONFIGURED,
     STATUS_PUMP_OFF,
     STATUS_WAITING_FLOW,
+    STATUS_READING_SETTLING,
     STATUS_NO_READING,
     STATUS_STALE_READING,
     STATUS_OUT_OF_RANGE,
@@ -109,7 +112,16 @@ STATUSES = [
 # Statuses in which the product is waiting for water to flow to go on.
 NEEDS_FLOW_STATUSES = {STATUS_PUMP_OFF, STATUS_WAITING_FLOW}
 # Statuses during which a dose that ended may be waiting to be checked.
-MIXING_STATUSES = {STATUS_MIXING, STATUS_PUMP_OFF, STATUS_WAITING_FLOW}
+MIXING_STATUSES = {
+    STATUS_MIXING,
+    STATUS_PUMP_OFF,
+    STATUS_WAITING_FLOW,
+    STATUS_READING_SETTLING,
+}
+# Fewest readings, and share of the window they must span, to tell whether
+# a reading still drifts after a pump start.
+SETTLE_MIN_SAMPLES = 4
+SETTLE_SPAN = 0.8
 
 BLOCK_NO_EFFECT = "no_effect"
 BLOCK_REVERSED = "reversed"
@@ -233,6 +245,14 @@ class LoopSettings:
 
     min_flow_minutes: float = 15.0
     reading_max_age_minutes: float = 10.0
+    # After a pump start a probe may jump and take long to come back: the
+    # reading only counts once it has stopped drifting. Over the window, the
+    # median of its second half must be within the tolerance of the median
+    # of the first; 0 minutes: not looked at. After the longest wait the
+    # reading is taken as it is.
+    settle_minutes: float = 10.0
+    settle_max_minutes: float = 90.0
+    settle_tolerance: dict[str, float] = field(default_factory=dict)
     product_gap_minutes: float = 15.0
     chlorine_max_ph: float = 7.8
     low_confidence_policy: str = LOW_CONFIDENCE_STOP
@@ -502,6 +522,17 @@ class ChemistryController:
         self._recent: dict[str, deque[tuple[datetime, float]]] = {
             p: deque() for p in PRODUCTS
         }
+        # Readings since the pump started, until they stop drifting; the
+        # start they belong to, and whether they have settled since.
+        self._since_start: dict[str, deque[tuple[datetime, float]]] = {
+            p: deque() for p in PRODUCTS
+        }
+        self._start: dict[str, datetime | None] = dict.fromkeys(PRODUCTS)
+        self._settled: dict[str, bool] = dict.fromkeys(PRODUCTS, False)
+        # Why the reading of each product does not count now; None: it does.
+        self.invalid: dict[str, str | None] = dict.fromkeys(PRODUCTS)
+        # While a reading waits to settle: its drift and what is allowed.
+        self.settling: dict[str, dict[str, Any] | None] = dict.fromkeys(PRODUCTS)
         self._evaluated_at: datetime | None = None
 
     # --- persistence -------------------------------------------------------
@@ -943,17 +974,100 @@ class ChemistryController:
         """Reading of the probe of a product if it can be trusted, else why not."""
         settings = self.settings[product]
         if not ctx.pump_running or ctx.flow_since is None:
+            self._start[product] = None
+            self._since_start[product].clear()
+            self.settling[product] = None
             return None, STATUS_PUMP_OFF
+        reading = ctx.readings.get(product) or Reading()
+        invalid: str | None = None
+        if reading.value is None or reading.at is None:
+            invalid = STATUS_NO_READING
+        elif now - reading.at > timedelta(minutes=self.loop.reading_max_age_minutes):
+            invalid = STATUS_STALE_READING
+        elif not settings.valid_min <= reading.value <= settings.valid_max:
+            invalid = STATUS_OUT_OF_RANGE
+        # Watched from the start of the pump, so that a reading that never
+        # moved is valid as soon as the water has flowed long enough.
+        self._watch_start(
+            now, product, ctx.flow_since, None if invalid else reading.value
+        )
         if now - ctx.flow_since < timedelta(minutes=self.loop.min_flow_minutes):
             return None, STATUS_WAITING_FLOW
-        reading = ctx.readings.get(product) or Reading()
-        if reading.value is None or reading.at is None:
-            return None, STATUS_NO_READING
-        if now - reading.at > timedelta(minutes=self.loop.reading_max_age_minutes):
-            return None, STATUS_STALE_READING
-        if not settings.valid_min <= reading.value <= settings.valid_max:
-            return None, STATUS_OUT_OF_RANGE
+        if invalid is not None:
+            return None, invalid
+        if not self._settled_after_start(now, product, ctx.flow_since):
+            return None, STATUS_READING_SETTLING
         return reading.value, None
+
+    def _watch_start(
+        self, now: datetime, product: str, flow_since: datetime, value: float | None
+    ) -> None:
+        """Keep the readings since the pump started, until they settle."""
+        if self._start[product] != flow_since:
+            self._start[product] = flow_since
+            self._settled[product] = False
+            self._since_start[product].clear()
+            self.settling[product] = None
+        if self._settled[product] or value is None:
+            return
+        samples = self._since_start[product]
+        if not samples or now > samples[-1][0]:
+            samples.append((now, value))
+        oldest = now - timedelta(minutes=self.loop.settle_minutes)
+        while samples and samples[0][0] < oldest:
+            samples.popleft()
+
+    def start_drift(self, product: str, now: datetime) -> float | None:
+        """How much the reading moved over the window: the median of its
+        second half less the one of the first. None while too little of the
+        window has been seen."""
+        window = self.loop.settle_minutes * 60.0
+        samples = self._since_start[product]
+        if len(samples) < SETTLE_MIN_SAMPLES:
+            return None
+        if (now - samples[0][0]).total_seconds() < SETTLE_SPAN * window:
+            return None
+        middle = samples[0][0] + (samples[-1][0] - samples[0][0]) / 2
+        early = [value for at, value in samples if at <= middle]
+        late = [value for at, value in samples if at > middle]
+        if not early or not late:
+            return None
+        return median(late) - median(early)
+
+    def _settled_after_start(
+        self, now: datetime, product: str, flow_since: datetime
+    ) -> bool:
+        """Whether the reading has stopped drifting since the pump started.
+
+        Decided once for each run of the pump: what moves the reading
+        afterwards is the water, or a dose.
+        """
+        if self._settled[product] or self.loop.settle_minutes <= 0:
+            return True
+        tolerance = self.loop.settle_tolerance.get(product)
+        if tolerance is None:
+            return True
+        waited = (now - flow_since).total_seconds() / 60.0
+        drift = self.start_drift(product, now)
+        if drift is not None and abs(drift) <= tolerance:
+            self._settled[product] = True
+        elif waited >= self.loop.settle_max_minutes:
+            # It never settled: better a reading that moves than none.
+            self._settled[product] = True
+        if self._settled[product]:
+            self._since_start[product].clear()
+            self.settling[product] = None
+            return True
+        self.settling[product] = {
+            "drift": None if drift is None else round(drift, 3),
+            "tolerance": tolerance,
+            "window_minutes": self.loop.settle_minutes,
+            "since": flow_since.isoformat(),
+            "until": (
+                flow_since + timedelta(minutes=self.loop.settle_max_minutes)
+            ).isoformat(),
+        }
+        return False
 
     def _try_assess(
         self,
@@ -1110,6 +1224,7 @@ class ChemistryController:
         acid_goes_first = False
         for product in PRODUCTS:
             value, invalid = self._valid_value(now, product, ctx)
+            self.invalid[product] = invalid
             result.values[product] = value
             self._feed(product, now, value)
             pending = self.states[product].pending

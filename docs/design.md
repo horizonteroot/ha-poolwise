@@ -112,8 +112,8 @@ immediately on a boost, a reset or an unload.
 For each product, the first of these that applies is its status:
 
 off → management off → dosing → probe being checked → pump stopped, waiting
-for flow (15 min), no reading, stale reading or reading out of its credible
-range → mixing → blocked → in band (or a reading on the side the product
+for flow (15 min), no reading, stale reading, reading out of its credible
+range or reading still drifting after the pump start → mixing → blocked → in band (or a reading on the side the product
 cannot correct) → pH first, or pH too high for chlorine (7.8) → probe not
 trusted → bottle empty → daily limit → pause between products → waiting to
 retry a dose that did not start → dose asked for (or "would dose" in shadow,

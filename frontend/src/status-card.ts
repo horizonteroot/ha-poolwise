@@ -37,7 +37,7 @@ const HISTORY_EVERY = 5 * 60 * 1000;
 /** States of the chemistry sensors that mean a dose, for an integration without dose sensors. */
 const DOSING_STATES = new Set(["dosing", "dose_requested"]);
 /** States of a product in which a dose that ended may still be mixing. */
-const MIXING_STATES = new Set(["mixing", "pump_off", "waiting_flow"]);
+const MIXING_STATES = new Set(["mixing", "pump_off", "waiting_flow", "reading_settling"]);
 /** How long the pill of the last dose stays after it ends. */
 const LAST_DOSE_SHOWN = 30 * MINUTE;
 /** A dashboard that is still loading drops frames: the water is not judged before this. */
@@ -1439,7 +1439,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     let raw = false;
     let flag: string | null = null;
     if (value === null || !valid) {
-      const wait = this._validIn(this._pool?.settings.min_flow_minutes);
+      // With flow for long enough, the reading may still be coming back
+      // from the jump some probes give when the pump starts.
+      // (The sensor has no value then, but it still says why.)
+      const probeId = this.eid(probe);
+      const reason = probeId ? this.hass?.states[probeId]?.attributes?.waiting_reason : undefined;
+      const wait =
+        this._validIn(this._pool?.settings.min_flow_minutes) ??
+        (reason === "reading_settling" ? t(lang, "reading_settling") : null);
       if (value === null) {
         const reading = numeric(this.hass, this._pool?.sources[probe]);
         if (reading !== null) {
