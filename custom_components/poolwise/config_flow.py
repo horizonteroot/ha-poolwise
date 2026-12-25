@@ -172,6 +172,7 @@ from .const import (
     CONF_KIT_PHOTO_AI_TASK,
     CONF_KIT_PHOTO_AUTO_LOG,
     CONF_KIT_PHOTO_KEEP_MINUTES,
+    CONF_KIT_PRIORITY_HOURS,
     CONF_KIT_PROFILE,
     CONF_LEAF_WIND_GUST,
     CONF_MANAGE_SWITCH,
@@ -530,6 +531,7 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     # Chemistry
     CONF_MIN_FLOW_MINUTES: lambda: _number(1, 120, 1, MINUTES),
     CONF_READING_MAX_AGE: lambda: _number(1, 120, 1, MINUTES),
+    CONF_KIT_PRIORITY_HOURS: lambda: _number(0, 24, 0.5, HOURS),
     CONF_START_SETTLE_MINUTES: lambda: _number(0, 60, 1, MINUTES),
     CONF_START_SETTLE_PH: lambda: _number(0.005, 0.5, 0.005, "pH"),
     CONF_START_SETTLE_ORP: lambda: _number(1, 50, 1, "mV"),
@@ -967,6 +969,7 @@ STEP_CHEMISTRY = (
     CONF_START_SETTLE_ORP,
     CONF_START_SETTLE_MAX_MINUTES,
     CONF_READING_MAX_AGE,
+    CONF_KIT_PRIORITY_HOURS,
     CONF_PRODUCT_GAP,
     CONF_CHLORINE_MAX_PH,
     CONF_ALARM_DELAY,

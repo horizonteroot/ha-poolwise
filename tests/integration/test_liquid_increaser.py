@@ -86,7 +86,7 @@ async def test_the_liquid_is_asked_for_in_millilitres(
     assert entry["amount"] == 2300.0
     assert entry["unit"] == "mL"
     assert entry["product_type"] == "liquid_alkaline"
-    assert "add 2.3 L of liquid pH increaser" in entry["text"]
+    assert "Add 2.3 L of liquid pH increaser" in entry["text"]
     task = _task(hass)
     assert task["title"] == "Raise the pH: 2.3 L of increaser"
     assert task["amount"] == 2300.0
@@ -128,7 +128,7 @@ async def test_the_dose_of_the_label_and_small_amounts_in_millilitres(
     """100 mL per 10 m3: 655 mL, shown in mL below a litre."""
     entry = await _low_ph(hass, mock_entry, freezer)
     assert entry["amount"] == 650.0
-    assert "add 650 mL of liquid pH increaser" in entry["text"]
+    assert "Add 650 mL of liquid pH increaser" in entry["text"]
     assert _task(hass)["title"] == "Raise the pH: 650 mL of increaser"
 
 
@@ -205,7 +205,7 @@ async def test_the_powders_stay_as_they_were(
     entry = await _low_ph(hass, mock_entry, freezer)
     assert entry["amount"] == amount
     assert entry["unit"] == "g"
-    assert f"add {int(amount)} g of" in entry["text"]
+    assert f"Add {int(amount)} g of" in entry["text"]
     assert name in entry["text"]
     assert len(entry["steps"]) == 3
     assert entry["steps"][0] == (

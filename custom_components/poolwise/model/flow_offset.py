@@ -70,6 +70,10 @@ SOURCE_MANUAL = "manual"
 PROBLEM_TOO_LARGE = "too_large"
 PROBLEM_TOO_SCATTERED = "too_scattered"
 
+REJECT_BEFORE = "before_calibration"  # read before the probe was as it is
+REJECT_RANGE = "out_of_range"  # not a reading of the water of a pool
+LOG_PRUNED = "pruned"
+LOG_RESEEDED = "reseeded"
 SAMPLE_STOP = "stop"
 SAMPLE_START = "start"
 
@@ -87,6 +91,10 @@ RESUME_GAP = timedelta(minutes=15)
 DOSES_KEPT = timedelta(days=3)
 # Step of the readings when a history is replayed.
 REPLAY_STEP = timedelta(seconds=30)
+# The rules a sample is taken by; what was learned by older ones is
+# learned again.
+RULES = 2
+LOG_KEPT = 10
 
 
 @dataclass(frozen=True)
@@ -106,6 +114,10 @@ class FlowOffsetSettings:
     run_max_minutes: float = 90.0
     rest_min_minutes: float = 60.0
     rest_max_minutes: float = 240.0
+    # What the water of a pool may read: a sample with a reading outside
+    # was not taken in it (a standard, the air). None: no limit.
+    valid_min: float | None = None
+    valid_max: float | None = None
 
 
 @dataclass(frozen=True)
@@ -183,6 +195,12 @@ class FlowOffset:
         self._doses: list[datetime] = []
         self._held: tuple[float, datetime] | None = None
         self.last: Estimate | None = None
+        # Since when the probe reads the water as it does now: fitted, or
+        # calibrated. Nothing read before it makes a sample.
+        self.water_since: datetime | None = None
+        self.rules = RULES
+        # What was done to the samples as a whole, newest last.
+        self.log: list[dict[str, Any]] = []
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -203,6 +221,8 @@ class FlowOffset:
             "seed": self.seed,
             "seeded_at": self.seeded_at.isoformat() if self.seeded_at else None,
             "kit_misses": self.kit_misses,
+            "rules": self.rules,
+            "log": list(self.log),
             "running": self._running,
             "since": self._since.isoformat() if self._since else None,
             "settled": self._settled,
@@ -250,6 +270,8 @@ class FlowOffset:
         self.seed = None if seed is None else float(seed)
         self.seeded_at = moment(data.get("seeded_at"))
         self.kit_misses = int(data.get("kit_misses", 0))
+        self.rules = int(data.get("rules", 1))
+        self.log = [dict(entry) for entry in data.get("log", [])]
         self._running = data.get("running")
         self._since = moment(data.get("since"))
         self._settled = bool(data.get("settled"))
@@ -441,16 +463,81 @@ class FlowOffset:
             self._new_phase(now, self._running)
 
     # --- learning ----------------------------------------------------------
-    def _add(self, kind: str, running: float, resting: float, at: datetime) -> None:
-        self.samples.append(
-            {
-                "offset": round(running - resting, 4),
-                "at": at.isoformat(),
-                "kind": kind,
-                "running": round(running, 4),
-                "resting": round(resting, 4),
-            }
-        )
+    def _in_water(self, value: float) -> bool:
+        """Whether a reading is one the water of a pool may give."""
+        settings = self.settings
+        if settings.valid_min is not None and value < settings.valid_min:
+            return False
+        return settings.valid_max is None or value <= settings.valid_max
+
+    def rejects(self, sample: dict[str, Any]) -> str | None:
+        """Why a sample is not one of this probe in the water; None: it is."""
+        since = self.water_since
+        if since is not None:
+            start = sample.get("since") or sample["at"]
+            if datetime.fromisoformat(start) < since:
+                return REJECT_BEFORE
+        if not self._in_water(float(sample["running"])) or not self._in_water(
+            float(sample["resting"])
+        ):
+            return REJECT_RANGE
+        return None
+
+    def note(self, at: datetime, event: str, **details: Any) -> None:
+        """Keep what was done to the samples as a whole."""
+        self.log.append({"at": at.isoformat(), "event": event, **details})
+        del self.log[:-LOG_KEPT]
+
+    def prune(self, now: datetime) -> int:
+        """Drop the samples that are not of this probe in the water."""
+        dropped: dict[str, int] = {}
+        kept = []
+        for sample in self.samples:
+            why = self.rejects(sample)
+            if why is None:
+                kept.append(sample)
+            else:
+                dropped[why] = dropped.get(why, 0) + 1
+        if not dropped:
+            return 0
+        self.samples = kept
+        if self.seed is not None:
+            # The seed was the median of what the history gave.
+            offset, _, count = self.learned()
+            self.seed = offset if count else None
+        self.note(now, LOG_PRUNED, dropped=dropped, kept=len(kept))
+        return sum(dropped.values())
+
+    def calibrated(self, now: datetime) -> None:
+        """The probe was calibrated or changed: it reads anew from now on.
+
+        What it read more with flow before says nothing certain about what
+        it does now, and it was out of the water meanwhile.
+        """
+        self.water_since = now
+        self.prune(now)
+        self.disturb(now)
+
+    def _add(
+        self,
+        kind: str,
+        running: float,
+        resting: float,
+        at: datetime,
+        since: datetime | None = None,
+    ) -> None:
+        """Keep a sample; ``since`` is when the first of its readings began."""
+        sample = {
+            "offset": round(running - resting, 4),
+            "at": at.isoformat(),
+            "kind": kind,
+            "running": round(running, 4),
+            "resting": round(resting, 4),
+            "since": (since or at).isoformat(),
+        }
+        if self.rejects(sample) is not None:
+            return
+        self.samples.append(sample)
         # A few more than the median takes, to see what it leaves behind.
         del self.samples[: -max(self.settings.samples * 2, MIN_SAMPLES)]
 
@@ -475,7 +562,7 @@ class FlowOffset:
             # pool, not the water standing in the pipe.
             if self._dosed_between(rest.since - DOSE_GUARD, now):
                 return
-            self._add(SAMPLE_START, value, rest.value, now)
+            self._add(SAMPLE_START, value, rest.value, now, rest.since)
             self._open_start = rest.at
             return
         run = self._run_end
@@ -483,7 +570,7 @@ class FlowOffset:
             return
         if self._dosed_between(run.at - DOSE_GUARD, now):
             return
-        self._add(SAMPLE_STOP, run.value, value, now)
+        self._add(SAMPLE_STOP, run.value, value, now, run.since)
 
     def _refine_start(self, run: _Anchor) -> None:
         """The run is over: its sample takes the reading it ended at.
@@ -499,6 +586,8 @@ class FlowOffset:
         if sample.get("kind") != SAMPLE_START:
             return
         if self._dosed_between(since, run.at):
+            return
+        if not self._in_water(run.value):
             return
         sample["running"] = round(run.value, 4)
         sample["offset"] = round(run.value - float(sample["resting"]), 4)
@@ -596,6 +685,7 @@ class FlowOffset:
         if not readings or not pump:
             return []
         model = FlowOffset(self.settings)
+        model.water_since = self.water_since
         for at in sorted(doses):
             model._doses.append(at)
         now = max(readings[0][0], pump[0][0])
@@ -620,3 +710,4 @@ class FlowOffset:
         offset, _, count = self.learned()
         self.seed = offset if count else None
         self.seeded_at = now
+        self.rules = RULES

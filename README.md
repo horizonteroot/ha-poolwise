@@ -155,6 +155,35 @@ cyanuric acid), not from a rule of thumb; the formulas, their references and
 the checks against known figures are in
 [Volume, acid demand and irradiance](docs/chemistry.md).
 
+### Which pH is used
+
+One pH is chosen for everything that is worked out by hand: this sensor, the
+suggestions of `sensor.poolwise_manual_suggestion`, the warning of a pH too
+high for the chlorine and the texts. In this order:
+
+1. **A water test of the last 3 hours** (*Priority of a water test*), as long
+   as nothing that changes the pH was added after it.
+2. **The probe**, corrected for the pump and settled: with flow
+   (`probe_corrected`) or at rest with the pump stopped (`probe_resting`);
+   during a start or a stop, the last reading it held (`estimated`). Not a
+   probe of low confidence: decalibrated, overdue for calibration, out of
+   the water, or with an offset that cannot be applied. A new probe still
+   being validated is read all the same.
+3. **An older test**, up to 24 hours, only when the probe has no valid
+   reading or its confidence is low.
+
+Acid or pH increaser added after a test, by a pump or by hand, ends its use
+at once: the water is no longer the one that was tested. The free chlorine
+follows the same order, with chlorine as the product and the guess from the
+ORP in the place of the probe.
+
+A suggestion says which one it used and how old it is: "Low pH: 6.85 (probe,
+corrected, 5 min ago)", "7.1 (test kit, 2 h ago)". The attribute
+`ph_working_source` of this sensor is `probe_corrected`, `probe_resting`,
+`estimated` or `kit`. The doses PoolWise gives by itself are another matter:
+they only come from a reading of the probe settled with flow, and a water
+test never starts one.
+
 It only informs: this sensor never doses anything. Its attributes say what it
 was worked out from (`ph_from`, `ph_target`, `volume_m3`, `volume_source`,
 `total_alkalinity` and whether it was assumed, `cyanuric_acid`,
@@ -211,9 +240,10 @@ product). It needs the volume of the pool and a free chlorine figure. The
 figure is, in this order:
 
 1. A reference reading entered with `poolwise.log_water_test`,
-   `number.poolwise_reference_free_chlorine` or `poolwise.reference_reading`,
-   not older than the configured age (24 h), or a free chlorine probe when
-   one is configured.
+   `number.poolwise_reference_free_chlorine` or `poolwise.reference_reading`
+   in the last 3 hours (*Priority of a water test*) with no chlorine added
+   since, or a free chlorine probe when one is configured. An older reading,
+   up to the configured age (24 h), is only used when the ORP tells nothing.
 2. An estimate from the ORP and the pH. An ORP probe answers to the
    hypochlorous acid, the share of the free chlorine that the pH leaves
    active, so the same ORP stands for more chlorine at a high pH. The default
@@ -544,8 +574,14 @@ the comparison with the test kit and the health of the probe.
   last 7 samples, with their spread (the median distance to that median);
   with fewer than 3 it is the one worked out from the history, or the
   manual value. When the correction is first used, the offset is seeded
-  from the history of the recorder (14 days, and never from before the
-  probe was fitted) by the same rules.
+  from the history of the recorder (14 days) by the same rules.
+- **Only this probe, in the water.** Nothing read before the probe was
+  fitted, or before its last calibration, makes a sample, and a calibration
+  drops the samples of before it: the probe was out of the water and reads
+  anew. A sample with a reading outside the valid range of the probe (for
+  the pH, outside 6.0 to 8.5) is not one of the pool and is dropped. If a
+  sample kept breaks these rules at a start, the offset is learned again
+  from the history; the diagnostic sensor says so in its `log`.
 - **Limits.** A learned offset above the largest allowed (1.0 pH, 100 mV),
   or samples that disagree by more than the spread allowed (0.15 pH,
   20 mV), is not applied: the reading is left as it is, you are told, and
@@ -834,6 +870,7 @@ button to log the dose.
 | After a pump start: pH / ORP settled within (common) | 0.02 pH / 5 mV | Largest change between both halves of that time |
 | After a pump start: longest wait (common) | 90 min | A reading that still drifts is then used as it is |
 | Reading valid for (common) | 10 min | Older readings are not used |
+| Priority of a water test (common) | 3 h | For this long a water test comes before the probe as the pH (or free chlorine) suggestions are worked out from, with nothing added since. 0: the probe always comes first. See [Which pH is used](#which-ph-is-used) |
 | pH / ORP: correction for the pump (probes) | automatic | `off`, `auto` (learned) or `manual` (a fixed value): what the probe reads more with the pump running is taken off the readings with flow |
 | pH / ORP: manual offset (probes) | 0 pH / 0 mV | Used in manual mode, and in automatic until something is learned |
 | pH / ORP: largest offset (probes) | 1.0 pH / 100 mV | A larger learned offset is not applied and stops the doses of that product |
@@ -1047,7 +1084,9 @@ model) goes to the history, the old one is retired and the new one is
 validated: it gets the task *Calibrate the new probe*, and nothing is dosed
 from it until it is calibrated and has agreed with a reference (the kit or a
 standard solution) twice over at least 3 days. Then its product is dosed
-again in the mode it had, and a notice says so.
+again in the mode it had, and a notice says so. Meanwhile its reading is shown
+and is the pH suggestions by hand are worked out from: a probe being
+validated is not one of low confidence.
 
 ### Checks only when they are needed
 
@@ -1644,7 +1683,8 @@ goes for a probe whose calibration is overdue:
 - its product is not dosed by PoolWise, and a suggested dose is refused;
 - `sensor.poolwise_acid_suggested_dose` and
   `sensor.poolwise_chlorine_suggested_dose` use a test of the last 24 hours
-  instead (`ph_source`, `free_chlorine_source`), or are unknown with the
+  instead, with nothing added since (`ph_source`, `free_chlorine_source`),
+  or are unknown with the
   reason `probe_not_trusted`;
 - `sensor.poolwise_manual_suggestion` never gives an amount from it. With a
   recent test the suggestion follows the test, and there is none when the

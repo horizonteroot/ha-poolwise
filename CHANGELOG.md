@@ -7,6 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.17] - 2026-12-25
+
+One pH to work with, and offset samples that are of the water.
+
+### Changed
+
+- **Which pH, and which free chlorine, things are worked out from.** A
+  water test used to come before the probe for a whole day in some cases
+  (a new probe still being validated): a test of 7.1 of 22 hours earlier
+  was used with 800 g of pH increaser added since and the probe, corrected
+  and settled, at 6.85. One choice is now made for the suggestions by hand,
+  the suggested doses, the pH that holds the chlorine back and the texts:
+  1. a water test of the last hours (*Priority of a water test*, 3 h by
+     default), with nothing added since that changes what it measured;
+  2. the probe, corrected and settled (with flow, or at rest), unless its
+     confidence is low;
+  3. an older test, up to a day, only for a probe with no valid reading or
+     of low confidence.
+
+  Anything added after a test (acid or pH increaser for the pH, chlorine
+  for the free chlorine; by a pump or by hand) ends its use, whatever its
+  age. The free chlorine follows the same order, with the guess from the
+  ORP in the place of the probe. The doses PoolWise gives by itself still
+  come only from a reading of the probe settled with flow: a test never
+  starts one.
+- **A new probe being validated is read.** Its confidence is not low: its
+  corrected reading is the pH suggestions are worked out from. Nothing is
+  dosed from it by PoolWise until it is validated, as before.
+- **Suggestions say where the pH comes from and how old it is**: "Low pH:
+  6.85 (probe, corrected, 5 min ago)", "7.1 (test kit, 2 h ago)". The
+  suggested acid dose has the attribute `ph_working_source`
+  (`probe_corrected`, `probe_resting`, `estimated` or `kit`).
+
+### Fixed
+
+- **Offset samples that were not of the water.** The first reading of the
+  history took in samples of the probe fitted before (the day it was
+  fitted is only a date) and one that ended with the new probe standing in
+  a calibration standard. Nothing read before the last calibration of a
+  probe, or before a new probe was logged, makes a sample now, to the
+  second; a sample tells when its readings began, so one that started
+  before a calibration is dropped too. A sample with a reading outside the
+  valid range of the probe, or for the pH outside 6.0 to 8.5, is dropped.
+- **A calibration starts the learning again**: the samples of before it are
+  dropped, and so is the reading at rest that was the reference.
+- **A pH increaser added by hand** discards the sample it falls in, as a
+  dose of acid does.
+- **Learned again when updating.** What 0.8.16 learned is read again from
+  the history once, by the new rules, and at any later start if a sample
+  kept breaks them. The diagnostic sensor *Offset with the pump* keeps a
+  `log` of it and says since when the probe counts (`water_since`).
+
+### Options
+
+- *Priority of a water test* (Chemistry: common rules): 3 h. 0: the probe
+  always comes first when it has a valid reading.
+
 ## [0.8.16] - 2026-12-25
 
 Probes that read more with the pump running than at rest.

@@ -1125,18 +1125,18 @@ _TEXTS_0_8_2: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "byhand_ph_acid",
-        "First lower the pH (now {ph}): add {amount} {unit} of acid by hand, "
+        "First lower the pH ({ph}, {source}): add {amount} {unit} of acid by hand, "
         "half now and the rest after measuring again ({why}). With a high pH "
         "the chlorine does little and the ORP reads low.",
-        "Primero baja el pH (ahora {ph}): añade {amount} {unit} de ácido a mano, "
+        "Primero baja el pH ({ph}, {source}): añade {amount} {unit} de ácido a mano, "
         "la mitad ahora y el resto tras volver a medir ({why}). Con el pH alto "
         "el cloro rinde poco y el ORP sale bajo.",
     ),
     (
         "byhand_acid_only",
-        "Lower the pH by hand (now {ph}): add {amount} {unit} of acid, half now "
+        "Lower the pH by hand ({ph}, {source}): add {amount} {unit} of acid, half now "
         "and the rest after measuring again: {why}.",
-        "Baja el pH a mano (ahora {ph}): añade {amount} {unit} de ácido, la "
+        "Baja el pH a mano ({ph}, {source}): añade {amount} {unit} de ácido, la "
         "mitad ahora y el resto tras volver a medir: {why}.",
     ),
     (
@@ -1476,12 +1476,10 @@ _TEXTS_0_8_5: tuple[tuple[str, str, str], ...] = (
         "sesquicarbonato sódico",
     ),
     ("increaser_sodium_bicarbonate", "sodium bicarbonate", "bicarbonato sódico"),
-    ("ph_source_reference", "from the test kit", "según el kit"),
-    ("ph_source_probe", "from the probe", "según la sonda"),
     (
         "suggest_ph_up",
-        "The pH is low ({ph}, {source}): add {amount} of {product}.",
-        "El pH está bajo ({ph}, {source}): añade {amount} de {product}.",
+        "Low pH: {ph} ({source}). Add {amount} of {product}.",
+        "pH bajo: {ph} ({source}). Añade {amount} de {product}.",
     ),
     (
         "ph_up_step_dissolve",
@@ -2482,6 +2480,22 @@ _TEXTS_0_8_14: tuple[tuple[str, str, str], ...] = (
     ),
 )
 # 0.8.16: readings corrected by what a probe reads more with the pump running.
+# 0.8.17: where the value a suggestion is worked out from comes from.
+_TEXTS_0_8_17: tuple[tuple[str, str, str], ...] = (
+    ("work_probe_corrected", "probe, corrected", "sonda, corregido"),
+    ("work_probe", "probe", "sonda"),
+    (
+        "work_probe_resting",
+        "probe at rest, pump stopped",
+        "sonda en reposo, bomba parada",
+    ),
+    ("work_estimated", "probe, last reading", "sonda, última lectura"),
+    ("work_kit", "test kit", "kit"),
+    ("work_with_age", "{source}, {age}", "{source}, {age}"),
+    ("age_now", "just now", "ahora"),
+    ("age_minutes", "{n} min ago", "hace {n} min"),
+    ("age_hours", "{n} h ago", "hace {n} h"),
+)
 _TEXTS_0_8_16: tuple[tuple[str, str, str], ...] = (
     (
         "chem_flow_offset",
@@ -2507,11 +2521,6 @@ _TEXTS_0_8_16: tuple[tuple[str, str, str], ...] = (
         "flow_offset_kit",
         "Two water tests in a row disagree with the corrected {probe} (last one: test {kit}, corrected {corrected} {unit}, with an offset of {offset} {unit} for the pump). The offset is not changed because of a test: review it in the options (Probes), learn it again with the action Set the offset with the pump, or calibrate the probe.",
         "Dos análisis seguidos no coinciden con el {probe} corregido (el último: análisis {kit}, corregido {corrected} {unit}, con un desfase de {offset} {unit} por la bomba). El desfase no se cambia por un análisis: revísalo en las opciones (Sondas), vuelve a aprenderlo con la acción Ajustar el desfase con la bomba, o calibra la sonda.",
-    ),
-    (
-        "ph_source_probe_rest",
-        "from the probe at rest, with the pump stopped",
-        "según la sonda en reposo, con la bomba parada",
     ),
 )
 # 0.8.15: a reading that still drifts after a pump start, a probe that is
@@ -2574,6 +2583,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_14,
     *_TEXTS_0_8_15,
     *_TEXTS_0_8_16,
+    *_TEXTS_0_8_17,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

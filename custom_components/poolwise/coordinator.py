@@ -1084,6 +1084,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "ph_target": target,
             "ph_measured_at": ph_at.isoformat() if ph_at else None,
             "ph_source": known["source"],
+            # Which reading it is: probe_corrected, probe_resting, estimated
+            # (the last one of the probe, held) or kit.
+            "ph_working_source": known["work"],
             # Read with the pump stopped, once the reading had settled.
             "ph_at_rest": bool(known.get("at_rest")),
             "volume_m3": None if volume is None else round(volume, 1),

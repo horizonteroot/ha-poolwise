@@ -19,6 +19,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.util import dt as dt_util
 
+from .care import MANUAL_PH_INCREASER
 from .const import (
     CONF_FLOW_OFFSET_HISTORY_DAYS,
     CONF_FLOW_OFFSET_SAMPLES,
@@ -36,21 +37,26 @@ from .const import (
     FLOW_OFFSET_MODE_KEYS,
     FLOW_OFFSET_SPREAD_KEYS,
     PROBE_ORP,
+    PROBE_PH,
     PROBE_PRODUCT,
     PROBE_SENSOR_KEYS,
     PROBES,
     PRODUCT_ACID,
     PRODUCT_PROBE,
     START_SETTLE_KEYS,
+    VALID_MAX_KEYS,
+    VALID_MIN_KEYS,
 )
 from .inputs import INVALID_STATES, parse_float
 from .messages import number, text
 from .model.chemistry import Reading
 from .model.flow_offset import (
+    LOG_RESEEDED,
     MODE_AUTO,
     MODE_MANUAL,
     MODE_OFF,
     PHASE_RESTING_SETTLED,
+    RULES,
     Estimate,
     FlowOffset,
     FlowOffsetSettings,
@@ -67,6 +73,9 @@ KIT_MISSES = 2
 # The history is read in pieces of this length.
 HISTORY_CHUNK = timedelta(days=1)
 DECIMALS = {"ph": 2, "orp": 0}
+# A pH further than this from the band of a pool is not one of its water,
+# whatever the valid range of the probe allows: a standard, or the air.
+PH_WATER_RANGE = (6.0, 8.5)
 
 
 def flow_offset_settings(options: dict[str, Any], probe: str) -> FlowOffsetSettings:
@@ -83,7 +92,21 @@ def flow_offset_settings(options: dict[str, Any], probe: str) -> FlowOffsetSetti
         run_max_minutes=float(options[CONF_START_SETTLE_MAX_MINUTES]),
         rest_min_minutes=float(options[CONF_REST_SETTLE_MINUTES]),
         rest_max_minutes=float(options[CONF_REST_SETTLE_MAX_MINUTES]),
+        valid_min=_valid(options, probe, VALID_MIN_KEYS, max, 0),
+        valid_max=_valid(options, probe, VALID_MAX_KEYS, min, 1),
     )
+
+
+def _valid(
+    options: dict[str, Any], probe: str, keys: dict[str, str], pick: Any, side: int
+) -> float | None:
+    """One end of what a sample may read: the valid range of the probe,
+    and for the pH no further than a pool ever is."""
+    value = options.get(keys[probe])
+    if probe != PROBE_PH:
+        return None if value is None else float(value)
+    limit = PH_WATER_RANGE[side]
+    return limit if value is None else pick(float(value), limit)
 
 
 def running_from_state(
@@ -197,6 +220,11 @@ class FlowOffsetManager:
             for at in (state.last_end, coordinator.care.logged_at(product)):
                 if at is not None and (latest is None or at > latest):
                     latest = at
+        if probe == PROBE_PH:
+            # A pH increaser moves it as much as the acid does.
+            at = coordinator.care.logged_at(MANUAL_PH_INCREASER)
+            if at is not None and (latest is None or at > latest):
+                latest = at
         mark = self._dose_marks.get(probe)
         if latest is not None and (mark is None or latest > mark):
             self._dose_marks[probe] = latest
@@ -214,6 +242,7 @@ class FlowOffsetManager:
         if not self.active(probe):
             return reading
         model = self.models[probe]
+        model.water_since = self._coordinator.probes.water_since(probe)
         self._note_doses(probe, now)
         raw = self._usable(product, reading, now)
         if self._coordinator.probes.verifying(probe):
@@ -387,6 +416,10 @@ class FlowOffsetManager:
             "max_spread": model.settings.max_spread,
             "seeded_at": model.seeded_at.isoformat() if model.seeded_at else None,
             "kit_misses": model.kit_misses,
+            "water_since": (
+                model.water_since.isoformat() if model.water_since else None
+            ),
+            "log": list(model.log),
             "phase": estimate.phase if estimate else None,
             "estimated": bool(estimate.estimated) if estimate else None,
             "raw": estimate.raw if estimate else None,
@@ -410,20 +443,46 @@ class FlowOffsetManager:
         self.models[probe].forget()
         self._warned[probe] = None
 
+    @callback
+    def on_calibrated(self, probe: str, now: datetime) -> None:
+        """A probe was calibrated or changed: it reads anew from now on."""
+        model = self.models[probe]
+        model.calibrated(now)
+        self.resting.pop(probe, None)
+        self._warned[probe] = None
+
     # --- history -----------------------------------------------------------
     @callback
     def async_seed_missing(self) -> None:
         """Seed from the history the probes that learn and never were."""
+        now = dt_util.utcnow()
         for probe, model in self.models.items():
-            if (
-                self.fitted(probe)
-                and model.settings.mode == MODE_AUTO
-                and model.seeded_at is None
-                and probe not in self._seeding
-            ):
-                self._coordinator.config_entry.async_create_background_task(
-                    self._hass, self.async_seed(probe), f"poolwise_flow_offset_{probe}"
+            if not self.fitted(probe) or probe in self._seeding:
+                continue
+            model.water_since = self._coordinator.probes.water_since(probe)
+            reason: str | None = None
+            if model.settings.mode == MODE_OFF:
+                pass
+            elif model.rules < RULES and (model.samples or model.seeded_at):
+                # Learned by rules that took in what was not the water: a
+                # probe in a standard, the probe fitted before this one.
+                reason = "rules"
+            elif model.prune(now):
+                reason = "samples"
+            model.rules = RULES
+            if reason is not None:
+                _LOGGER.info(
+                    "Flow offset of the %s probe is learned again from the "
+                    "history (%s)",
+                    probe,
+                    reason,
                 )
+                model.note(now, LOG_RESEEDED, reason=reason)
+            elif model.settings.mode != MODE_AUTO or model.seeded_at is not None:
+                continue
+            self._coordinator.config_entry.async_create_background_task(
+                self._hass, self.async_seed(probe), f"poolwise_flow_offset_{probe}"
+            )
 
     async def async_seed(self, probe: str) -> int:
         """Learn the offset of a probe from the history of the recorder.
@@ -443,6 +502,9 @@ class FlowOffsetManager:
             self._seeding.discard(probe)
         model = self.models[probe]
         if samples is None:
+            # No history to learn from: what is kept is at least cleaned.
+            if model.prune(dt_util.utcnow()):
+                await self._coordinator.async_save_now()
             return 0
         model.seed_from(samples, dt_util.utcnow())
         offset, spread, count = model.learned()
@@ -479,10 +541,12 @@ class FlowOffsetManager:
         entities.discard(None)
         end = dt_util.utcnow()
         start = end - timedelta(days=float(options[CONF_FLOW_OFFSET_HISTORY_DAYS]))
-        installed = coordinator.probes.health[probe].installed_on
-        if installed is not None:
-            # What the probe before this one read says nothing about it.
-            start = max(start, dt_util.as_utc(dt_util.start_of_local_day(installed)))
+        model = self.models[probe]
+        model.water_since = coordinator.probes.water_since(probe)
+        if model.water_since is not None:
+            # What the probe before this one read says nothing about it,
+            # and neither does what this one read before it was calibrated.
+            start = max(start, model.water_since)
 
         settings = coordinator.dosing.controller.settings[PROBE_PRODUCT[probe]]
         threshold = float(options[CONF_PUMP_POWER_THRESHOLD])
@@ -547,7 +611,13 @@ class FlowOffsetManager:
                 doses.append(datetime.fromisoformat(dose["started_at"]))
                 if dose.get("ended_at"):
                     doses.append(datetime.fromisoformat(dose["ended_at"]))
-        model = self.models[probe]
+        for product in (*products, MANUAL_PH_INCREASER):
+            # By hand too: only the last time of each is known.
+            if product == MANUAL_PH_INCREASER and probe != PROBE_PH:
+                continue
+            logged = coordinator.care.logged_at(product)
+            if logged is not None:
+                doses.append(logged)
         return await hass.async_add_executor_job(
             model.replay, rows[sensor], pump, doses, end
         )

@@ -284,6 +284,8 @@ class ProbeManager:
             self.set_wear(probe, details["health"], WEAR_CALIBRATION)
         for key in ("calibration_due", "confidence_low"):
             self.alerts.update(f"{probe}_{key}", False, now, NO_DELAY)
+        # Out of the water meanwhile, and it reads anew from now on.
+        self._coordinator.flow_offset.on_calibrated(probe, now)
         if kind != CALIBRATION_CLEAR:
             self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
 
@@ -456,6 +458,7 @@ class ProbeManager:
         health.new_probe(today)
         for key in ("calibration_due", "life_end", "confidence_low"):
             self.alerts.update(f"{probe}_{key}", False, now, NO_DELAY)
+        self._coordinator.flow_offset.on_calibrated(probe, now)
         self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
 
     @callback
@@ -843,6 +846,27 @@ class ProbeManager:
         )
         health.interval_days = None if days == base else days
         self.interval_reasons[probe] = reason
+
+    def water_since(self, probe: str) -> datetime | None:
+        """Since when a probe reads the water as it does now.
+
+        The latest of the day it was fitted, the moment a new one was
+        logged and its last calibration: what it read before was another
+        probe, or this one in a standard.
+        """
+        health = self.health[probe]
+        moments: list[datetime] = []
+        if health.installed_on is not None:
+            moments.append(
+                dt_util.as_utc(dt_util.start_of_local_day(health.installed_on))
+            )
+        installs = self.lifecycle[probe].installs
+        if installs and installs[-1].get("at"):
+            moments.append(datetime.fromisoformat(installs[-1]["at"]))
+        for calibrations in (health.calibrations, self.lifecycle[probe].calibrations):
+            if calibrations:
+                moments.append(datetime.fromisoformat(calibrations[-1]["at"]))
+        return max(moments) if moments else None
 
     def has_reference(self, probe: str, now: datetime) -> bool:
         """Whether a reading of a reference newer than a day stands in for it."""

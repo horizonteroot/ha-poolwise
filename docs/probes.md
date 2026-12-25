@@ -365,8 +365,11 @@ of test 1 included, works on the corrected value: a test kit that says 6.9
 agrees with a probe that reads 7.38 with flow and has an offset of 0.5.
 
 The offset is kept apart from the calibration: it does not touch the
-controller, and calibrating in standard solutions (out of the pipe) does
-not change it. Two tests in a row that disagree with the corrected value
+controller. A calibration, or a new probe, starts its learning again:
+nothing the probe read before that moment makes a sample (the samples kept
+are dropped), and neither does a reading outside the valid range of the
+probe or, for the pH, outside 6.0 to 8.5, which is a standard solution or
+the air and not the pool. Two tests in a row that disagree with the corrected value
 send a notice to review it; an offset that is too large or too scattered
 is not applied and lowers the confidence in the probe until it is learned
 again (`poolwise.set_flow_offset` with `relearn`) or set by hand. See

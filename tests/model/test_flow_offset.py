@@ -467,3 +467,112 @@ def test_the_history_gives_the_same_samples() -> None:
     # A dose in the history discards its sample there too.
     dosed = FlowOffset().replay(readings, list(PUMP), [*DOSES, _at(0, 15, 50)], END)
     assert len([s for s in dosed if s["kind"] == "stop"]) == 2
+
+
+# What the history of that pool gave the first time it was read: two samples
+# of the probe fitted before this one, and one that ends with the new probe
+# in the standard of pH 10 (it was calibrated at 10:51 UTC).
+CALIBRATED = datetime(2026, 12, 24, 10, 51, 20, tzinfo=UTC)
+FIRST_SEED = [
+    ("start", "2026-12-24T02:02:14+00:00", 7.372, 7.014),
+    ("stop", "2026-12-24T03:11:47+00:00", 7.372, 6.74),
+    ("stop", "2026-12-24T11:25:51+00:00", 7.385, 7.962),
+    ("stop", "2026-12-24T16:09:28+00:00", 7.335, 6.769),
+]
+
+
+def _seeded(since: dict[int, str] | None = None) -> FlowOffset:
+    model = FlowOffset(FlowOffsetSettings(valid_min=6.0, valid_max=8.5))
+    model.samples = [
+        {
+            "offset": round(running - resting, 4),
+            "at": at,
+            "kind": kind,
+            "running": running,
+            "resting": resting,
+            "history": True,
+            **({"since": since[index]} if since and index in since else {}),
+        }
+        for index, (kind, at, running, resting) in enumerate(FIRST_SEED)
+    ]
+    model.seed = model.learned()[0]
+    return model
+
+
+def test_samples_of_before_the_calibration_are_dropped() -> None:
+    model = _seeded()
+    assert model.learned()[0] == pytest.approx(0.462)
+    model.water_since = CALIBRATED
+    assert model.prune(CALIBRATED + timedelta(days=1)) == 2
+    # The third ended after the calibration, and a sample kept by the rules
+    # of before does not say when it began: the history is read again.
+    assert [sample["offset"] for sample in model.samples] == [-0.577, 0.566]
+    assert model.log[-1]["event"] == "pruned"
+    assert model.log[-1]["dropped"] == {"before_calibration": 2}
+
+    # Its run was of the morning, before the probe was calibrated.
+    model = _seeded({2: "2026-12-24T09:29:00+00:00", 3: "2026-12-24T13:00:00+00:00"})
+    model.water_since = CALIBRATED
+    assert model.prune(CALIBRATED + timedelta(days=1)) == 3
+    assert [sample["offset"] for sample in model.samples] == [0.566]
+    assert model.seed == pytest.approx(0.566)
+    assert model.learned() == (pytest.approx(0.566), 0.0, 1)
+
+
+def test_a_reading_that_is_not_of_the_water_makes_no_sample() -> None:
+    model = FlowOffset(FlowOffsetSettings(valid_min=6.0, valid_max=8.5))
+    model._add("stop", 7.4, 8.9, _at(0, 1))  # at rest in a standard
+    model._add("stop", 7.4, 5.5, _at(0, 2))
+    model._add("stop", 8.6, 7.0, _at(0, 3))
+    assert model.samples == []
+    model._add("stop", 7.4, 6.9, _at(0, 4))
+    assert len(model.samples) == 1
+    # One kept before the limits were known goes too.
+    model.samples.append({**model.samples[0], "resting": 9.6, "offset": -2.2})
+    assert model.prune(_at(0, 5)) == 1
+    assert model.log[-1]["dropped"] == {"out_of_range": 1}
+    # No limits: as before.
+    free = FlowOffset()
+    free._add("stop", 7.4, 9.6, _at(0, 1))
+    assert len(free.samples) == 1
+
+
+def test_a_calibration_starts_the_learning_again() -> None:
+    model = FlowOffset()
+    walk(model, real_ph, PUMP[0][0], _at(0, 15, 0), DOSES)
+    model._add("stop", 7.4, 6.9, _at(0, 13))
+    assert model.samples
+    # Calibrated in the middle of the run of 14:00 to 16:09.
+    model.calibrated(_at(0, 15, 0))
+    assert model.samples == []
+    assert model.water_since == _at(0, 15, 0)
+    assert model.phase() == PHASE_RUNNING_SETTLING
+    walk(model, real_ph, _at(0, 15, 0), END, DOSES)
+    # Only what it read since then counts: the run starts again there.
+    calibrated = _at(0, 15, 0).isoformat()
+    assert model.samples
+    assert all(sample["since"] >= calibrated for sample in model.samples)
+    assert model.samples[0]["offset"] == pytest.approx(0.55, abs=0.03)
+
+    # A run under way when it is calibrated teaches nothing by itself.
+    model = FlowOffset()
+    walk(model, real_ph, PUMP[0][0], _at(0, 16, 0), DOSES)
+    model.water_since = _at(0, 16, 0)  # known later, as from a history
+    walk(model, real_ph, _at(0, 16, 0), _at(1, 9, 0), DOSES)
+    assert model.samples == []
+
+
+def test_the_rules_and_the_log_survive_a_restart() -> None:
+    model = _seeded()
+    model.water_since = CALIBRATED
+    model.prune(CALIBRATED + timedelta(days=1))
+    restored = FlowOffset()
+    restored.load(model.as_dict())
+    assert restored.rules == model.rules
+    assert restored.log == model.log
+    # What was kept by a version before these rules says so.
+    legacy = model.as_dict()
+    legacy.pop("rules")
+    restored = FlowOffset()
+    restored.load(legacy)
+    assert restored.rules == 1

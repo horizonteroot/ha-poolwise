@@ -534,6 +534,13 @@ FIELDS: dict[str, tuple[Pair, Pair]] = {
             "Una lectura que lleva estos minutos sin actualizarse no se usa.",
         ),
     ),
+    "kit_priority_hours": (
+        ("Priority of a water test", "Prioridad del análisis del kit"),
+        (
+            "For this many hours a water test is the value suggestions are worked out from, ahead of the probe, as long as nothing that changes it was added to the pool since. After that, or once something was added, the corrected and settled reading of the probe is used, and an older test only stands in for a probe with no valid reading or of low confidence. Doses PoolWise gives by itself always come from the probe. 0: the probe always comes first. Default 3 h.",
+            "Durante estas horas un análisis del kit es el valor con el que se calculan las sugerencias, por delante de la sonda, siempre que después no se haya añadido a la piscina nada que lo cambie. Pasado ese tiempo, o en cuanto se añade algo, se usa la lectura corregida y asentada de la sonda, y un análisis más antiguo solo sustituye a una sonda sin lectura válida o de confianza baja. Las dosis que PoolWise da por sí solo salen siempre de la sonda. 0: la sonda va siempre primero. Por defecto 3 h.",
+        ),
+    ),
     "product_gap": (
         ("Pause between products", "Pausa entre productos"),
         (

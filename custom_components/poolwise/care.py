@@ -37,12 +37,14 @@ from .const import (
     CONF_FILTER_PRESSURE_MAX,
     CONF_FILTER_PRESSURE_SENSOR,
     CONF_FILTER_RISE,
+    CONF_FREE_CHLORINE_MAX_AGE,
     CONF_FREE_CHLORINE_TARGET,
     CONF_FROST_HYSTERESIS,
     CONF_FROST_PROTECTION,
     CONF_FROST_TEMPERATURE,
     CONF_GRANULAR_CONCENTRATION,
     CONF_GRANULAR_TYPE,
+    CONF_KIT_PRIORITY_HOURS,
     CONF_ORP_ALARM_HIGH,
     CONF_ORP_ALARM_LOW,
     CONF_ORP_BAND_HIGH,
@@ -130,6 +132,7 @@ from .model.manual_products import (
     swim_wait_hours,
     tablets_choice,
 )
+from .model.probes import UNRELIABLE_LOW_CONFIDENCE, UNRELIABLE_VALIDATING
 from .model.products import chlorine_dose
 from .model.water_balance import (
     BALANCE_CORROSIVE,
@@ -170,6 +173,13 @@ FROST_RENEW = timedelta(minutes=10)
 RAIN_RATE_MM_PER_HOUR = 2.0  # counted for a source that only says "it rains"
 MAX_GAP = 600.0  # s; a longer gap is Home Assistant stopped
 READING_MAX_AGE = timedelta(hours=24)
+# A water test older than this stands in for no probe.
+KIT_MAX_AGE = timedelta(hours=24)
+# Where the value to work with comes from.
+WORK_PROBE_CORRECTED = "probe_corrected"  # settled with flow, offset taken off
+WORK_PROBE_RESTING = "probe_resting"  # settled with the pump stopped
+WORK_ESTIMATED = "estimated"  # the last reading of the probe, held
+WORK_KIT = "kit"
 SHOCK_INTERVAL = timedelta(days=7)  # between two shocks started on their own
 SHOCK_LOW_ORP = timedelta(hours=6)
 SHOCK_HEAT = 30.0  # °C of water
@@ -1296,12 +1306,7 @@ class CareManager:
             ph=number(hass, ph, 2),
             amount=shown,
             product=text(hass, f"increaser_{product_type}"),
-            source=text(
-                hass,
-                "ph_source_probe_rest"
-                if known.get("at_rest")
-                else f"ph_source_{known['source']}",
-            ),
+            source=self.source_text(known, now),
         )
         if liquid:
             # A caustic liquid: poured as it is, away from the skimmers, and
@@ -1382,6 +1387,102 @@ class CareManager:
         """When a product was last added by hand, if it ever was."""
         return self._logged(product)
 
+    def added_since(self, kind: str, at: datetime) -> bool:
+        """Whether something that changes what a test measured was added later.
+
+        ``kind`` is the pH or the free chlorine. By a pump or by hand: the
+        water is then no longer the one that was tested.
+        """
+        if kind == PROBE_PH:
+            pumped, by_hand = PRODUCT_ACID, (PRODUCT_ACID, MANUAL_PH_INCREASER)
+        else:
+            pumped, by_hand = PRODUCT_CHLORINE, (PRODUCT_CHLORINE,)
+        state = self._coordinator.dosing.controller.states[pumped]
+        if state.active is not None:
+            return True
+        if state.last_end is not None and state.last_end > at:
+            return True
+        return any(
+            logged is not None and logged > at
+            for logged in (self._logged(product) for product in by_hand)
+        )
+
+    def _test(self, kind: str) -> tuple[float, datetime] | None:
+        """The last water test of a kind, while it still tells the water."""
+        found = self._coordinator.probes.references.get(kind)
+        if found is None:
+            return None
+        at = datetime.fromisoformat(found["at"])
+        if self.added_since(kind, at):
+            return None
+        return float(found["value"]), at
+
+    def _kit_first(self) -> timedelta:
+        """How long a water test comes before the probe."""
+        return timedelta(hours=float(self._options[CONF_KIT_PRIORITY_HOURS]))
+
+    def probe_blocked(self, probe: str) -> str | None:
+        """Why the reading of a probe is not a value to work with; None: it is.
+
+        A probe of low confidence: decalibrated, overdue, out of the water
+        for a calibration, or with an offset for the pump that cannot be
+        applied. A new probe still being validated is not one of them: it
+        reads the water, and only the doses PoolWise gives by itself wait
+        for its checks.
+        """
+        coordinator = self._coordinator
+        reason = coordinator.probes.unreliable(probe)
+        if reason == UNRELIABLE_VALIDATING:
+            reason = None
+        if reason is None and coordinator.flow_offset.problem(probe) is not None:
+            reason = UNRELIABLE_LOW_CONFIDENCE
+        return reason
+
+    def _probe_value(self, product: str, now: datetime) -> dict[str, Any] | None:
+        """What the probe of a product says of the water, and how it knows."""
+        dosing = self._coordinator.dosing
+        value = dosing.values.get(product)
+        if value is not None:
+            # Settled with flow, and corrected for it.
+            return {"value": value, "at": now, "work": WORK_PROBE_CORRECTED}
+        last = dosing.known(product)
+        if last is None or now - last[1] > READING_MAX_AGE:
+            return None
+        at_rest = dosing.at_rest(product)
+        return {
+            "value": last[0],
+            "at": last[1],
+            # Settled with the pump stopped, or the last one there was.
+            "work": WORK_PROBE_RESTING if at_rest else WORK_ESTIMATED,
+        }
+
+    def age_text(self, at: datetime, now: datetime) -> str:
+        """How long ago something was measured, in words."""
+        hass = self._hass
+        minutes = max((now - at).total_seconds() / 60.0, 0.0)
+        if minutes < 1:
+            return text(hass, "age_now")
+        if minutes < 90:
+            return text(hass, "age_minutes", n=number(hass, minutes, 0))
+        return text(hass, "age_hours", n=number(hass, minutes / 60.0, 0))
+
+    def source_text(self, known: dict[str, Any], now: datetime) -> str:
+        """Where the pH to work with comes from and how old it is, in words."""
+        hass = self._hass
+        work = known.get("work")
+        if work is None:
+            return ""
+        key = f"work_{work}"
+        if work == WORK_PROBE_CORRECTED and not (
+            self._coordinator.flow_offset.active(PROBE_PH)
+        ):
+            key = "work_probe"
+        source = text(hass, key)
+        at = known.get("at")
+        if at is None:
+            return source
+        return text(hass, "work_with_age", source=source, age=self.age_text(at, now))
+
     def added_by_hand_since(self, probe: str, at: datetime) -> bool:
         """Whether something that moves a probe was added by hand after a time."""
         products = [PRODUCT_ACID]
@@ -1394,40 +1495,62 @@ class CareManager:
 
     # --- readings a dose may be worked out from ----------------------------
     def ph_known(self, now: datetime | None = None) -> dict[str, Any]:
-        """The pH a dose may be worked out from, and where it comes from.
+        """The pH everything by hand is worked out from, and where it is from.
 
-        The probe while it is trusted. A probe that is decalibrated, of low
-        confidence or overdue for calibration is never used: a test of the
-        last 24 hours stands in for it, and without one there is no pH
-        (``reason`` says why) and no dose.
+        One choice for the suggestions, the suggested doses, the pH that
+        holds the chlorine back and the texts:
+
+        1. a water test of the last hours (``kit_priority_hours``), with
+           nothing added since that changes the pH;
+        2. the probe, corrected and settled, unless its confidence is low;
+        3. an older test, for a probe with no reading or of low confidence.
+
+        A test is never used once something was added after it. ``source``
+        is the probe or the test; ``work`` says which reading of the probe
+        (corrected with flow, at rest, or the last one held); ``reason``
+        why there is no pH at all. The doses PoolWise gives by itself never
+        come from here: see ``DosingManager.values``.
         """
         now = now or dt_util.utcnow()
-        coordinator = self._coordinator
-        dosing = coordinator.dosing
-        reason = coordinator.probes.unreliable("ph")
-        if reason is None:
-            value = dosing.values.get(PRODUCT_ACID)
-            at: datetime | None = now if value is not None else None
-            at_rest = False
-            if value is None:
-                last = dosing.known(PRODUCT_ACID)
-                if last is not None and now - last[1] <= READING_MAX_AGE:
-                    value, at = last
-                    at_rest = dosing.at_rest(PRODUCT_ACID)
+        test = self._test(PROBE_PH)
+        if test is not None and now - test[1] > KIT_MAX_AGE:
+            test = None
+        reason = self.probe_blocked(PROBE_PH)
+        probe = None if reason is not None else self._probe_value(PRODUCT_ACID, now)
+        recent = test is not None and now - test[1] <= self._kit_first()
+        if test is not None and (
+            recent
+            or probe is None
+            # Neither is of now: the newer of the two.
+            or (probe["work"] == WORK_ESTIMATED and test[1] > probe["at"])
+        ):
             return {
-                "value": value,
-                "source": None if value is None else SOURCE_PROBE,
-                "at": at,
+                "value": test[0],
+                "source": SOURCE_KIT,
+                "work": WORK_KIT,
+                "at": test[1],
+                "reason": None,
+                "at_rest": False,
+            }
+        if probe is not None:
+            return {
+                "value": probe["value"],
+                "source": SOURCE_PROBE,
+                "work": probe["work"],
+                "at": probe["at"],
                 "reason": None,
                 # Read with the pump stopped, once settled: no dose is given
                 # from it by PoolWise, but a suggestion may say so.
-                "at_rest": at_rest,
+                "at_rest": probe["work"] == WORK_PROBE_RESTING,
             }
-        kit = coordinator.probes.kit("ph", now)
-        logged = self._logged(PRODUCT_ACID)
-        if kit is not None and (logged is None or kit[1] >= logged):
-            return {"value": kit[0], "source": SOURCE_KIT, "at": kit[1], "reason": None}
-        return {"value": None, "source": None, "at": None, "reason": reason}
+        return {
+            "value": None,
+            "source": None,
+            "work": None,
+            "at": None,
+            "reason": reason,
+            "at_rest": False,
+        }
 
     def ph_for_balance(self) -> float | None:
         """The pH for the Langelier index: the newest one that can be trusted.
@@ -1450,12 +1573,11 @@ class CareManager:
 
     def measures_wanted(self, now: datetime) -> dict[str, str]:
         """Probes that cannot be used and have no recent test instead: why."""
-        coordinator = self._coordinator
         wanted: dict[str, str] = {}
         known = self.ph_known(now)
         if known["value"] is None and known["reason"] is not None:
             wanted["ph"] = known["reason"]
-        reason = coordinator.probes.unreliable("orp")
+        reason = self.probe_blocked(PROBE_ORP)
         if reason is not None and self.free_chlorine_now(now)[0] is None:
             wanted["orp"] = reason
         for probe in self.big_by_hand:
@@ -1499,35 +1621,37 @@ class CareManager:
     ) -> tuple[float | None, str | None, str | None]:
         """Free chlorine now: value, where it comes from and when measured.
 
-        A recent test or a chlorine probe; else a guess from the ORP and the
-        pH, and nothing at all with a very low ORP. A test older than the
-        last chlorine added by hand no longer tells what the water has, and
-        an ORP probe that is not trusted tells nothing.
+        The same order as for the pH (see ``ph_known``): a test of the last
+        hours, a chlorine probe, a guess from the ORP and the pH (none with
+        a very low ORP), and an older test when the ORP tells nothing. A
+        test older than the last chlorine added, by a pump or by hand, no
+        longer tells what the water has.
         """
         coordinator = self._coordinator
-        free, at, source = coordinator.free_chlorine(now)
-        logged = self._logged(PRODUCT_CHLORINE)
-        if (
-            free is not None
-            and source == SOURCE_KIT
-            and logged is not None
-            and at is not None
-            and datetime.fromisoformat(at) < logged
-        ):
-            free = None
-        if free is not None:
-            return free, source, at
+        test = self._test(REFERENCE_FREE_CHLORINE)
+        max_age = timedelta(hours=float(self._options[CONF_FREE_CHLORINE_MAX_AGE]))
+        if test is not None and now - test[1] > max_age:
+            test = None
+        if test is not None and now - test[1] <= self._kit_first():
+            return test[0], SOURCE_KIT, test[1].isoformat()
+        probe = coordinator.probes.secondary_chlorine()
+        if probe is not None:
+            return probe, SOURCE_PROBE, now.isoformat()
         orp = self.orp_known(now)
-        if orp is None:
-            return None, None, None
-        if orp < float(self._options[CONF_ZERO_CHLORINE_ORP]):
-            return 0.0, SOURCE_ORP_VERY_LOW, None
-        value, source = self.curve.estimate(orp, self.ph_known(now)["value"])
+        value: float | None = None
+        source: str | None = None
+        if orp is not None:
+            if orp < float(self._options[CONF_ZERO_CHLORINE_ORP]):
+                return 0.0, SOURCE_ORP_VERY_LOW, None
+            value, source = self.curve.estimate(orp, self.ph_known(now)["value"])
+        if value is None and test is not None:
+            # An older test, with no ORP to tell the chlorine from.
+            return test[0], SOURCE_KIT, test[1].isoformat()
         return value, source, None
 
     def orp_known(self, now: datetime) -> float | None:
         """The ORP a dose may be worked out from: none of an untrusted probe."""
-        if self._coordinator.probes.unreliable("orp") is not None:
+        if self.probe_blocked(PROBE_ORP) is not None:
             return None
         return self.reading(PRODUCT_CHLORINE, now)
 
@@ -1604,6 +1728,16 @@ class CareManager:
             "cya_limit": limit,
         }
 
+    def _chlorine_source(self, info: dict[str, Any], now: datetime) -> str:
+        """Where the free chlorine comes from; a test with its age."""
+        source = text(self._hass, f"byhand_source_{info['source']}")
+        if info["source"] != SOURCE_KIT or not info.get("measured_at"):
+            return source
+        at = datetime.fromisoformat(info["measured_at"])
+        return text(
+            self._hass, "work_with_age", source=source, age=self.age_text(at, now)
+        )
+
     def _why(self, product: str, reason: str) -> str:
         hass = self._hass
         return text(
@@ -1635,6 +1769,8 @@ class CareManager:
             "unit": suggested["unit"],
             "ph": ph,
             "ph_source": known["source"],
+            "ph_work": known["work"],
+            "ph_source_text": self.source_text(known, now),
         }
 
     def _measure_suggestions(
@@ -1743,6 +1879,7 @@ class CareManager:
                 hass,
                 "byhand_ph_acid" if wanted else "byhand_acid_only",
                 ph=figure(acid["ph"], 2),
+                source=acid["ph_source_text"],
                 amount=figure(acid["amount"]),
                 unit=acid["unit"],
                 why=self._why(PRODUCT_ACID, acid["reason"]),
@@ -1783,7 +1920,7 @@ class CareManager:
             hass,
             "byhand_basis",
             current=figure(info["current"], 1),
-            source=text(hass, f"byhand_source_{info['source']}"),
+            source=self._chlorine_source(info, now),
             target=figure(info["target"], 1),
             rise=figure(info["rise"], 1),
             grams=figure(info["grams"]),

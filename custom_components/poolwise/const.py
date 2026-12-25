@@ -208,6 +208,9 @@ INITIAL_CONSUMED_KEYS = {
 # --- Chemistry ---------------------------------------------------------------
 CONF_MIN_FLOW_MINUTES = "min_flow_minutes"
 CONF_READING_MAX_AGE = "reading_max_age"
+# Hours a water test comes before the corrected reading of the probe as the
+# value suggestions are worked out from; 0: the probe always does.
+CONF_KIT_PRIORITY_HOURS = "kit_priority_hours"
 # A reading only counts after a pump start once it has stopped drifting.
 CONF_START_SETTLE_MINUTES = "start_settle_minutes"
 CONF_START_SETTLE_PH = "start_settle_ph"
@@ -284,6 +287,8 @@ CONF_ORP_ALARM_LOW = "orp_alarm_low"
 CONF_ORP_ALARM_HIGH = "orp_alarm_high"
 CONF_ORP_VALID_MIN = "orp_valid_min"
 CONF_ORP_VALID_MAX = "orp_valid_max"
+VALID_MIN_KEYS = {PROBE_PH: CONF_PH_VALID_MIN, PROBE_ORP: CONF_ORP_VALID_MIN}
+VALID_MAX_KEYS = {PROBE_PH: CONF_PH_VALID_MAX, PROBE_ORP: CONF_ORP_VALID_MAX}
 
 CONF_ACID_MIN_DOSE = "acid_min_dose"
 CONF_ACID_MAX_DOSE = "acid_max_dose"
@@ -749,6 +754,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_VALIDATION_DAYS: 3.0,
     CONF_CHECK_START_DAYS: 14.0,
     CONF_CHECK_MAX_DAYS: None,
+    CONF_KIT_PRIORITY_HOURS: 3.0,
     CONF_BIG_CORRECTION_SHARE: 50.0,
     CONF_KIT_PH_UNCERTAINTY: 0.2,
     CONF_KIT_CHLORINE_UNCERTAINTY: 0.5,

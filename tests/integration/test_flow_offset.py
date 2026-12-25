@@ -310,7 +310,7 @@ async def test_transitions_hold_the_value_and_rest_is_the_reference(
     suggestion = _sensor(hass, "manual_suggestion")
     assert suggestion.state == "ph_up"
     assert (
-        "at rest, with the pump stopped"
+        "probe at rest, pump stopped"
         in (suggestion.attributes["suggestions"][0]["text"])
     )
 
@@ -567,3 +567,152 @@ async def test_without_a_recorder_it_starts_from_nothing(
     assert shown.attributes["offset_samples"] == 0
     assert shown.attributes["offset_source"] == "none"
     assert float(shown.state) == 7.38
+
+
+def _first_days(start: datetime) -> dict[str, list[State]]:
+    """The history of the real pool when 0.8.16 first read it.
+
+    Hours from 23:00 UTC of 23 December. The probe fitted before ran a
+    night; the new one went in during the morning, was calibrated at 11.86 h
+    (10:51 UTC), stood in the standard of pH 10 until past noon, and then
+    read the pool: a run from 14 h to 16.15 h with acid dosed at 14.17 h.
+    """
+
+    def at(hours: float) -> datetime:
+        return start + timedelta(hours=hours)
+
+    def states(entity_id: str, rows: list[tuple[float, str]]) -> list[State]:
+        return [
+            State(entity_id, value, last_changed=at(hours), last_updated=at(hours))
+            for hours, value in rows
+        ]
+
+    def ramp(hours: float, first: float, last: float, minutes: int) -> list[Any]:
+        """A reading that comes to rest: a row a minute, as a probe gives."""
+        return [
+            (
+                hours + step / 60,
+                str(round(last + (first - last) * 0.85**step, 3)),
+            )
+            for step in range(minutes)
+        ] + [(hours + minutes / 60, str(last))]
+
+    ph: list[tuple[float, str]] = [(0, "7.014")]
+    # The probe before this one: a start and a stop in the night.
+    ph += ramp(2.5, 7.6, 7.372, 40) + ramp(4.0, 5.9, 6.74, 40)
+    # The run of the morning, still the old probe; the new one is fitted
+    # and calibrated with the pump stopped, and left in the standard.
+    ph += ramp(10.5, 7.6, 7.385, 40)
+    ph += [(11.33, "unavailable"), (11.4, "7.962"), (13.7, "7.17")]
+    # In the pool: the run of the afternoon and the evening at rest.
+    ph += ramp(14.0, 8.02, 7.335, 90) + ramp(16.15, 5.8, 6.769, 50)
+    pump = [(0, "off"), (2.5, "on"), (4.0, "off"), (10.5, "on"), (11.33, "off")]
+    pump += [(14.0, "on"), (16.15, "off")]
+    return {
+        PH: states(PH, ph),
+        ORP: states(ORP, [(0, "640")]),
+        PUMP: states(PUMP, pump),
+        ACID_COUNTER: states(ACID_COUNTER, [(0, "1000"), (14.17, "1150")]),
+    }
+
+
+@pytest.mark.parametrize("extra_options", [{}])
+async def test_samples_that_are_not_of_the_water_are_learned_again(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The real case: the probe before this one and a calibration."""
+    from homeassistant.components import recorder
+    from homeassistant.components.recorder import history
+
+    began = datetime(2026, 12, 23, 23, 0, tzinfo=UTC)
+    calibrated = datetime(2026, 12, 24, 10, 51, 20, tzinfo=UTC)
+    freezer.move_to(datetime(2026, 12, 25, 11, 53, tzinfo=UTC))
+    recorded = _first_days(began)
+
+    def _changes(_hass, start, end, entity_id, **kwargs):
+        rows = recorded.get(entity_id, [])
+        before = [row for row in rows if row.last_updated < start]
+        found = before[-1:] if kwargs["include_start_time_state"] else []
+        found += [row for row in rows if start <= row.last_updated < end]
+        return {entity_id: found}
+
+    class _Recorder:
+        async_add_executor_job = staticmethod(hass.async_add_executor_job)
+
+    monkeypatch.setattr(history, "state_changes_during_period", _changes)
+    monkeypatch.setattr(recorder, "get_instance", lambda _hass: _Recorder())
+    hass.config.components.add("recorder")
+    async_mock_service(hass, "notify", "phone")
+    set_sources(hass, pump="off", ph="6.82", orp="640")
+    await setup_entry(hass, mock_entry)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    # With nothing known of the probe, all of it looks like its water: the
+    # four samples 0.8.16 learned, the one of the calibration among them.
+    coordinator = mock_entry.runtime_data
+    manager = coordinator.flow_offset
+    model = manager.models["ph"]
+    assert [sample["kind"] for sample in model.samples] == [
+        "start",
+        "stop",
+        "stop",
+        "stop",
+    ]
+    assert [sample["offset"] for sample in model.samples] == pytest.approx(
+        [0.358, 0.632, -0.577, 0.566], abs=0.01
+    )
+
+    # As 0.8.16 left it, and the calibration it did not look at.
+    for sample in model.samples:
+        sample.pop("since")
+    model.rules = 1
+    coordinator.probes.health["ph"].calibrations.append(
+        {"at": calibrated.isoformat(), "kind": "high", "source": "button"}
+    )
+    manager.async_seed_missing()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert [sample["offset"] for sample in model.samples] == pytest.approx(
+        [0.566], abs=0.01
+    )
+    assert model.samples[0]["kind"] == "stop"
+    assert model.samples[0]["since"] >= calibrated.isoformat()
+    assert model.seed == pytest.approx(0.566, abs=0.01)
+    assert model.learned()[1:] == (0.0, 1)
+    assert model.rules == 2
+    assert model.log[-1]["event"] == "reseeded"
+    assert model.log[-1]["reason"] == "rules"
+    state = manager.state("ph")
+    assert state["water_since"] == calibrated.isoformat()
+    assert state["log"] == model.log
+
+    # Once on the new rules nothing is read again at each start...
+    seeded_at = model.seeded_at
+    freezer.tick(timedelta(minutes=5))
+    manager.async_seed_missing()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert model.seeded_at == seeded_at
+
+    # ...unless a sample kept is not of the water: a reading at rest that
+    # no pool gives.
+    model.samples.append(
+        {**model.samples[0], "running": 7.4, "resting": 9.4, "offset": -2.0}
+    )
+    manager.async_seed_missing()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [sample["offset"] for sample in model.samples] == pytest.approx(
+        [0.566], abs=0.01
+    )
+    assert model.seeded_at > seeded_at
+    assert [entry["event"] for entry in model.log[-2:]] == ["pruned", "reseeded"]
+    assert model.log[-1]["reason"] == "samples"
+
+    # A calibration from now on: what was learned before it goes, and the
+    # reading at rest of before is no longer the reference.
+    coordinator.probes.log_calibration("ph", "mid", "button")
+    assert model.samples == []
+    assert model.water_since > calibrated
+    assert manager.rest(PRODUCT_ACID) is None
