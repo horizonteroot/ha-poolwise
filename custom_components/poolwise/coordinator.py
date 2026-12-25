@@ -1560,7 +1560,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """A dose poured by hand, tablets put in the floater or granules."""
         if product == MANUAL_PH_INCREASER:
             moment = at or dt_util.utcnow()
-            self.care.manual_logged[MANUAL_PH_INCREASER] = moment.isoformat()
+            self.care.on_increaser_logged(moment)
             self.care.last_manual = {
                 "product": MANUAL_PH_INCREASER,
                 "amount": volume,

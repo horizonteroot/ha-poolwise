@@ -46,7 +46,10 @@ A notice every 30 seconds after an update; notices that are said once.
 - **Quiet for 15 minutes after a start** for notices that are not critical.
 - **Critical notices** (safety stop, interlock, pH or ORP alarm, empty
   bottle, a dosing pump that failed) skip the wait, the limit and the quiet
-  time, and are not repeated either.
+  time. Each is sent once for an incident; a new incident is always sent.
+- **Notices held back survive a restart**: they are sent once the quiet time
+  is over, if they still stand.
+- **A suggestion that is gone before the summary** is left out of it.
 
 ### Added
 

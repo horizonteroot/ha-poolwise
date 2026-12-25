@@ -197,7 +197,6 @@ SUN_ENTITY = "sun.sun"
 # A suggestion to add chlorine by hand: reminded while nothing changes, kept
 # quiet after a dose was logged until it has mixed, and one incident across a
 # reading that comes and goes around the edge of its range.
-SUGGESTION_REMINDER = timedelta(hours=12)
 MANUAL_SETTLE = timedelta(hours=4)
 SUGGESTION_CLEAR = timedelta(hours=1)
 # Its own key: a notice still on its way is not replaced by another one.
@@ -395,6 +394,7 @@ class CareManager:
             "safety": self._coordinator.link.safety,
             "orp_curve": self.curve.as_dict(),
             "suggestion_incident": self.incident,
+            "suggestion_withdrawn": self._withdrawn,
             "manual_logged": dict(self.manual_logged),
         }
 
@@ -433,6 +433,8 @@ class CareManager:
         }
         self.curve.load(data.get("orp_curve"))
         self.incident = data.get("suggestion_incident") or None
+        withdrawn = data.get("suggestion_withdrawn")
+        self._withdrawn = (withdrawn[0], withdrawn[1]) if withdrawn else None
         if self.incident:
             # A notice that was still on its way when Home Assistant stopped
             # is sent again.
@@ -1648,6 +1650,18 @@ class CareManager:
         now = at or dt_util.utcnow()
         self.manual_logged[product] = now.isoformat()
         self.incident = None
+        # Answered: one that comes later is another suggestion.
+        self._answered(NOTIFY_BY_HAND)
+
+    def on_increaser_logged(self, at: datetime) -> None:
+        """A pH increaser was added by hand: its suggestion is answered."""
+        self.manual_logged[MANUAL_PH_INCREASER] = at.isoformat()
+        self._answered(NOTIFY_PRODUCT)
+
+    def _answered(self, key: str) -> None:
+        notifier = self._coordinator.notifier
+        notifier.async_cancel(key)
+        notifier.forget(key)
 
     def free_chlorine_now(
         self, now: datetime
@@ -2081,24 +2095,21 @@ class CareManager:
             return
         self._withdrawn = (str(incident.get("sent_reason")), incident.get("amount"))
 
-        def _sent() -> None:
-            # Taken back: the same suggestion, if it comes again, is new.
-            notifier.forget(NOTIFY_BY_HAND)
-
         probe = text(hass, f"probe_{lost[0]}")
         hass.async_create_task(
             notifier.async_send(
                 NOTIFY_WITHDRAWN,
                 text(hass, "manual_withdrawn_title", probe=probe),
                 text(hass, "manual_withdrawn", probe=probe),
-                on_sent=_sent,
                 reason=str(incident.get("opened_at")),
                 stable=True,
+                # Taken back: the same suggestion, if it comes again, is new.
+                forgets=NOTIFY_BY_HAND,
             )
         )
 
     def _update_incident(self, now: datetime) -> None:
-        """Say a suggestion once, and again every 12 h while it stands."""
+        """Say a suggestion once, and remind of it while it stands."""
         advice = self.advice
         self._withdraw(now)
         incident = self.incident
@@ -2109,9 +2120,10 @@ class CareManager:
             incident = self.incident = None  # another matter: said anew
         notifier = self._coordinator.notifier
         if not advice:
+            cancelled = notifier.async_cancel(NOTIFY_BY_HAND)
             if incident is None:
                 return
-            if notifier.async_cancel(NOTIFY_BY_HAND):
+            if cancelled:
                 # Gone before it was said: it is said if it comes back.
                 incident.pop("attempted_at", None)
             cleared = _when(incident.get("cleared_at"))
@@ -2131,7 +2143,8 @@ class CareManager:
         incident["probes"] = list(advice.get("probes", []))
         if kind == ADVICE_MEASURE:
             # The notice of the probe already says to measure with the kit,
-            # and its reminders do the rest.
+            # and its reminders do the rest. A dose still held back is not said.
+            notifier.async_cancel(NOTIFY_BY_HAND)
             return
         reason = f"{advice['state']}:{advice.get('reason')}"
         amount = advice.get("amount")
@@ -2156,7 +2169,9 @@ class CareManager:
         changed = incident.get("sent_reason") != reason or _far(
             incident.get("sent_amount"), amount
         )
-        if last is not None and now - last < SUGGESTION_REMINDER and not changed:
+        reminder = notifier.settings.reminder
+        due = last is None or (reminder > timedelta(0) and now - last >= reminder)
+        if not due and not changed:
             return
         incident["sent_reason"], incident["sent_amount"] = reason, amount
         if notified is not None and not changed:
@@ -2385,17 +2400,21 @@ class CareManager:
         if token is None:
             # Gone before it was said: nothing is sent.
             notifier.async_cancel(NOTIFY_PRODUCT)
-        if self._once("suggestions", token):
+        amounts = [s["amount"] for s in others if s.get("amount")]
+        amount = float(sum(amounts)) if amounts else None
+        # Something else, another amount, or its reminder is due.
+        if self._once("suggestions", token) or (
+            token is not None and notifier.wants(NOTIFY_PRODUCT, token, amount)
+        ):
             hass = self._hass
             suggestion = " ".join(s["text"] for s in others)
-            amounts = [s["amount"] for s in others if s.get("amount")]
             hass.async_create_task(
                 notifier.async_send(
                     NOTIFY_PRODUCT,
                     text(hass, "manual_suggestion_title", suggestion=suggestion),
                     text(hass, "manual_suggestion", suggestion=suggestion),
                     reason=token,
-                    amount=float(sum(amounts)) if amounts else None,
+                    amount=amount,
                     stable=True,
                 )
             )

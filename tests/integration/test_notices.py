@@ -30,9 +30,12 @@ from custom_components.poolwise.care import (
 )
 from custom_components.poolwise.const import (
     CONF_NOTICE_GRACE_MINUTES,
+    CONF_NOTICE_MAX_PER_HOUR,
+    CONF_NOTICE_REMINDER_HOURS,
     CONF_NOTIFY_SERVICE,
     CONF_PH_FLOW_OFFSET_MANUAL,
     CONF_PH_FLOW_OFFSET_MODE,
+    CONF_PH_SETPOINT,
     CONF_POOL_VOLUME,
     PRODUCT_ACID,
     PRODUCT_CHLORINE,
@@ -451,3 +454,167 @@ async def test_what_was_sent_survives_a_reload_of_the_integration(
     state = hass.states.get("sensor.poolwise_notices")
     assert [item["key"] for item in state.attributes["sent"]] == ["filter"]
     assert state.attributes["suppressed"][-1]["reason"] == "repeated"
+
+
+@pytest.mark.notice_policy
+async def test_another_safety_stop_hours_later_is_sent(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, phone: list[Any]
+) -> None:
+    """The same words, but another incident: a critical notice is never lost."""
+    notifier = _notifier(hass)
+    await notifier.async_send("pump_no_flow", "Stopped", "No flow: 40 W")
+    await _advance(hass, freezer, minutes=5)
+    await notifier.async_send("pump_no_flow", "Stopped", "No flow: 41 W")
+    await hass.async_block_till_done()
+    assert len(phone) == 1
+    await _advance(hass, freezer, hours=2)
+    await notifier.async_send("pump_no_flow", "Stopped", "No flow: 40 W")
+    await hass.async_block_till_done()
+    assert len(phone) == 2
+
+
+@pytest.mark.notice_policy
+@pytest.mark.parametrize("extra_options", [{CONF_NOTICE_GRACE_MINUTES: 15}])
+async def test_a_notice_held_back_survives_a_restart(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Whoever raised it will not again: it must not be lost."""
+    freezer.move_to(RESTART)
+    calls = async_mock_service(hass, "notify", "phone")
+    set_sources(hass, pump="off")
+    await setup_entry(hass, mock_entry)
+    notifier = mock_entry.runtime_data.notifier
+    await notifier.async_send("cleaning", "Cleaning", "The cleaning is over")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    assert "Cleaning" not in _titles(calls)
+    await run(hass, freezer, 17)
+    assert _titles(calls).count("Cleaning") == 1
+
+
+@pytest.mark.notice_policy
+@pytest.mark.parametrize(
+    ("extra_options", "reminders"),
+    [
+        ({CONF_NOTICE_GRACE_MINUTES: 0, CONF_NOTICE_REMINDER_HOURS: 2}, 1),
+        ({CONF_NOTICE_GRACE_MINUTES: 0, CONF_NOTICE_REMINDER_HOURS: 0}, 0),
+    ],
+)
+async def test_the_reminder_of_a_suggestion_follows_its_option(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    reminders: int,
+) -> None:
+    freezer.move_to(RESTART)
+    calls = async_mock_service(hass, "notify", "phone")
+    set_sources(hass, pump="on", ph="7.9", orp="600")
+    await setup_entry(hass, mock_entry)
+    await set_mode(hass, "acid", "shadow")
+    await set_mode(hass, "chlorine", "shadow")
+    checked(mock_entry)
+    await run(hass, freezer, 40, ph=7.9, orp=600)
+
+    def said() -> int:
+        return sum("Add 4" in call.data["message"] for call in calls)
+
+    assert said() == 1
+    await run(hass, freezer, 150, ph=7.9, orp=600)
+    assert said() == 1 + reminders
+
+
+@pytest.mark.notice_policy
+@pytest.mark.parametrize(
+    "extra_options",
+    [
+        {
+            CONF_NOTICE_GRACE_MINUTES: 0,
+            CONF_NOTICE_MAX_PER_HOUR: 0,
+            # Close to the pH of the test: below the most suggested at once.
+            CONF_PH_SETPOINT: 7.2,
+        }
+    ],
+)
+async def test_the_ph_increaser_is_said_again_when_it_changes_or_was_answered(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(RESTART)
+    calls = async_mock_service(hass, "notify", "phone")
+    set_sources(hass, pump="on", ph="7.6", orp="700")
+    await setup_entry(hass, mock_entry)
+    coordinator = mock_entry.runtime_data
+    checked(mock_entry)
+
+    def said() -> int:
+        return sum("Low pH" in call.data["message"] for call in calls)
+
+    await run(hass, freezer, 45, ph=7.6, orp=700)  # a pH of 7.1
+    assert said() == 1
+    await run(hass, freezer, 30, ph=7.59, orp=700)  # hardly another amount
+    assert said() == 1
+    await run(hass, freezer, 30, ph=7.4, orp=700)  # 6.9: a lot more
+    assert said() == 2
+
+    # Added and logged; hours later the pH is still as low: said again.
+    await coordinator.async_log_manual_dose(MANUAL_PH_INCREASER, 800)
+    await run(hass, freezer, 230, ph=7.4, orp=700)
+    assert said() == 2
+    await run(hass, freezer, 30, ph=7.4, orp=700)
+    assert said() == 3
+
+
+@pytest.mark.notice_policy
+async def test_what_is_gone_by_then_is_left_out_of_the_summary(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, phone: list[Any]
+) -> None:
+    notifier = _notifier(hass)
+    for index in range(4):
+        await notifier.async_send(f"notice_{index}", f"Title {index}", "Text")
+    arrived: list[str] = []
+    for key in ("gone", "stands"):
+        await notifier.async_send(
+            key, key, "Text", on_sent=lambda key=key: arrived.append(key)
+        )
+    await hass.async_block_till_done()
+    assert notifier.attributes()["summary"] == ["gone", "stands"]
+    # Neither has reached the user yet.
+    assert notifier.sent("gone") is None
+    assert notifier.sent("stands") is None
+    assert notifier.async_cancel("gone")
+    assert notifier.attributes()["summary"] == ["stands"]
+
+    await _advance(hass, freezer, minutes=61)
+    assert len(phone) == 5
+    assert "stands" in phone[-1].data["message"]
+    assert "gone" not in phone[-1].data["message"]
+    assert arrived == ["stands"]
+    assert notifier.sent("stands") is not None
+    # The one left out is new if it comes back.
+    await notifier.async_send("gone", "gone", "Text")
+    await hass.async_block_till_done()
+    assert _titles(phone)[-1] == "gone"
+
+
+@pytest.mark.notice_policy
+async def test_a_withdrawal_in_the_summary_takes_the_suggestion_back(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, phone: list[Any]
+) -> None:
+    """Also when Home Assistant restarts before the summary goes."""
+    before = _notifier(hass)
+    await before.async_send(NOTIFY_BY_HAND, "Add", "Add 400 mL", amount=400)
+    for index in range(3):
+        await before.async_send(f"notice_{index}", f"Title {index}", "Text")
+    await before.async_send(
+        NOTIFY_WITHDRAWN, "Do not add", "Text", forgets=NOTIFY_BY_HAND
+    )
+    await hass.async_block_till_done()
+    assert before.sent(NOTIFY_BY_HAND) is not None
+    saved = before.as_dict()
+    before.async_close()
+
+    after = _notifier(hass)
+    after.load(saved)
+    await _advance(hass, freezer, minutes=61)
+    assert "Do not add" in phone[-1].data["message"]
+    assert after.sent(NOTIFY_BY_HAND) is None

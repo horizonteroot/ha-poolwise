@@ -1992,7 +1992,8 @@ Every notice of PoolWise goes through one place, and nothing is said twice:
   It is sent again only when what it says really changes (another reason,
   or an amount more than 20 % away) or when its reminder is due (*Reminder
   of a notice that has not changed*, 12 h). What was sent is kept across
-  restarts.
+  restarts. Logging what you added answers its suggestion: a later one is
+  new.
 - **A suggestion waits** until it has stood for 10 minutes (*Time a
   suggestion must stand before it is sent*). One that is gone before says
   nothing.
@@ -2004,10 +2005,13 @@ Every notice of PoolWise goes through one place, and nothing is said twice:
   summary when the hour ends.
 - **Quiet after a start**: for 15 minutes after Home Assistant starts or the
   integration is loaded again (*Quiet time after a start*), only critical
-  notices go; those that still stand are sent afterwards.
-- **Critical notices** skip the wait, the limit and the quiet time, never
-  the memory: a safety stop of the pump, an interlock alarm, a pH or ORP out
-  of its alarm range, an empty bottle and a dosing pump that failed.
+  notices go; those that still stand are sent afterwards, also those that
+  were waiting when Home Assistant stopped.
+- **Critical notices** skip the wait, the limit and the quiet time, and are not
+  repeated for the same incident: a safety stop of the pump, an interlock
+  alarm, a pH or ORP out of its alarm range, an empty bottle and a dosing
+  pump that failed. A new incident is always sent; only one that flickers
+  within 10 minutes is taken for the same.
 - **Persistent notifications**, when no notify action is configured, have
   one id per key: a newer notice replaces the one before instead of piling
   up.

@@ -47,6 +47,10 @@ _LOGGER = logging.getLogger(__name__)
 RETRY_DELAYS = (30.0, 120.0, 600.0)
 # An amount this far from the one that was sent is another notice.
 AMOUNT_CHANGE = 0.2
+# A critical notice is raised once for each incident by whoever raises it: the
+# same one later is another incident, and it is sent. Only one that flickers
+# within this time is a repetition.
+CRITICAL_REPEAT = timedelta(minutes=10)
 HOUR = timedelta(hours=1)
 # What is remembered of each key, and shown for the diagnostics.
 SENT_KEPT = 200
@@ -96,6 +100,21 @@ class _Notice:
     since: datetime | None = None
     due: datetime | None = None
     held_for: str | None = None
+    # The key this notice takes back: what was sent under it may be said again.
+    forgets: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise a notice that has not reached the user."""
+        return {
+            "title": self.title,
+            "message": self.message,
+            "critical": self.critical,
+            "reason": self.reason,
+            "amount": self.amount,
+            "stable": self.stable,
+            "since": self.since.isoformat() if self.since else None,
+            "forgets": self.forgets,
+        }
 
 
 class Notifier:
@@ -131,6 +150,9 @@ class Notifier:
         self._hour: list[datetime] = []
         # Those over the limit, for the summary.
         self._overflow: list[dict[str, Any]] = []
+        # Those of a summary on its way, and who wants to know it arrived.
+        self._summarised: list[dict[str, Any]] = []
+        self._told: dict[str, Callable[[], None]] = {}
         self._summary: CALLBACK_TYPE | None = None
         self.log_sent: deque[dict[str, Any]] = deque(maxlen=LOG_SENT)
         self.log_suppressed: deque[dict[str, Any]] = deque(maxlen=LOG_SUPPRESSED)
@@ -146,7 +168,13 @@ class Notifier:
         return {
             "sent": {key: dict(item) for key, item in self._sent.items()},
             "hour": [at.isoformat() for at in self._hour],
-            "overflow": [dict(item) for item in self._overflow],
+            "overflow": [dict(item) for item in (*self._summarised, *self._overflow)],
+            # Held back or on their way: whoever raised them will not again.
+            "pending": {
+                key: notice.as_dict()
+                for key, notice in (*self._pending.items(), *self._waiting.items())
+                if key != SUMMARY_KEY
+            },
             "log_sent": list(self.log_sent),
             "log_suppressed": list(self.log_suppressed),
         }
@@ -160,8 +188,28 @@ class Notifier:
         self._overflow = [dict(item) for item in data.get("overflow", [])]
         self.log_sent.extend(data.get("log_sent", []))
         self.log_suppressed.extend(data.get("log_suppressed", []))
+        now = dt_util.utcnow()
         if self._overflow:
-            self._schedule_summary(dt_util.utcnow())
+            self._schedule_summary(now)
+        for key, item in data.get("pending", {}).items():
+            since = item.get("since")
+            notice = _Notice(
+                item["title"],
+                item["message"],
+                critical=bool(item.get("critical")),
+                reason=item.get("reason", ""),
+                amount=item.get("amount"),
+                stable=bool(item.get("stable")),
+                since=datetime.fromisoformat(since) if since else now,
+                forgets=item.get("forgets"),
+            )
+            if notice.critical:
+                self._hass.async_create_task(
+                    self._async_deliver(key, notice), f"poolwise notification {key}"
+                )
+            else:
+                self._pending[key] = notice
+                self._hold(key, notice, now)
 
     def attributes(self) -> dict[str, Any]:
         """What was sent and what was not, and why: for the diagnostics."""
@@ -206,9 +254,19 @@ class Notifier:
     def _same(self, key: str, notice: _Notice) -> bool:
         """Whether a notice says what was already sent under its key."""
         last = self._sent.get(key)
-        if last is None or last.get("reason") != notice.reason:
+        if last is None:
             return False
-        before, amount = last.get("amount"), notice.amount
+        return self._alike(
+            last.get("reason"), last.get("amount"), notice.reason, notice.amount
+        )
+
+    @staticmethod
+    def _alike(
+        said: str | None, before: float | None, reason: str, amount: float | None
+    ) -> bool:
+        """The same reason, and an amount within a fifth."""
+        if said != reason:
+            return False
         if before is None and amount is None:
             return True
         if before is None or amount is None:
@@ -222,9 +280,23 @@ class Notifier:
         if not self._same(key, notice):
             return False
         sent = datetime.fromisoformat(self._sent[key]["at"])
+        if notice.critical:
+            return now - sent < CRITICAL_REPEAT
         reminder = self.settings.reminder
         # No reminder: what was said is never said again.
         return reminder <= timedelta(0) or now - sent < reminder
+
+    def wants(self, key: str, reason: str, amount: float | None) -> bool:
+        """Whether a notice that stands has something to say now.
+
+        It changed since it was sent, or its reminder is due; and it is not
+        already held back, or on its way, saying the same.
+        """
+        for notices in (self._waiting, self._pending):
+            if (held := notices.get(key)) is not None:
+                return not self._alike(held.reason, held.amount, reason, amount)
+        notice = _Notice("", "", reason=reason, amount=amount)
+        return not self._repeated(key, notice, dt_util.utcnow())
 
     def _suppressed(self, key: str, title: str, why: str, now: datetime) -> None:
         last = self.log_suppressed[-1] if self.log_suppressed else None
@@ -252,7 +324,14 @@ class Notifier:
         self._sent.pop(key, None)
 
     def sent(self, key: str) -> dict[str, Any] | None:
-        """What was last sent under a key, if anything."""
+        """What was last sent under a key, if anything.
+
+        One that waits for the summary has not reached the user yet.
+        """
+        for item in self._overflow:
+            if item["key"] == key:
+                before: dict[str, Any] | None = item.get("before")
+                return before
         return self._sent.get(key)
 
     @callback
@@ -262,12 +341,23 @@ class Notifier:
         True when there was one. A notice already sent, or on its way, is
         not taken back.
         """
+        now = dt_util.utcnow()
+        gone = False
+        for item in [item for item in self._overflow if item["key"] == key]:
+            # It waited for the summary: as if it had never been said.
+            self._overflow.remove(item)
+            self._told.pop(key, None)
+            self._sent.pop(key, None)
+            if item.get("before"):
+                self._sent[key] = item["before"]
+            self._suppressed(key, item["title"], SUPPRESSED_UNSTABLE, now)
+            gone = True
         notice = self._pending.pop(key, None)
         if notice is None:
-            return False
+            return gone
         if notice.cancel is not None:
             notice.cancel()
-        self._suppressed(key, notice.title, SUPPRESSED_UNSTABLE, dt_util.utcnow())
+        self._suppressed(key, notice.title, SUPPRESSED_UNSTABLE, now)
         return True
 
     async def async_send(
@@ -282,6 +372,7 @@ class Notifier:
         reason: str | None = None,
         amount: float | None = None,
         stable: bool = False,
+        forgets: str | None = None,
     ) -> None:
         """Send one notification; ``key`` identifies it (one per key is kept).
 
@@ -294,6 +385,7 @@ class Notifier:
         the same reason and an amount within a fifth it is the same notice.
         ``stable`` is for what may be gone in a moment: it is sent once it
         has stood for a while, unless ``async_cancel`` is called first.
+        ``forgets`` is the key of the notice this one takes back.
         """
         if self._closed:
             return
@@ -307,6 +399,7 @@ class Notifier:
             reason=reason if reason is not None else self._matter(title, message),
             amount=amount,
             stable=stable,
+            forgets=forgets,
         )
         waiting = self._waiting.get(key)
         if waiting is not None:
@@ -314,6 +407,7 @@ class Notifier:
             waiting.title, waiting.message = title, message
             waiting.on_sent, waiting.on_fallback = on_sent, on_fallback
             waiting.reason, waiting.amount = notice.reason, notice.amount
+            waiting.forgets = notice.forgets
             return
         if not self.policy:
             await self._async_deliver(key, notice)
@@ -384,6 +478,7 @@ class Notifier:
         limit = self.settings.per_hour
         if limit > 0 and len(self._hour) >= limit:
             self._suppressed(key, notice.title, SUPPRESSED_LIMIT, now)
+            before = self.sent(key)
             self._overflow = [item for item in self._overflow if item["key"] != key]
             self._overflow.append(
                 {
@@ -391,8 +486,13 @@ class Notifier:
                     "at": now.isoformat(),
                     "title": notice.title,
                     "message": notice.message,
+                    "forgets": notice.forgets,
+                    "before": before,
                 }
             )
+            self._told.pop(key, None)
+            if notice.on_sent is not None:
+                self._told[key] = notice.on_sent
             # It will be said, in the summary: not asked for again meanwhile.
             self._remember(key, notice, now)
             self._schedule_summary(now)
@@ -418,14 +518,16 @@ class Notifier:
 
     def _send_summary(self, now: datetime) -> None:
         """The hour is over: what did not fit in it goes as one notice."""
-        items, self._overflow = self._overflow, []
-        if not items or self._closed:
+        if not self._overflow or self._closed:
             return
+        items = self._summarised = [*self._summarised, *self._overflow]
+        self._overflow = []
         hass = self._hass
         body = "\n\n".join(f"{item['title']}\n{item['message']}" for item in items)
         notice = _Notice(
             text(hass, "notice_summary_title", count=len(items)),
             text(hass, "notice_summary", notices=body),
+            on_sent=self._summary_sent,
             reason=now.isoformat(),
         )
         self._hour = [at for at in self._hour if now - at < HOUR]
@@ -433,6 +535,12 @@ class Notifier:
         hass.async_create_task(
             self._async_deliver(SUMMARY_KEY, notice), "poolwise notification summary"
         )
+
+    def _summary_sent(self) -> None:
+        """The summary was delivered, and with it each notice in it."""
+        for item in self._summarised:
+            if (told := self._told.pop(item["key"], None)) is not None:
+                told()
 
     def _remember(self, key: str, notice: _Notice, now: datetime) -> None:
         self._sent.pop(key, None)
@@ -458,6 +566,7 @@ class Notifier:
             waiting.title, waiting.message = notice.title, notice.message
             waiting.on_sent, waiting.on_fallback = notice.on_sent, notice.on_fallback
             waiting.reason, waiting.amount = notice.reason, notice.amount
+            waiting.forgets = notice.forgets
             return
         self._waiting[key] = notice
         if self._hass.state is not CoreState.running:
@@ -565,6 +674,8 @@ class Notifier:
         self._waiting.pop(key, None)
         now = dt_util.utcnow()
         self._remember(key, notice, now)
+        if notice.forgets is not None:
+            self.forget(notice.forgets)
         self.log_sent.append(
             {
                 "key": key,
@@ -575,6 +686,11 @@ class Notifier:
         )
         if then is not None:
             then()
+        if key == SUMMARY_KEY:
+            for item in self._summarised:
+                if item.get("forgets"):
+                    self.forget(item["forgets"])
+            self._summarised = []
         self._changed()
 
     @callback
