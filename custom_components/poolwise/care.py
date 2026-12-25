@@ -1296,7 +1296,12 @@ class CareManager:
             ph=number(hass, ph, 2),
             amount=shown,
             product=text(hass, f"increaser_{product_type}"),
-            source=text(hass, f"ph_source_{known['source']}"),
+            source=text(
+                hass,
+                "ph_source_probe_rest"
+                if known.get("at_rest")
+                else f"ph_source_{known['source']}",
+            ),
         )
         if liquid:
             # A caustic liquid: poured as it is, away from the skimmers, and
@@ -1373,6 +1378,10 @@ class CareManager:
     def _logged(self, product: str) -> datetime | None:
         return _when(self.manual_logged.get(product))
 
+    def logged_at(self, product: str) -> datetime | None:
+        """When a product was last added by hand, if it ever was."""
+        return self._logged(product)
+
     def added_by_hand_since(self, probe: str, at: datetime) -> bool:
         """Whether something that moves a probe was added by hand after a time."""
         products = [PRODUCT_ACID]
@@ -1399,15 +1408,20 @@ class CareManager:
         if reason is None:
             value = dosing.values.get(PRODUCT_ACID)
             at: datetime | None = now if value is not None else None
+            at_rest = False
             if value is None:
-                last = dosing.last_valid.get(PRODUCT_ACID)
+                last = dosing.known(PRODUCT_ACID)
                 if last is not None and now - last[1] <= READING_MAX_AGE:
                     value, at = last
+                    at_rest = dosing.at_rest(PRODUCT_ACID)
             return {
                 "value": value,
                 "source": None if value is None else SOURCE_PROBE,
                 "at": at,
                 "reason": None,
+                # Read with the pump stopped, once settled: no dose is given
+                # from it by PoolWise, but a suggestion may say so.
+                "at_rest": at_rest,
             }
         kit = coordinator.probes.kit("ph", now)
         logged = self._logged(PRODUCT_ACID)

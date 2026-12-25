@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.16] - 2026-12-25
+
+Probes that read more with the pump running than at rest.
+
+### Added
+
+- **Readings corrected for the pump (flow offset).** A probe in the pipe
+  may read differently with water flowing past it: 7.33 with the pump
+  running, 6.77 an hour after it stopped, with a test kit at 7.0 to 7.1.
+  The reading at rest, once settled, is now the reference, and what the
+  probe reads more with flow is taken off the readings with flow.
+  `sensor.poolwise_ph` and `sensor.poolwise_orp` are the corrected value,
+  and so is everything worked out from them: the doses of acid and
+  chlorine, the pH that stops the chlorine, alarms, urgency, extra hours,
+  suggestions by hand, the free chlorine estimated from the ORP, the
+  comparison with the test kit and the health of the probe.
+- **Phases and held values.** `running_settling`, `running_settled`,
+  `resting_settling` and `resting_settled`. After a start or a stop the
+  last corrected value is held and marked as an estimate until the reading
+  settles (at rest: at least 60 minutes and no more drift, or 240 minutes).
+  Doses are only worked out from a reading settled with flow; a suggestion
+  by hand may use the reading at rest and says so. The reading at rest is
+  followed up to the longest wait and kept afterwards: the water left in
+  the pipe wanders by itself over the hours.
+- **Learned by itself.** One sample for each stop, and for each start after
+  a short pause, from settled readings on both sides with nothing dosed in
+  between; the offset is the median of the last 7, with their spread. It is
+  seeded from the history of the recorder (14 days, since the probe was
+  fitted) the first time. An offset above its limit (1.0 pH, 100 mV) or too
+  scattered (0.15 pH, 20 mV) is not applied: the probe counts as of low
+  confidence and you are told.
+- **Per probe: automatic, manual or off**, in the options (*Probes*) and
+  with the new action `poolwise.set_flow_offset` (`probe`, `mode`, `value`,
+  `relearn`), which returns the model. Automatic is the default, also on
+  installations that update; *off* is the behaviour of 0.8.15.
+- New attributes on the reading sensors (`raw`, `flow_offset`,
+  `offset_mode`, `offset_samples`, `offset_spread`, `offset_learned_at`,
+  `phase`, `estimated`) and a diagnostic sensor *Offset with the pump* for
+  each probe.
+- **Card.** The large figure is the corrected value; under it, in small,
+  *probe 7.38 · correction −0.52*, or *estimated* and why (pump just
+  started, pump just stopped). The detail of each probe shows the mode, the
+  offset, the samples, their spread and the last one.
+
+### Changed
+
+- A pH test is compared with the corrected value. Two tests in a row that
+  disagree with it ask to review the offset; a test never changes it.
+
 ## [0.8.15] - 2026-12-24
 
 Readings taken while a probe was still coming back from a pump start, and

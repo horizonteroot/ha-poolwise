@@ -701,6 +701,45 @@ if (flow === "settling") {
     patch("water_temperature", "unknown", { measured_at: null, stale: true });
   }
 }
+// offset: none (default: an integration that does not correct the probes) |
+// running | started | stopped | rest | problem. What the probes read more
+// with the pump running, and the value corrected for it.
+const flowOffset = params.get("offset") || "none";
+if (flowOffset !== "none") {
+  const learned = new Date(now - 20 * HOUR).toISOString();
+  const model = (value, samples, spread) => ({
+    flow_offset: value, offset_mode: "auto", offset_source: "learned", offset_problem: null,
+    offset_samples: samples, offset_spread: spread, offset_learned_at: learned,
+  });
+  const cases = {
+    // Settled with flow: 7.88 on the probe, 0.52 too much.
+    running: ["7.36", "690", "running_settled", false, null, 7.88, 688, true],
+    // The pump just started and the probe jumped: the value of before.
+    started: ["7.34", "690", "running_settling", true, "pump_started", 8.11, 680, false],
+    // The pump just stopped and the probe dropped.
+    stopped: ["7.36", "690", "resting_settling", true, "pump_stopped", 6.43, 704, false],
+    // An hour at rest: the reading of the probe is the reference.
+    rest: ["7.34", "690", "resting_settled", false, null, 7.34, 690, false],
+    problem: ["7.88", "688", "running_settled", false, null, 7.88, 688, true],
+  };
+  const [ph, orp, phase, estimated, reason, rawPh, rawOrp, valid] = cases[flowOffset] || cases.running;
+  const measured = new Date(now - (estimated ? 12 : 1) * 60000).toISOString();
+  const shared = { phase, estimated, estimated_reason: reason, valid_now: valid, measured_at: measured };
+  patch("ph", ph, { ...model(0.52, 5, 0.02), ...shared, raw: rawPh });
+  patch("orp", orp, { ...model(-2, 5, 1), ...shared, raw: rawOrp });
+  if (flowOffset === "problem") {
+    patch("ph", ph, { flow_offset: 0, offset_problem: "too_scattered", offset_spread: 0.31 });
+    patch("acid_status", "low_confidence");
+  }
+  states[SOURCES.ph].state = String(rawPh);
+  states[SOURCES.orp].state = String(rawOrp);
+  if (phase.startsWith("resting")) {
+    states[SOURCES.pump_running].state = "off";
+    patch("pump_running", "off", { since: null });
+    patch("acid_status", "pump_off");
+    patch("chlorine_status", "pump_off");
+  }
+}
 // The doses. The real state of each peristaltic pump goes with its sensor.
 const minutesAgo = (minutes) => new Date(now - minutes * 60000).toISOString();
 const setDose = (product, state, attributes) => {

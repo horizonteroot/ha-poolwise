@@ -37,6 +37,8 @@ const SHOTS = [
   { name: "card-prime-ask", query: "view=status&dose=none&width=420", clip: ".prime-dialog", tap: ".bottle.chlorine .prime-button" },
   { name: "card-safety-stop", query: "view=status&dose=none&care=stop&width=420", clip: ".safety-alert" },
   { name: "card-reading-settling", query: "view=status&flow=settling&dose=none&width=420", clip: ".gauges" },
+  { name: "card-flow-offset", query: "view=status&offset=running&dose=none&width=420", clip: ".gauges" },
+  { name: "card-flow-offset-estimated", query: "view=status&offset=started&dose=none&width=420", clip: ".gauges" },
   { name: "card-dose-full", query: "view=status&dose=both&anim=full&force=1", clip: "top" },
   { name: "card-no-pumps", query: "view=status&pumps=none&dose=none" },
   { name: "card-single-pump", query: "view=status&pumps=chlorine&dose=both&anim=full&force=1" },

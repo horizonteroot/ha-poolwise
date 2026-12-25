@@ -39,6 +39,7 @@ from .const import (
     PROBE_PH,
     PRODUCT_ACID,
     PRODUCT_CHLORINE,
+    PRODUCT_PROBE,
     PRODUCTS,
 )
 from .coordination import STATES as COORDINATION_STATES
@@ -775,8 +776,10 @@ def _bottle_sensors(product: str) -> tuple[PoolWiseSensorDescription, ...]:
 def _reading_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
     def _attributes(c: PoolWiseCoordinator) -> dict[str, Any]:
         settings = c.dosing.controller.settings[product]
-        last = c.dosing.last_valid.get(product)
+        last = c.dosing.known(product)
         return {
+            # What the probe reads, and what is taken off it with flow.
+            **c.flow_offset.attributes(PRODUCT_PROBE[product]),
             "valid_now": c.dosing.values[product] is not None,
             # Why the reading does not count now, and how far it still
             # drifts after a pump start.
@@ -793,7 +796,9 @@ def _reading_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
 
 def _last_valid(product: str) -> Callable[[PoolWiseCoordinator], float | None]:
     def _value(c: PoolWiseCoordinator) -> float | None:
-        last = c.dosing.last_valid.get(product)
+        # Corrected by the flow offset: the last reading taken with flow, or
+        # the one at rest once it has settled.
+        last = c.dosing.known(product)
         return None if last is None else last[0]
 
     return _value
@@ -946,6 +951,23 @@ def _probe_sensors(probe: str) -> tuple[PoolWiseSensorDescription, ...]:
                 ),
                 "interval_reason": c.probes.interval_reasons.get(probe, "type"),
             },
+        ),
+        PoolWiseSensorDescription(
+            # What the probe reads more with the pump running than at rest.
+            key=f"{probe}_flow_offset",
+            device=device,
+            native_unit_of_measurement=(
+                None if is_ph else UnitOfElectricPotential.MILLIVOLT
+            ),
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=2 if is_ph else 0,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            value_fn=lambda c: (
+                _rounded(c.flow_offset.models[probe].offset, 3)
+                if c.flow_offset.active(probe)
+                else None
+            ),
+            attributes_fn=lambda c: c.flow_offset.state(probe),
         ),
         PoolWiseSensorDescription(
             key=f"{probe}_health",

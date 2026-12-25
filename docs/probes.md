@@ -355,6 +355,23 @@ the suggestions by hand use the kit. A check that does not agree starts the
 count again and sends a notice. Once validated, its product is dosed again
 in the mode it had.
 
+## Offset with the pump
+
+A probe in the pipe may read more (or less) with the pump running than at
+rest. The reading at rest, once settled, is the reference; the reading with
+flow is corrected by the **flow offset**, learned from the stops and starts
+of the pump or set by hand. Everything on this page, the reference readings
+of test 1 included, works on the corrected value: a test kit that says 6.9
+agrees with a probe that reads 7.38 with flow and has an offset of 0.5.
+
+The offset is kept apart from the calibration: it does not touch the
+controller, and calibrating in standard solutions (out of the pipe) does
+not change it. Two tests in a row that disagree with the corrected value
+send a notice to review it; an offset that is too large or too scattered
+is not applied and lowers the confidence in the probe until it is learned
+again (`poolwise.set_flow_offset` with `relearn`) or set by hand. See
+*A probe that reads more with the pump running* in the README.
+
 ## Checks on demand
 
 A check against a reference is a task only when there is a reason, in this

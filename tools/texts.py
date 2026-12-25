@@ -6130,3 +6130,177 @@ CHEMISTRY_STATUS_STATES["reading_settling"] = (
     "Reading settling",
     "Lectura asentándose",
 )
+
+# --- 0.8.16: what a probe reads more with the pump running ------------------
+_FLOW_OFFSET_MODES: dict[str, Pair] = {
+    "off": ("Off: the reading as it is", "Desactivada: la lectura tal cual"),
+    "auto": ("Automatic: learned", "Automática: aprendida"),
+    "manual": ("Manual: a fixed value", "Manual: un valor fijo"),
+}
+SELECTORS["flow_offset_mode"] = _FLOW_OFFSET_MODES
+FIELDS.update(
+    {
+        "ph_flow_offset_mode": (
+            ("pH: correction for the pump", "pH: compensación con la bomba"),
+            (
+                "Some probes in the pipe read differently with the pump running than with it stopped, with the same water. The reading at rest, once it has settled, is taken as the true one, and what the probe reads more with flow (the flow offset) is taken off the readings with flow. Automatic learns it from every stop and start of the pump; manual uses the value below; off leaves the reading as it is. Default automatic.",
+                "Algunas sondas en la tubería leen distinto con la bomba en marcha que parada, con la misma agua. La lectura en reposo, una vez asentada, se toma como la real, y lo que la sonda marca de más con caudal (el desfase con la bomba) se resta a las lecturas en marcha. En automático se aprende en cada parada y arranque de la bomba; en manual se usa el valor de abajo; desactivada deja la lectura tal cual. Por defecto automática.",
+            ),
+        ),
+        "ph_flow_offset_manual": (
+            ("pH: manual offset", "pH: desfase manual"),
+            (
+                "What the pH probe reads more with the pump running than at rest (negative if it reads less). Used in manual mode, and in automatic until there is something learned. Default 0.",
+                "Lo que la sonda de pH marca de más con la bomba en marcha respecto al reposo (negativo si marca menos). Se usa en modo manual, y en automático mientras no haya nada aprendido. Por defecto 0.",
+            ),
+        ),
+        "ph_flow_offset_max": (
+            ("pH: largest offset", "pH: desfase máximo"),
+            (
+                "A learned offset larger than this is not applied: the probe counts as of low confidence, you are told, and with the usual policy no acid is dosed. Default 1.0.",
+                "Un desfase aprendido mayor que este no se aplica: la sonda cuenta como de confianza baja, se te avisa y, con la política habitual, no se dosifica ácido. Por defecto 1,0.",
+            ),
+        ),
+        "ph_flow_offset_spread": (
+            ("pH: largest spread", "pH: dispersión máxima"),
+            (
+                "How far the learned samples may typically lie from their median. With more spread the offset is not applied, as above. Default 0.15.",
+                "Cuánto pueden apartarse, de forma típica, las muestras aprendidas de su mediana. Con más dispersión el desfase no se aplica, igual que arriba. Por defecto 0,15.",
+            ),
+        ),
+        "orp_flow_offset_mode": (
+            ("ORP: correction for the pump", "ORP: compensación con la bomba"),
+            (
+                "The same for the ORP probe. Default automatic.",
+                "Lo mismo para la sonda de ORP. Por defecto automática.",
+            ),
+        ),
+        "orp_flow_offset_manual": (
+            ("ORP: manual offset", "ORP: desfase manual"),
+            (
+                "What the ORP probe reads more with the pump running than at rest, in mV. Default 0.",
+                "Lo que la sonda de ORP marca de más con la bomba en marcha respecto al reposo, en mV. Por defecto 0.",
+            ),
+        ),
+        "orp_flow_offset_max": (
+            ("ORP: largest offset", "ORP: desfase máximo"),
+            (
+                "A learned offset larger than this is not applied and no chlorine is dosed from that probe. Default 100.",
+                "Un desfase aprendido mayor que este no se aplica y no se dosifica cloro con esa sonda. Por defecto 100.",
+            ),
+        ),
+        "orp_flow_offset_spread": (
+            ("ORP: largest spread", "ORP: dispersión máxima"),
+            (
+                "The same as for the pH, in mV. Default 20.",
+                "Lo mismo que para el pH, en mV. Por defecto 20.",
+            ),
+        ),
+        "rest_settle_minutes": (
+            ("At rest: shortest wait after a stop", "Reposo: espera mínima tras parar"),
+            (
+                "Minutes after the pump stops before the reading at rest may count as settled. It must also have stopped drifting, by the same test as after a pump start (see Chemistry). Until then the last corrected value is kept and shown as an estimate. Default 60.",
+                "Minutos tras parar la bomba antes de que la lectura en reposo pueda darse por asentada. Además debe haber dejado de derivar, con el mismo criterio que tras un arranque (ver Química). Hasta entonces se mantiene el último valor corregido y se muestra como estimado. Por defecto 60.",
+            ),
+        ),
+        "rest_settle_max_minutes": (
+            ("At rest: longest wait", "Reposo: espera máxima"),
+            (
+                "Minutes after a stop after which a reading that still drifts is used as it is; nothing is learned from it. Default 240.",
+                "Minutos tras una parada a partir de los cuales una lectura que sigue derivando se usa tal cual; de ella no se aprende. Por defecto 240.",
+            ),
+        ),
+        "flow_offset_samples": (
+            ("Samples for the learned offset", "Muestras para el aprendizaje"),
+            (
+                "The offset is the median of this many of the last valid samples; with fewer than 3 the one worked out from the history, or the manual one, is used. Default 7.",
+                "El desfase es la mediana de estas últimas muestras válidas; con menos de 3 se usa el calculado con el historial, o el manual. Por defecto 7.",
+            ),
+        ),
+        "flow_offset_history_days": (
+            ("Days of history to start from", "Días de historial al sembrar"),
+            (
+                "When the correction is first used, or learned again, the offset is worked out from the stops and starts of the pump of this many days of the recorder. Default 14.",
+                "Al usar la compensación por primera vez, o al volver a aprender, el desfase se calcula con las paradas y arranques de la bomba de estos días del recorder. Por defecto 14.",
+            ),
+        ),
+    }
+)
+for _probe in ("ph", "orp"):
+    ENTITIES["sensor"][f"{_probe}_flow_offset"] = {
+        "name": ("Offset with the pump", "Desfase con la bomba"),
+        "attributes": {
+            "mode": {
+                "name": ("Mode", "Modo"),
+                "state": {
+                    "off": ("Off", "Desactivada"),
+                    "auto": ("Automatic", "Automática"),
+                    "manual": ("Manual", "Manual"),
+                },
+            },
+            "source": {
+                "name": ("From", "Origen"),
+                "state": {
+                    "none": ("Nothing yet", "Nada todavía"),
+                    "learned": ("Learned", "Aprendido"),
+                    "seed": ("History", "Historial"),
+                    "manual": ("Manual", "Manual"),
+                },
+            },
+            "problem": {
+                "name": ("Not applied because", "No se aplica por"),
+                "state": {
+                    "too_large": ("Too large", "Demasiado grande"),
+                    "too_scattered": ("Samples disagree", "Muestras dispares"),
+                },
+            },
+            "learned": ("Learned offset", "Desfase aprendido"),
+            "spread": ("Spread", "Dispersión"),
+            "samples": ("Samples", "Muestras"),
+            "learned_at": ("Last sample", "Última muestra"),
+            "seed": ("Offset from the history", "Desfase del historial"),
+            "phase": {
+                "name": ("Phase", "Fase"),
+                "state": {
+                    "running_settled": ("Running, settled", "En marcha, asentada"),
+                    "running_settling": ("Running, settling", "En marcha, asentándose"),
+                    "resting_settled": ("At rest, settled", "En reposo, asentada"),
+                    "resting_settling": ("At rest, settling", "En reposo, asentándose"),
+                },
+            },
+            "raw": ("Probe reading", "Lectura de la sonda"),
+            "corrected": ("Corrected value", "Valor corregido"),
+        },
+    }
+SERVICES["set_flow_offset"] = {
+    "name": ("Set the offset with the pump", "Ajustar el desfase con la bomba"),
+    "description": (
+        "Changes how the reading of a probe is corrected for what it reads more with the pump running: off, automatic (learned) or manual (a fixed value). It can also drop the learned samples and learn the offset again from the history of the recorder. With a response it returns the state of the model.",
+        "Cambia cómo se corrige la lectura de una sonda por lo que marca de más con la bomba en marcha: desactivada, automática (aprendida) o manual (un valor fijo). También puede borrar las muestras aprendidas y volver a aprender el desfase con el historial del recorder. Si se pide respuesta, devuelve el estado del modelo.",
+    ),
+    "fields": {
+        "config_entry_id": ENTRY_FIELD,
+        "probe": PROBE_FIELD,
+        "mode": (
+            ("Mode", "Modo"),
+            (
+                "Off, automatic or manual. Empty: as it is.",
+                "Desactivada, automática o manual. Vacío: como está.",
+            ),
+        ),
+        "value": (
+            ("Manual offset", "Desfase manual"),
+            (
+                "What the probe reads more with the pump running, in pH or mV. Used in manual mode.",
+                "Lo que la sonda marca de más con la bomba en marcha, en pH o mV. Se usa en modo manual.",
+            ),
+        ),
+        "relearn": (
+            ("Learn again", "Volver a aprender"),
+            (
+                "Drop the samples and learn the offset again from the history.",
+                "Borra las muestras y vuelve a aprender el desfase con el historial.",
+            ),
+        ),
+    },
+}

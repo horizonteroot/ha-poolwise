@@ -213,6 +213,38 @@ CONF_START_SETTLE_MINUTES = "start_settle_minutes"
 CONF_START_SETTLE_PH = "start_settle_ph"
 CONF_START_SETTLE_ORP = "start_settle_orp"
 CONF_START_SETTLE_MAX_MINUTES = "start_settle_max_minutes"
+# A probe that reads differently with the pump running than at rest: the
+# reading at rest is the reference, the one with flow is corrected by what
+# they differ (the flow offset), learned or set by hand.
+CONF_PH_FLOW_OFFSET_MODE = "ph_flow_offset_mode"
+CONF_PH_FLOW_OFFSET_MANUAL = "ph_flow_offset_manual"
+CONF_PH_FLOW_OFFSET_MAX = "ph_flow_offset_max"
+CONF_PH_FLOW_OFFSET_SPREAD = "ph_flow_offset_spread"
+CONF_ORP_FLOW_OFFSET_MODE = "orp_flow_offset_mode"
+CONF_ORP_FLOW_OFFSET_MANUAL = "orp_flow_offset_manual"
+CONF_ORP_FLOW_OFFSET_MAX = "orp_flow_offset_max"
+CONF_ORP_FLOW_OFFSET_SPREAD = "orp_flow_offset_spread"
+CONF_REST_SETTLE_MINUTES = "rest_settle_minutes"
+CONF_REST_SETTLE_MAX_MINUTES = "rest_settle_max_minutes"
+CONF_FLOW_OFFSET_SAMPLES = "flow_offset_samples"
+CONF_FLOW_OFFSET_HISTORY_DAYS = "flow_offset_history_days"
+FLOW_OFFSET_MODE_KEYS = {
+    PROBE_PH: CONF_PH_FLOW_OFFSET_MODE,
+    PROBE_ORP: CONF_ORP_FLOW_OFFSET_MODE,
+}
+FLOW_OFFSET_MANUAL_KEYS = {
+    PROBE_PH: CONF_PH_FLOW_OFFSET_MANUAL,
+    PROBE_ORP: CONF_ORP_FLOW_OFFSET_MANUAL,
+}
+FLOW_OFFSET_MAX_KEYS = {
+    PROBE_PH: CONF_PH_FLOW_OFFSET_MAX,
+    PROBE_ORP: CONF_ORP_FLOW_OFFSET_MAX,
+}
+FLOW_OFFSET_SPREAD_KEYS = {
+    PROBE_PH: CONF_PH_FLOW_OFFSET_SPREAD,
+    PROBE_ORP: CONF_ORP_FLOW_OFFSET_SPREAD,
+}
+START_SETTLE_KEYS = {PROBE_PH: CONF_START_SETTLE_PH, PROBE_ORP: CONF_START_SETTLE_ORP}
 CONF_PRODUCT_GAP = "product_gap"
 CONF_CHLORINE_MAX_PH = "chlorine_max_ph"
 CONF_ALARM_DELAY = "alarm_delay"
@@ -618,6 +650,18 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_START_SETTLE_PH: 0.02,
     CONF_START_SETTLE_ORP: 5.0,
     CONF_START_SETTLE_MAX_MINUTES: 90.0,
+    CONF_PH_FLOW_OFFSET_MODE: "auto",
+    CONF_PH_FLOW_OFFSET_MANUAL: 0.0,
+    CONF_PH_FLOW_OFFSET_MAX: 1.0,
+    CONF_PH_FLOW_OFFSET_SPREAD: 0.15,
+    CONF_ORP_FLOW_OFFSET_MODE: "auto",
+    CONF_ORP_FLOW_OFFSET_MANUAL: 0.0,
+    CONF_ORP_FLOW_OFFSET_MAX: 100.0,
+    CONF_ORP_FLOW_OFFSET_SPREAD: 20.0,
+    CONF_REST_SETTLE_MINUTES: 60.0,
+    CONF_REST_SETTLE_MAX_MINUTES: 240.0,
+    CONF_FLOW_OFFSET_SAMPLES: 7,
+    CONF_FLOW_OFFSET_HISTORY_DAYS: 14,
     CONF_PRODUCT_GAP: 15.0,
     CONF_CHLORINE_MAX_PH: 7.8,
     CONF_ALARM_DELAY: 30.0,
@@ -859,6 +903,9 @@ SERVICE_CALIBRATION_WAIT = "calibration_wait"
 SERVICE_REASSESS_PROBE = "reassess_probe"
 SERVICE_SET_PROBE_INFO = "set_probe_info"
 SERVICE_PRIME = "prime"
+SERVICE_SET_FLOW_OFFSET = "set_flow_offset"
+ATTR_VALUE = "value"
+ATTR_RELEARN = "relearn"
 SERVICE_CANCEL_PRIME = "cancel_prime"
 ATTR_HEALTH = "health"
 ATTR_REASON = "reason"

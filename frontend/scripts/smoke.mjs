@@ -545,6 +545,55 @@ async function main() {
   check("no errors", clean(summary), [summary.failure, summary.errors]);
   check("the pH says why it does not count, the ORP counts", status.rawGauges === 1 && status.flags.join() === "still settling", [status.rawGauges, status.flags]);
 
+  console.log("Readings corrected for the pump");
+  summary = await load("view=status&offset=running&dose=none");
+  status = card(summary, "poolwise-card");
+  check("no errors", clean(summary), [summary.failure, summary.errors]);
+  check("the corrected value is the large one", status.readings.join() === "7.36,690" && status.rawGauges === 0, status.readings);
+  check(
+    "the probe and the correction in small",
+    status.corrections.join("|") === "probe 7.88 · correction −0.52|probe 688 · correction +2" && status.estimates === 0,
+    status.corrections,
+  );
+  check(
+    "the model in the detail of the probe",
+    /pump offset \+0\.52 \(automatic, 5 samples, spread 0\.02, last \d+ \w+\)/.test(status.offsets[0] || "") &&
+      /pump offset −2 mV/.test(status.offsets[1] || ""),
+    status.offsets,
+  );
+  summary = await load("view=status&offset=started&dose=none&lang=es");
+  status = card(summary, "poolwise-card");
+  check("no errors", clean(summary), [summary.failure, summary.errors]);
+  check(
+    "held after a start: «estimado»",
+    status.readings[0] === "7,34" && status.estimates === 2 && status.corrections[0] === "estimado bomba recién arrancada · sonda 8,11",
+    [status.readings, status.corrections],
+  );
+  summary = await load("view=status&offset=stopped&dose=none");
+  status = card(summary, "poolwise-card");
+  check(
+    "held after a stop: estimated",
+    status.readings[0] === "7.36" && status.corrections[0] === "estimated pump just stopped · probe 6.43",
+    [status.readings, status.corrections],
+  );
+  summary = await load("view=status&offset=rest&dose=none");
+  status = card(summary, "poolwise-card");
+  check(
+    "at rest and settled: the probe itself, not greyed out",
+    status.readings[0] === "7.34" && status.corrections[0] === "probe 7.34 · at rest" && status.invalidGauges === 0 && status.estimates === 0,
+    [status.readings, status.corrections, status.invalidGauges],
+  );
+  summary = await load("view=status&offset=problem&dose=none");
+  status = card(summary, "poolwise-card");
+  check(
+    "an offset that cannot be trusted is said",
+    status.corrections[0] === "probe 7.88 · correction not applied" && /correction not applied/.test(status.offsets[0] || ""),
+    [status.corrections, status.offsets],
+  );
+  summary = await load("view=status&dose=none");
+  status = card(summary, "poolwise-card");
+  check("nothing with an integration that does not correct", status.corrections.length === 0 && status.offsets.length === 0, status.corrections);
+
   console.log("Old validated reading");
   summary = await load("view=status&flow=old");
   status = card(summary, "poolwise-card");

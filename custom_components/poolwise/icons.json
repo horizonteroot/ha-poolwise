@@ -257,6 +257,12 @@
       "ph_health": {
         "default": "mdi:heart-pulse"
       },
+      "ph_flow_offset": {
+        "default": "mdi:waves-arrow-right"
+      },
+      "orp_flow_offset": {
+        "default": "mdi:waves-arrow-right"
+      },
       "orp_health": {
         "default": "mdi:heart-pulse"
       },
@@ -693,6 +699,9 @@
     },
     "set_probe_info": {
       "service": "mdi:tag-text-outline"
+    },
+    "set_flow_offset": {
+      "service": "mdi:waves-arrow-right"
     },
     "prime": {
       "service": "mdi:water-pump"

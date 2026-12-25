@@ -446,6 +446,25 @@ class DosingManager:
         """State of a peristaltic pump: on, off, or None if it is not known."""
         return read_bool(self._hass, self._entity(PUMP_STATE_KEYS, product))
 
+    def known(self, product: str) -> tuple[float, datetime] | None:
+        """The newest reading that stands for the water, and when it was taken.
+
+        The last one taken with flow (corrected by the flow offset), or the
+        one of the probe at rest once it has settled, which is the reference
+        of that correction. The loop never doses from the second: see
+        ``values``.
+        """
+        last = self.last_valid.get(product)
+        rest = self._coordinator.flow_offset.rest(product)
+        if rest is not None and (last is None or rest[1] > last[1]):
+            return rest
+        return last
+
+    def at_rest(self, product: str) -> bool:
+        """Whether ``known`` is a reading taken with the pump stopped."""
+        known = self.known(product)
+        return known is not None and known is not self.last_valid.get(product)
+
     def _reading(self, product: str) -> Reading:
         state = get_state(
             self._hass, self._options.get(PROBE_SENSOR_KEYS[PRODUCT_PROBE[product]])
@@ -1069,7 +1088,13 @@ class DosingManager:
         ctx = Context(
             pump_running=flowing,
             flow_since=coordinator.pump_running_since,
-            readings={p: self._reading(p) for p in PRODUCTS},
+            # Corrected by what each probe reads more with flow.
+            readings={
+                p: coordinator.flow_offset.correct(
+                    p, self._reading(p), now, coordinator.pump_running
+                )
+                for p in PRODUCTS
+            },
             modes={p: self.mode(p) for p in PRODUCTS},
             master=self.master,
             configured={p: self.configured(p) for p in PRODUCTS},
@@ -1481,7 +1506,7 @@ class DosingManager:
                 return float(suggestion["value"]) or None
         value = self.values.get(product)
         if value is None:
-            last = self.last_valid.get(product)
+            last = self.known(product)
             if last is None or dt_util.utcnow() - last[1] > LAST_VALID_MAX_AGE:
                 return None
             value = last[0]

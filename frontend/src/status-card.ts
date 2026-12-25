@@ -1522,7 +1522,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     // The pH is drawn in red: a reading out of its alarm limits says so with
     // an icon too, never with the colour alone.
     const alarmed = alarm || level === "bad";
-    return html`<div class="panel gauge ${product} ${level} ${valid ? "" : "invalid"} ${raw ? "raw" : ""}">
+    // The reading at rest, once settled, is a measurement too (the one the
+    // readings with flow are corrected to): it is not greyed out.
+    const rested = state?.attributes.phase === "resting_settled" && state?.attributes.estimated === false;
+    return html`<div class="panel gauge ${product} ${level} ${valid || rested ? "" : "invalid"} ${raw ? "raw" : ""}">
       <div class="gauge-top">
         <span class="gauge-name">
           <span class="label">${t(lang, probe)}</span>${alarmed ? this._alarmIcon() : nothing}
@@ -1537,6 +1540,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           ${probe === "orp" ? "mV" : settings ? `${t(lang, "setpoint")} ${num(lang, settings.setpoint, 1)}` : ""}
         </text>
       </svg>
+      ${raw ? nothing : this._renderCorrection(probe)}
       ${this._show("show_sparklines") ? this._renderSparkline(points, settings) : nothing}
       <div class="gauge-status ${blocked || alarm ? "bad-text" : ""}">
         ${blocked || alarm ? this._alarmIcon() : html`<span class="swatch ${product}"></span>`}
@@ -1546,6 +1550,83 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       </div>
       ${this._renderManual(product)}
     </div>`;
+  }
+
+  /** A number with its sign: what is added to or taken off a reading. */
+  private _signed(value: number, decimals: number): string {
+    const sign = value > 0 ? "+" : value < 0 ? "−" : "±";
+    return `${sign}${num(this._lang, Math.abs(value), decimals)}`;
+  }
+
+  /**
+   * Under the dial, in small: what the probe reads and what is taken off it
+   * because the pump runs ("probe 7.38 · correction −0.52"), or that the
+   * value is an estimate held from before a start or a stop of the pump.
+   * Nothing when the integration does not correct that probe.
+   */
+  private _renderCorrection(probe: "ph" | "orp"): TemplateResult | typeof nothing {
+    const attrs = this.entity(probe)?.attributes;
+    if (!attrs || !attrs.offset_mode || attrs.offset_mode === "off") return nothing;
+    const lang = this._lang;
+    const decimals = probe === "ph" ? 2 : 0;
+    const reading = typeof attrs.raw === "number" ? attrs.raw : null;
+    const offset = Number(attrs.flow_offset) || 0;
+    const estimated = attrs.estimated === true;
+    const parts: string[] = [];
+    if (estimated) {
+      const reason = attrs.estimated_reason;
+      if (reason === "pump_started" || reason === "pump_stopped") {
+        parts.push(t(lang, reason === "pump_started" ? "pump_just_started" : "pump_just_stopped"));
+      }
+    }
+    if (reading !== null) {
+      parts.push(t(lang, "probe_reads", { value: num(lang, reading, decimals) }));
+    }
+    if (!estimated) {
+      if (attrs.offset_problem) {
+        parts.push(t(lang, "correction_not_applied"));
+      } else if (attrs.phase === "running_settled" && offset !== 0) {
+        parts.push(t(lang, "correction", { value: this._signed(-offset, decimals) }));
+      } else if (attrs.phase === "resting_settled") {
+        parts.push(t(lang, "at_rest"));
+      }
+    }
+    if (!estimated && !parts.length) return nothing;
+    return html`<div class="correction ${estimated ? "estimated" : ""}" data-probe=${probe}>
+      ${estimated ? html`<b class="estimate">${t(lang, "estimated")}</b>` : nothing}
+      <span>${parts.join(" · ")}</span>
+    </div>`;
+  }
+
+  /** "· pump offset +0.52 (automatic, 5 samples, spread 0.01, last 25 Dec)". */
+  private _offsetText(probe: "ph" | "orp"): TemplateResult | typeof nothing {
+    const attrs = this.entity(probe)?.attributes;
+    const mode = attrs?.offset_mode;
+    if (!attrs || !mode || mode === "off") return nothing;
+    const lang = this._lang;
+    const decimals = probe === "ph" ? 2 : 0;
+    const details: string[] = [t(lang, mode === "manual" ? "offset_manual" : "offset_auto")];
+    const samples = Number(attrs.offset_samples) || 0;
+    if (mode === "auto") {
+      details.push(t(lang, samples === 1 ? "offset_sample" : "offset_samples", { count: samples }));
+      if (typeof attrs.offset_spread === "number" && samples > 1) {
+        details.push(t(lang, "offset_spread", { value: num(lang, attrs.offset_spread, decimals) }));
+      }
+      const last = typeof attrs.offset_learned_at === "string" ? new Date(attrs.offset_learned_at) : null;
+      if (last && !Number.isNaN(last.getTime())) {
+        details.push(
+          t(lang, "offset_last", {
+            date: last.toLocaleDateString(lang === "es" ? "es-ES" : "en-GB", { day: "numeric", month: "short" }),
+          }),
+        );
+      }
+    }
+    const value = this._signed(Number(attrs.flow_offset) || 0, decimals);
+    const unit = probe === "orp" ? " mV" : "";
+    const text = `${t(lang, "pump_offset", { value: `${value}${unit}` })} (${details.join(", ")})`;
+    return attrs.offset_problem
+      ? html`<span class="warn-text" data-offset=${probe}> · ${text} · ${t(lang, "correction_not_applied")}</span>`
+      : html`<span class="muted" data-offset=${probe}> · ${text}</span>`;
   }
 
   /**
@@ -1998,7 +2079,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
             ${life !== null
               ? html`<span class="muted"> · ${t(lang, "life_left", { percent: num(lang, life, 0) })}</span>`
               : nothing}
-            ${this._healthText(probe)}
+            ${this._healthText(probe)}${this._offsetText(probe)}
           </span>
         </div>`;
       })}
@@ -3597,6 +3678,21 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         stroke-width: 1.600;
         vector-effect: non-scaling-stroke;
         stroke-linejoin: round;
+      }
+      .correction {
+        font-size: 11px;
+        line-height: 1.300;
+        color: var(--pw-muted);
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .correction .estimate {
+        font-weight: 600;
+        color: var(--pw-text);
+        margin-right: 4px;
+        padding: 0 6px;
+        border-radius: 999px;
+        border: 1px solid var(--pw-panel-border);
       }
       .gauge-status {
         display: flex;

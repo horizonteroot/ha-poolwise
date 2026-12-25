@@ -492,7 +492,8 @@ class ProbeManager:
             probe = self._probe_checked(kind)
             if probe is None:
                 continue
-            last = self._coordinator.dosing.last_valid.get(PROBE_PRODUCT[probe])
+            # The corrected reading: with flow, or at rest once settled.
+            last = self._coordinator.dosing.known(PROBE_PRODUCT[probe])
             if last is not None and now - last[1] <= REFERENCE_MAX_AGE:
                 self._compare(kind, now, last[0])
         comparisons: dict[str, str] = {}
@@ -570,7 +571,7 @@ class ProbeManager:
             return kit[0]
         if self.unreliable(PROBE_PH) is not None:
             return None
-        last = self._coordinator.dosing.last_valid.get(PRODUCT_ACID)
+        last = self._coordinator.dosing.known(PRODUCT_ACID)
         if last is not None and now - last[1] <= REFERENCE_MAX_AGE:
             return last[0]
         return None
@@ -592,6 +593,9 @@ class ProbeManager:
             )
             status = health.add_reference(now, value, reading, tolerance)
             entry["comparison"] = COMPARISON_DONE
+            self._coordinator.flow_offset.on_kit(
+                kind, status != RESULT_FAIL, value, reading
+            )
             self.record_check(
                 kind, source, status != RESULT_FAIL, reading - value, value, reading
             )

@@ -365,6 +365,20 @@ const EN = {
   filter_basket: "Only the basket",
   filter_no: "No",
   notice_dismiss: "Dismiss",
+  probe_reads: "probe {value}",
+  correction: "correction {value}",
+  correction_not_applied: "correction not applied",
+  at_rest: "at rest",
+  estimated: "estimated",
+  pump_just_started: "pump just started",
+  pump_just_stopped: "pump just stopped",
+  pump_offset: "pump offset {value}",
+  offset_auto: "automatic",
+  offset_manual: "manual",
+  offset_sample: "{count} sample",
+  offset_samples: "{count} samples",
+  offset_spread: "spread {value}",
+  offset_last: "last {date}",
 };
 
 type Key = keyof typeof EN;
@@ -732,6 +746,20 @@ const ES: Record<Key, string> = {
   filter_basket: "Solo el cestillo",
   filter_no: "No",
   notice_dismiss: "Cerrar aviso",
+  probe_reads: "sonda {value}",
+  correction: "corrección {value}",
+  correction_not_applied: "corrección sin aplicar",
+  at_rest: "en reposo",
+  estimated: "estimado",
+  pump_just_started: "bomba recién arrancada",
+  pump_just_stopped: "bomba recién parada",
+  pump_offset: "desfase con la bomba {value}",
+  offset_auto: "automático",
+  offset_manual: "manual",
+  offset_sample: "{count} muestra",
+  offset_samples: "{count} muestras",
+  offset_spread: "dispersión {value}",
+  offset_last: "última {date}",
 };
 
 /** States of the PoolWise sensors the cards show, as the integration names them. */

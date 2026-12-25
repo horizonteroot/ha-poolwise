@@ -254,6 +254,15 @@
               title: texts(root, ".title").join(" | "),
               gauges: root.querySelectorAll(".gauge").length,
               rawGauges: root.querySelectorAll(".gauge.raw").length,
+              invalidGauges: root.querySelectorAll(".gauge.invalid").length,
+              readings: [...root.querySelectorAll(".gauge .reading")].map((item) => item.textContent.trim()),
+              corrections: [...root.querySelectorAll(".gauge .correction")].map((item) =>
+                item.textContent.replace(/\s+/g, " ").trim(),
+              ),
+              estimates: root.querySelectorAll(".gauge .correction.estimated").length,
+              offsets: [...root.querySelectorAll("[data-offset]")].map((item) =>
+                item.textContent.replace(/\s+/g, " ").trim(),
+              ),
               flags: texts(root, ".flag"),
               sub: texts(root, ".sub").join(" | "),
               chips: texts(root, ".chip"),

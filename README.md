@@ -507,6 +507,66 @@ a reading that still drifts after 90 minutes is used as it is.
 
 <img src="docs/images/card-reading-settling.png" alt="The pH is still settling after the pump start; the ORP already counts" width="340">
 
+**A probe that reads more with the pump running.** Some probes in the pipe
+read differently with water flowing past them than at rest, with the same
+water. On a real pool the pH probe read 7.33 with the pump running, dropped
+to 5.80 ten seconds after it stopped, and an hour later sat at 6.77; the
+test kit said 7.0 to 7.1 that day, much closer to the reading at rest. The
+reading at rest, once it has settled, is taken as the true one, and what
+the probe reads more with flow, the **flow offset**, is taken off every
+reading with flow. `sensor.poolwise_ph` and `sensor.poolwise_orp` are that
+corrected value, and it is the one everything uses: the doses of acid and
+chlorine, the pH that stops the chlorine, the alarms, the urgency, the extra
+hours, the suggestions by hand, the free chlorine estimated from the ORP,
+the comparison with the test kit and the health of the probe.
+
+- **Phases.** The reading goes through `running_settling`,
+  `running_settled`, `resting_settling` and `resting_settled`. With flow it
+  is settled by the test above; at rest by the same test of drift after at
+  least 60 minutes, or as it is after 240. Settled with flow the corrected
+  value is the reading less the offset; settled at rest it is the reading
+  itself; in between the last corrected value is **held** and marked as an
+  estimate. PoolWise only doses from a reading that is `running_settled`;
+  a suggestion by hand may use the reading at rest, and says so.
+- **The water left in the pipe.** At rest the probe only stands for the
+  pool for a while: the water standing in the pipe wanders by itself (an
+  ORP of 631 mV an hour after a stop, 644 after four and 589 the next
+  morning, with 648 as soon as the water moved again). The reading at rest
+  is followed up to the longest wait and kept from then on, with the time
+  it was taken.
+- **Learning.** A stop gives a sample: the reading at the end of the run
+  less the reading at rest when it first settles. A start after a short
+  pause (no longer than the longest wait) gives another: the reading with
+  flow once settled, taken again at the end of the run, less the reading at
+  rest before the start. A sample is dropped when anything was dosed or
+  added by hand in between, when the run or the pause was too short or when
+  either reading never stopped drifting. The offset is the median of the
+  last 7 samples, with their spread (the median distance to that median);
+  with fewer than 3 it is the one worked out from the history, or the
+  manual value. When the correction is first used, the offset is seeded
+  from the history of the recorder (14 days, and never from before the
+  probe was fitted) by the same rules.
+- **Limits.** A learned offset above the largest allowed (1.0 pH, 100 mV),
+  or samples that disagree by more than the spread allowed (0.15 pH,
+  20 mV), is not applied: the reading is left as it is, you are told, and
+  the probe counts as of low confidence, which with the usual policy stops
+  the doses of its product.
+- **The test kit.** A pH test is compared with the corrected value. Two
+  tests in a row that disagree with it by more than the tolerance ask you
+  to review the offset; a test never changes it.
+
+Each probe can be *automatic* (learned, the default), *manual* (a fixed
+value) or *off* (the reading as it is, as before 0.8.16), in the options
+(*Probes*) or with `poolwise.set_flow_offset`, which can also learn the
+offset again from the history. The reading sensors carry `raw`,
+`flow_offset`, `offset_mode`, `offset_samples`, `offset_spread`,
+`offset_learned_at`, `phase` and `estimated`, and each probe has a
+diagnostic sensor *Offset with the pump* with the whole model. On the card
+the large figure is the corrected value, with the reading of the probe and
+the correction under it, or *estimated* and why.
+
+<img src="docs/images/card-flow-offset.png" alt="Corrected pH and ORP, with the reading of the probe and the correction under each" width="340"> <img src="docs/images/card-flow-offset-estimated.png" alt="The pump just started: the value of before is held and marked as estimated" width="340">
+
 **The loop.** pH goes first: acid is dosed when the pH is above the setpoint
 plus the hysteresis (7.4 + 0.1). Chlorine is dosed when the ORP is below the
 setpoint minus the hysteresis (700 − 20 mV), and only with the pH below 7.8,
@@ -774,6 +834,13 @@ button to log the dose.
 | After a pump start: pH / ORP settled within (common) | 0.02 pH / 5 mV | Largest change between both halves of that time |
 | After a pump start: longest wait (common) | 90 min | A reading that still drifts is then used as it is |
 | Reading valid for (common) | 10 min | Older readings are not used |
+| pH / ORP: correction for the pump (probes) | automatic | `off`, `auto` (learned) or `manual` (a fixed value): what the probe reads more with the pump running is taken off the readings with flow |
+| pH / ORP: manual offset (probes) | 0 pH / 0 mV | Used in manual mode, and in automatic until something is learned |
+| pH / ORP: largest offset (probes) | 1.0 pH / 100 mV | A larger learned offset is not applied and stops the doses of that product |
+| pH / ORP: largest spread (probes) | 0.15 pH / 20 mV | The same when the samples disagree by more than this |
+| At rest: shortest / longest wait after a stop (probes) | 60 / 240 min | Before the reading at rest may count as settled; after the longest it is used as it is and no longer followed |
+| Samples for the learned offset (probes) | 7 | The offset is the median of the last ones |
+| Days of history to start from (probes) | 14 | History of the recorder the offset is seeded from |
 | Pause between products (common) | 15 min | Never two at once |
 | Highest pH to dose chlorine (common) | 7.8 | Chlorine waits above it |
 | Alarm delay (common) | 30 min | Before a pH or ORP warning |
@@ -806,6 +873,7 @@ reading is worse than no loop. Each probe is a device with these entities
 | `sensor.poolwise_ph_calibration_due` | Days until the next recalibration (negative: overdue) |
 | `button.poolwise_ph_new_probe` | Press it when you fit a new probe |
 | `sensor.poolwise_ph_health` | `good`, `fair` or `worn`, from the last calibration; its history in the attributes |
+| `sensor.poolwise_ph_flow_offset` | What the probe reads more with the pump running than at rest (diagnostic); mode, source, samples, spread and phase in the attributes |
 | `button.poolwise_ph_calibrate`, `button.poolwise_ph_check` | Start the calibration assistant, or a check in a standard solution |
 
 **Life and calibrations.** The typical life and recalibration interval come
@@ -2269,6 +2337,7 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.calibrate_probe` | Start the calibration assistant (`probe`, optional `mode`: `calibrate` or `check`, optional `points`) |
 | `poolwise.calibration_next`, `poolwise.calibration_wait`, `poolwise.calibration_cancel` | Next step of the assistant (the probe is in the solution, or set the point anyway on a reading that still drifts); keep waiting for that reading; stop it |
 | `poolwise.reassess_probe` | Work the health of a probe out again from its last calibration (`probe`), or set it by hand (`health` and `reason`) |
+| `poolwise.set_flow_offset` | How a probe is corrected for the pump (`probe`, optional `mode`: `off`, `auto` or `manual`, `value` for manual, `relearn` to drop the samples and learn again from the history); returns the model when a response is asked for |
 | `poolwise.set_probe_info` | Write down what is known of a probe without resetting it (`probe`, optional `model`, `lot`, `manufactured`, `notes`) |
 | `poolwise.start_cleaning` | Start the cleaning mode (`mode`: `vacuum`, the default, `vacuum_to_waste` or `backwash`) |
 | `poolwise.cleaning_next`, `poolwise.stop_cleaning` | The step is done (or more time to vacuum); end the cleaning (optional `floor_clean`) |

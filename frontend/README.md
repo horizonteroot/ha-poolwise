@@ -113,6 +113,7 @@ statistics), so no Home Assistant is needed. Query parameters:
 | `server` | language of the server | same as `lang` |
 | `language` | option of the cards: `auto`, `es`, `en` | `auto` |
 | `flow` | `on`, `off` (pump stopped, no validated reading), `waiting` (pump just started), `old` (validated 30 hours ago) | `on` |
+| `offset` | readings corrected for the pump: `none` (an integration that does not correct them), `running` (probe 7.88, correction −0.52), `started` and `stopped` (the value held as an estimate), `rest` (the probe at rest, settled), `problem` (an offset that is not applied) | `none` |
 | `fail` | `1`: a state the card cannot draw, to see its error message | |
 | `range` | `24h`, `7d`, `30d`, `1y` | `24h` |
 | `width` | width of the status card in pixels | `520` |

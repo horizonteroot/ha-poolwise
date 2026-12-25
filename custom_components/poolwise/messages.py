@@ -2481,6 +2481,39 @@ _TEXTS_0_8_14: tuple[tuple[str, str, str], ...] = (
         "Su última calibración la dio por gastada (lenta o con poca pendiente). Cuando pongas la nueva, pulsa Sonda nueva. Si crees que se juzgó mal, usa Reevaluar una sonda. Marcar esta tarea como hecha conserva la sonda: PoolWise no volverá a pedirlo salvo que una comprobación posterior lo confirme.",
     ),
 )
+# 0.8.16: readings corrected by what a probe reads more with the pump running.
+_TEXTS_0_8_16: tuple[tuple[str, str, str], ...] = (
+    (
+        "chem_flow_offset",
+        "{probe} {value}: what the probe reads more with the pump running could not be learned reliably, so its reading is not corrected and {product} is not dosed.",
+        "{probe} {value}: no se ha podido aprender con fiabilidad lo que la sonda marca de más con la bomba en marcha, así que su lectura no se corrige y no se dosifica {product}.",
+    ),
+    (
+        "flow_offset_title",
+        "PoolWise: {probe} probe, offset with the pump",
+        "PoolWise: sonda de {probe}, desfase con la bomba",
+    ),
+    (
+        "flow_offset_too_large",
+        "The {probe} probe reads {offset} {unit} more with the pump running than at rest, above the largest offset allowed ({limit} {unit}). It is not applied: the reading is left as it is, the probe counts as of low confidence and {product} is not dosed from it. Check the probe and its wiring, raise the limit in the options (Probes), or set the offset by hand.",
+        "La sonda de {probe} marca {offset} {unit} más con la bomba en marcha que en reposo, por encima del desfase máximo permitido ({limit} {unit}). No se aplica: la lectura se deja tal cual, la sonda cuenta como de confianza baja y no se dosifica {product} con ella. Revisa la sonda y su cableado, sube el límite en las opciones (Sondas) o fija el desfase a mano.",
+    ),
+    (
+        "flow_offset_too_scattered",
+        "What the {probe} probe reads more with the pump running changes too much from one stop to the next (offset {offset} {unit}, spread {spread} {unit}, {limit} {unit} allowed). It is not applied: the reading is left as it is, the probe counts as of low confidence and {product} is not dosed from it. Check the probe, or set the offset by hand in the options (Probes).",
+        "Lo que la sonda de {probe} marca de más con la bomba en marcha cambia demasiado de una parada a otra (desfase {offset} {unit}, dispersión {spread} {unit}, se permite {limit} {unit}). No se aplica: la lectura se deja tal cual, la sonda cuenta como de confianza baja y no se dosifica {product} con ella. Revisa la sonda o fija el desfase a mano en las opciones (Sondas).",
+    ),
+    (
+        "flow_offset_kit",
+        "Two water tests in a row disagree with the corrected {probe} (last one: test {kit}, corrected {corrected} {unit}, with an offset of {offset} {unit} for the pump). The offset is not changed because of a test: review it in the options (Probes), learn it again with the action Set the offset with the pump, or calibrate the probe.",
+        "Dos análisis seguidos no coinciden con el {probe} corregido (el último: análisis {kit}, corregido {corrected} {unit}, con un desfase de {offset} {unit} por la bomba). El desfase no se cambia por un análisis: revísalo en las opciones (Sondas), vuelve a aprenderlo con la acción Ajustar el desfase con la bomba, o calibra la sonda.",
+    ),
+    (
+        "ph_source_probe_rest",
+        "from the probe at rest, with the pump stopped",
+        "según la sonda en reposo, con la bomba parada",
+    ),
+)
 # 0.8.15: a reading that still drifts after a pump start, a probe that is
 # only waiting to be validated, a test that checked nothing.
 _TEXTS_0_8_15: tuple[tuple[str, str, str], ...] = (
@@ -2540,6 +2573,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_13,
     *_TEXTS_0_8_14,
     *_TEXTS_0_8_15,
+    *_TEXTS_0_8_16,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

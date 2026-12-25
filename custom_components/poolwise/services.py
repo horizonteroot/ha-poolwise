@@ -62,6 +62,7 @@ from .const import (
     ATTR_PROBE_TYPE,
     ATTR_PRODUCT,
     ATTR_REASON,
+    ATTR_RELEARN,
     ATTR_REMAINING,
     ATTR_SOURCE,
     ATTR_START,
@@ -71,6 +72,7 @@ from .const import (
     ATTR_UNCONFIRMED,
     ATTR_UNIT,
     ATTR_USE_SUGGESTED,
+    ATTR_VALUE,
     ATTR_VOLUME,
     ATTR_WASTED,
     DOMAIN,
@@ -103,6 +105,7 @@ from .const import (
     SERVICE_RESET_LEARNING,
     SERVICE_RESUME_AUTO,
     SERVICE_SET_FILTRATION_HOURS,
+    SERVICE_SET_FLOW_OFFSET,
     SERVICE_SET_PROBE_INFO,
     SERVICE_SET_SUCTION,
     SERVICE_SHOCK,
@@ -119,6 +122,7 @@ from .lifecycle import CHECK_KIT, CHECK_PHOTO
 from .model.auto_hours import DURATIONS
 from .model.calibration import HEALTH_FAIR, HEALTH_GOOD, HEALTH_WORN
 from .model.filter_power import SUCTION_POSITIONS
+from .model.flow_offset import MODES as FLOW_OFFSET_MODES
 from .model.manual_products import MANUAL_PRODUCTS
 from .model.probes import CALIBRATION_KINDS, CALIBRATION_MANUAL, PROBE_TYPES
 from .model.products import AMOUNT_ML, AMOUNT_UNITS
@@ -331,6 +335,13 @@ PROBE_INFO_SCHEMA = PROBE_SCHEMA.extend(
         vol.Optional(ATTR_LOT): vol.All(cv.string, vol.Length(max=60)),
         vol.Optional(ATTR_MANUFACTURED): cv.date,
         vol.Optional(ATTR_NOTES): vol.All(cv.string, vol.Length(max=500)),
+    }
+)
+FLOW_OFFSET_SCHEMA = PROBE_SCHEMA.extend(
+    {
+        vol.Optional(ATTR_MODE): vol.In(FLOW_OFFSET_MODES),
+        vol.Optional(ATTR_VALUE): vol.All(vol.Coerce(float), vol.Range(-200, 200)),
+        vol.Optional(ATTR_RELEARN, default=False): cv.boolean,
     }
 )
 NEW_PROBE_SCHEMA = PROBE_SCHEMA.extend(
@@ -636,6 +647,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
         )
         return result if call.return_response else None
 
+    async def _set_flow_offset(call: ServiceCall) -> ServiceResponse:
+        result = await async_get_coordinator(hass, call).async_set_flow_offset(
+            call.data[ATTR_PROBE],
+            call.data.get(ATTR_MODE),
+            call.data.get(ATTR_VALUE),
+            call.data[ATTR_RELEARN],
+        )
+        return result if call.return_response else None
+
     async def _prime(call: ServiceCall) -> ServiceResponse:
         result = await async_get_coordinator(hass, call).dosing.async_prime(
             call.data[ATTR_PRODUCT],
@@ -726,6 +746,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_SET_PROBE_INFO,
         _set_probe_info,
         PROBE_INFO_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_FLOW_OFFSET,
+        _set_flow_offset,
+        FLOW_OFFSET_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(

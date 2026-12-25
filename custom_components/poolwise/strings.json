@@ -584,7 +584,19 @@
           "secondary_hours": "Time the difference must last",
           "flat_hours": "Flat reading after",
           "orp_kit_tolerance": "ORP deviation from the free chlorine of the kit",
-          "probe_warning_days": "Advance warning"
+          "probe_warning_days": "Advance warning",
+          "ph_flow_offset_mode": "pH: correction for the pump",
+          "ph_flow_offset_manual": "pH: manual offset",
+          "ph_flow_offset_max": "pH: largest offset",
+          "ph_flow_offset_spread": "pH: largest spread",
+          "orp_flow_offset_mode": "ORP: correction for the pump",
+          "orp_flow_offset_manual": "ORP: manual offset",
+          "orp_flow_offset_max": "ORP: largest offset",
+          "orp_flow_offset_spread": "ORP: largest spread",
+          "rest_settle_minutes": "At rest: shortest wait after a stop",
+          "rest_settle_max_minutes": "At rest: longest wait",
+          "flow_offset_samples": "Samples for the learned offset",
+          "flow_offset_history_days": "Days of history to start from"
         },
         "data_description": {
           "ph_probe_type": "Sets the typical life and recalibration interval.",
@@ -602,7 +614,19 @@
           "secondary_hours": "Hours the difference with the secondary probe must be sustained before it counts.",
           "flat_hours": "Hours of pump running with no change at all in the reading after which the probe is taken as dead.",
           "orp_kit_tolerance": "With a test of the free chlorine and a pH that can be trusted, PoolWise works out the ORP the probe should read. A reading further than this from it, above or below, marks the ORP probe as decalibrated. With very little free chlorine only a reading that is too high counts. Default 150 mV.",
-          "probe_warning_days": "Days before a recalibration is due or the life ends at which the warning is sent."
+          "probe_warning_days": "Days before a recalibration is due or the life ends at which the warning is sent.",
+          "ph_flow_offset_mode": "Some probes in the pipe read differently with the pump running than with it stopped, with the same water. The reading at rest, once it has settled, is taken as the true one, and what the probe reads more with flow (the flow offset) is taken off the readings with flow. Automatic learns it from every stop and start of the pump; manual uses the value below; off leaves the reading as it is. Default automatic.",
+          "ph_flow_offset_manual": "What the pH probe reads more with the pump running than at rest (negative if it reads less). Used in manual mode, and in automatic until there is something learned. Default 0.",
+          "ph_flow_offset_max": "A learned offset larger than this is not applied: the probe counts as of low confidence, you are told, and with the usual policy no acid is dosed. Default 1.0.",
+          "ph_flow_offset_spread": "How far the learned samples may typically lie from their median. With more spread the offset is not applied, as above. Default 0.15.",
+          "orp_flow_offset_mode": "The same for the ORP probe. Default automatic.",
+          "orp_flow_offset_manual": "What the ORP probe reads more with the pump running than at rest, in mV. Default 0.",
+          "orp_flow_offset_max": "A learned offset larger than this is not applied and no chlorine is dosed from that probe. Default 100.",
+          "orp_flow_offset_spread": "The same as for the pH, in mV. Default 20.",
+          "rest_settle_minutes": "Minutes after the pump stops before the reading at rest may count as settled. It must also have stopped drifting, by the same test as after a pump start (see Chemistry). Until then the last corrected value is kept and shown as an estimate. Default 60.",
+          "rest_settle_max_minutes": "Minutes after a stop after which a reading that still drifts is used as it is; nothing is learned from it. Default 240.",
+          "flow_offset_samples": "The offset is the median of this many of the last valid samples; with fewer than 3 the one worked out from the history, or the manual one, is used. Default 7.",
+          "flow_offset_history_days": "When the correction is first used, or learned again, the offset is worked out from the stops and starts of the pump of this many days of the recorder. Default 14."
         }
       },
       "lifecycle": {
@@ -3837,6 +3861,124 @@
             "name": "Filter watched closely"
           }
         }
+      },
+      "ph_flow_offset": {
+        "name": "Offset with the pump",
+        "state_attributes": {
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "off": "Off",
+              "auto": "Automatic",
+              "manual": "Manual"
+            }
+          },
+          "source": {
+            "name": "From",
+            "state": {
+              "none": "Nothing yet",
+              "learned": "Learned",
+              "seed": "History",
+              "manual": "Manual"
+            }
+          },
+          "problem": {
+            "name": "Not applied because",
+            "state": {
+              "too_large": "Too large",
+              "too_scattered": "Samples disagree"
+            }
+          },
+          "learned": {
+            "name": "Learned offset"
+          },
+          "spread": {
+            "name": "Spread"
+          },
+          "samples": {
+            "name": "Samples"
+          },
+          "learned_at": {
+            "name": "Last sample"
+          },
+          "seed": {
+            "name": "Offset from the history"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "running_settled": "Running, settled",
+              "running_settling": "Running, settling",
+              "resting_settled": "At rest, settled",
+              "resting_settling": "At rest, settling"
+            }
+          },
+          "raw": {
+            "name": "Probe reading"
+          },
+          "corrected": {
+            "name": "Corrected value"
+          }
+        }
+      },
+      "orp_flow_offset": {
+        "name": "Offset with the pump",
+        "state_attributes": {
+          "mode": {
+            "name": "Mode",
+            "state": {
+              "off": "Off",
+              "auto": "Automatic",
+              "manual": "Manual"
+            }
+          },
+          "source": {
+            "name": "From",
+            "state": {
+              "none": "Nothing yet",
+              "learned": "Learned",
+              "seed": "History",
+              "manual": "Manual"
+            }
+          },
+          "problem": {
+            "name": "Not applied because",
+            "state": {
+              "too_large": "Too large",
+              "too_scattered": "Samples disagree"
+            }
+          },
+          "learned": {
+            "name": "Learned offset"
+          },
+          "spread": {
+            "name": "Spread"
+          },
+          "samples": {
+            "name": "Samples"
+          },
+          "learned_at": {
+            "name": "Last sample"
+          },
+          "seed": {
+            "name": "Offset from the history"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "running_settled": "Running, settled",
+              "running_settling": "Running, settling",
+              "resting_settled": "At rest, settled",
+              "resting_settling": "At rest, settling"
+            }
+          },
+          "raw": {
+            "name": "Probe reading"
+          },
+          "corrected": {
+            "name": "Corrected value"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -4642,6 +4784,13 @@
         "fair": "Fair",
         "worn": "Worn"
       }
+    },
+    "flow_offset_mode": {
+      "options": {
+        "off": "Off: the reading as it is",
+        "auto": "Automatic: learned",
+        "manual": "Manual: a fixed value"
+      }
     }
   },
   "services": {
@@ -5250,6 +5399,32 @@
         "config_entry_id": {
           "name": "PoolWise entry",
           "description": "Only needed when there is more than one pool."
+        }
+      }
+    },
+    "set_flow_offset": {
+      "name": "Set the offset with the pump",
+      "description": "Changes how the reading of a probe is corrected for what it reads more with the pump running: off, automatic (learned) or manual (a fixed value). It can also drop the learned samples and learn the offset again from the history of the recorder. With a response it returns the state of the model.",
+      "fields": {
+        "config_entry_id": {
+          "name": "PoolWise entry",
+          "description": "Only needed when there is more than one pool."
+        },
+        "probe": {
+          "name": "Probe",
+          "description": "pH or ORP."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Off, automatic or manual. Empty: as it is."
+        },
+        "value": {
+          "name": "Manual offset",
+          "description": "What the probe reads more with the pump running, in pH or mV. Used in manual mode."
+        },
+        "relearn": {
+          "name": "Learn again",
+          "description": "Drop the samples and learn the offset again from the history."
         }
       }
     }

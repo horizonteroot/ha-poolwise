@@ -13,6 +13,7 @@ from homeassistant.core import Event, EventStateChangedData, HomeAssistant, call
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -90,6 +91,8 @@ from .const import (
     DEFAULT_SETTINGS,
     DOMAIN,
     DOSE_FACTOR_KEYS,
+    FLOW_OFFSET_MANUAL_KEYS,
+    FLOW_OFFSET_MODE_KEYS,
     INITIAL_CONSUMED_KEYS,
     ISSUE_ACID_PRODUCT,
     ISSUE_AEMET_KEY_EXPIRED,
@@ -125,6 +128,7 @@ from .dose_learning import DoseLearning
 from .dosing import DosingManager
 from .environment import EnvironmentManager
 from .episodes import EpisodeManager
+from .flow_offset import FlowOffsetManager
 from .hours import HoursManager
 from .inputs import (
     read_bool,
@@ -370,6 +374,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             self.options.get(CONF_MANAGE_SWITCH),
         )
 
+        self.flow_offset = FlowOffsetManager(hass, self)
         self.dosing = DosingManager(hass, self)
         self.calibration = CalibrationAssistant(hass, self)
         self.probes = ProbeManager(hass, self)
@@ -474,6 +479,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.environment.load(data.get("environment"))
         self.boost.load(data.get("boost"))
         self.dosing.load(data.get("dosing"))
+        self.flow_offset.load(data.get("flow_offset"))
         self.probes.load(data.get("probes"))
         self.smart.load(data.get("smart"))
         self.learning.load(data.get("dose_learning"))
@@ -503,6 +509,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "environment": self.environment.as_dict(),
             "boost": self.boost.as_dict(),
             "dosing": self.dosing.as_dict(),
+            "flow_offset": self.flow_offset.as_dict(),
             "probes": self.probes.as_dict(),
             "smart": self.smart.as_dict(),
             "dose_learning": self.learning.as_dict(),
@@ -544,6 +551,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         """Re-evaluate as soon as a source changes."""
         # The interlock listens first: it must act before anything else.
         self.dosing.async_start()
+        # A probe corrected for the flow that never learned: from the history.
+        self.config_entry.async_on_unload(
+            async_at_started(self.hass, self._seed_flow_offset)
+        )
         self.probes.async_start()
         self.link.async_start()
         self.suction.async_start()
@@ -578,6 +589,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
     @callback
     def _handle_source_event(self, _event: Event[EventStateChangedData]) -> None:
         self.async_evaluate()
+
+    @callback
+    def _seed_flow_offset(self, _hass: HomeAssistant) -> None:
+        self.flow_offset.async_seed_missing()
 
     # --- evaluation --------------------------------------------------------
     async def _async_update_data(self) -> None:
@@ -664,6 +679,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         confidences = self.probes.confidences()
         for product, probe in PRODUCT_PROBE.items():
             if self.probes.unreliable(probe) is not None:
+                confidences[product] = CONFIDENCE_LOW
+            if self.flow_offset.problem(probe) is not None:
+                # What the probe reads more with flow is not known well
+                # enough to correct it: its reading is not the pH of the pool.
                 confidences[product] = CONFIDENCE_LOW
         return confidences
 
@@ -1065,6 +1084,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "ph_target": target,
             "ph_measured_at": ph_at.isoformat() if ph_at else None,
             "ph_source": known["source"],
+            # Read with the pump stopped, once the reading had settled.
+            "ph_at_rest": bool(known.get("at_rest")),
             "volume_m3": None if volume is None else round(volume, 1),
             "volume_source": source,
             "total_alkalinity": alkalinity,
@@ -1626,6 +1647,42 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.async_update_listeners()
         return result
 
+    async def async_set_flow_offset(
+        self,
+        probe: str,
+        mode: str | None = None,
+        value: float | None = None,
+        relearn: bool = False,
+    ) -> dict[str, Any]:
+        """Change how a probe is corrected for the flow, or learn it again.
+
+        The mode and the manual value are options: they are kept there and
+        the entry is loaded again. ``relearn`` drops the samples and learns
+        the offset again from the history of the recorder.
+        """
+        entry = self.config_entry
+        changes: dict[str, Any] = {}
+        if mode is not None and mode != self.options[FLOW_OFFSET_MODE_KEYS[probe]]:
+            changes[FLOW_OFFSET_MODE_KEYS[probe]] = mode
+        if value is not None and value != float(
+            self.options[FLOW_OFFSET_MANUAL_KEYS[probe]]
+        ):
+            changes[FLOW_OFFSET_MANUAL_KEYS[probe]] = value
+        manager = self.flow_offset
+        manager.configure(probe, mode, value)
+        if relearn:
+            manager.forget(probe)
+            await manager.async_seed(probe)
+        await self.async_save_now()
+        self.async_evaluate()
+        result = manager.state(probe)
+        if changes:
+            self.hass.config_entries.async_update_entry(
+                entry, options={**entry.options, **changes}
+            )
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return result
+
     async def async_log_calibration(self, probe: str, kind: str) -> None:
         """A calibration was done by hand."""
         self.probes.log_calibration(probe, kind, "manual")
@@ -1959,7 +2016,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         status = dosing.statuses[product]
         probe = PRODUCT_PROBE[product]
         value = dosing.values[product]
-        if value is None and (last := dosing.last_valid.get(product)) is not None:
+        if value is None and (last := dosing.known(product)) is not None:
             value = last[0]
         decimals = 2 if probe == PROBE_PH else 0
         volume = dosing.proposals[product]
@@ -1972,6 +2029,12 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         ):
             # A new probe waiting for its checks is not a probe gone wrong.
             key = "chem_validating"
+        elif (
+            status == STATUS_LOW_CONFIDENCE
+            and self.probes.unreliable(probe) is None
+            and self.flow_offset.problem(probe) is not None
+        ):
+            key = "chem_flow_offset"
         time, minutes = "", ""
         mixing = dosing.mixing_attributes(product)
         if mixing["mixing_dose"] is not None and status in MIXING_STATUSES:
