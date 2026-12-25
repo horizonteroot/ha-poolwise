@@ -358,6 +358,43 @@ FIELDS: dict[str, tuple[Pair, Pair]] = {
             "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant.",
         ),
     ),
+    "notice_reminder_hours": (
+        (
+            "Reminder of a notice that has not changed",
+            "Recordatorio de un aviso sin cambios",
+        ),
+        (
+            "A notice is sent again only when what it says really changed (another reason, or an amount more than 20 % away) or after this many hours, if it still stands. 0: what was said is never repeated. Default 12 h.",
+            "Un aviso solo se vuelve a enviar si cambia de verdad lo que dice (otro motivo, o una cantidad más de un 20 % distinta) o pasadas estas horas, si sigue vigente. 0: lo ya dicho no se repite nunca. Por defecto 12 h.",
+        ),
+    ),
+    "notice_stable_minutes": (
+        (
+            "Time a suggestion must stand before it is sent",
+            "Tiempo mínimo estable antes de avisar",
+        ),
+        (
+            "A new suggestion to add something by hand, and the notice that withdraws one, are sent only after standing for this many minutes. If it is gone before, nothing is sent. Critical notices never wait. Default 10 min.",
+            "Una sugerencia nueva de añadir algo a mano, y el aviso que la anula, solo se envían después de mantenerse estos minutos. Si desaparece antes, no se envía nada. Los avisos críticos no esperan nunca. Por defecto 10 min.",
+        ),
+    ),
+    "notice_max_per_hour": (
+        (
+            "Most notices an hour that are not critical",
+            "Máximo de avisos no críticos por hora",
+        ),
+        (
+            "Above this many in an hour the rest are kept and sent together in one summary when the hour ends. Critical notices (safety stop, interlock, pH or ORP out of range, empty bottle, a dosing pump that failed) are never limited. 0: no limit. Default 4.",
+            "Por encima de estos en una hora, los demás se guardan y se envían juntos en un resumen al acabar la hora. Los avisos críticos (parada de seguridad, enclavamiento, pH u ORP fuera de rango, botella vacía, fallo de la bomba dosificadora) no se limitan nunca. 0: sin límite. Por defecto 4.",
+        ),
+    ),
+    "notice_grace_minutes": (
+        ("Quiet time after a start", "Periodo de gracia tras arrancar"),
+        (
+            "For this many minutes after Home Assistant starts, or the integration is loaded again, notices that are not critical are held back; those that still stand are sent afterwards. Default 15 min.",
+            "Durante estos minutos tras arrancar Home Assistant, o recargar la integración, los avisos no críticos se retienen; los que sigan vigentes se envían después. Por defecto 15 min.",
+        ),
+    ),
     "temperature_min_run": (
         (
             "Pump run before trusting the temperature",
@@ -1222,6 +1259,9 @@ ENTITIES: dict[str, dict[str, dict[str, Any]]] = {
         "filtration_reason": {
             "name": ("Filtration hours reason", "Motivo de las horas de filtrado"),
             "state": FILTRATION_REASON_STATES,
+        },
+        "notices": {
+            "name": ("Notices", "Avisos"),
         },
         "explanation": {
             "name": ("What I am doing", "Qué estoy haciendo"),

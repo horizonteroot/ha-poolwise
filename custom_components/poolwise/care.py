@@ -104,6 +104,7 @@ from .model.filter_power import (
     FilterMonitor,
     FilterSettings,
 )
+from .model.flow_offset import PHASE_RESTING_SETTLING, PHASE_RUNNING_SETTLING
 from .model.manual_chlorine import (
     SOURCE_KIT,
     SOURCE_ORP_VERY_LOW,
@@ -147,6 +148,7 @@ from .model.water_balance import (
     swim_reasons,
     turnover_hours,
 )
+from .notifier import AMOUNT_CHANGE
 from .pump_link import RUN_FROST
 
 if TYPE_CHECKING:
@@ -200,6 +202,13 @@ MANUAL_SETTLE = timedelta(hours=4)
 SUGGESTION_CLEAR = timedelta(hours=1)
 # Its own key: a notice still on its way is not replaced by another one.
 NOTIFY_BY_HAND = "manual_by_hand"
+NOTIFY_WITHDRAWN = f"{NOTIFY_BY_HAND}_withdrawn"
+NOTIFY_PRODUCT = "manual_product"
+# A large correction by hand waits for a check: once decided either way the
+# decision holds until the amount is this share past the threshold, so an
+# amount that wavers around it does not swing between the two.
+BIG_HYSTERESIS = 0.1
+SETTLING_PHASES = (PHASE_RUNNING_SETTLING, PHASE_RESTING_SETTLING)
 # A pH increaser added by hand, and the suggestion that asks for it.
 MANUAL_PH_INCREASER = "ph_increaser"
 
@@ -259,6 +268,15 @@ def bucket_of(hour: int) -> str:
 
 def _iso(value: datetime | None) -> str | None:
     return None if value is None else value.isoformat()
+
+
+def _far(before: Any, amount: Any) -> bool:
+    """Whether an amount is another one: more than a fifth from the one before."""
+    if before is None or amount is None:
+        return before != amount
+    if before == amount:
+        return False
+    return abs(float(amount) - float(before)) > AMOUNT_CHANGE * abs(float(before))
 
 
 def _when(value: Any) -> datetime | None:
@@ -333,6 +351,12 @@ class CareManager:
         # when a product was last logged as added by hand.
         self.curve = OrpCurve()
         self.incident: dict[str, Any] | None = None
+        # Whether a large correction by hand waits for a check, by probe.
+        self._big_decided: dict[str, bool] = {}
+        # What the suggestions were last worked out from.
+        self._suggested_from: tuple[Any, ...] | None = None
+        # A suggestion being withdrawn: what it said, while that is pending.
+        self._withdrawn: tuple[str, float | None] | None = None
         self.manual_logged: dict[str, str] = {}
         self.advice: dict[str, Any] = {}
         # Probes whose large dose by hand waits for a reference.
@@ -1599,9 +1623,18 @@ class CareManager:
     def _waits(
         self, probe: str, product: str, amount: float, threshold: float, now: datetime
     ) -> bool:
-        if threshold <= 0 or amount <= threshold:
+        if threshold <= 0 or self._coordinator.probes.has_reference(probe, now):
+            self._big_decided.pop(probe, None)
             return False
-        if self._coordinator.probes.has_reference(probe, now):
+        waiting = self._big_decided.get(probe)
+        if waiting is None:
+            waiting = amount > threshold
+        elif waiting:
+            waiting = amount > threshold * (1.0 - BIG_HYSTERESIS)
+        else:
+            waiting = amount > threshold * (1.0 + BIG_HYSTERESIS)
+        self._big_decided[probe] = waiting
+        if not waiting:
             return False
         self.big_by_hand[probe] = {
             "product": product,
@@ -2001,6 +2034,7 @@ class CareManager:
             )
         self.advice = {
             "state": ADVICE_ACID_THEN_CHLORINE if acid else kind,
+            "reason": reason,
             "headline": headline,
             "basis": basis,
             "amount": info["amount"],
@@ -2022,21 +2056,46 @@ class CareManager:
         return entries
 
     def _withdraw(self, now: datetime) -> None:
-        """A dose was suggested from a probe that is no longer trusted."""
+        """A dose was suggested from a probe whose confidence is now low.
+
+        Not a new probe still being validated: it was read for the dose in
+        the first place. Said once for a suggestion that was really sent,
+        after the same wait as a suggestion, and not at all if the same
+        suggestion is back by then.
+        """
         incident = self.incident
         if incident is None or incident.get("kind", ADVICE_DOSE) != ADVICE_DOSE:
             return
-        probes = self._coordinator.probes
-        lost = [p for p in incident.get("probes", PROBES) if probes.unreliable(p)]
+        lost = [p for p in incident.get("probes", PROBES) if self.probe_blocked(p)]
         if not lost:
             return
         self.incident = None
-        if incident.get("notified_at") or incident.get("attempted_at"):
-            self._notify(
-                f"{NOTIFY_BY_HAND}_withdrawn",
-                "manual_withdrawn",
-                probe=text(self._hass, f"probe_{lost[0]}"),
+        hass = self._hass
+        notifier = self._coordinator.notifier
+        # Delivered under this incident, or the same suggestion delivered
+        # before it (then not said again, but still in the user's hands).
+        told = incident.get("notified_at") or notifier.sent(NOTIFY_BY_HAND)
+        if not told or not incident.get("amount"):
+            # Nothing with an amount reached the user: nothing to take back.
+            notifier.async_cancel(NOTIFY_BY_HAND)
+            return
+        self._withdrawn = (str(incident.get("sent_reason")), incident.get("amount"))
+
+        def _sent() -> None:
+            # Taken back: the same suggestion, if it comes again, is new.
+            notifier.forget(NOTIFY_BY_HAND)
+
+        probe = text(hass, f"probe_{lost[0]}")
+        hass.async_create_task(
+            notifier.async_send(
+                NOTIFY_WITHDRAWN,
+                text(hass, "manual_withdrawn_title", probe=probe),
+                text(hass, "manual_withdrawn", probe=probe),
+                on_sent=_sent,
+                reason=str(incident.get("opened_at")),
+                stable=True,
             )
+        )
 
     def _update_incident(self, now: datetime) -> None:
         """Say a suggestion once, and again every 12 h while it stands."""
@@ -2048,9 +2107,13 @@ class CareManager:
             kind = ADVICE_MEASURE
         if incident is not None and advice and incident.get("kind", kind) != kind:
             incident = self.incident = None  # another matter: said anew
+        notifier = self._coordinator.notifier
         if not advice:
             if incident is None:
                 return
+            if notifier.async_cancel(NOTIFY_BY_HAND):
+                # Gone before it was said: it is said if it comes back.
+                incident.pop("attempted_at", None)
             cleared = _when(incident.get("cleared_at"))
             if cleared is None:
                 incident["cleared_at"] = now.isoformat()
@@ -2070,6 +2133,18 @@ class CareManager:
             # The notice of the probe already says to measure with the kit,
             # and its reminders do the rest.
             return
+        reason = f"{advice['state']}:{advice.get('reason')}"
+        amount = advice.get("amount")
+        withdrawn, self._withdrawn = self._withdrawn, None
+        if (
+            withdrawn is not None
+            and withdrawn[0] == reason
+            and not _far(withdrawn[1], amount)
+        ):
+            # The same suggestion is back before its withdrawal was said:
+            # nothing changed for the user, nothing is said.
+            notifier.async_cancel(NOTIFY_WITHDRAWN)
+        incident["amount"] = amount
         notified = _when(incident.get("notified_at"))
         # A notice on its way, or one that ended as a persistent notification
         # because the notify action never worked, is not sent again until the
@@ -2078,9 +2153,13 @@ class CareManager:
             (at for at in (notified, _when(incident.get("attempted_at"))) if at),
             default=None,
         )
-        if last is not None and now - last < SUGGESTION_REMINDER:
+        changed = incident.get("sent_reason") != reason or _far(
+            incident.get("sent_amount"), amount
+        )
+        if last is not None and now - last < SUGGESTION_REMINDER and not changed:
             return
-        if notified is not None:
+        incident["sent_reason"], incident["sent_amount"] = reason, amount
+        if notified is not None and not changed:
             incident["reminders"] = int(incident.get("reminders", 0)) + 1
             title = "manual_reminder_title"
         incident["attempted_at"] = now.isoformat()
@@ -2100,8 +2179,14 @@ class CareManager:
             self._coordinator.async_notice_delivered()
 
         hass.async_create_task(
-            self._coordinator.notifier.async_send(
-                NOTIFY_BY_HAND, text(hass, title), "\n".join(lines), on_sent=_sent
+            notifier.async_send(
+                NOTIFY_BY_HAND,
+                text(hass, title),
+                "\n".join(lines),
+                on_sent=_sent,
+                reason=reason,
+                amount=amount,
+                stable=True,
             )
         )
 
@@ -2208,8 +2293,78 @@ class CareManager:
         """Work the suggestions out again, from the readings of this moment."""
         self._update_suggestions(now)
 
+    def _inputs(self) -> tuple[Any, ...]:
+        """What a suggestion is worked out from, besides the readings.
+
+        A test, something added by hand or by a pump, a calibration, a mode,
+        the pump: when one of them changes, the suggestions are worked out
+        again whatever the probes are doing.
+        """
+        coordinator = self._coordinator
+        dosing = coordinator.dosing
+        probes = coordinator.probes
+        return (
+            tuple(sorted(self.manual_logged.items())),
+            tuple(
+                sorted(
+                    (kind, entry.get("at"), entry.get("value"))
+                    for kind, entry in probes.references.items()
+                )
+            ),
+            tuple((probe, probes.lifecycle[probe].last_check_at()) for probe in PROBES),
+            tuple(
+                (
+                    probe,
+                    (probes.health[probe].calibrations or [{}])[-1].get("at"),
+                    probes.unreliable(probe),
+                )
+                for probe in PROBES
+            ),
+            tuple(
+                (
+                    product,
+                    dosing.controller.states[product].last_end,
+                    self.unavailable(product),
+                )
+                for product in (PRODUCT_ACID, PRODUCT_CHLORINE)
+            ),
+            coordinator.pump_running,
+        )
+
+    def _settling(self) -> bool:
+        """Whether a probe reads, but only has a value held from before.
+
+        After a start or a stop, until its reading settles. A probe that
+        gives no reading at all is not settling: there is nothing to wait for.
+        """
+        offsets = self._coordinator.flow_offset
+        for probe in PROBES:
+            estimate = offsets.estimate(probe)
+            if (
+                estimate is not None
+                and estimate.estimated
+                and estimate.raw is not None
+                and estimate.phase in SETTLING_PHASES
+            ):
+                return True
+        return False
+
     def _update_suggestions(self, now: datetime) -> None:
-        """What to add by hand, with the amount."""
+        """What to add by hand, with the amount.
+
+        While a probe is settling after a start or a stop its value is one
+        held from before: what was published stands, rather than being
+        worked out again from it, until something it depends on changes.
+        """
+        inputs = self._inputs()
+        if (
+            self._suggested_from is not None
+            and inputs == self._suggested_from
+            and self._settling()
+        ):
+            self._update_incident(now)
+            return
+        self._suggested_from = inputs
         chlorine = self._chlorine_suggestions(now)
         others = self._other_suggestions(now)
         if any(
@@ -2226,11 +2381,23 @@ class CareManager:
         self._price_suggestions()
         self._update_incident(now)
         token = "|".join(f"{s['kind']}:{s['reason']}" for s in others) or None
+        notifier = self._coordinator.notifier
+        if token is None:
+            # Gone before it was said: nothing is sent.
+            notifier.async_cancel(NOTIFY_PRODUCT)
         if self._once("suggestions", token):
-            self._notify(
-                "manual_product",
-                "manual_suggestion",
-                suggestion=" ".join(s["text"] for s in others),
+            hass = self._hass
+            suggestion = " ".join(s["text"] for s in others)
+            amounts = [s["amount"] for s in others if s.get("amount")]
+            hass.async_create_task(
+                notifier.async_send(
+                    NOTIFY_PRODUCT,
+                    text(hass, "manual_suggestion_title", suggestion=suggestion),
+                    text(hass, "manual_suggestion", suggestion=suggestion),
+                    reason=token,
+                    amount=float(sum(amounts)) if amounts else None,
+                    stable=True,
+                )
             )
 
     # --- shock -------------------------------------------------------------

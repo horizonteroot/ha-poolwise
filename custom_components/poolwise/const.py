@@ -76,6 +76,11 @@ CONF_BATHERS_ENTITY = "bathers_entity"
 CONF_OCCUPANCY_ENTITY = "occupancy_entity"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_NOTIFY_SERVICE = "notify_service"
+# When a notice may be sent: see ``notifier``.
+CONF_NOTICE_REMINDER_HOURS = "notice_reminder_hours"
+CONF_NOTICE_STABLE_MINUTES = "notice_stable_minutes"
+CONF_NOTICE_MAX_PER_HOUR = "notice_max_per_hour"
+CONF_NOTICE_GRACE_MINUTES = "notice_grace_minutes"
 CONF_IMPORT_HISTORY = "import_history"
 
 COUNTER_KEYS = {
@@ -647,6 +652,10 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_POOL_VOLUME: None,
     CONF_PUMP_FLOW: None,
     CONF_ENVIRONMENT_MAX_AGE: 30.0,
+    CONF_NOTICE_REMINDER_HOURS: 12.0,
+    CONF_NOTICE_STABLE_MINUTES: 10.0,
+    CONF_NOTICE_MAX_PER_HOUR: 4,
+    CONF_NOTICE_GRACE_MINUTES: 15.0,
     CONF_INTERLOCK_ALL_DOSES: True,
     CONF_MANUAL_DOSE_FLOW_WAIT: 2.0,
     CONF_MIN_FLOW_MINUTES: 15.0,

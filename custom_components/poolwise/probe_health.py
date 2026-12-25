@@ -531,7 +531,7 @@ class ProbeManager:
         entry = self.references[kind]
         self._hass.async_create_task(
             self._coordinator.notifier.async_send(
-                f"test_unused_{kind}_{entry['at']}",
+                f"test_unused_{kind}",
                 text(
                     self._hass,
                     "test_unused_title",
@@ -543,6 +543,8 @@ class ProbeManager:
                     probe=text(self._hass, f"probe_{probe}"),
                     value=number(self._hass, float(entry["value"]), 1),
                 ),
+                # One key per kind; each test is a notice of its own.
+                reason=f"{why}:{entry['at']}",
             )
         )
 

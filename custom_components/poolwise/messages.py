@@ -2496,6 +2496,19 @@ _TEXTS_0_8_17: tuple[tuple[str, str, str], ...] = (
     ("age_minutes", "{n} min ago", "hace {n} min"),
     ("age_hours", "{n} h ago", "hace {n} h"),
 )
+# 0.8.18: the notices over the limit of an hour, sent together.
+_TEXTS_0_8_18: tuple[tuple[str, str, str], ...] = (
+    (
+        "notice_summary_title",
+        "PoolWise: {count} more notices",
+        "PoolWise: {count} avisos más",
+    ),
+    (
+        "notice_summary",
+        "Kept back so as not to send too many in an hour:\n\n{notices}",
+        "Retenidos para no enviar demasiados en una hora:\n\n{notices}",
+    ),
+)
 _TEXTS_0_8_16: tuple[tuple[str, str, str], ...] = (
     (
         "chem_flow_offset",
@@ -2584,6 +2597,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_15,
     *_TEXTS_0_8_16,
     *_TEXTS_0_8_17,
+    *_TEXTS_0_8_18,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

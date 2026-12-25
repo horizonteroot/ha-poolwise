@@ -117,6 +117,10 @@
           "bathers_entity": "Personas en la piscina",
           "occupancy_entity": "Casa habitada",
           "notify_service": "Acción de notificación",
+          "notice_reminder_hours": "Recordatorio de un aviso sin cambios",
+          "notice_stable_minutes": "Tiempo mínimo estable antes de avisar",
+          "notice_max_per_hour": "Máximo de avisos no críticos por hora",
+          "notice_grace_minutes": "Periodo de gracia tras arrancar",
           "import_history": "Importar el historial"
         },
         "data_description": {
@@ -134,6 +138,10 @@
           "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
           "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
           "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant.",
+          "notice_reminder_hours": "Un aviso solo se vuelve a enviar si cambia de verdad lo que dice (otro motivo, o una cantidad más de un 20 % distinta) o pasadas estas horas, si sigue vigente. 0: lo ya dicho no se repite nunca. Por defecto 12 h.",
+          "notice_stable_minutes": "Una sugerencia nueva de añadir algo a mano, y el aviso que la anula, solo se envían después de mantenerse estos minutos. Si desaparece antes, no se envía nada. Los avisos críticos no esperan nunca. Por defecto 10 min.",
+          "notice_max_per_hour": "Por encima de estos en una hora, los demás se guardan y se envían juntos en un resumen al acabar la hora. Los avisos críticos (parada de seguridad, enclavamiento, pH u ORP fuera de rango, botella vacía, fallo de la bomba dosificadora) no se limitan nunca. 0: sin límite. Por defecto 4.",
+          "notice_grace_minutes": "Durante estos minutos tras arrancar Home Assistant, o recargar la integración, los avisos no críticos se retienen; los que sigan vigentes se envían después. Por defecto 15 min.",
           "import_history": "Arrancar el modelo de la piscina con las estadísticas a largo plazo que el recorder ya tiene de estos sensores (hasta un año). Se hace una vez, en segundo plano."
         }
       },
@@ -335,6 +343,10 @@
           "bathers_entity": "Personas en la piscina",
           "occupancy_entity": "Casa habitada",
           "notify_service": "Acción de notificación",
+          "notice_reminder_hours": "Recordatorio de un aviso sin cambios",
+          "notice_stable_minutes": "Tiempo mínimo estable antes de avisar",
+          "notice_max_per_hour": "Máximo de avisos no críticos por hora",
+          "notice_grace_minutes": "Periodo de gracia tras arrancar",
           "import_history": "Importar el historial"
         },
         "data_description": {
@@ -352,6 +364,10 @@
           "bathers_entity": "Sensor binario encendido mientras se detecta a alguien en la piscina (por ejemplo con una cámara). Los baños consumen cloro.",
           "occupancy_entity": "Encendida mientras la casa está habitada. Mientras está apagada PoolWise filtra las horas de ausencia; la química sigue.",
           "notify_service": "Acción que envía los avisos, por ejemplo notify.mobile_app_telefono. Vacío: una notificación persistente en Home Assistant.",
+          "notice_reminder_hours": "Un aviso solo se vuelve a enviar si cambia de verdad lo que dice (otro motivo, o una cantidad más de un 20 % distinta) o pasadas estas horas, si sigue vigente. 0: lo ya dicho no se repite nunca. Por defecto 12 h.",
+          "notice_stable_minutes": "Una sugerencia nueva de añadir algo a mano, y el aviso que la anula, solo se envían después de mantenerse estos minutos. Si desaparece antes, no se envía nada. Los avisos críticos no esperan nunca. Por defecto 10 min.",
+          "notice_max_per_hour": "Por encima de estos en una hora, los demás se guardan y se envían juntos en un resumen al acabar la hora. Los avisos críticos (parada de seguridad, enclavamiento, pH u ORP fuera de rango, botella vacía, fallo de la bomba dosificadora) no se limitan nunca. 0: sin límite. Por defecto 4.",
+          "notice_grace_minutes": "Durante estos minutos tras arrancar Home Assistant, o recargar la integración, los avisos no críticos se retienen; los que sigan vigentes se envían después. Por defecto 15 min.",
           "import_history": "Arrancar el modelo de la piscina con las estadísticas a largo plazo que el recorder ya tiene de estos sensores (hasta un año). Se hace una vez, en segundo plano."
         }
       },
@@ -1277,6 +1293,9 @@
           "manual": "Horas forzadas a mano",
           "weather": "Episodio meteorológico"
         }
+      },
+      "notices": {
+        "name": "Avisos"
       },
       "explanation": {
         "name": "Qué estoy haciendo",

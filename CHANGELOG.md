@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.18] - 2026-12-25
+
+A notice every 30 seconds after an update; notices that are said once.
+
+### Fixed
+
+- **A suggestion withdrawn and made again at every update.** After the
+  update to 0.8.17 a notify action got a notice every 25 to 30 seconds for
+  five minutes, two in turn: *add chlorine by hand* and *do not add what was
+  suggested*. The free chlorine of that suggestion was guessed from the ORP
+  and the pH of the probe, a new one still being validated. 0.8.17 reads
+  such a probe for the suggestions, but the check that withdraws a
+  suggestion still took a probe being validated for one no longer trusted.
+  So each update withdrew the suggestion (and said so) and the next one
+  made it again (and said so). A suggestion is now withdrawn only when a
+  probe it came from is really of low confidence.
+- **A large correction by hand no longer swings** between its amount and
+  *measure with the kit first* when the amount wavers around the threshold:
+  once decided, it holds until the amount is 10 % past it.
+- **While a probe settles** after a start or a stop, the suggestions that
+  were published stand instead of being worked out again from the value
+  held from before, until a test, something added, a calibration, a mode or
+  the pump changes.
+
+### Changed
+
+- **Notices are said once.** Each has a stable key and is sent again only
+  when what it says really changes (another reason, or an amount more than
+  20 % away) or once its reminder is due (12 h). What was sent is kept
+  across restarts.
+- **A suggestion waits 10 minutes** before it is sent; one that is gone
+  before says nothing. A withdrawal is sent only for a suggestion with an
+  amount that was sent, once, after the same wait, and not if the same
+  suggestion is back by then.
+- **At most 4 notices an hour** that are not critical; the rest go together
+  in a summary at the end of the hour.
+- **Quiet for 15 minutes after a start** for notices that are not critical.
+- **Critical notices** (safety stop, interlock, pH or ORP alarm, empty
+  bottle, a dosing pump that failed) skip the wait, the limit and the quiet
+  time, and are not repeated either.
+
+### Added
+
+- Diagnostic sensor `sensor.poolwise_notices`: the last notices sent and
+  those held back or not sent, and why.
+
+### Options
+
+In *Environment and notifications*:
+
+- *Reminder of a notice that has not changed*: 12 h.
+- *Time a suggestion must stand before it is sent*: 10 min.
+- *Most notices an hour that are not critical*: 4.
+- *Quiet time after a start*: 15 min.
+
 ## [0.8.17] - 2026-12-25
 
 One pH to work with, and offset samples that are of the water.

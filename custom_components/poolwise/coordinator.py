@@ -52,6 +52,10 @@ from .const import (
     CONF_MAX_HOURS,
     CONF_MIN_HOURS,
     CONF_MIN_TURNOVERS,
+    CONF_NOTICE_GRACE_MINUTES,
+    CONF_NOTICE_MAX_PER_HOUR,
+    CONF_NOTICE_REMINDER_HOURS,
+    CONF_NOTICE_STABLE_MINUTES,
     CONF_NOTIFY_SERVICE,
     CONF_OCCUPANCY_ENTITY,
     CONF_ORP_BAND_LOW,
@@ -193,7 +197,7 @@ from .model.products import (
     to_ml,
 )
 from .model.volume import LearnedVolume
-from .notifier import Notifier
+from .notifier import NoticeSettings, Notifier
 from .probe_health import ProbeManager
 from .pump_link import PumpLink
 from .smart import SmartManager
@@ -323,7 +327,20 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.live: dict[str, Any] = dict(DEFAULT_SETTINGS)
         self.store = PoolWiseStore(hass, entry.entry_id)
         self.notifier = Notifier(
-            hass, entry.entry_id, self.options.get(CONF_NOTIFY_SERVICE)
+            hass,
+            entry.entry_id,
+            self.options.get(CONF_NOTIFY_SERVICE),
+            NoticeSettings(
+                reminder=timedelta(
+                    hours=float(self.options[CONF_NOTICE_REMINDER_HOURS])
+                ),
+                stable=timedelta(
+                    minutes=float(self.options[CONF_NOTICE_STABLE_MINUTES])
+                ),
+                per_hour=int(self.options[CONF_NOTICE_MAX_PER_HOUR]),
+                grace=timedelta(minutes=float(self.options[CONF_NOTICE_GRACE_MINUTES])),
+            ),
+            self._notices_changed,
         )
 
         self.filtration_settings = FiltrationSettings(
@@ -480,6 +497,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.boost.load(data.get("boost"))
         self.dosing.load(data.get("dosing"))
         self.flow_offset.load(data.get("flow_offset"))
+        self.notifier.load(data.get("notices"))
         self.probes.load(data.get("probes"))
         self.smart.load(data.get("smart"))
         self.learning.load(data.get("dose_learning"))
@@ -510,6 +528,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "boost": self.boost.as_dict(),
             "dosing": self.dosing.as_dict(),
             "flow_offset": self.flow_offset.as_dict(),
+            "notices": self.notifier.as_dict(),
             "probes": self.probes.as_dict(),
             "smart": self.smart.as_dict(),
             "dose_learning": self.learning.as_dict(),
@@ -535,6 +554,12 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
 
     def _schedule_save(self) -> None:
         self.store.async_schedule_save(self._data_to_save)
+
+    @callback
+    def _notices_changed(self) -> None:
+        """A notice was sent, or kept for the summary: remembered and shown."""
+        self._schedule_save()
+        self.async_update_listeners()
 
     @callback
     def async_schedule_save(self) -> None:
@@ -998,6 +1023,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                         f"{product}_bottle",
                         text(self.hass, "bottle_empty_title", product=name),
                         text(self.hass, "bottle_empty", product=name),
+                        critical=True,
                     )
                 )
             return

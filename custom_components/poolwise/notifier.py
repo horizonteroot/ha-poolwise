@@ -5,14 +5,27 @@ Assistant is still starting: the notify action (a script, a phone) may not
 be loaded yet, so those notices wait in a queue. A notice whose action does
 not exist or fails is tried again a few times before it falls back to a
 persistent notification.
+
+Nothing is said twice. Each notice has a stable key, and what was sent under
+it is remembered across restarts. A notice is sent again only when what it
+says really changed (another matter, or an amount more than a fifth away)
+or once its reminder is due. Notices that are not critical also wait until
+they have stood for a while (those that ask for it: a suggestion that comes
+and goes says nothing), keep quiet for a few minutes after a start, and are
+limited to a few an hour: the rest go together in one summary. Critical ones
+(a safety stop, an interlock, a reading out of range, an empty bottle, a
+dosing pump that failed) skip the wait and the limit, never the memory.
 """
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
+import re
+from typing import Any
 
 from homeassistant.components import persistent_notification
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
@@ -23,12 +36,45 @@ from homeassistant.core import (
     HomeAssistant,
     callback,
 )
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
+from homeassistant.util import dt as dt_util
+
+from .messages import text
 
 _LOGGER = logging.getLogger(__name__)
 
 # How long to wait before each new attempt once the first one has failed.
 RETRY_DELAYS = (30.0, 120.0, 600.0)
+# An amount this far from the one that was sent is another notice.
+AMOUNT_CHANGE = 0.2
+HOUR = timedelta(hours=1)
+# What is remembered of each key, and shown for the diagnostics.
+SENT_KEPT = 200
+SENT_FORGOTTEN = timedelta(days=30)
+LOG_SENT = 20
+LOG_SUPPRESSED = 40
+SUMMARY_KEY = "summary"
+# Why a notice was not sent.
+SUPPRESSED_REPEATED = "repeated"  # the same as the one sent, not due again
+SUPPRESSED_UNSTABLE = "unstable"  # gone before it had stood long enough
+SUPPRESSED_LIMIT = "limit"  # over the notices of an hour: in the summary
+SUPPRESSED_GRACE = "grace"  # held back just after a start
+# Keys of the notices that wait for nothing: someone has to act now.
+CRITICAL = re.compile(
+    r"^(interlock_|pump_no_flow$|ph_alarm$|orp_alarm$|blocked_|prime_"
+    r"|manual_no_response_|manual_dose_)"
+)
+_DIGITS = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+@dataclass(frozen=True)
+class NoticeSettings:
+    """When a notice may be sent."""
+
+    reminder: timedelta = timedelta(hours=12)  # of a notice that did not change
+    stable: timedelta = timedelta(minutes=10)  # a suggestion before it is said
+    per_hour: int = 4  # notices that are not critical; 0: no limit
+    grace: timedelta = timedelta(minutes=15)  # quiet after a start
 
 
 @dataclass
@@ -42,20 +88,187 @@ class _Notice:
     attempts: int = 0
     cancel: CALLBACK_TYPE | None = None
     sending: bool = False
+    critical: bool = False
+    reason: str = ""
+    amount: float | None = None
+    stable: bool = False
+    # Since when it has been asked for without a break.
+    since: datetime | None = None
+    due: datetime | None = None
+    held_for: str | None = None
 
 
 class Notifier:
     """Send the notifications of one config entry."""
 
-    def __init__(self, hass: HomeAssistant, entry_id: str, service: str | None) -> None:
+    # Off in the tests of everything else: they look at the notices
+    # themselves, not at when they may be sent.
+    policy = True
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry_id: str,
+        service: str | None,
+        settings: NoticeSettings | None = None,
+        on_change: Callable[[], None] | None = None,
+    ) -> None:
         """Initialise; ``service`` is like ``notify.mobile_app_phone``."""
         self._hass = hass
         self._entry_id = entry_id
         self._service = (service or "").strip() or None
+        self.settings = settings or NoticeSettings()
+        self._on_change = on_change
         self._waiting: dict[str, _Notice] = {}
         self._started: CALLBACK_TYPE | None = None
         self._warned = False
         self._closed = False
+        # Held back: not stable yet, or within the grace of a start.
+        self._pending: dict[str, _Notice] = {}
+        # What was last sent under each key.
+        self._sent: dict[str, dict[str, Any]] = {}
+        # When the notices of the last hour that count for its limit went.
+        self._hour: list[datetime] = []
+        # Those over the limit, for the summary.
+        self._overflow: list[dict[str, Any]] = []
+        self._summary: CALLBACK_TYPE | None = None
+        self.log_sent: deque[dict[str, Any]] = deque(maxlen=LOG_SENT)
+        self.log_suppressed: deque[dict[str, Any]] = deque(maxlen=LOG_SUPPRESSED)
+        # The grace runs from the start of Home Assistant, or from now when
+        # only the integration was loaded again.
+        self._quiet_from: datetime | None = (
+            dt_util.utcnow() if hass.state is CoreState.running else None
+        )
+
+    # --- persistence -------------------------------------------------------
+    def as_dict(self) -> dict[str, Any]:
+        """Serialise what must not be said again after a restart."""
+        return {
+            "sent": {key: dict(item) for key, item in self._sent.items()},
+            "hour": [at.isoformat() for at in self._hour],
+            "overflow": [dict(item) for item in self._overflow],
+            "log_sent": list(self.log_sent),
+            "log_suppressed": list(self.log_suppressed),
+        }
+
+    def load(self, data: dict[str, Any] | None) -> None:
+        """Restore."""
+        if not data:
+            return
+        self._sent = {key: dict(item) for key, item in data.get("sent", {}).items()}
+        self._hour = [datetime.fromisoformat(at) for at in data.get("hour", [])]
+        self._overflow = [dict(item) for item in data.get("overflow", [])]
+        self.log_sent.extend(data.get("log_sent", []))
+        self.log_suppressed.extend(data.get("log_suppressed", []))
+        if self._overflow:
+            self._schedule_summary(dt_util.utcnow())
+
+    def attributes(self) -> dict[str, Any]:
+        """What was sent and what was not, and why: for the diagnostics."""
+        settings = self.settings
+        now = dt_util.utcnow()
+        quiet = self._quiet_until()
+        return {
+            "sent": list(self.log_sent),
+            "suppressed": list(self.log_suppressed),
+            "pending": [
+                {
+                    "key": key,
+                    "title": notice.title,
+                    "since": notice.since.isoformat() if notice.since else None,
+                    "due": notice.due.isoformat() if notice.due else None,
+                    "reason": notice.held_for,
+                }
+                for key, notice in self._pending.items()
+            ],
+            "summary": [item["title"] for item in self._overflow],
+            "sent_last_hour": len([at for at in self._hour if now - at < HOUR]),
+            "per_hour": settings.per_hour,
+            "reminder_hours": settings.reminder.total_seconds() / 3600.0,
+            "stable_minutes": settings.stable.total_seconds() / 60.0,
+            "grace_minutes": settings.grace.total_seconds() / 60.0,
+            "quiet_until": quiet.isoformat() if quiet and quiet > now else None,
+        }
+
+    @property
+    def last_sent(self) -> datetime | None:
+        """When the last notice went."""
+        if not self.log_sent:
+            return None
+        return datetime.fromisoformat(self.log_sent[-1]["at"])
+
+    # --- what may be sent --------------------------------------------------
+    @staticmethod
+    def _matter(title: str, message: str) -> str:
+        """What a notice is about: its words, whatever its figures."""
+        return _DIGITS.sub("#", f"{title}\n{message}")
+
+    def _same(self, key: str, notice: _Notice) -> bool:
+        """Whether a notice says what was already sent under its key."""
+        last = self._sent.get(key)
+        if last is None or last.get("reason") != notice.reason:
+            return False
+        before, amount = last.get("amount"), notice.amount
+        if before is None and amount is None:
+            return True
+        if before is None or amount is None:
+            return False
+        if before == amount:
+            return True
+        return abs(amount - before) <= AMOUNT_CHANGE * abs(before)
+
+    def _repeated(self, key: str, notice: _Notice, now: datetime) -> bool:
+        """The same as the one sent, and its reminder is not due yet."""
+        if not self._same(key, notice):
+            return False
+        sent = datetime.fromisoformat(self._sent[key]["at"])
+        reminder = self.settings.reminder
+        # No reminder: what was said is never said again.
+        return reminder <= timedelta(0) or now - sent < reminder
+
+    def _suppressed(self, key: str, title: str, why: str, now: datetime) -> None:
+        last = self.log_suppressed[-1] if self.log_suppressed else None
+        if last and last["key"] == key and last["reason"] == why:
+            # The same again: counted, not listed a hundred times.
+            last["count"] = int(last.get("count", 1)) + 1
+            last["at"] = now.isoformat()
+            return
+        self.log_suppressed.append(
+            {"key": key, "at": now.isoformat(), "title": title, "reason": why}
+        )
+
+    def _quiet_until(self) -> datetime | None:
+        """Until when only critical notices go; None: not started yet."""
+        if self._quiet_from is None:
+            return None
+        return self._quiet_from + self.settings.grace
+
+    def _changed(self) -> None:
+        if self._on_change is not None and not self._closed:
+            self._on_change()
+
+    def forget(self, key: str) -> None:
+        """What was sent under a key no longer stands: it may be said again."""
+        self._sent.pop(key, None)
+
+    def sent(self, key: str) -> dict[str, Any] | None:
+        """What was last sent under a key, if anything."""
+        return self._sent.get(key)
+
+    @callback
+    def async_cancel(self, key: str) -> bool:
+        """What a notice held back was about is gone: it is not sent.
+
+        True when there was one. A notice already sent, or on its way, is
+        not taken back.
+        """
+        notice = self._pending.pop(key, None)
+        if notice is None:
+            return False
+        if notice.cancel is not None:
+            notice.cancel()
+        self._suppressed(key, notice.title, SUPPRESSED_UNSTABLE, dt_util.utcnow())
+        return True
 
     async def async_send(
         self,
@@ -65,22 +278,188 @@ class Notifier:
         *,
         on_sent: Callable[[], None] | None = None,
         on_fallback: Callable[[], None] | None = None,
+        critical: bool = False,
+        reason: str | None = None,
+        amount: float | None = None,
+        stable: bool = False,
     ) -> None:
         """Send one notification; ``key`` identifies it (one per key is kept).
 
         ``on_sent`` is called once the notice has really been delivered, and
         ``on_fallback`` when the notify action never worked and the notice
         ended as a persistent notification.
+
+        ``reason`` says what the notice is about when its words do not (they
+        carry figures that move); ``amount`` is the amount it asks for. With
+        the same reason and an amount within a fifth it is the same notice.
+        ``stable`` is for what may be gone in a moment: it is sent once it
+        has stood for a while, unless ``async_cancel`` is called first.
         """
         if self._closed:
             return
+        critical = critical or bool(CRITICAL.match(key))
+        notice = _Notice(
+            title,
+            message,
+            on_sent,
+            on_fallback,
+            critical=critical,
+            reason=reason if reason is not None else self._matter(title, message),
+            amount=amount,
+            stable=stable,
+        )
         waiting = self._waiting.get(key)
         if waiting is not None:
             # A newer text for a notice still on its way: same attempts.
             waiting.title, waiting.message = title, message
             waiting.on_sent, waiting.on_fallback = on_sent, on_fallback
+            waiting.reason, waiting.amount = notice.reason, notice.amount
             return
-        notice = self._waiting[key] = _Notice(title, message, on_sent, on_fallback)
+        if not self.policy:
+            await self._async_deliver(key, notice)
+            return
+        now = dt_util.utcnow()
+        if self._repeated(key, notice, now):
+            self._suppressed(key, title, SUPPRESSED_REPEATED, now)
+            held = self._pending.pop(key, None)
+            if held is not None and held.cancel is not None:
+                held.cancel()  # back to what was already said
+            return
+        if critical:
+            await self._async_deliver(key, notice)
+            return
+        held = self._pending.get(key)
+        if held is not None:
+            # Still held back: the newer text, the same wait.
+            if held.cancel is not None:
+                held.cancel()
+            notice.since = held.since
+            notice.held_for = held.held_for
+        else:
+            notice.since = now
+        self._pending[key] = notice
+        self._hold(key, notice, now)
+
+    def _hold(self, key: str, notice: _Notice, now: datetime) -> None:
+        """Send a notice that is not critical when it may be sent."""
+        notice.cancel = None
+        due = now
+        why: str | None = None
+        if notice.stable and notice.since is not None:
+            stable = notice.since + self.settings.stable
+            if stable > due:
+                due, why = stable, SUPPRESSED_UNSTABLE
+        quiet = self._quiet_until()
+        if quiet is None:
+            # Home Assistant is still starting: the grace has not begun.
+            if notice.held_for != SUPPRESSED_GRACE:
+                self._suppressed(key, notice.title, SUPPRESSED_GRACE, now)
+            notice.held_for, notice.due = SUPPRESSED_GRACE, None
+            if self._started is None:
+                self._started = self._hass.bus.async_listen_once(
+                    EVENT_HOMEASSISTANT_STARTED, self._async_started
+                )
+            return
+        if quiet > due:
+            due, why = quiet, SUPPRESSED_GRACE
+            if notice.held_for != SUPPRESSED_GRACE:
+                self._suppressed(key, notice.title, SUPPRESSED_GRACE, now)
+        notice.held_for, notice.due = why, due
+        if due <= now:
+            self._release(key, notice, now)
+            return
+
+        @callback
+        def _due(moment: datetime) -> None:
+            if self._closed or self._pending.get(key) is not notice:
+                return
+            self._hold(key, notice, moment)
+
+        notice.cancel = async_track_point_in_utc_time(self._hass, _due, due)
+
+    def _release(self, key: str, notice: _Notice, now: datetime) -> None:
+        """A notice has waited long enough: send it, or keep it for the summary."""
+        self._pending.pop(key, None)
+        self._hour = [at for at in self._hour if now - at < HOUR]
+        limit = self.settings.per_hour
+        if limit > 0 and len(self._hour) >= limit:
+            self._suppressed(key, notice.title, SUPPRESSED_LIMIT, now)
+            self._overflow = [item for item in self._overflow if item["key"] != key]
+            self._overflow.append(
+                {
+                    "key": key,
+                    "at": now.isoformat(),
+                    "title": notice.title,
+                    "message": notice.message,
+                }
+            )
+            # It will be said, in the summary: not asked for again meanwhile.
+            self._remember(key, notice, now)
+            self._schedule_summary(now)
+            self._changed()
+            return
+        self._hour.append(now)
+        self._hass.async_create_task(
+            self._async_deliver(key, notice), f"poolwise notification {key}"
+        )
+
+    def _schedule_summary(self, now: datetime) -> None:
+        if self._summary is not None or self._closed:
+            return
+        recent = [at for at in self._hour if now - at < HOUR]
+        due = (min(recent) + HOUR) if recent else now
+
+        @callback
+        def _due(moment: datetime) -> None:
+            self._summary = None
+            self._send_summary(moment)
+
+        self._summary = async_track_point_in_utc_time(self._hass, _due, due)
+
+    def _send_summary(self, now: datetime) -> None:
+        """The hour is over: what did not fit in it goes as one notice."""
+        items, self._overflow = self._overflow, []
+        if not items or self._closed:
+            return
+        hass = self._hass
+        body = "\n\n".join(f"{item['title']}\n{item['message']}" for item in items)
+        notice = _Notice(
+            text(hass, "notice_summary_title", count=len(items)),
+            text(hass, "notice_summary", notices=body),
+            reason=now.isoformat(),
+        )
+        self._hour = [at for at in self._hour if now - at < HOUR]
+        self._hour.append(now)
+        hass.async_create_task(
+            self._async_deliver(SUMMARY_KEY, notice), "poolwise notification summary"
+        )
+
+    def _remember(self, key: str, notice: _Notice, now: datetime) -> None:
+        self._sent.pop(key, None)
+        self._sent[key] = {
+            "at": now.isoformat(),
+            "title": notice.title,
+            "reason": notice.reason,
+            "amount": notice.amount,
+        }
+        oldest = now - SENT_FORGOTTEN
+        self._sent = {
+            other: item
+            for other, item in self._sent.items()
+            if datetime.fromisoformat(item["at"]) >= oldest
+        }
+        while len(self._sent) > SENT_KEPT:
+            del self._sent[next(iter(self._sent))]
+
+    async def _async_deliver(self, key: str, notice: _Notice) -> None:
+        """Hand a notice to the notify action, once Home Assistant runs."""
+        waiting = self._waiting.get(key)
+        if waiting is not None:
+            waiting.title, waiting.message = notice.title, notice.message
+            waiting.on_sent, waiting.on_fallback = notice.on_sent, notice.on_fallback
+            waiting.reason, waiting.amount = notice.reason, notice.amount
+            return
+        self._waiting[key] = notice
         if self._hass.state is not CoreState.running:
             if self._started is None:
                 self._started = self._hass.bus.async_listen_once(
@@ -92,6 +471,11 @@ class Notifier:
     async def _async_started(self, _event: Event) -> None:
         """Home Assistant has started: send what was waiting for it."""
         self._started = None
+        now = dt_util.utcnow()
+        self._quiet_from = now
+        for key, notice in list(self._pending.items()):
+            if notice.cancel is None:
+                self._hold(key, notice, now)
         for key, notice in list(self._waiting.items()):
             if notice.attempts == 0 and not notice.sending:
                 await self._async_attempt(key, notice)
@@ -102,7 +486,7 @@ class Notifier:
         if self._service is None or "." not in self._service:
             # No notify action: the persistent notification is the notice.
             self._persistent(key, notice)
-            self._done(key, notice.on_sent)
+            self._done(key, notice, notice.on_sent)
             return
         notice.sending = True
         try:
@@ -113,7 +497,7 @@ class Notifier:
             return
         if error is None:
             self._warned = False
-            self._done(key, notice.on_sent)
+            self._done(key, notice, notice.on_sent)
             return
         if notice.attempts < len(RETRY_DELAYS):
             delay = RETRY_DELAYS[notice.attempts]
@@ -140,7 +524,7 @@ class Notifier:
                 error,
             )
         self._persistent(key, notice)
-        self._done(key, notice.on_fallback)
+        self._done(key, notice, notice.on_fallback)
 
     async def _async_call(self, notice: _Notice) -> str | None:
         """Call the notify action; the reason it failed, None if it worked."""
@@ -176,10 +560,22 @@ class Notifier:
             notification_id=f"poolwise_{self._entry_id}_{key}",
         )
 
-    def _done(self, key: str, then: Callable[[], None] | None) -> None:
+    def _done(self, key: str, notice: _Notice, then: Callable[[], None] | None) -> None:
+        """A notice reached the user, by the action or as a persistent one."""
         self._waiting.pop(key, None)
+        now = dt_util.utcnow()
+        self._remember(key, notice, now)
+        self.log_sent.append(
+            {
+                "key": key,
+                "at": now.isoformat(),
+                "title": notice.title,
+                "critical": notice.critical,
+            }
+        )
         if then is not None:
             then()
+        self._changed()
 
     @callback
     def async_close(self) -> None:
@@ -188,7 +584,11 @@ class Notifier:
         if self._started is not None:
             self._started()
             self._started = None
-        for notice in self._waiting.values():
+        for notice in (*self._waiting.values(), *self._pending.values()):
             if notice.cancel is not None:
                 notice.cancel()
         self._waiting.clear()
+        self._pending.clear()
+        if self._summary is not None:
+            self._summary()
+            self._summary = None

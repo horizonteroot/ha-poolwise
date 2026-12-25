@@ -1967,12 +1967,12 @@ The state of the sensor is `liquid`, `granular`, `tablets`, `acid` or
 amount, unit, reason and steps of each), the `steps` in order, the `amount`
 and `unit` of the main one and since when it stands. The notice goes to the
 configured notify action once per incident (*Add 560 mL of liquid
-chlorine…*), with a reminder every 12 hours while nothing changes. Notices
-are never sent while Home Assistant is starting: they wait until it has
-started, and a notify action that is not there yet or that fails is tried
-again after 30 seconds, 2 minutes and 10 minutes before the notice falls
-back to a persistent notification; `notified_at` is set only once the notice
-has been delivered. The suggestion closes
+chlorine…*), once it has stood for 10 minutes, with a reminder every 12 hours
+while nothing changes; see [Notices](#notices). A notify action that is not
+there yet or that fails is tried again after 30 seconds, 2 minutes and
+10 minutes before the notice falls back to a persistent notification;
+`notified_at` is set only once the notice has been delivered. The suggestion
+closes
 when you log the dose with `poolwise.log_manual_dose` (`product: chlorine`
 with `volume` in mL, `granular` or `tablets`) or when the ORP is back in its
 range; after a logged dose nothing is suggested for 4 hours, the time it
@@ -1983,6 +1983,46 @@ takes to mix. The card shows the amount and the steps:
 An acid pump that failed (out of service, blocked, unconfirmed or with an
 empty bottle) with the pH above its range gets the same treatment for the
 acid alone.
+
+### Notices
+
+Every notice of PoolWise goes through one place, and nothing is said twice:
+
+- **A stable key** for each notice (what it is, the product, the reason).
+  It is sent again only when what it says really changes (another reason,
+  or an amount more than 20 % away) or when its reminder is due (*Reminder
+  of a notice that has not changed*, 12 h). What was sent is kept across
+  restarts.
+- **A suggestion waits** until it has stood for 10 minutes (*Time a
+  suggestion must stand before it is sent*). One that is gone before says
+  nothing.
+- **A withdrawal** (*do not add what was suggested*) only for a suggestion
+  with an amount that you were sent, once, after the same wait, and not at
+  all if the same suggestion is back by then.
+- **Four an hour** at most of the notices that are not critical (*Most
+  notices an hour that are not critical*); the rest are sent together in one
+  summary when the hour ends.
+- **Quiet after a start**: for 15 minutes after Home Assistant starts or the
+  integration is loaded again (*Quiet time after a start*), only critical
+  notices go; those that still stand are sent afterwards.
+- **Critical notices** skip the wait, the limit and the quiet time, never
+  the memory: a safety stop of the pump, an interlock alarm, a pH or ORP out
+  of its alarm range, an empty bottle and a dosing pump that failed.
+- **Persistent notifications**, when no notify action is configured, have
+  one id per key: a newer notice replaces the one before instead of piling
+  up.
+
+The diagnostic sensor `sensor.poolwise_notices` is the time of the last
+notice sent, with the last ones sent (`sent`: key, time, title), those held
+back or not sent and why (`suppressed`: `repeated`, `unstable`, `limit` or
+`grace`), those waiting (`pending`) and what will go in the summary.
+
+| Option (Environment and notifications) | Default | |
+|---|---|---|
+| Reminder of a notice that has not changed | 12 h | 0: what was said is never repeated |
+| Time a suggestion must stand before it is sent | 10 min | Also the wait of a withdrawal |
+| Most notices an hour that are not critical | 4 | 0: no limit |
+| Quiet time after a start | 15 min | Critical notices are never held back |
 
 ### Chlorine added by hand
 

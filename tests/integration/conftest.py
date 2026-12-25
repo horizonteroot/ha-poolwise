@@ -52,6 +52,7 @@ from custom_components.poolwise.const import (
     DOMAIN,
     SETTING_FILTRATION_MODE,
 )
+from custom_components.poolwise.notifier import Notifier
 
 PUMP = "switch.pool_pump"
 WATER = "sensor.pool_temp"
@@ -122,6 +123,20 @@ def filtration_mode_default(
     if request.node.get_closest_marker("automatic_default"):
         return
     monkeypatch.setitem(DEFAULT_SETTINGS, SETTING_FILTRATION_MODE, "automatic_shadow")
+
+
+@pytest.fixture(autouse=True)
+def notice_policy(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Send every notice at once unless a test asks for the real policy.
+
+    The tests of everything else look at what a notice says, not at when it
+    may be sent. A test marked ``notice_policy`` gets the waits and limits.
+    """
+    if request.node.get_closest_marker("notice_policy"):
+        return
+    monkeypatch.setattr(Notifier, "policy", False)
 
 
 @pytest.fixture(autouse=True)

@@ -634,6 +634,14 @@ MAIN_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         value_fn=lambda c: c.target.reason if c.target.day else None,
     ),
     PoolWiseSensorDescription(
+        # When the last notice went; what was sent, and what was not and why.
+        key="notices",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c: c.notifier.last_sent,
+        attributes_fn=lambda c: c.notifier.attributes(),
+    ),
+    PoolWiseSensorDescription(
         key="explanation",
         value_fn=_explanation_state,
         attributes_fn=lambda c: {"text": c.explanation},

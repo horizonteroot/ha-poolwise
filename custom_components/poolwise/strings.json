@@ -117,6 +117,10 @@
           "bathers_entity": "People in the pool",
           "occupancy_entity": "House occupied",
           "notify_service": "Notify action",
+          "notice_reminder_hours": "Reminder of a notice that has not changed",
+          "notice_stable_minutes": "Time a suggestion must stand before it is sent",
+          "notice_max_per_hour": "Most notices an hour that are not critical",
+          "notice_grace_minutes": "Quiet time after a start",
           "import_history": "Import the history"
         },
         "data_description": {
@@ -134,6 +138,10 @@
           "bathers_entity": "Binary sensor that is on while someone is detected in the pool (for example by a camera). Bathers use up chlorine.",
           "occupancy_entity": "On while the house is occupied. While it is off PoolWise filters the away hours; the chemistry goes on.",
           "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant.",
+          "notice_reminder_hours": "A notice is sent again only when what it says really changed (another reason, or an amount more than 20 % away) or after this many hours, if it still stands. 0: what was said is never repeated. Default 12 h.",
+          "notice_stable_minutes": "A new suggestion to add something by hand, and the notice that withdraws one, are sent only after standing for this many minutes. If it is gone before, nothing is sent. Critical notices never wait. Default 10 min.",
+          "notice_max_per_hour": "Above this many in an hour the rest are kept and sent together in one summary when the hour ends. Critical notices (safety stop, interlock, pH or ORP out of range, empty bottle, a dosing pump that failed) are never limited. 0: no limit. Default 4.",
+          "notice_grace_minutes": "For this many minutes after Home Assistant starts, or the integration is loaded again, notices that are not critical are held back; those that still stand are sent afterwards. Default 15 min.",
           "import_history": "Start the pool model from the long-term statistics the recorder already has of these sensors (up to one year). It is done once, in the background."
         }
       },
@@ -335,6 +343,10 @@
           "bathers_entity": "People in the pool",
           "occupancy_entity": "House occupied",
           "notify_service": "Notify action",
+          "notice_reminder_hours": "Reminder of a notice that has not changed",
+          "notice_stable_minutes": "Time a suggestion must stand before it is sent",
+          "notice_max_per_hour": "Most notices an hour that are not critical",
+          "notice_grace_minutes": "Quiet time after a start",
           "import_history": "Import the history"
         },
         "data_description": {
@@ -352,6 +364,10 @@
           "bathers_entity": "Binary sensor that is on while someone is detected in the pool (for example by a camera). Bathers use up chlorine.",
           "occupancy_entity": "On while the house is occupied. While it is off PoolWise filters the away hours; the chemistry goes on.",
           "notify_service": "Action that sends the warnings, for example notify.mobile_app_phone. Empty: a persistent notification in Home Assistant.",
+          "notice_reminder_hours": "A notice is sent again only when what it says really changed (another reason, or an amount more than 20 % away) or after this many hours, if it still stands. 0: what was said is never repeated. Default 12 h.",
+          "notice_stable_minutes": "A new suggestion to add something by hand, and the notice that withdraws one, are sent only after standing for this many minutes. If it is gone before, nothing is sent. Critical notices never wait. Default 10 min.",
+          "notice_max_per_hour": "Above this many in an hour the rest are kept and sent together in one summary when the hour ends. Critical notices (safety stop, interlock, pH or ORP out of range, empty bottle, a dosing pump that failed) are never limited. 0: no limit. Default 4.",
+          "notice_grace_minutes": "For this many minutes after Home Assistant starts, or the integration is loaded again, notices that are not critical are held back; those that still stand are sent afterwards. Default 15 min.",
           "import_history": "Start the pool model from the long-term statistics the recorder already has of these sensors (up to one year). It is done once, in the background."
         }
       },
@@ -1277,6 +1293,9 @@
           "manual": "Hours forced by hand",
           "weather": "Weather episode"
         }
+      },
+      "notices": {
+        "name": "Notices"
       },
       "explanation": {
         "name": "What I am doing",
