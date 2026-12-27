@@ -30,7 +30,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .calibration import STATES as CALIBRATION_STATES
-from .care import BUCKETS, SHOCK_STATES
+from .care import (
+    ADVICE_ALKALINITY_UP,
+    ADVICE_MEASURE_ALKALINITY,
+    BUCKETS,
+    SHOCK_STATES,
+)
 from .cleaning import STATES as CLEANING_STATES
 from .const import (
     FILTRATION_STATUSES,
@@ -136,6 +141,8 @@ SUGGESTION_STATES = [
     ADVICE_MEASURE,
     "ph_up",
     "remove_tablet",
+    ADVICE_ALKALINITY_UP,
+    ADVICE_MEASURE_ALKALINITY,
 ]
 
 
@@ -167,6 +174,16 @@ CARE_SENSORS: tuple[PoolWiseSensorDescription, ...] = (
         suggested_display_precision=2,
         value_fn=lambda c: _rounded(c.care.langelier_index(), 2),
         attributes_fn=lambda c: c.care.balance_attributes(),
+    ),
+    PoolWiseSensorDescription(
+        # Measured, or the last test plus the increaser added after it: the
+        # attributes say which. The reference number keeps what was measured.
+        key="total_alkalinity",
+        native_unit_of_measurement=PARTS_PER_MILLION,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda c: c.care.alkalinity_known()["value"],
+        attributes_fn=lambda c: c.care.alkalinity_attributes(),
     ),
     PoolWiseSensorDescription(
         key="min_free_chlorine",

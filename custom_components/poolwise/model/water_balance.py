@@ -49,6 +49,30 @@ MIN_FREE_CHLORINE = 1.0  # ppm
 FREE_CHLORINE_PER_CYA = 0.075  # minimum free chlorine as a share of the CYA
 SWIM_MAX_FREE_CHLORINE = 5.0  # ppm
 
+# Total alkalinity: its increaser, added by hand, and where a test leaves it.
+# Sodium bicarbonate: 84 g give one equivalent, as much as 50 g of CaCO3, so
+# 168 g in 10 m3 raise the alkalinity by 10 ppm as CaCO3.
+ALKALINITY_INCREASER_GRAMS = 168.0  # g per 10 m3 for +10 ppm, a pure product
+ALKALINITY_LABEL_STEP = 10.0  # ppm the dose of the label is given for
+ALKALINITY_RETEST_HOURS = 24.0  # after a batch, before a test counts again
+
+ALKALINITY_OK = "ok"
+ALKALINITY_LOW = "low"
+ALKALINITY_HIGH = "high"
+ALKALINITY_MEASURE = "measure"  # no test to work from: measure first
+ALKALINITY_WAITING = "waiting"  # a batch was added: measure a day later
+ALKALINITY_STATES = [
+    ALKALINITY_OK,
+    ALKALINITY_LOW,
+    ALKALINITY_HIGH,
+    ALKALINITY_MEASURE,
+    ALKALINITY_WAITING,
+]
+# Why a test is asked for.
+ALKALINITY_NO_TEST = "no_test"
+ALKALINITY_TEST_OLD = "test_old"
+ALKALINITY_AFTER_INCREASER = "after_increaser"
+
 SWIM_PH = "ph_out_of_range"
 SWIM_ORP = "orp_out_of_range"
 SWIM_NO_READING = "no_reading"
@@ -214,3 +238,34 @@ class Hysteresis:
         elif value >= threshold + margin:
             self.active = False
         return self.active
+
+
+def alkalinity_rise(volume_m3: float, grams: float, per_10m3: float | None) -> float:
+    """ppm (as CaCO3) that grams of an alkalinity increaser add to a pool.
+
+    ``per_10m3`` is the dose of the label: grams per 10 m3 for +10 ppm.
+    """
+    label = per_10m3 or ALKALINITY_INCREASER_GRAMS
+    if volume_m3 <= 0 or grams <= 0 or label <= 0:
+        return 0.0
+    return grams / label * ALKALINITY_LABEL_STEP / (volume_m3 / 10.0)
+
+
+def alkalinity_increaser_amount(
+    volume_m3: float,
+    alkalinity: float,
+    target: float,
+    max_step: float,
+    per_10m3: float | None,
+) -> float:
+    """Grams of alkalinity increaser for this pool, one batch at a time.
+
+    Up to the target, and never more than ``max_step`` ppm at once: then the
+    water is measured again. Rounded to 10 g; 0 with nothing to raise.
+    """
+    rise = min(target - alkalinity, max_step)
+    label = per_10m3 or ALKALINITY_INCREASER_GRAMS
+    if volume_m3 <= 0 or rise <= 0 or label <= 0:
+        return 0.0
+    grams = label * (volume_m3 / 10.0) * (rise / ALKALINITY_LABEL_STEP)
+    return max(round(grams / 10.0) * 10.0, 10.0)

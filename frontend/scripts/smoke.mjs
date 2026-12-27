@@ -277,6 +277,40 @@ const COST_PROBE = `(function () {
   return JSON.stringify(out);
 })()`;
 
+// The row of the total alkalinity: what it says, whether it stays inside the
+// card, and the increaser logged from it with the suggested amount.
+const ALKALINITY_PROBE = `(async function () {
+  var card = document.querySelector("poolwise-card");
+  var root = card.shadowRoot;
+  var text = function (node) { return node ? node.textContent.replace(/\\s+/g, " ").trim() : null; };
+  var wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+  var frame = root.querySelector("ha-card").getBoundingClientRect();
+  var out = { over: [] };
+  var row = root.querySelector(".care-row.alkalinity");
+  out.row = text(row);
+  out.rows = root.querySelectorAll(".care-row.alkalinity").length;
+  out.byHand = Array.prototype.map.call(root.querySelectorAll(".care-row"), text).filter(function (line) { return /^By hand|^A mano/.test(line); });
+  if (!row) return JSON.stringify(out);
+  row.querySelector(".alk-log").click();
+  await card.updateComplete;
+  var input = row.querySelector("form.log input");
+  out.prefilled = input.value;
+  Array.prototype.forEach.call(row.querySelectorAll("*"), function (node) {
+    var box = node.getBoundingClientRect();
+    if (box.width && (box.right > frame.right + 0.5 || box.left < frame.left - 0.5)) out.over.push(node.tagName);
+  });
+  if (!input.value) {
+    input.value = "1300";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  row.querySelector("form.log button[type=submit]").click();
+  await wait(50);
+  await card.updateComplete;
+  out.calls = window.poolwiseServiceCalls.filter(function (call) { return call.service === "log_manual_dose"; }).map(function (call) { return { product: call.data.product, amount: call.data.amount, volume: call.data.volume }; });
+  out.closed = !root.querySelector(".care-row.alkalinity form.log");
+  return JSON.stringify(out);
+})()`;
+
 // Reads the weather section: its line, its colour, whether it is cut short,
 // and its detail once opened.
 // What is done by hand: the buttons of the first task, a test logged by
@@ -852,6 +886,23 @@ async function main() {
   check("older integration: no block", clean(summary) && status.care.length === 0, status.care);
   summary = await load("view=status&dose=none&show_care=false");
   check("hidden by its option", card(summary, "poolwise-card").care.length === 0, card(summary, "poolwise-card").care);
+
+  console.log("Total alkalinity");
+  summary = await load("view=status&dose=none");
+  check("no row while there is no alkalinity entity", !card(summary, "poolwise-card").care.some((text) => /^Alkalinity/.test(text)), card(summary, "poolwise-card").care);
+  let alkalinity = await probe("view=status&dose=none&care=alkalinity", ALKALINITY_PROBE);
+  check("measured, with the date of the test and the batch to add", alkalinity.rows === 1 && /^Alkalinity 70 ppm, measured \d+ \w+ · low · add 1310 g of increaser \(about €2\.62\)/.test(alkalinity.row), alkalinity.row);
+  check("its suggestion is not shown twice", alkalinity.byHand.length === 0, alkalinity.byHand);
+  check("logged with the suggested amount already in", alkalinity.prefilled === "1310" && alkalinity.calls.length === 1 && alkalinity.calls[0].product === "alkalinity_increaser" && alkalinity.calls[0].amount === 1310 && alkalinity.calls[0].volume === undefined && alkalinity.closed, alkalinity);
+  alkalinity = await probe("view=status&dose=none&care=alkalinity_estimated", ALKALINITY_PROBE);
+  check("estimated, from the test and what was added", /^Alkalinity about 85 ppm, estimated: test of \d+ \w+ \(70 ppm\) \+ 15 ppm added · measure again 24 h after the increaser/.test(alkalinity.row), alkalinity.row);
+  check("logged with no suggestion: the amount is typed", alkalinity.prefilled === "" && alkalinity.calls.length === 1 && alkalinity.calls[0].amount === 1300, alkalinity);
+  alkalinity = await probe("view=status&dose=none&care=alkalinity_estimated&lang=es", ALKALINITY_PROBE);
+  check("in Spanish", /^Alcalinidad unos 85 ppm, estimada: análisis del \d+ \w+ \(70 ppm\) \+ 15 ppm añadidos · vuelve a medir a las 24 h del elevador/.test(alkalinity.row), alkalinity.row);
+  for (const width of [320, 600, 768]) {
+    alkalinity = await probe(`view=status&dose=none&care=alkalinity&width=${width}`, ALKALINITY_PROBE);
+    check(`the row and its form stay inside the card (${width} px)`, alkalinity.over.length === 0 && alkalinity.prefilled === "1310", alkalinity.over);
+  }
 
   console.log("Learned dose response");
   summary = await load("view=charts");

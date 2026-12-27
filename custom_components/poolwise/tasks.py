@@ -30,9 +30,12 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .care import (
+    ADVICE_ALKALINITY_UP,
     FILTER_ANSWER_NO,
     FILTER_ANSWER_WASHED,
+    MANUAL_ALKALINITY_INCREASER,
     MANUAL_PH_INCREASER,
+    REASON_ALKALINITY_LOW,
     increaser_text,
 )
 from .const import (
@@ -65,6 +68,7 @@ from .model.manual_products import (
     MANUAL_TABLETS,
 )
 from .model.probes import CALIBRATION_CLEAR
+from .model.water_balance import ALKALINITY_MEASURE
 from .suction import TASK_CHECK_CLEANER, TASK_CLEANER_AIR, TASK_LEAF_WIND
 
 if TYPE_CHECKING:
@@ -85,6 +89,8 @@ KIND_ADD_TABLETS = "add_tablets"
 KIND_ADD_GRANULAR = "add_granular"
 KIND_RAISE_PH = "raise_ph"
 KIND_REMOVE_TABLET = "remove_tablet"
+KIND_RAISE_ALKALINITY = "raise_alkalinity"
+KIND_MEASURE_ALKALINITY = "measure_alkalinity"  # no test to work from
 KIND_CHECK_STANDARD = "check_standard"  # the pH probe in a pH 7 solution
 KIND_MEASURE_KIT = "measure_kit"
 KIND_CALIBRATE = "calibrate"
@@ -111,6 +117,8 @@ KINDS = [
     KIND_ADD_GRANULAR,
     KIND_RAISE_PH,
     KIND_REMOVE_TABLET,
+    KIND_RAISE_ALKALINITY,
+    KIND_MEASURE_ALKALINITY,
     KIND_CHECK_STANDARD,
     KIND_MEASURE_KIT,
     KIND_CALIBRATE,
@@ -140,6 +148,10 @@ OWN_NOTICE = {
     KIND_ADD_GRANULAR,
     KIND_RAISE_PH,
     KIND_REMOVE_TABLET,
+    KIND_RAISE_ALKALINITY,
+    # Never notified as a task: whoever has logged an alkalinity before is
+    # told once by the suggestion, and nobody else is told at all.
+    KIND_MEASURE_ALKALINITY,
     KIND_CALIBRATE,
     KIND_CLEAN_FILTER,
     KIND_NEW_BOTTLE,
@@ -182,6 +194,7 @@ DOSE_KINDS = (
     KIND_ADD_GRANULAR,
     KIND_ADD_TABLETS,
     KIND_RAISE_PH,
+    KIND_RAISE_ALKALINITY,
 )
 CHECK_KIND = {PROBE_PH: KIND_CHECK_STANDARD, PROBE_ORP: KIND_MEASURE_KIT}
 
@@ -368,12 +381,35 @@ class TaskManager:
     def _wanted(self, now: datetime, today: date) -> list[Wanted]:
         found: list[Wanted] = []
         found.extend(self._from_suggestions())
+        found.extend(self._from_alkalinity(now))
         found.extend(self._from_probes(now, today))
         found.extend(self._from_equipment(today))
         found.extend(self._from_episodes(now))
         found.extend(self._from_cleaning(now))
         found.extend(self._from_suction(now))
         return found
+
+    def _from_alkalinity(self, now: datetime) -> list[Wanted]:
+        """A test of the alkalinity, when there is none that still counts."""
+        hass = self._hass
+        status = self._coordinator.care.alkalinity_status(now)
+        if status["state"] != ALKALINITY_MEASURE:
+            return []
+        reason = str(status["reason"])
+        why = text(
+            hass,
+            f"suggest_measure_alkalinity_{reason}",
+            days=number(hass, float(status["test_age_days"] or 0.0), 0),
+        )
+        return [
+            Wanted(
+                key=KIND_MEASURE_ALKALINITY,
+                kind=KIND_MEASURE_ALKALINITY,
+                title=text(hass, "task_measure_alkalinity"),
+                description="\n".join((why, text(hass, "task_measure_alkalinity_how"))),
+                reason=reason,
+            )
+        ]
 
     def _from_suction(self, now: datetime) -> list[Wanted]:
         """The pool cleaner to look at, and the baskets after the wind."""
@@ -536,6 +572,25 @@ class TaskManager:
                         amount=amount,
                         unit=str(unit or "g"),
                         reason="ph_low",
+                    )
+                )
+            elif kind == ADVICE_ALKALINITY_UP:
+                found.append(
+                    Wanted(
+                        key=KIND_RAISE_ALKALINITY,
+                        kind=KIND_RAISE_ALKALINITY,
+                        title=text(
+                            hass,
+                            "task_raise_alkalinity",
+                            grams=number(hass, float(amount or 0), 0),
+                        ),
+                        description="\n".join(
+                            [suggestion["text"], *suggestion.get("steps", [])]
+                        ),
+                        product=MANUAL_ALKALINITY_INCREASER,
+                        amount=amount,
+                        unit="g",
+                        reason=REASON_ALKALINITY_LOW,
                     )
                 )
             elif kind == "remove_tablet":

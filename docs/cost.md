@@ -61,6 +61,8 @@ Each product has two numbers on the device, in the configuration category:
 | `number.poolwise_tablets_package` | 25 | tablets |
 | `number.poolwise_ph_increaser_price` | none | your currency per tub |
 | `number.poolwise_ph_increaser_package` | 5 | kg, or L with the liquid increaser |
+| `number.poolwise_alkalinity_increaser_price` | none | your currency per tub |
+| `number.poolwise_alkalinity_increaser_package` | 5 | kg |
 
 With the liquid pH increaser its price is per litre; a size already set
 keeps its number when the type changes. Their attributes give the price

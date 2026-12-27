@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .boost import RUN_ID as BOOST_RUN_ID, BoostManager
 from .calibration import CalibrationAssistant
-from .care import MANUAL_PH_INCREASER, CareManager
+from .care import MANUAL_ALKALINITY_INCREASER, MANUAL_PH_INCREASER, CareManager
 from .cleaning import CleaningAssistant
 from .const import (
     CAPACITY_KEYS,
@@ -143,6 +143,7 @@ from .inputs import (
 from .kit_photo import KitPhotoManager
 from .lifecycle import CHECK_KIT
 from .messages import number, refusal_reason, request_reason, text
+from .mixing_hold import MixingHold
 from .model.acid import (
     DEFAULT_CYANURIC_ACID,
     DEFAULT_TOTAL_ALKALINITY,
@@ -178,7 +179,7 @@ from .model.filtration import (
     filtration_day,
 )
 from .model.geometry import PROFILE_SLOPE, PoolGeometry
-from .model.manual_products import MANUAL_PRODUCTS
+from .model.manual_products import MANUAL_GRANULAR, MANUAL_PRODUCTS
 from .model.pool import MODEL_FILTRATION, MODELS as POOL_MODELS
 from .model.probes import (
     CONFIDENCE_LOW,
@@ -400,6 +401,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.learning = DoseLearning(hass, self)
         self.dosing.controller.sizer = self.learning.sizer
         self.care = CareManager(hass, self)
+        self.mixing = MixingHold(hass, self)
         self.episodes = EpisodeManager(hass, self)
         self.cleaning = CleaningAssistant(hass, self)
         self.suction = SuctionManager(hass, self)
@@ -502,6 +504,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.smart.load(data.get("smart"))
         self.learning.load(data.get("dose_learning"))
         self.care.load(data.get("care"))
+        self.mixing.load(data.get("mixing_hold"))
         self.calibration.restore_safety()
         self.episodes.load(data.get("episodes"))
         self.episodes.restore_safety()
@@ -533,6 +536,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "smart": self.smart.as_dict(),
             "dose_learning": self.learning.as_dict(),
             "care": self.care.as_dict(),
+            "mixing_hold": self.mixing.as_dict(),
             "episodes": self.episodes.as_dict(),
             "cleaning": self.cleaning.as_dict(),
             "suction": self.suction.as_dict(),
@@ -682,6 +686,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.cleaning.evaluate(now)
         self._update_target(now, day, local)
         self._update_urgency(now)
+        # Before the link drops the holds whose time is over: this one is
+        # released by name when the mixing ends.
+        self.mixing.evaluate(now)
         self.link.evaluate(now)
         self.boost.check_link(now)
         self.tasks.evaluate(now, local.date())
@@ -1093,6 +1100,12 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         alkalinity, alkalinity_assumed, alkalinity_at = self.water_test(
             REFERENCE_TOTAL_ALKALINITY, DEFAULT_TOTAL_ALKALINITY
         )
+        # Increaser added after the test: the suggestion works with the
+        # estimate and says so. The doses PoolWise gives by itself do not.
+        estimate = self.care.alkalinity_known()
+        measured_alkalinity = None if alkalinity_assumed else alkalinity
+        if estimate["estimated"]:
+            alkalinity = float(estimate["value"])
         cyanuric, cyanuric_assumed, _ = self.water_test(
             REFERENCE_CYANURIC_ACID, DEFAULT_CYANURIC_ACID
         )
@@ -1120,6 +1133,9 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             "total_alkalinity": alkalinity,
             "total_alkalinity_assumed": alkalinity_assumed,
             "total_alkalinity_measured_at": alkalinity_at,
+            "total_alkalinity_estimated": estimate["estimated"],
+            "total_alkalinity_measured": measured_alkalinity,
+            "total_alkalinity_added": estimate["added_ppm"],
             "cyanuric_acid": cyanuric,
             "cyanuric_acid_assumed": cyanuric_assumed,
             "water_temperature": self.water.value,
@@ -1296,8 +1312,10 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         alkalinity, assumed, _ = self.water_test(
             REFERENCE_TOTAL_ALKALINITY, DEFAULT_TOTAL_ALKALINITY
         )
-        if assumed:
-            return  # the volume cannot be told without a measured alkalinity
+        if assumed or self.care.alkalinity_known()["estimated"]:
+            # The volume cannot be told without a measured alkalinity: not
+            # from an assumed one, nor from one estimated after an increaser.
+            return
         cyanuric, _, _ = self.water_test(REFERENCE_CYANURIC_ACID, DEFAULT_CYANURIC_ACID)
         before = event.get("before")
         change = event.get("change")
@@ -1568,6 +1586,22 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 "at": (at or dt_util.utcnow()).isoformat(),
             }
             self.cost.on_dose(MANUAL_PH_INCREASER, volume)
+            self.mixing.on_poured(MANUAL_PH_INCREASER, moment)
+            await self.async_save_now()
+            self.async_evaluate()
+            return
+        if product == MANUAL_ALKALINITY_INCREASER:
+            moment = at or dt_util.utcnow()
+            ppm = self.care.on_alkalinity_logged(moment, volume)
+            self.care.last_manual = {
+                "product": MANUAL_ALKALINITY_INCREASER,
+                "amount": volume,
+                "unit": "g",
+                "at": moment.isoformat(),
+                "ppm": round(ppm, 1),
+            }
+            self.cost.on_dose(MANUAL_ALKALINITY_INCREASER, volume)
+            self.mixing.on_poured(MANUAL_ALKALINITY_INCREASER, moment)
             await self.async_save_now()
             self.async_evaluate()
             return
@@ -1577,9 +1611,13 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         )
         if product in MANUAL_PRODUCTS:
             self.cost.on_dose(product, volume)
+            if product == MANUAL_GRANULAR:
+                # Granules are poured in; tablets dissolve in their floater.
+                self.mixing.on_poured(product, at or dt_util.utcnow())
             await self.care.async_log_manual(product, volume, at)
             return
         self.dosing.log_manual_dose(product, volume, at)
+        self.mixing.on_poured(product, at or dt_util.utcnow())
         await self.async_save_now()
         self.async_evaluate()
 
@@ -1970,6 +2008,8 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 ),
             )
         sentences.extend(self._explain_link())
+        if (sentence := self.mixing.describe()) is not None:
+            sentences.append(sentence)
         sentences.extend(self.cost.describe(dt_util.utcnow()))
         sentences.extend(self.care.describe())
         sentences.extend(

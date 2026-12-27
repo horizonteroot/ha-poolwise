@@ -100,6 +100,7 @@ log_manual_dose:
             - tablets
             - granular
             - ph_increaser
+            - alkalinity_increaser
     amount:
       required: false
       selector:

@@ -24,6 +24,8 @@ const SHOTS = [
   { name: "card-care", query: "view=status&dose=none&care=issues" },
   { name: "card-manual", query: "view=status&dose=none&hours=manual" },
   { name: "card-by-hand", query: "view=status&dose=none&care=byhand" },
+  { name: "card-alkalinity", query: "view=status&dose=none&care=alkalinity&width=420", clip: ".care" },
+  { name: "card-alkalinity-estimated", query: "view=status&dose=none&care=alkalinity_estimated&width=420", clip: ".care" },
   { name: "card-charts", query: "view=charts", tag: "poolwise-chart-card", hover: 0.925 },
   { name: "card-dose-progress", query: "view=status&dose=progress", clip: "top", tap: ".pill.acid" },
   { name: "card-dose-external", query: "view=status&dose=external", clip: "top", tap: ".pill.acid" },

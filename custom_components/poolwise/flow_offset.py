@@ -19,7 +19,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.util import dt as dt_util
 
-from .care import MANUAL_PH_INCREASER
+from .care import MANUAL_ALKALINITY_INCREASER, MANUAL_PH_INCREASER
 from .const import (
     CONF_FLOW_OFFSET_HISTORY_DAYS,
     CONF_FLOW_OFFSET_SAMPLES,
@@ -221,10 +221,12 @@ class FlowOffsetManager:
                 if at is not None and (latest is None or at > latest):
                     latest = at
         if probe == PROBE_PH:
-            # A pH increaser moves it as much as the acid does.
-            at = coordinator.care.logged_at(MANUAL_PH_INCREASER)
-            if at is not None and (latest is None or at > latest):
-                latest = at
+            # A pH increaser moves it as much as the acid does, and the
+            # alkalinity increaser raises it a little too.
+            for product in (MANUAL_PH_INCREASER, MANUAL_ALKALINITY_INCREASER):
+                at = coordinator.care.logged_at(product)
+                if at is not None and (latest is None or at > latest):
+                    latest = at
         mark = self._dose_marks.get(probe)
         if latest is not None and (mark is None or latest > mark):
             self._dose_marks[probe] = latest
@@ -611,9 +613,10 @@ class FlowOffsetManager:
                 doses.append(datetime.fromisoformat(dose["started_at"]))
                 if dose.get("ended_at"):
                     doses.append(datetime.fromisoformat(dose["ended_at"]))
-        for product in (*products, MANUAL_PH_INCREASER):
+        by_hand = (MANUAL_PH_INCREASER, MANUAL_ALKALINITY_INCREASER)
+        for product in (*products, *by_hand):
             # By hand too: only the last time of each is known.
-            if product == MANUAL_PH_INCREASER and probe != PROBE_PH:
+            if product in by_hand and probe != PROBE_PH:
                 continue
             logged = coordinator.care.logged_at(product)
             if logged is not None:

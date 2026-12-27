@@ -447,14 +447,23 @@ CONF_CHLORINE_PRICE_SENSOR = "chlorine_price_sensor"
 CONF_GRANULAR_PRICE_SENSOR = "granular_price_sensor"
 CONF_TABLETS_PRICE_SENSOR = "tablets_price_sensor"
 CONF_PH_INCREASER_PRICE_SENSOR = "ph_increaser_price_sensor"
+CONF_ALKALINITY_INCREASER_PRICE_SENSOR = "alkalinity_increaser_price_sensor"
 # The products that cost money: the two dosed by a pump and those by hand.
-COST_PRODUCTS = (PRODUCT_ACID, PRODUCT_CHLORINE, "granular", "tablets", "ph_increaser")
+COST_PRODUCTS = (
+    PRODUCT_ACID,
+    PRODUCT_CHLORINE,
+    "granular",
+    "tablets",
+    "ph_increaser",
+    "alkalinity_increaser",
+)
 PRODUCT_PRICE_SENSORS = {
     PRODUCT_ACID: CONF_ACID_PRICE_SENSOR,
     PRODUCT_CHLORINE: CONF_CHLORINE_PRICE_SENSOR,
     "granular": CONF_GRANULAR_PRICE_SENSOR,
     "tablets": CONF_TABLETS_PRICE_SENSOR,
     "ph_increaser": CONF_PH_INCREASER_PRICE_SENSOR,
+    "alkalinity_increaser": CONF_ALKALINITY_INCREASER_PRICE_SENSOR,
 }
 # Cleaning mode: the pool vacuum and the backwash of the filter
 CONF_CLEANING_HOLD_HOURS = "cleaning_hold_hours"
@@ -462,6 +471,16 @@ CONF_BACKWASH_SECONDS = "backwash_seconds"
 CONF_RINSE_SECONDS = "rinse_seconds"
 CONF_PH_INCREASER_TYPE = "ph_increaser_type"
 CONF_PH_INCREASER_DOSE = "ph_increaser_dose"  # g (mL, a liquid) per 10 m3 for +0.2
+# The alkalinity increaser (sodium bicarbonate), added by hand
+CONF_ALKALINITY_INCREASER_DOSE = "alkalinity_increaser_dose"  # g/10 m3 for +10 ppm
+CONF_ALKALINITY_MIN = "alkalinity_min"  # ppm as CaCO3
+CONF_ALKALINITY_TARGET = "alkalinity_target"
+CONF_ALKALINITY_MAX = "alkalinity_max"
+CONF_ALKALINITY_MAX_STEP = "alkalinity_max_step"  # ppm raised in one batch
+CONF_ALKALINITY_TEST_DAYS = "alkalinity_test_days"  # a test counts this long
+CONF_ALKALINITY_PH_FIRST = "alkalinity_ph_first"  # below this pH, the pH first
+# Minutes the pump is asked to stay on after a product is poured in by hand
+CONF_MANUAL_MIX_MINUTES = "manual_mix_minutes"  # 0: off
 CONF_PROBE_REMINDER_HOURS = "probe_reminder_hours"
 CONF_CYA_LIMIT = "cya_limit"  # ppm
 CONF_SWIM_WAIT_MINUTES = "swim_wait_minutes"
@@ -802,11 +821,20 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_GRANULAR_PRICE_SENSOR: None,
     CONF_TABLETS_PRICE_SENSOR: None,
     CONF_PH_INCREASER_PRICE_SENSOR: None,
+    CONF_ALKALINITY_INCREASER_PRICE_SENSOR: None,
     CONF_CLEANING_HOLD_HOURS: 3.0,
     CONF_BACKWASH_SECONDS: 120.0,
     CONF_RINSE_SECONDS: 30.0,
     CONF_PH_INCREASER_TYPE: "sodium_carbonate",
     CONF_PH_INCREASER_DOSE: None,
+    CONF_ALKALINITY_INCREASER_DOSE: 168.0,
+    CONF_ALKALINITY_MIN: 80.0,
+    CONF_ALKALINITY_TARGET: 100.0,
+    CONF_ALKALINITY_MAX: 120.0,
+    CONF_ALKALINITY_MAX_STEP: 15.0,
+    CONF_ALKALINITY_TEST_DAYS: 30.0,
+    CONF_ALKALINITY_PH_FIRST: 6.8,
+    CONF_MANUAL_MIX_MINUTES: 60.0,
     CONF_PROBE_REMINDER_HOURS: 24.0,
     CONF_CYA_LIMIT: 50.0,
     CONF_SWIM_WAIT_MINUTES: 30.0,
@@ -874,6 +902,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     SETTING_PACKAGE["granular"]: 5.0,  # kg
     SETTING_PACKAGE["tablets"]: 25.0,  # tablets
     SETTING_PACKAGE["ph_increaser"]: 5.0,  # kg, or L of a liquid
+    SETTING_PACKAGE["alkalinity_increaser"]: 5.0,  # kg
     SETTING_BOOST_DURATION: 2.0,
     SETTING_MANAGEMENT: True,
     SETTING_ACID_MODE: "shadow",

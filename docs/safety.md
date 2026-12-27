@@ -206,6 +206,8 @@ These are fixed by your options and nothing learned can go past them:
 | Frost temperature | 3 °C, off 1 °C above | *Good practice* |
 | Scale tolerance | 50 % of the expected weight | *Good practice*; a dose that weighs less than that is stopped and not counted |
 | Longest hold for a dose | 60 min | *Energy coordination (SolarSplit)* |
+| Keep the pump on after adding by hand | 60 min, 0: off | *Manual products*; in cooperative mode a hold, never longer than the longest hold for a dose |
+| Alkalinity increaser in one batch | at most 15 ppm, then a test after 24 h | *Manual products*; only from a test of the last 30 days |
 
 The learned response and the learned dose ratio only size a dose **between
 the minimum and the maximum dose**. The learned ratio is used only in active
@@ -314,6 +316,28 @@ Each product starts in **shadow** mode: PoolWise computes, logs and explains
 the dose it would give, and calls no dose action. Compare it for some days
 with what your current automations or the controller do, and only then switch
 the product to automatic. The interlock works in every mode.
+
+## Products added by hand
+
+Nothing added by hand moves a pump or a dosing pump:
+
+- Logging a product never triggers an automatic dose, and the limits and
+  interlocks of the automatic doses do not change.
+- **The mixing wait never starts the pump.** After a poured product is
+  logged PoolWise only asks that a pump already running stays on: with a
+  hold in cooperative mode, with a single notice otherwise. If the pump is
+  stopped, or stops half-way, the wait ends and is not taken up again.
+- **A safety stop always comes first.** No hold is asked during one, and a
+  hold in progress is dropped.
+- The hold is released when the time is over; nothing is left pending after
+  a restart.
+- The alkalinity increaser is only suggested from a recent test, in batches
+  of at most 15 ppm, with a new test before the next one, and never together
+  with the pH increaser. Above the maximum PoolWise only informs: it never
+  suggests acid to lower the alkalinity.
+- With the pump stopped a suggestion says to wait until it is running.
+- Never mix the increaser with the acid or the chlorine: 30 minutes apart
+  and at another point of the pool.
 
 ## What PoolWise does not protect against
 

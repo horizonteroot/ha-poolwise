@@ -219,7 +219,7 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
   /** Whether the menu of the suction is open. */
   private _suction = false;
   /** Product whose manual dose is being logged. */
-  private _logging: Product | null = null;
+  private _logging: Product | "alkalinity_increaser" | null = null;
   private _logValue = "";
   private _logError = false;
   /** What the open dialog of the pump pill is about. */
@@ -2562,6 +2562,9 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           : nothing,
       );
     }
+    const alkalinity = this._renderAlkalinity();
+    if (alkalinity !== nothing) rows.push(alkalinity as TemplateResult);
+
     const chlorine = this.entity("min_free_chlorine");
     if (chlorine?.attributes.high === true) {
       row(
@@ -2653,6 +2656,8 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       const suggestions = advice?.attributes?.suggestions;
       for (const suggestion of Array.isArray(suggestions) ? suggestions : []) {
         if (!suggestion?.text) continue;
+        // The alkalinity has a row of its own, with the amount to log.
+        if (suggestion.kind === "alkalinity_up" && this.entity("total_alkalinity")) continue;
         const price = Number(suggestion.cost_eur);
         const cost =
           suggestion.cost_eur !== null && suggestion.cost_eur !== undefined && Number.isFinite(price)
@@ -2666,6 +2671,123 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
 
     if (!rows.length && byHand === nothing) return nothing;
     return html`<div class="panel probes care">${rows}${byHand}</div>`;
+  }
+
+  /**
+   * The total alkalinity: measured, or estimated from the last test and the
+   * increaser added after it, with the date of the test; and a small form to
+   * log the increaser, with the suggested amount already in it. Nothing is
+   * shown while no alkalinity and no increaser was ever logged.
+   */
+  private _renderAlkalinity(): TemplateResult | typeof nothing {
+    const lang = this._lang;
+    const entity = this.entity("total_alkalinity");
+    if (!entity) return nothing;
+    const attrs = entity.attributes;
+    const value = this.value("total_alkalinity");
+    if (value === null && !attrs.last_added_at) return nothing;
+    const state = String(attrs.state || "ok");
+    const cls = state === "ok" ? "ok" : state === "low" || state === "high" ? "warn" : "accent";
+    const parts: string[] = [];
+    const measuredAt = Date.parse(String(attrs.measured_at));
+    const date = Number.isFinite(measuredAt)
+      ? new Date(measuredAt).toLocaleDateString(lang === "es" ? "es-ES" : "en-GB", {
+          day: "numeric",
+          month: "short",
+        })
+      : null;
+    if (value !== null) {
+      const ppm = `${num(lang, value, 0)} ppm`;
+      if (attrs.estimated === true) {
+        parts.push(
+          t(lang, "alk_estimated", {
+            value: ppm,
+            measured: num(lang, Number(attrs.measured), 0),
+            added: num(lang, Number(attrs.added_ppm), 0),
+            date: date ?? "",
+          }),
+        );
+      } else {
+        parts.push(t(lang, "alk_measured", { value: ppm, date: date ?? "" }));
+      }
+    }
+    if (state !== "ok") parts.push(t(lang, `alk_${state}` as TextKey));
+    if (attrs.held_by) parts.push(t(lang, `alk_held_${attrs.held_by}` as TextKey));
+    const suggested = Number(attrs.suggested_grams);
+    const hasSuggestion = Number.isFinite(suggested) && suggested > 0;
+    if (hasSuggestion) {
+      const advice = this.entity("manual_suggestion");
+      const all = advice?.attributes?.suggestions;
+      const entry = (Array.isArray(all) ? all : []).find(
+        (item: { kind?: string }) => item?.kind === "alkalinity_up",
+      );
+      const price = Number(entry?.cost_eur);
+      const cost =
+        entry?.cost_eur !== null && entry?.cost_eur !== undefined && Number.isFinite(price)
+          ? ` (${t(lang, "byhand_cost", { cost: this._money(price, advice?.attributes?.currency) })})`
+          : "";
+      parts.push(`${t(lang, "alk_suggested", { grams: num(lang, suggested, 0) })}${cost}`);
+      // Never as if it could be poured in with the pump stopped.
+      if (entry?.pump_running === false) parts.push(t(lang, "alk_wait_pump"));
+    }
+    const open = this._logging === "alkalinity_increaser";
+    return html`<div class="probe care-row alkalinity">
+      <span class="chip ${cls}"><span class="dot"></span>${t(lang, "alkalinity")}</span>
+      <span class="probe-text">
+        ${parts.join(" · ")}
+        ${open
+          ? html`<form class="log" @submit=${(event: Event) => this._submitIncreaser(event)}>
+              <label>
+                <span class="muted">${t(lang, "alk_log_amount")}</span>
+                <input
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  step="any"
+                  required
+                  .value=${this._logValue}
+                  @input=${(event: Event) => (this._logValue = (event.target as HTMLInputElement).value)}
+                />
+                <span class="muted">g</span>
+              </label>
+              <button type="submit" class="small-button primary">${t(lang, "log_confirm")}</button>
+              <button type="button" class="small-button" @click=${() => (this._logging = null)}>
+                ${t(lang, "log_cancel")}
+              </button>
+              ${this._logError ? html`<span class="bad-text small">${t(lang, "log_failed")}</span>` : nothing}
+            </form>`
+          : html`<button
+              class="small-button alk-log"
+              @click=${() => {
+                this._logging = "alkalinity_increaser";
+                this._logError = false;
+                this._logValue = hasSuggestion ? String(Math.round(suggested)) : "";
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" /></svg>
+              ${t(lang, "alk_log")}
+            </button>`}
+      </span>
+    </div>`;
+  }
+
+  private _submitIncreaser(event: Event): void {
+    event.preventDefault();
+    const amount = Number(this._logValue.replace(",", "."));
+    if (!this.hass || !this._pool || !Number.isFinite(amount) || amount <= 0) return;
+    this._logError = false;
+    this.hass
+      .callService("poolwise", "log_manual_dose", {
+        config_entry_id: this._pool.entry_id,
+        product: "alkalinity_increaser",
+        amount,
+      })
+      .then(() => {
+        if (this._logging === "alkalinity_increaser") this._logging = null;
+      })
+      .catch(() => {
+        this._logError = true;
+      });
   }
 
   /** An amount of money in the currency of Home Assistant. */
@@ -3772,6 +3894,16 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
       .small-button.primary {
         border-color: var(--pw-accent-40);
         color: var(--pw-accent);
+      }
+      .alkalinity .alk-log,
+      .alkalinity .log {
+        margin-top: 4px;
+      }
+      .alkalinity .probe-text {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        min-width: 0;
       }
       .log {
         display: flex;

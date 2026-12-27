@@ -946,7 +946,8 @@
           "chlorine_price_sensor": "Sensor de precio: cloro",
           "granular_price_sensor": "Sensor de precio: cloro granulado",
           "tablets_price_sensor": "Sensor de precio: pastillas",
-          "ph_increaser_price_sensor": "Sensor de precio: incrementador de pH"
+          "ph_increaser_price_sensor": "Sensor de precio: incrementador de pH",
+          "alkalinity_increaser_price_sensor": "Sensor de precio: elevador de alcalinidad"
         },
         "data_description": {
           "price_buy_sensor": "Opcional. Lo que pagas por un kWh de la red, en tu moneda por kWh. Si el sensor tiene los atributos price_00h … price_23h (como los de ESIOS/PVPC), se usan como precios de cada hora del día; si no, solo su valor actual.",
@@ -960,7 +961,8 @@
           "chlorine_price_sensor": "Opcional. Una entidad tuya con el precio de una garrafa de cloro, que se usa en vez del número propio de PoolWise. El tamaño de la garrafa sigue en su número.",
           "granular_price_sensor": "Opcional. Una entidad tuya con el precio de un bote de cloro granulado, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
           "tablets_price_sensor": "Opcional. Una entidad tuya con el precio de un bote de pastillas, que se usa en vez del número propio de PoolWise. El tamaño del bote sigue en su número.",
-          "ph_increaser_price_sensor": "Opcional. Una entidad tuya con el precio de un envase de incrementador de pH, que se usa en vez del número propio de PoolWise. El tamaño del envase sigue en su número."
+          "ph_increaser_price_sensor": "Opcional. Una entidad tuya con el precio de un envase de incrementador de pH, que se usa en vez del número propio de PoolWise. El tamaño del envase sigue en su número.",
+          "alkalinity_increaser_price_sensor": "Opcional. Una entidad tuya con el precio de un envase de elevador de alcalinidad, que se usa en vez del número propio de PoolWise. El tamaño del envase sigue en su número."
         }
       },
       "manual_products": {
@@ -975,7 +977,15 @@
           "granular_concentration": "Granulado: cloro activo",
           "zero_chlorine_orp": "Sin cloro por debajo de",
           "ph_increaser_type": "Incrementador de pH",
-          "ph_increaser_dose": "Incrementador de pH: dosis de la etiqueta"
+          "ph_increaser_dose": "Incrementador de pH: dosis de la etiqueta",
+          "alkalinity_increaser_dose": "Elevador de alcalinidad: dosis de la etiqueta",
+          "alkalinity_min": "Alcalinidad total: mínimo",
+          "alkalinity_target": "Alcalinidad total: objetivo",
+          "alkalinity_max": "Alcalinidad total: máximo",
+          "alkalinity_max_step": "Alcalinidad total: subida máxima por tanda",
+          "alkalinity_test_days": "Alcalinidad total: validez del análisis",
+          "alkalinity_ph_first": "Subir antes el pH por debajo de",
+          "manual_mix_minutes": "Mantener la bomba tras añadir a mano"
         },
         "data_description": {
           "tablet_type": "Tricloro o dicloro.",
@@ -986,7 +996,15 @@
           "granular_concentration": "De la etiqueta. Vacío: el valor típico del producto (dicloro 56 %, hipoclorito cálcico 65 %).",
           "zero_chlorine_orp": "ORP por debajo del cual se supone que el agua no tiene nada de cloro libre al calcular cuánto cloro añadir a mano. Por encima, y sin un análisis reciente del cloro libre, se estima con el ORP y el pH. Por defecto 450 mV.",
           "ph_increaser_type": "Producto que usas para subir el pH a mano: en polvo, medido en gramos y disuelto antes, o un elevador líquido alcalino (una solución cáustica, como la de hidróxido sódico), medido en mililitros y vertido tal cual. Al cambiar entre polvo y líquido, pon la dosis de la etiqueta nueva; la anterior no se conserva.",
-          "ph_increaser_dose": "Cantidad por 10 m³ que sube el pH 0,2, según la etiqueta: gramos para un producto en polvo, mililitros para el líquido (3,5 L por 100 m³ son 350 mL). Vacío: un valor típico del producto (350 mL para el líquido)."
+          "ph_increaser_dose": "Cantidad por 10 m³ que sube el pH 0,2, según la etiqueta: gramos para un producto en polvo, mililitros para el líquido (3,5 L por 100 m³ son 350 mL). Vacío: un valor típico del producto (350 mL para el líquido).",
+          "alkalinity_increaser_dose": "Gramos por 10 m³ que suben la alcalinidad total 10 ppm, según la etiqueta. Por defecto 168: bicarbonato sódico puro (84 g suben lo mismo que 50 g de carbonato cálcico).",
+          "alkalinity_min": "Por debajo, y solo con un análisis reciente, se sugiere el elevador de alcalinidad. En ppm como carbonato cálcico. Por defecto 80.",
+          "alkalinity_target": "A dónde apunta la cantidad sugerida, tanda a tanda. Por defecto 100.",
+          "alkalinity_max": "Por encima PoolWise solo lo indica: nunca sugiere ácido para bajar la alcalinidad. Por defecto 120.",
+          "alkalinity_max_step": "Lo máximo que sube una sola tanda de elevador, en ppm. Después de una tanda no se sugiere otra hasta tener un análisis nuevo hecho al menos 24 horas después. Por defecto 15.",
+          "alkalinity_test_days": "Días durante los que un análisis de alcalinidad es lo bastante reciente para calcular una cantidad de elevador. Más antiguo, o sin análisis, PoolWise te pide medir y nunca inventa una cantidad. Por defecto 30.",
+          "alkalinity_ph_first": "Con la alcalinidad y el pH bajos, primero va la alcalinidad y el incrementador de pH espera al análisis nuevo. Por debajo de este pH, de un análisis o de una sonda fiable, va primero el pH. Por defecto 6,8.",
+          "manual_mix_minutes": "Minutos que la bomba debería seguir en marcha después de anotar un producto vertido a mano (ácido, cloro líquido o granulado, incrementador de pH o elevador de alcalinidad; no las pastillas), contados desde que se añadió. En modo cooperativo PoolWise pide a SolarSplit que no pare la bomba durante ese tiempo, hasta la retención más larga; si no, te avisa una vez de que la bomba puede pararse antes de que el producto se haya mezclado. Nunca arranca la bomba. 0: desactivado. Por defecto 60."
         }
       },
       "verify_probe": {
@@ -2598,6 +2616,15 @@
               "probe": "Sonda",
               "reference": "Kit de análisis"
             }
+          },
+          "total_alkalinity_estimated": {
+            "name": "Alcalinidad estimada"
+          },
+          "total_alkalinity_measured": {
+            "name": "Alcalinidad medida"
+          },
+          "total_alkalinity_added": {
+            "name": "Alcalinidad añadida desde el análisis"
           }
         }
       },
@@ -2994,6 +3021,15 @@
           },
           "water_temperature": {
             "name": "Temperatura del agua"
+          },
+          "total_alkalinity_estimated": {
+            "name": "Alcalinidad estimada"
+          },
+          "total_alkalinity_measured": {
+            "name": "Alcalinidad medida"
+          },
+          "total_alkalinity_added": {
+            "name": "Alcalinidad añadida desde el análisis"
           }
         }
       },
@@ -3158,7 +3194,9 @@
           "acid_then_chlorine": "Ácido y después cloro",
           "measure": "Mide con el kit",
           "ph_up": "Sube el pH",
-          "remove_tablet": "Retira una pastilla"
+          "remove_tablet": "Retira una pastilla",
+          "alkalinity_up": "Sube la alcalinidad",
+          "measure_alkalinity": "Mide la alcalinidad"
         },
         "state_attributes": {
           "suggestions": {
@@ -4000,6 +4038,79 @@
             "name": "Valor corregido"
           }
         }
+      },
+      "total_alkalinity": {
+        "name": "Alcalinidad total",
+        "state_attributes": {
+          "source": {
+            "name": "Origen",
+            "state": {
+              "measured": "Medida",
+              "estimated": "Estimada"
+            }
+          },
+          "estimated": {
+            "name": "Estimada"
+          },
+          "measured": {
+            "name": "Último análisis"
+          },
+          "measured_at": {
+            "name": "Medido el"
+          },
+          "added_ppm": {
+            "name": "Añadido desde el análisis"
+          },
+          "added_grams": {
+            "name": "Elevador añadido"
+          },
+          "added": {
+            "name": "Adiciones"
+          },
+          "last_added_at": {
+            "name": "Último elevador añadido"
+          },
+          "state": {
+            "name": "Estado",
+            "state": {
+              "ok": "En rango",
+              "low": "Baja",
+              "high": "Alta",
+              "measure": "Hay que medirla",
+              "waiting": "Medir a las 24 h del elevador"
+            }
+          },
+          "reason": {
+            "name": "Por qué medir",
+            "state": {
+              "no_test": "No hay análisis",
+              "test_old": "El análisis es antiguo",
+              "after_increaser": "Se añadió elevador"
+            }
+          },
+          "retest_at": {
+            "name": "Volver a medir desde"
+          },
+          "minimum": {
+            "name": "Mínimo"
+          },
+          "target": {
+            "name": "Objetivo"
+          },
+          "maximum": {
+            "name": "Máximo"
+          },
+          "suggested_grams": {
+            "name": "Elevador sugerido"
+          },
+          "held_by": {
+            "name": "Sugerencia retenida por",
+            "state": {
+              "ph_first": "Primero va el pH",
+              "ph_unknown": "Hay que medir el pH"
+            }
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -4524,6 +4635,42 @@
             }
           }
         }
+      },
+      "alkalinity_increaser_price": {
+        "name": "Precio de elevador de alcalinidad",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
+      },
+      "alkalinity_increaser_package": {
+        "name": "Tamaño del envase de elevador de alcalinidad",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Precio por unidad"
+          },
+          "unit": {
+            "name": "Unidad"
+          },
+          "price_source": {
+            "name": "Precio tomado de",
+            "state": {
+              "own": "Este número",
+              "sensor": "Tu sensor"
+            }
+          }
+        }
       }
     },
     "select": {
@@ -4741,7 +4888,8 @@
         "chlorine": "Cloro líquido (mL)",
         "tablets": "Pastillas de cloro (unidades)",
         "granular": "Cloro granulado (g)",
-        "ph_increaser": "Incrementador de pH (g, o mL si es líquido)"
+        "ph_increaser": "Incrementador de pH (g, o mL si es líquido)",
+        "alkalinity_increaser": "Elevador de alcalinidad (g)"
       }
     },
     "forced_duration": {
@@ -5011,7 +5159,7 @@
     },
     "log_manual_dose": {
       "name": "Apuntar una dosis manual",
-      "description": "Anota un producto añadido a mano: ácido o cloro líquido en mL (volume), pastillas de cloro puestas en el flotador (amount, cuántas), cloro granulado (amount, en gramos) o incrementador de pH (amount: gramos si es en polvo, mililitros si es el líquido). Las pastillas cuentan como un aporte lento de cloro mientras se disuelven; el cloro estabilizado sube además el ácido cianúrico estimado.",
+      "description": "Anota un producto añadido a mano: ácido o cloro líquido en mL (volume), pastillas de cloro puestas en el flotador (amount, cuántas), cloro granulado (amount, en gramos), incrementador de pH (amount: gramos si es en polvo, mililitros si es el líquido) o elevador de alcalinidad (amount, en gramos). Con time se anota a posteriori. Las pastillas cuentan como un aporte lento de cloro mientras se disuelven; el cloro estabilizado sube además el ácido cianúrico estimado; el elevador de alcalinidad sube la alcalinidad total estimada. Un producto vertido con la bomba en marcha pide que la bomba siga encendida mientras se mezcla.",
       "fields": {
         "config_entry_id": {
           "name": "Entrada de PoolWise",
@@ -5019,7 +5167,7 @@
         },
         "product": {
           "name": "Producto",
-          "description": "acid, chlorine (líquido), tablets (pastillas), granular (granulado) o ph_increaser (incrementador de pH)."
+          "description": "acid, chlorine (líquido), tablets (pastillas), granular (granulado), ph_increaser (incrementador de pH) o alkalinity_increaser (elevador de alcalinidad)."
         },
         "volume": {
           "name": "Cantidad",
@@ -5031,7 +5179,7 @@
         },
         "amount": {
           "name": "Cantidad",
-          "description": "Número de pastillas, gramos de granulado, o incrementador de pH: gramos si es en polvo, mililitros si es el líquido."
+          "description": "Número de pastillas, gramos de granulado, incrementador de pH (gramos si es en polvo, mililitros si es el líquido) o gramos de elevador de alcalinidad."
         }
       }
     },

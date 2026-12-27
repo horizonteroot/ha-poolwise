@@ -143,6 +143,7 @@ const KEYS = {
           "coordination", "langelier_index", "min_free_chlorine", "filter_state",
           "filter_hours", "pump_power_deviation", "tablets", "shock",
           "manual_suggestion",
+          ...(care.startsWith("alkalinity") ? ["total_alkalinity"] : []),
         ]),
   ],
   binary_sensor: [
@@ -625,6 +626,42 @@ STATES.tasks = ["1", {}];
 STATES.suction = [suction, { options: ["skimmers", "main_drain", "cleaner", "mixed"] }];
 if (careIssues) {
   STATES.chlorine_status = ["scale_unconfirmed", { mode: "automatic", proposed_dose: 0 }];
+}
+// The total alkalinity: a low test with its batch of increaser suggested
+// ("alkalinity"), and the estimate once the batch was logged
+// ("alkalinity_estimated").
+if (care.startsWith("alkalinity")) {
+  const estimated = care === "alkalinity_estimated";
+  const tested = new Date(today - 2 * 24 * HOUR + 9 * HOUR).toISOString();
+  STATES.total_alkalinity = [estimated ? "84.9" : "70", {
+    unit_of_measurement: "ppm",
+    source: estimated ? "estimated" : "measured",
+    estimated,
+    measured: 70,
+    measured_at: tested,
+    added_ppm: estimated ? 14.9 : 0,
+    added_grams: estimated ? 1300 : 0,
+    last_added_at: estimated ? at(12.7) : null,
+    state: estimated ? "waiting" : "low",
+    reason: null,
+    retest_at: estimated ? at(36.7) : null,
+    minimum: 80, target: 100, maximum: 120,
+    suggested_grams: estimated ? null : 1310,
+    held_by: null,
+  }];
+  if (!estimated) {
+    STATES.manual_suggestion = ["alkalinity_up", {
+      suggestions: [{
+        kind: "alkalinity_up", product: "alkalinity_increaser", product_type: "sodium_bicarbonate",
+        reason: "alkalinity_low", amount: 1310, unit: "g", pump_running: true,
+        cost_eur: cost === "none" ? null : 2.62, cheapest: false,
+        text: spanish
+          ? "Alcalinidad total baja: 70 ppm (medida hace 2 días). Añade 1310 g de elevador de alcalinidad (bicarbonato sódico): unos +15 ppm."
+          : "Low total alkalinity: 70 ppm (measured 2 days ago). Add 1310 g of alkalinity increaser (sodium bicarbonate): about +15 ppm.",
+      }],
+      steps: [], headline: null, amount: null, unit: null, currency: "EUR",
+    }];
+  }
 }
 
 const states = {};

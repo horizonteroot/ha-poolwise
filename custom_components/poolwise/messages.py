@@ -2580,6 +2580,115 @@ _TEXTS_0_8_15: tuple[tuple[str, str, str], ...] = (
         "La sonda de {probe} no tiene ahora una lectura válida: el análisis se comparará con la siguiente, con la bomba en marcha.",
     ),
 )
+# 0.8.19: the alkalinity increaser, and the pump kept on while a product mixes.
+_TEXTS_0_8_19: tuple[tuple[str, str, str], ...] = (
+    ("age_days", "{n} days ago", "hace {n} días"),
+    ("poured_acid", "acid", "ácido"),
+    ("poured_chlorine", "liquid chlorine", "cloro líquido"),
+    ("poured_granular", "granular chlorine", "cloro granulado"),
+    ("poured_ph_increaser", "pH increaser", "incrementador de pH"),
+    ("poured_alkalinity_increaser", "alkalinity increaser", "elevador de alcalinidad"),
+    (
+        "suggest_alkalinity_up",
+        "Low total alkalinity: {value} ppm (measured {age}). Add {grams} g of alkalinity increaser (sodium bicarbonate): about +{rise} ppm.",
+        "Alcalinidad total baja: {value} ppm (medida {age}). Añade {grams} g de elevador de alcalinidad (bicarbonato sódico): unos +{rise} ppm.",
+    ),
+    (
+        "suggest_alkalinity_up_stopped",
+        "Low total alkalinity: {value} ppm (measured {age}). It needs {grams} g of alkalinity increaser (sodium bicarbonate), about +{rise} ppm, but not yet: the pump is stopped. Wait until it is running.",
+        "Alcalinidad total baja: {value} ppm (medida {age}). Hacen falta {grams} g de elevador de alcalinidad (bicarbonato sódico), unos +{rise} ppm, pero todavía no: la bomba está parada. Espera a que esté en marcha.",
+    ),
+    (
+        "alkalinity_step_wait_pump",
+        "The pump is stopped: wait until it is running (or start a Boost) before adding anything.",
+        "La bomba está parada: espera a que esté en marcha (o lanza un Boost) antes de añadir nada.",
+    ),
+    (
+        "alkalinity_step_dissolve",
+        "Dissolve the {grams} g in a bucket of pool water.",
+        "Disuelve los {grams} g en un cubo con agua de la piscina.",
+    ),
+    (
+        "alkalinity_step_pour",
+        "With the pump running, pour it slowly in front of the return jets, never into the skimmer.",
+        "Con la bomba en marcha, viértelo despacio delante de las boquillas de impulsión, nunca en el skimmer.",
+    ),
+    (
+        "alkalinity_step_apart",
+        "Do not mix it with the acid or the chlorine: add them at least 30 minutes apart and at another point of the pool.",
+        "No lo mezcles con el ácido ni con el cloro: añádelos con al menos 30 minutos de diferencia y en otro punto de la piscina.",
+    ),
+    (
+        "alkalinity_step_measure",
+        "Log it with poolwise.log_manual_dose (alkalinity_increaser) and measure the alkalinity again after 24 hours.",
+        "Anótalo con poolwise.log_manual_dose (alkalinity_increaser) y vuelve a medir la alcalinidad a las 24 horas.",
+    ),
+    (
+        "suggest_measure_alkalinity_no_test",
+        "Measure the total alkalinity and log it: there is no test, and no amount of increaser is worked out without one.",
+        "Mide la alcalinidad total y anótala: no hay ningún análisis, y sin él no se calcula ninguna cantidad de elevador.",
+    ),
+    (
+        "suggest_measure_alkalinity_test_old",
+        "Measure the total alkalinity and log it: the last test is {days} days old.",
+        "Mide la alcalinidad total y anótala: el último análisis tiene {days} días.",
+    ),
+    (
+        "suggest_measure_alkalinity_after_increaser",
+        "Measure the total alkalinity and log it: 24 hours have passed since the alkalinity increaser was added, and only a new test says where it is now.",
+        "Mide la alcalinidad total y anótala: han pasado 24 horas desde que se añadió el elevador de alcalinidad, y solo un análisis nuevo dice dónde está ahora.",
+    ),
+    (
+        "task_raise_alkalinity",
+        "Raise the alkalinity: {grams} g of increaser",
+        "Sube la alcalinidad: {grams} g de elevador",
+    ),
+    (
+        "task_measure_alkalinity",
+        "Measure the total alkalinity",
+        "Mide la alcalinidad total",
+    ),
+    (
+        "task_measure_alkalinity_how",
+        "Enter it in the Total alkalinity reference number, or with poolwise.log_water_test (total_alkalinity).",
+        "Anótala en el número de referencia Alcalinidad total, o con poolwise.log_water_test (total_alkalinity).",
+    ),
+    (
+        "mix_title",
+        "PoolWise: the pump while the {product} mixes",
+        "PoolWise: la bomba mientras se mezcla el {product}",
+    ),
+    (
+        "mix_pump_stopped",
+        "The pump is stopped: the {product} you added is not being mixed. Start a Boost of {minutes} min so it spreads.",
+        "La bomba está parada: el {product} que has añadido no se está mezclando. Lanza un Boost de {minutes} min para que se reparta.",
+    ),
+    (
+        "mix_may_stop",
+        "The pump may stop before the {product} has mixed: it needs {minutes} min more running. If it is about to stop, start a Boost.",
+        "La bomba puede pararse antes de que el {product} se haya mezclado: le faltan {minutes} min en marcha. Si va a pararse, lanza un Boost.",
+    ),
+    (
+        "mix_hold_rejected",
+        "SolarSplit did not keep the pump on for the {product} to mix ({reason}): it may stop before the {minutes} min it needs. If it is about to stop, start a Boost.",
+        "SolarSplit no ha mantenido la bomba en marcha para mezclar el {product} ({reason}): puede pararse antes de los {minutes} min que necesita. Si va a pararse, lanza un Boost.",
+    ),
+    (
+        "mix_hold_trimmed",
+        "SolarSplit keeps the pump on for {granted} min, less than the {minutes} min the {product} needs to mix. If it stops before, start a Boost.",
+        "SolarSplit mantiene la bomba en marcha {granted} min, menos de los {minutes} min que necesita el {product} para mezclarse. Si se para antes, lanza un Boost.",
+    ),
+    (
+        "explain_mix_hold",
+        "The pump is asked to stay on until {time} while the {product} added by hand mixes.",
+        "Se pide que la bomba siga en marcha hasta las {time} mientras se mezcla el {product} añadido a mano.",
+    ),
+    (
+        "request_manual_mix",
+        "a product added by hand to mix",
+        "mezclar un producto añadido a mano",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2598,6 +2707,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_16,
     *_TEXTS_0_8_17,
     *_TEXTS_0_8_18,
+    *_TEXTS_0_8_19,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

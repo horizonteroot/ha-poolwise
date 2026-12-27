@@ -206,6 +206,9 @@
       "langelier_index": {
         "default": "mdi:scale-balance"
       },
+      "total_alkalinity": {
+        "default": "mdi:water-plus-outline"
+      },
       "min_free_chlorine": {
         "default": "mdi:flask-outline"
       },
@@ -549,6 +552,12 @@
       },
       "ph_increaser_price": {
         "default": "mdi:cash"
+      },
+      "alkalinity_increaser_price": {
+        "default": "mdi:cash"
+      },
+      "alkalinity_increaser_package": {
+        "default": "mdi:package-variant-closed"
       },
       "ph_increaser_package": {
         "default": "mdi:package-variant-closed"

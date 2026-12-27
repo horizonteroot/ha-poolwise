@@ -946,7 +946,8 @@
           "chlorine_price_sensor": "Price sensor: chlorine",
           "granular_price_sensor": "Price sensor: granular chlorine",
           "tablets_price_sensor": "Price sensor: tablets",
-          "ph_increaser_price_sensor": "Price sensor: pH increaser"
+          "ph_increaser_price_sensor": "Price sensor: pH increaser",
+          "alkalinity_increaser_price_sensor": "Price sensor: alkalinity increaser"
         },
         "data_description": {
           "price_buy_sensor": "Optional. What you pay for a kWh from the grid, in your currency per kWh. If the sensor has the attributes price_00h … price_23h (as the ESIOS/PVPC ones do), they are used as the prices of every hour of the day; otherwise only its value now.",
@@ -960,7 +961,8 @@
           "chlorine_price_sensor": "Optional. An entity of yours with the price of a bottle of chlorine, used instead of PoolWise's own number. The size of the bottle stays in its number.",
           "granular_price_sensor": "Optional. An entity of yours with the price of a tub of granular chlorine, used instead of PoolWise's own number. The size of the tub stays in its number.",
           "tablets_price_sensor": "Optional. An entity of yours with the price of a tub of tablets, used instead of PoolWise's own number. The size of the tub stays in its number.",
-          "ph_increaser_price_sensor": "Optional. An entity of yours with the price of a package of pH increaser, used instead of PoolWise's own number. The size of the package stays in its number."
+          "ph_increaser_price_sensor": "Optional. An entity of yours with the price of a package of pH increaser, used instead of PoolWise's own number. The size of the package stays in its number.",
+          "alkalinity_increaser_price_sensor": "Optional. An entity of yours with the price of a package of alkalinity increaser, used instead of PoolWise's own number. The size of the package stays in its number."
         }
       },
       "manual_products": {
@@ -975,7 +977,15 @@
           "granular_concentration": "Granules: available chlorine",
           "zero_chlorine_orp": "No chlorine below",
           "ph_increaser_type": "pH increaser",
-          "ph_increaser_dose": "pH increaser: dose of the label"
+          "ph_increaser_dose": "pH increaser: dose of the label",
+          "alkalinity_increaser_dose": "Alkalinity increaser: dose of the label",
+          "alkalinity_min": "Total alkalinity: minimum",
+          "alkalinity_target": "Total alkalinity: target",
+          "alkalinity_max": "Total alkalinity: maximum",
+          "alkalinity_max_step": "Total alkalinity: largest rise in one batch",
+          "alkalinity_test_days": "Total alkalinity: a test counts for",
+          "alkalinity_ph_first": "Raise the pH first below",
+          "manual_mix_minutes": "Keep the pump on after adding by hand"
         },
         "data_description": {
           "tablet_type": "Trichlor or dichlor.",
@@ -986,7 +996,15 @@
           "granular_concentration": "From the label. Empty: the typical value of the product (dichlor 56 %, calcium hypochlorite 65 %).",
           "zero_chlorine_orp": "ORP below which the water is taken to have no free chlorine at all when PoolWise works out how much chlorine to add by hand. Above it, and with no recent test of the free chlorine, it is estimated from the ORP and the pH. Default 450 mV.",
           "ph_increaser_type": "Product you use to raise the pH by hand: a powder, measured in grams and dissolved first, or a liquid alkaline increaser (a caustic solution such as sodium hydroxide), measured in millilitres and poured as it is. After changing between a powder and a liquid, enter the dose of the new label; the old one is not kept.",
-          "ph_increaser_dose": "Amount per 10 m³ that raises the pH by 0.2, as the label says: grams for a powder, millilitres for the liquid (3.5 L per 100 m³ is 350 mL). Empty: a typical value for the product (350 mL for the liquid)."
+          "ph_increaser_dose": "Amount per 10 m³ that raises the pH by 0.2, as the label says: grams for a powder, millilitres for the liquid (3.5 L per 100 m³ is 350 mL). Empty: a typical value for the product (350 mL for the liquid).",
+          "alkalinity_increaser_dose": "Grams per 10 m³ that raise the total alkalinity by 10 ppm, as the label says. Default 168: pure sodium bicarbonate (84 g raise it as much as 50 g of calcium carbonate).",
+          "alkalinity_min": "Below it, and only from a recent test, the alkalinity increaser is suggested. In ppm as calcium carbonate. Default 80.",
+          "alkalinity_target": "What the suggested amount aims at, one batch at a time. Default 100.",
+          "alkalinity_max": "Above it PoolWise only says so: it never suggests acid to lower the alkalinity. Default 120.",
+          "alkalinity_max_step": "The most a single batch of increaser raises it, in ppm. After a batch nothing else is suggested until a new test made at least 24 hours later. Default 15.",
+          "alkalinity_test_days": "Days a test of the alkalinity is recent enough to work out an amount of increaser. Older than this, or with no test, PoolWise asks you to measure and never makes an amount up. Default 30.",
+          "alkalinity_ph_first": "With both the alkalinity and the pH low, the alkalinity goes first and the pH increaser waits for the new test. Below this pH, from a test or a probe that can be trusted, the pH goes first. Default 6.8.",
+          "manual_mix_minutes": "Minutes the pump should stay on after you log a product poured in by hand (acid, liquid or granular chlorine, pH or alkalinity increaser; not tablets), counted from when it was added. In cooperative mode PoolWise asks SolarSplit not to stop the pump for that long, up to the longest hold; otherwise it tells you once that the pump may stop before the product has mixed. It never starts the pump. 0: off. Default 60."
         }
       },
       "verify_probe": {
@@ -2598,6 +2616,15 @@
               "probe": "Probe",
               "reference": "Test kit"
             }
+          },
+          "total_alkalinity_estimated": {
+            "name": "Alkalinity estimated"
+          },
+          "total_alkalinity_measured": {
+            "name": "Alkalinity measured"
+          },
+          "total_alkalinity_added": {
+            "name": "Alkalinity added since the test"
           }
         }
       },
@@ -2994,6 +3021,15 @@
           },
           "water_temperature": {
             "name": "Water temperature"
+          },
+          "total_alkalinity_estimated": {
+            "name": "Alkalinity estimated"
+          },
+          "total_alkalinity_measured": {
+            "name": "Alkalinity measured"
+          },
+          "total_alkalinity_added": {
+            "name": "Alkalinity added since the test"
           }
         }
       },
@@ -3158,7 +3194,9 @@
           "acid_then_chlorine": "Acid, then chlorine",
           "measure": "Measure with the kit",
           "ph_up": "Raise the pH",
-          "remove_tablet": "Remove a tablet"
+          "remove_tablet": "Remove a tablet",
+          "alkalinity_up": "Raise the alkalinity",
+          "measure_alkalinity": "Measure the alkalinity"
         },
         "state_attributes": {
           "suggestions": {
@@ -4000,6 +4038,79 @@
             "name": "Corrected value"
           }
         }
+      },
+      "total_alkalinity": {
+        "name": "Total alkalinity",
+        "state_attributes": {
+          "source": {
+            "name": "From",
+            "state": {
+              "measured": "Measured",
+              "estimated": "Estimated"
+            }
+          },
+          "estimated": {
+            "name": "Estimated"
+          },
+          "measured": {
+            "name": "Last test"
+          },
+          "measured_at": {
+            "name": "Measured at"
+          },
+          "added_ppm": {
+            "name": "Added since the test"
+          },
+          "added_grams": {
+            "name": "Increaser added"
+          },
+          "added": {
+            "name": "Additions"
+          },
+          "last_added_at": {
+            "name": "Increaser last added"
+          },
+          "state": {
+            "name": "State",
+            "state": {
+              "ok": "In range",
+              "low": "Low",
+              "high": "High",
+              "measure": "Measure it",
+              "waiting": "Measure 24 h after the increaser"
+            }
+          },
+          "reason": {
+            "name": "Why measure",
+            "state": {
+              "no_test": "There is no test",
+              "test_old": "The test is old",
+              "after_increaser": "Increaser was added"
+            }
+          },
+          "retest_at": {
+            "name": "Measure again from"
+          },
+          "minimum": {
+            "name": "Minimum"
+          },
+          "target": {
+            "name": "Target"
+          },
+          "maximum": {
+            "name": "Maximum"
+          },
+          "suggested_grams": {
+            "name": "Suggested increaser"
+          },
+          "held_by": {
+            "name": "Suggestion held by",
+            "state": {
+              "ph_first": "The pH goes first",
+              "ph_unknown": "The pH has to be measured"
+            }
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -4524,6 +4635,42 @@
             }
           }
         }
+      },
+      "alkalinity_increaser_price": {
+        "name": "Alkalinity increaser price",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
+      },
+      "alkalinity_increaser_package": {
+        "name": "Alkalinity increaser package size",
+        "state_attributes": {
+          "unit_price": {
+            "name": "Price per unit"
+          },
+          "unit": {
+            "name": "Unit"
+          },
+          "price_source": {
+            "name": "Price from",
+            "state": {
+              "own": "This number",
+              "sensor": "Your sensor"
+            }
+          }
+        }
       }
     },
     "select": {
@@ -4741,7 +4888,8 @@
         "chlorine": "Liquid chlorine (mL)",
         "tablets": "Chlorine tablets (count)",
         "granular": "Granular chlorine (g)",
-        "ph_increaser": "pH increaser (g, or mL if liquid)"
+        "ph_increaser": "pH increaser (g, or mL if liquid)",
+        "alkalinity_increaser": "Alkalinity increaser (g)"
       }
     },
     "forced_duration": {
@@ -5011,7 +5159,7 @@
     },
     "log_manual_dose": {
       "name": "Log a manual dose",
-      "description": "Logs a product added by hand: acid or liquid chlorine in mL (volume), chlorine tablets put in the floater (amount, how many), granular chlorine (amount, in grams) or pH increaser (amount: grams of a powder, millilitres of the liquid one). Tablets count as a slow supply of chlorine while they dissolve; stabilised chlorine also raises the estimated cyanuric acid.",
+      "description": "Logs a product added by hand: acid or liquid chlorine in mL (volume), chlorine tablets put in the floater (amount, how many), granular chlorine (amount, in grams), pH increaser (amount: grams of a powder, millilitres of the liquid one) or alkalinity increaser (amount, in grams). With time it is logged afterwards. Tablets count as a slow supply of chlorine while they dissolve; stabilised chlorine also raises the estimated cyanuric acid; the alkalinity increaser raises the estimated total alkalinity. A product poured in with the pump running asks for the pump to stay on while it mixes.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -5019,7 +5167,7 @@
         },
         "product": {
           "name": "Product",
-          "description": "acid, chlorine (liquid), tablets, granular or ph_increaser."
+          "description": "acid, chlorine (liquid), tablets, granular, ph_increaser or alkalinity_increaser."
         },
         "volume": {
           "name": "Amount",
@@ -5031,7 +5179,7 @@
         },
         "amount": {
           "name": "Amount",
-          "description": "Number of tablets, grams of granules, or pH increaser: grams of a powder, millilitres of the liquid one."
+          "description": "Number of tablets, grams of granules, pH increaser (grams of a powder, millilitres of the liquid one) or grams of alkalinity increaser."
         }
       }
     },

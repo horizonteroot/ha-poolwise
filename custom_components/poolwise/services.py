@@ -20,7 +20,7 @@ import voluptuous as vol
 
 from .boost import END_ACTION, START_ACTION
 from .calibration import MODE_CALIBRATE, MODES
-from .care import FILTER_ANSWERS, MANUAL_PH_INCREASER
+from .care import FILTER_ANSWERS, MANUAL_ALKALINITY_INCREASER, MANUAL_PH_INCREASER
 from .cleaning import MODE_VACUUM, MODES as CLEANING_MODES
 from .const import (
     ATTR_AMOUNT,
@@ -196,7 +196,12 @@ LOG_MANUAL_DOSE_SCHEMA = vol.Schema(
     {
         **ENTRY_SCHEMA,
         vol.Required(ATTR_PRODUCT): vol.In(
-            [*PRODUCTS, *MANUAL_PRODUCTS, MANUAL_PH_INCREASER]
+            [
+                *PRODUCTS,
+                *MANUAL_PRODUCTS,
+                MANUAL_PH_INCREASER,
+                MANUAL_ALKALINITY_INCREASER,
+            ]
         ),
         # mL of acid or liquid chlorine poured in.
         vol.Optional(ATTR_VOLUME): vol.All(
@@ -444,7 +449,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         product = call.data[ATTR_PRODUCT]
         key = (
             ATTR_AMOUNT
-            if product in (*MANUAL_PRODUCTS, MANUAL_PH_INCREASER)
+            if product
+            in (*MANUAL_PRODUCTS, MANUAL_PH_INCREASER, MANUAL_ALKALINITY_INCREASER)
             else ATTR_VOLUME
         )
         amount = call.data.get(key)

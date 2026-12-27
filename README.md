@@ -172,8 +172,8 @@ high for the chlorine and the texts. In this order:
 3. **An older test**, up to 24 hours, only when the probe has no valid
    reading or its confidence is low.
 
-Acid or pH increaser added after a test, by a pump or by hand, ends its use
-at once: the water is no longer the one that was tested. The free chlorine
+Acid, pH increaser or alkalinity increaser added after a test, by a pump or
+by hand, ends its use at once: the water is no longer the one that was tested. The free chlorine
 follows the same order, with chlorine as the product and the guess from the
 ORP in the place of the probe.
 
@@ -1280,6 +1280,11 @@ minutes apart, at different points). `poolwise.log_manual_dose` takes its
 trichlor tablets in the floater, which lower the pH, it also asks to take
 one out.
 
+**Alkalinity increaser.** With a recent test of the total alkalinity below
+its minimum the task gives the grams of increaser (sodium bicarbonate) and
+the steps; with no recent test it asks you to measure instead. See [Total
+alkalinity and its increaser](#total-alkalinity-and-its-increaser).
+
 **Maintenance calendar.** `calendar.poolwise_maintenance` shows what is
 coming: the next calibration of each probe, its end of life, the next
 cleaning of the filter, the bottles and the tablets that run out, the checks
@@ -1733,8 +1738,122 @@ A test of the free chlorine also settles whether the pool needs chlorine:
 with the kit at or above the recommended minimum no chlorine is suggested,
 however low the ORP reads.
 
+### Total alkalinity and its increaser
+
+`sensor.poolwise_total_alkalinity` is the alkalinity PoolWise works with, in
+ppm as calcium carbonate, and it always says where the figure comes from
+(`source`): `measured`, the last test, or `estimated`, the last test plus
+what the alkalinity increaser logged after it should have added. Its
+attributes give the test and its date (`measured`, `measured_at`), what was
+added since (`added_grams`, `added_ppm`, `added`, `last_added_at`), the range
+(`minimum`, `target`, `maximum`), the `state` (`ok`, `low`, `high`,
+`measure` or `waiting`) and `suggested_grams`.
+`number.poolwise_reference_total_alkalinity` keeps only what was measured.
+
+**Logging the increaser.** `poolwise.log_manual_dose` takes
+`product: alkalinity_increaser` with `amount` in grams, and an optional
+`time` for something added earlier. It is a product of its own, apart from
+the pH increaser: both can be set up and logged. PoolWise keeps the last
+amount, its time and the ppm it is worth, counts its cost (price and package
+in kg, like the other products) and adds those ppm to the last test:
+
+`ppm = grams × 100 / (label dose × volume in m³)`
+
+where the label dose is the grams per 10 m³ that raise the alkalinity by
+10 ppm (*Alkalinity increaser: dose of the label*, 168 by default, which is
+pure sodium bicarbonate). In a 43.7 m³ pool, 1,300 g of a product whose
+label says 200 g per 10 m³ are about +15 ppm: a test of 70 ppm becomes an
+estimate of 85 ppm. A new test of the alkalinity replaces the estimate, and
+an increaser logged with a time before the last test is not added to it.
+
+The estimate is used for the suggested acid dose and the Langelier index,
+both marked as estimated (`total_alkalinity_estimated`,
+`total_alkalinity_measured`, `total_alkalinity_added`). It is never used to
+learn the volume of the pool or the response to the acid, and the automatic
+acid dose keeps working with the measured alkalinity alone.
+
+**Its effect on the pH.** The alkalinity increaser raises the pH a little,
+so it counts like the pH increaser: it ends the use of an older test of the
+pH, the readings right after it are left out of the offset of the probe, the
+pH increaser is not suggested for the 4 hours that follow, and it never
+triggers an automatic dose.
+
+**The suggestion.** With a test of the alkalinity of the last 30 days below
+the minimum (80 ppm), `sensor.poolwise_manual_suggestion` says
+`alkalinity_up` and a task appears in `todo.poolwise_tasks`, with the amount
+that takes it towards the target (100 ppm), at most 15 ppm in one batch,
+rounded to 10 g. At 70 ppm in 43.7 m³ with a label of 200 g per 10 m³ that
+is 1,310 g. The steps come with it: dissolve it in a bucket of pool water;
+with the pump running, pour it slowly in front of the return jets, never
+into the skimmer; do not mix it with the acid or the chlorine (30 minutes
+apart and at another point of the pool); log it and measure again after
+24 hours. With the pump stopped the suggestion says to wait until it is
+running, never to add it now. Completing the task logs the batch.
+
+- **No test, no amount.** With no test of the alkalinity, or one older than
+  *Total alkalinity: a test counts for*, PoolWise asks you to measure
+  (`measure_alkalinity`) and never makes an amount up. That is a task for
+  everybody; the notice is only sent where an alkalinity or the increaser
+  has ever been logged, and not on top of the general reminder of the water
+  test.
+- **One batch, then a test.** After a batch nothing more is suggested until
+  a new test made at least 24 hours later.
+- **One thing at a time.** With the alkalinity and the pH both low, the
+  alkalinity goes first and the pH increaser waits for the new test. The
+  exception is a pH below *Raise the pH first below* (6.8), from a test or a
+  probe that can be trusted: then the pH goes first. With a probe that is
+  not trusted PoolWise asks you to measure the pH instead.
+- **Above the maximum** (120 ppm) PoolWise only says so. It never suggests
+  acid to lower the alkalinity.
+- Each of these is notified once, like the other suggestions.
+
+The status card shows the alkalinity once one has been logged, measured or
+estimated with its date and what was added, and logs the increaser from
+there with the suggested amount already filled in:
+
+![Low alkalinity on the status card](docs/images/card-alkalinity.png)
+
+![Estimated alkalinity on the status card](docs/images/card-alkalinity-estimated.png)
+
+| Option (*Manual products*) | Default | |
+|---|---|---|
+| Alkalinity increaser: dose of the label | 168 g per 10 m³ | Grams that raise the alkalinity by 10 ppm in 10 m³ |
+| Total alkalinity: minimum | 80 ppm | Below it the increaser is suggested |
+| Total alkalinity: target | 100 ppm | Where a batch aims |
+| Total alkalinity: maximum | 120 ppm | Above it PoolWise only informs |
+| Total alkalinity: largest rise in one batch | 15 ppm | |
+| Total alkalinity: a test counts for | 30 days | Older than this, PoolWise asks for a test |
+| Raise the pH first below | 6.8 | With both low, the pH goes first below this value |
+| Keep the pump on after adding by hand | 60 min | See below; 0 turns it off |
+
+### The pump while a product added by hand mixes
+
+When a product poured in by hand is logged with the pump running (acid,
+liquid or granular chlorine, pH increaser or alkalinity increaser; not
+tablets), the pump should stay on until it has mixed: *Keep the pump on
+after adding by hand*, 60 minutes by default, counted from the time the
+product was added. Logged late, with that time already over, nothing
+happens. Several products in a row make one wait, until the latest end.
+
+- **In cooperative mode** PoolWise asks SolarSplit for a hold (`manual_mix`)
+  until that time, never beyond *Longest hold for a dose*, and releases it
+  at the end. It lives beside the holds of the doses and the cleaning
+  without replacing them. If SolarSplit grants less than the mixing time, or
+  refuses, you are told once, with Boost offered; it is not asked again.
+- **Without cooperative mode** PoolWise changes nothing: it tells you once
+  that the pump may stop before the product has mixed, and offers Boost.
+- **It never starts the pump.** With the pump stopped when the product is
+  logged, the notice says the product is not being mixed and offers Boost.
+  If the pump stops half-way the wait is over, and it is not taken up again
+  when the pump starts.
+- A safety stop always comes first, and after a restart the wait goes on
+  only if the pump is running and the time is not over.
+
+### Langelier index and the stabiliser
+
 `sensor.poolwise_langelier_index` is the Langelier saturation index from the
-pH, the water temperature, the alkalinity (corrected for the stabiliser),
+pH, the water temperature, the alkalinity (measured or estimated, corrected
+for the stabiliser),
 the calcium hardness and the dissolved solids. The target is −0.3 to +0.3;
 outside ±0.5 the water is `corrosive` or `scaling`, PoolWise says so once
 and the `advice` attribute says what to move.
@@ -2391,7 +2510,8 @@ translated.
 | `sensor.poolwise_cost_daily_average` | Mean daily cost of the last 30 days |
 | `sensor.poolwise_cheapest_hours`, `binary_sensor.poolwise_cheap_hour` | The cheapest hours for the guaranteed hours the sun does not cover (attributes: `source`, `slots`, `hours_to_buy`, `mean_price`, `prices`) |
 | `sensor.poolwise_hours_chlorine_balance` | What has been learned about filtration hours against chlorine (diagnostic) |
-| `number.poolwise_<product>_price`, `number.poolwise_<product>_package` | Price and size of the package of the acid, the chlorine, the granular chlorine, the tablets and the pH increaser (attributes: `unit_price`, `unit`, `price_source`) |
+| `sensor.poolwise_total_alkalinity` | Total alkalinity, measured or estimated (attributes: `source`, `measured`, `measured_at`, `added_ppm`, `added_grams`, `state`, `suggested_grams`…) |
+| `number.poolwise_<product>_price`, `number.poolwise_<product>_package` | Price and size of the package of the acid, the chlorine, the granular chlorine, the tablets, the pH increaser and the alkalinity increaser (attributes: `unit_price`, `unit`, `price_source`) |
 
 The pool is one device; each probe and each bottle is a device of its own
 under it. *Download diagnostics* on the integration gives the configuration
@@ -2407,7 +2527,7 @@ under it. *Download diagnostics* on the integration gives the configuration
 | `poolwise.resume_auto` | Leave the manual mode for the mode in use before it |
 | `poolwise.new_bottle` | A new bottle was fitted (`product`, optional `consumed` with its `unit`: `ml`, `l` or `kg`, optional `manufactured` date) |
 | `poolwise.dose` | Safe manual dose (`product`; `volume` in mL or `use_suggested`, optional `half` and `duration_min`): starts a boost if the pump is stopped, waits for flow, respects the limits |
-| `poolwise.log_manual_dose` | Log a dose poured by hand (`product`: `acid` or `chlorine` with `volume`, `tablets`, `granular` or `ph_increaser` with `amount`, which for the pH increaser is grams of a powder or millilitres of the liquid one; optional `time`) |
+| `poolwise.log_manual_dose` | Log a dose poured by hand (`product`: `acid` or `chlorine` with `volume`, `tablets`, `granular`, `ph_increaser` or `alkalinity_increaser` with `amount`, which for the pH increaser is grams of a powder or millilitres of the liquid one and for the alkalinity increaser grams; optional `time`) |
 | `poolwise.log_water_test` | A test of the water (`ph`, `free_chlorine`, `total_alkalinity`, `calcium_hardness`, `cyanuric_acid`, `tds`; all optional; `source`: `kit`, the default, or `photo`; `doubtful`: the photo was not a good one); returns, when asked, whether each reading could check its probe (`comparisons`, `notes`) |
 | `poolwise.analyze_kit_photo` | Read the pH and the free chlorine from a photo of the test kit (`entity_id` of an image or camera, or `media`; optional `positions`); returns the reading |
 | `poolwise.shock` | Plan a shock chlorination (optional `now`, and `confirm` to go over the daily limit) |

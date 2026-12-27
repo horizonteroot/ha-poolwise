@@ -352,6 +352,10 @@ class DoseLearning:
         product = self._coordinator.acid_product
         if volume is None or volume_ml <= 0 or ph_after >= ph_before:
             return None
+        if self._coordinator.care.alkalinity_known()["estimated"]:
+            # Increaser was added after the last test: the alkalinity is an
+            # estimate, and the response is only learned from a measured one.
+            return None
         alkalinity, cyanuric = self._water()
         demand = acid_demand(ph_before, ph_after, alkalinity, temperature, cyanuric)
         nominal = volume_ml * product.nominal_equivalents

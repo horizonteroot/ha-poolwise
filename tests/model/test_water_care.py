@@ -50,6 +50,7 @@ from custom_components.poolwise.model.manual_products import (
     tablets_choice,
 )
 from custom_components.poolwise.model.water_balance import (
+    ALKALINITY_INCREASER_GRAMS,
     BALANCE_BALANCED,
     BALANCE_CORROSIVE,
     BALANCE_SCALING,
@@ -61,6 +62,8 @@ from custom_components.poolwise.model.water_balance import (
     SWIM_SHOCK,
     Hysteresis,
     SwimInputs,
+    alkalinity_increaser_amount,
+    alkalinity_rise,
     balance_state,
     langelier,
     min_free_chlorine,
@@ -396,3 +399,42 @@ def test_the_monitor_survives_a_restart() -> None:
     restored.load(monitor.as_dict())
     assert restored.baseline == monitor.baseline
     assert restored.state == FILTER_OK
+
+
+# --- the alkalinity increaser ----------------------------------------------
+
+
+def test_pure_bicarbonate_raises_ten_ppm_with_168_g_per_10_m3() -> None:
+    """84 g are one equivalent, as much as 50 g of CaCO3."""
+    assert ALKALINITY_INCREASER_GRAMS == 168.0
+    assert alkalinity_rise(10.0, 168.0, None) == pytest.approx(10.0)
+    assert alkalinity_rise(43.7, 168.0 * 4.37, None) == pytest.approx(10.0)
+    # 50 g of CaCO3 in 10 m3 are 5 ppm: so are 84 g of bicarbonate.
+    assert alkalinity_rise(10.0, 84.0, None) == pytest.approx(5.0)
+
+
+def test_the_rise_follows_the_dose_of_the_label() -> None:
+    """1300 g at 200 g per 10 m3 in 43.7 m3: about 15 ppm, from 70 to 85."""
+    rise = alkalinity_rise(43.7, 1300.0, 200.0)
+    assert rise == pytest.approx(14.87, abs=0.01)
+    assert round(70 + rise) == 85
+
+
+def test_no_rise_without_a_volume_or_an_amount() -> None:
+    assert alkalinity_rise(0.0, 1300.0, 200.0) == 0.0
+    assert alkalinity_rise(43.7, 0.0, 200.0) == 0.0
+
+
+def test_the_amount_is_one_batch_at_a_time() -> None:
+    """From 70 to 100 is 30 ppm: 15 at a time, 1310 g at 200 g per 10 m3."""
+    assert alkalinity_increaser_amount(43.7, 70.0, 100.0, 15.0, 200.0) == 1310.0
+    # Less than a batch to the target: only what is missing.
+    assert alkalinity_increaser_amount(43.7, 92.0, 100.0, 15.0, 200.0) == 700.0
+    # With the typical dose of the pure product.
+    assert alkalinity_increaser_amount(43.7, 70.0, 100.0, 15.0, None) == 1100.0
+
+
+def test_no_amount_at_or_above_the_target() -> None:
+    assert alkalinity_increaser_amount(43.7, 100.0, 100.0, 15.0, 200.0) == 0.0
+    assert alkalinity_increaser_amount(43.7, 130.0, 100.0, 15.0, 200.0) == 0.0
+    assert alkalinity_increaser_amount(0.0, 70.0, 100.0, 15.0, 200.0) == 0.0

@@ -338,6 +338,47 @@ traces change it, and the air temperature now is not the temperature the
 bottle had all along. A drop test of the product, or the learned ppm per
 mL, is better when available.
 
+## Alkalinity increaser and the estimated alkalinity
+
+Sodium bicarbonate adds one equivalent of alkalinity per mole: 84 g of
+NaHCO₃ are worth 50 g of calcium carbonate. In 10 m³, 10 ppm as CaCO₃ are
+100 g of CaCO₃, so 168 g of pure bicarbonate. That is the default *dose of
+the label*; a commercial product that says another figure (200 g per 10 m³
+for +10 ppm, for example) is set there.
+
+```
+rise (ppm)   = grams × 100 / (label × volume)
+batch (g)    = label × (volume / 10) × (rise / 10)      rounded to 10 g
+estimate     = last test + Σ rise of what was logged after that test
+```
+
+with `label` in g per 10 m³ for +10 ppm and the volume in m³. 1,300 g with a
+label of 200 in 43.7 m³ give 1,300 × 100 / (200 × 43.7) ≈ 15 ppm, and
+raising 70 ppm by 15 ppm asks for 200 × 4.37 × 1.5 ≈ 1,310 g.
+
+The assumptions, and what follows from them:
+
+- The label is taken at its word and the product as fully dissolved and
+  mixed; the volume is the one PoolWise works with at the time of logging.
+  The result is an estimate and is always shown as one, next to the test it
+  starts from and what was added.
+- Nothing else is counted: the alkalinity the acid takes away, the top-up
+  water and the pH increaser are left out. That is why a batch is followed
+  by a test after 24 hours, and why no second batch is worked out from an
+  estimate.
+- A new test replaces the estimate. What was logged with a time before that
+  test is already in it and is not added.
+- The estimate feeds the suggested acid dose and the Langelier index. It is
+  not used to learn the volume or the response to the acid (a dose checked
+  against an estimated alkalinity gives no sample), and the automatic acid
+  dose is sized with the measured alkalinity alone.
+- Bicarbonate raises the pH only a little (it pulls the water towards
+  pH 8.3) and by an amount that depends on the dissolved carbon dioxide, so
+  no pH change is predicted. The pH is simply treated as disturbed: older
+  tests of the pH stop being used, the readings that follow are kept out of
+  the probe offset like those after a pH increaser, and the pH increaser
+  waits 4 hours and a new reading.
+
 ## Bottles by weight
 
 `litres = kg / density (g/mL)`: 23 kg are 19.2 L at 1.20 g/mL, 20.9 L at

@@ -6351,3 +6351,215 @@ SERVICES["set_flow_offset"] = {
         ),
     },
 }
+
+# --- 0.8.19: the alkalinity increaser, the pump kept on while it mixes --------
+FIELDS.update(
+    {
+        "alkalinity_increaser_dose": (
+            (
+                "Alkalinity increaser: dose of the label",
+                "Elevador de alcalinidad: dosis de la etiqueta",
+            ),
+            (
+                "Grams per 10 m³ that raise the total alkalinity by 10 ppm, as the label says. Default 168: pure sodium bicarbonate (84 g raise it as much as 50 g of calcium carbonate).",
+                "Gramos por 10 m³ que suben la alcalinidad total 10 ppm, según la etiqueta. Por defecto 168: bicarbonato sódico puro (84 g suben lo mismo que 50 g de carbonato cálcico).",
+            ),
+        ),
+        "alkalinity_min": (
+            ("Total alkalinity: minimum", "Alcalinidad total: mínimo"),
+            (
+                "Below it, and only from a recent test, the alkalinity increaser is suggested. In ppm as calcium carbonate. Default 80.",
+                "Por debajo, y solo con un análisis reciente, se sugiere el elevador de alcalinidad. En ppm como carbonato cálcico. Por defecto 80.",
+            ),
+        ),
+        "alkalinity_target": (
+            ("Total alkalinity: target", "Alcalinidad total: objetivo"),
+            (
+                "What the suggested amount aims at, one batch at a time. Default 100.",
+                "A dónde apunta la cantidad sugerida, tanda a tanda. Por defecto 100.",
+            ),
+        ),
+        "alkalinity_max": (
+            ("Total alkalinity: maximum", "Alcalinidad total: máximo"),
+            (
+                "Above it PoolWise only says so: it never suggests acid to lower the alkalinity. Default 120.",
+                "Por encima PoolWise solo lo indica: nunca sugiere ácido para bajar la alcalinidad. Por defecto 120.",
+            ),
+        ),
+        "alkalinity_max_step": (
+            (
+                "Total alkalinity: largest rise in one batch",
+                "Alcalinidad total: subida máxima por tanda",
+            ),
+            (
+                "The most a single batch of increaser raises it, in ppm. After a batch nothing else is suggested until a new test made at least 24 hours later. Default 15.",
+                "Lo máximo que sube una sola tanda de elevador, en ppm. Después de una tanda no se sugiere otra hasta tener un análisis nuevo hecho al menos 24 horas después. Por defecto 15.",
+            ),
+        ),
+        "alkalinity_test_days": (
+            (
+                "Total alkalinity: a test counts for",
+                "Alcalinidad total: validez del análisis",
+            ),
+            (
+                "Days a test of the alkalinity is recent enough to work out an amount of increaser. Older than this, or with no test, PoolWise asks you to measure and never makes an amount up. Default 30.",
+                "Días durante los que un análisis de alcalinidad es lo bastante reciente para calcular una cantidad de elevador. Más antiguo, o sin análisis, PoolWise te pide medir y nunca inventa una cantidad. Por defecto 30.",
+            ),
+        ),
+        "alkalinity_ph_first": (
+            ("Raise the pH first below", "Subir antes el pH por debajo de"),
+            (
+                "With both the alkalinity and the pH low, the alkalinity goes first and the pH increaser waits for the new test. Below this pH, from a test or a probe that can be trusted, the pH goes first. Default 6.8.",
+                "Con la alcalinidad y el pH bajos, primero va la alcalinidad y el incrementador de pH espera al análisis nuevo. Por debajo de este pH, de un análisis o de una sonda fiable, va primero el pH. Por defecto 6,8.",
+            ),
+        ),
+        "manual_mix_minutes": (
+            (
+                "Keep the pump on after adding by hand",
+                "Mantener la bomba tras añadir a mano",
+            ),
+            (
+                "Minutes the pump should stay on after you log a product poured in by hand (acid, liquid or granular chlorine, pH or alkalinity increaser; not tablets), counted from when it was added. In cooperative mode PoolWise asks SolarSplit not to stop the pump for that long, up to the longest hold; otherwise it tells you once that the pump may stop before the product has mixed. It never starts the pump. 0: off. Default 60.",
+                "Minutos que la bomba debería seguir en marcha después de anotar un producto vertido a mano (ácido, cloro líquido o granulado, incrementador de pH o elevador de alcalinidad; no las pastillas), contados desde que se añadió. En modo cooperativo PoolWise pide a SolarSplit que no pare la bomba durante ese tiempo, hasta la retención más larga; si no, te avisa una vez de que la bomba puede pararse antes de que el producto se haya mezclado. Nunca arranca la bomba. 0: desactivado. Por defecto 60.",
+            ),
+        ),
+        "alkalinity_increaser_price_sensor": (
+            (
+                "Price sensor: alkalinity increaser",
+                "Sensor de precio: elevador de alcalinidad",
+            ),
+            (
+                "Optional. An entity of yours with the price of a package of alkalinity increaser, used instead of PoolWise's own number. The size of the package stays in its number.",
+                "Opcional. Una entidad tuya con el precio de un envase de elevador de alcalinidad, que se usa en vez del número propio de PoolWise. El tamaño del envase sigue en su número.",
+            ),
+        ),
+    }
+)
+ENTITIES["number"].update(
+    {
+        "alkalinity_increaser_price": {
+            "name": (
+                "Alkalinity increaser price",
+                "Precio de elevador de alcalinidad",
+            ),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+        "alkalinity_increaser_package": {
+            "name": (
+                "Alkalinity increaser package size",
+                "Tamaño del envase de elevador de alcalinidad",
+            ),
+            "attributes": _PRICE_ATTRIBUTES,
+        },
+    }
+)
+_ALKALINITY_ESTIMATED: Pair = ("Alkalinity estimated", "Alcalinidad estimada")
+_ALKALINITY_MEASURED: Pair = ("Alkalinity measured", "Alcalinidad medida")
+_ALKALINITY_ADDED: Pair = (
+    "Alkalinity added since the test",
+    "Alcalinidad añadida desde el análisis",
+)
+ENTITIES["sensor"]["total_alkalinity"] = {
+    "name": ("Total alkalinity", "Alcalinidad total"),
+    "attributes": {
+        "source": {
+            "name": ("From", "Origen"),
+            "state": {
+                "measured": ("Measured", "Medida"),
+                "estimated": ("Estimated", "Estimada"),
+            },
+        },
+        "estimated": ("Estimated", "Estimada"),
+        "measured": ("Last test", "Último análisis"),
+        "measured_at": ("Measured at", "Medido el"),
+        "added_ppm": ("Added since the test", "Añadido desde el análisis"),
+        "added_grams": ("Increaser added", "Elevador añadido"),
+        "added": ("Additions", "Adiciones"),
+        "last_added_at": ("Increaser last added", "Último elevador añadido"),
+        "state": {
+            "name": ("State", "Estado"),
+            "state": {
+                "ok": ("In range", "En rango"),
+                "low": ("Low", "Baja"),
+                "high": ("High", "Alta"),
+                "measure": ("Measure it", "Hay que medirla"),
+                "waiting": (
+                    "Measure 24 h after the increaser",
+                    "Medir a las 24 h del elevador",
+                ),
+            },
+        },
+        "reason": {
+            "name": ("Why measure", "Por qué medir"),
+            "state": {
+                "no_test": ("There is no test", "No hay análisis"),
+                "test_old": ("The test is old", "El análisis es antiguo"),
+                "after_increaser": (
+                    "Increaser was added",
+                    "Se añadió elevador",
+                ),
+            },
+        },
+        "retest_at": ("Measure again from", "Volver a medir desde"),
+        "minimum": ("Minimum", "Mínimo"),
+        "target": ("Target", "Objetivo"),
+        "maximum": ("Maximum", "Máximo"),
+        "suggested_grams": ("Suggested increaser", "Elevador sugerido"),
+        "held_by": {
+            "name": ("Suggestion held by", "Sugerencia retenida por"),
+            "state": {
+                "ph_first": ("The pH goes first", "Primero va el pH"),
+                "ph_unknown": (
+                    "The pH has to be measured",
+                    "Hay que medir el pH",
+                ),
+            },
+        },
+    },
+}
+ENTITIES["sensor"]["langelier_index"]["attributes"].update(
+    {
+        "total_alkalinity_estimated": _ALKALINITY_ESTIMATED,
+        "total_alkalinity_measured": _ALKALINITY_MEASURED,
+        "total_alkalinity_added": _ALKALINITY_ADDED,
+    }
+)
+ENTITIES["sensor"]["acid_suggested_dose"]["attributes"].update(
+    {
+        "total_alkalinity_estimated": _ALKALINITY_ESTIMATED,
+        "total_alkalinity_measured": _ALKALINITY_MEASURED,
+        "total_alkalinity_added": _ALKALINITY_ADDED,
+    }
+)
+ENTITIES["sensor"]["manual_suggestion"]["state"].update(
+    {
+        "alkalinity_up": ("Raise the alkalinity", "Sube la alcalinidad"),
+        "measure_alkalinity": ("Measure the alkalinity", "Mide la alcalinidad"),
+    }
+)
+SELECTORS["manual_product"]["alkalinity_increaser"] = (
+    "Alkalinity increaser (g)",
+    "Elevador de alcalinidad (g)",
+)
+SERVICES["log_manual_dose"]["description"] = (
+    "Logs a product added by hand: acid or liquid chlorine in mL (volume), chlorine tablets put in the floater (amount, how many), granular chlorine (amount, in grams), pH increaser (amount: grams of a powder, millilitres of the liquid one) or alkalinity increaser (amount, in grams). With time it is logged afterwards. Tablets count as a slow supply of chlorine while they dissolve; stabilised chlorine also raises the estimated cyanuric acid; the alkalinity increaser raises the estimated total alkalinity. A product poured in with the pump running asks for the pump to stay on while it mixes.",
+    "Anota un producto añadido a mano: ácido o cloro líquido en mL (volume), pastillas de cloro puestas en el flotador (amount, cuántas), cloro granulado (amount, en gramos), incrementador de pH (amount: gramos si es en polvo, mililitros si es el líquido) o elevador de alcalinidad (amount, en gramos). Con time se anota a posteriori. Las pastillas cuentan como un aporte lento de cloro mientras se disuelven; el cloro estabilizado sube además el ácido cianúrico estimado; el elevador de alcalinidad sube la alcalinidad total estimada. Un producto vertido con la bomba en marcha pide que la bomba siga encendida mientras se mezcla.",
+)
+SERVICES["log_manual_dose"]["fields"].update(
+    {
+        "product": (
+            ("Product", "Producto"),
+            (
+                "acid, chlorine (liquid), tablets, granular, ph_increaser or alkalinity_increaser.",
+                "acid, chlorine (líquido), tablets (pastillas), granular (granulado), ph_increaser (incrementador de pH) o alkalinity_increaser (elevador de alcalinidad).",
+            ),
+        ),
+        "amount": (
+            ("Amount", "Cantidad"),
+            (
+                "Number of tablets, grams of granules, pH increaser (grams of a powder, millilitres of the liquid one) or grams of alkalinity increaser.",
+                "Número de pastillas, gramos de granulado, incrementador de pH (gramos si es en polvo, mililitros si es el líquido) o gramos de elevador de alcalinidad.",
+            ),
+        ),
+    }
+)

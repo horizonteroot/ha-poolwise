@@ -176,7 +176,10 @@ pump never runs with the filtration pump stopped.
   stop the pump for the dose, its mixing wait and the reading that checks
   it, up to *Longest hold for a dose* (60 minutes by default; keep it at or
   below the *Longest hold* of the load in SolarSplit). The hold is released
-  when that time is over or the dose fails.
+  when that time is over or the dose fails. A product poured in by hand and
+  logged with the pump running asks for a hold of its own (`manual_mix`)
+  for its mixing time, under the same limit; it never starts the pump, and
+  if SolarSplit shortens or refuses it you are told once.
 - **Safety stop** (`safety_stop`): the pump is on and moves no water (see
   [the filter and the pump power](../README.md#filter-and-pump-power)).
   SolarSplit stops it at once and nothing starts it again until it is

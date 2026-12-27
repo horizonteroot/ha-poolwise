@@ -26,6 +26,13 @@ from homeassistant.util import dt as dt_util
 
 from .boost import START_FROST, START_SHOCK
 from .const import (
+    CONF_ALKALINITY_INCREASER_DOSE,
+    CONF_ALKALINITY_MAX,
+    CONF_ALKALINITY_MAX_STEP,
+    CONF_ALKALINITY_MIN,
+    CONF_ALKALINITY_PH_FIRST,
+    CONF_ALKALINITY_TARGET,
+    CONF_ALKALINITY_TEST_DAYS,
     CONF_BATHERS_ENTITY,
     CONF_BIG_CORRECTION_SHARE,
     CONF_CYA_LIMIT,
@@ -136,11 +143,22 @@ from .model.manual_products import (
 from .model.probes import UNRELIABLE_LOW_CONFIDENCE, UNRELIABLE_VALIDATING
 from .model.products import chlorine_dose
 from .model.water_balance import (
+    ALKALINITY_AFTER_INCREASER,
+    ALKALINITY_HIGH,
+    ALKALINITY_LOW,
+    ALKALINITY_MEASURE,
+    ALKALINITY_NO_TEST,
+    ALKALINITY_OK,
+    ALKALINITY_RETEST_HOURS,
+    ALKALINITY_TEST_OLD,
+    ALKALINITY_WAITING,
     BALANCE_CORROSIVE,
     BALANCE_SCALING,
     DEFAULT_TDS,
     Hysteresis,
     SwimInputs,
+    alkalinity_increaser_amount,
+    alkalinity_rise,
     balance_state,
     langelier,
     min_free_chlorine,
@@ -210,6 +228,18 @@ BIG_HYSTERESIS = 0.1
 SETTLING_PHASES = (PHASE_RUNNING_SETTLING, PHASE_RESTING_SETTLING)
 # A pH increaser added by hand, and the suggestion that asks for it.
 MANUAL_PH_INCREASER = "ph_increaser"
+# Sodium bicarbonate, to raise the total alkalinity: a product of its own,
+# whatever the pH increaser is.
+MANUAL_ALKALINITY_INCREASER = "alkalinity_increaser"
+ALKALINITY_INCREASER_TYPE = "sodium_bicarbonate"
+ADVICE_ALKALINITY_UP = "alkalinity_up"
+ADVICE_MEASURE_ALKALINITY = "measure_alkalinity"
+REASON_ALKALINITY_LOW = "alkalinity_low"
+ALKALINITY_RETEST = timedelta(hours=ALKALINITY_RETEST_HOURS)
+ALKALINITY_ADDED_KEPT = 30  # additions remembered, the newest ones
+# What holds the alkalinity suggestion back while the pH goes first.
+HELD_PH_FIRST = "ph_first"
+HELD_PH_UNKNOWN = "ph_unknown"
 
 
 def increaser_text(hass: HomeAssistant, amount: float, unit: str) -> str:
@@ -324,6 +354,9 @@ class CareManager:
         )
         self.cya_added = 0.0  # ppm estimated since the last test
         self.hardness_added = 0.0
+        # Alkalinity increaser added by hand: when, how much and the ppm it
+        # was worth. The estimate adds those that came after the last test.
+        self.alkalinity_added: list[dict[str, Any]] = []
         self.last_manual: dict[str, Any] | None = None
         # Shock.
         self.shock: dict[str, Any] = {"state": SHOCK_IDLE}
@@ -346,6 +379,7 @@ class CareManager:
         self.unconfirmed_scale: dict[str, dict[str, Any]] = {}
         self.dose_hours: dict[str, dict[str, float]] = {}
         self.suggestions: list[dict[str, Any]] = []
+        self.suggestions_measures: list[dict[str, Any]] = []
         # Chlorine by hand: the curve of the ORP, the open suggestion and
         # when a product was last logged as added by hand.
         self.curve = OrpCurve()
@@ -361,6 +395,8 @@ class CareManager:
         # Probes whose large dose by hand waits for a reference.
         self.big_by_hand: dict[str, dict[str, Any]] = {}
         self.swim: list[str] = []
+        # Why the alkalinity suggestion is held back, while it is.
+        self._alkalinity_held: str | None = None
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -382,6 +418,7 @@ class CareManager:
             "floater": self.floater.as_dict(),
             "cya_added": round(self.cya_added, 2),
             "hardness_added": round(self.hardness_added, 2),
+            "alkalinity_added": [dict(entry) for entry in self.alkalinity_added],
             "last_manual": self.last_manual,
             "shock": dict(self.shock),
             "last_shock_at": _iso(self.last_shock_at),
@@ -416,6 +453,9 @@ class CareManager:
         self.floater.load(data.get("floater"))
         self.cya_added = float(data.get("cya_added") or 0.0)
         self.hardness_added = float(data.get("hardness_added") or 0.0)
+        self.alkalinity_added = [
+            dict(entry) for entry in (data.get("alkalinity_added") or [])
+        ]
         self.last_manual = data.get("last_manual")
         shock = dict(data.get("shock") or {"state": SHOCK_IDLE})
         if shock.get("state") == SHOCK_DOSING:
@@ -507,7 +547,8 @@ class CareManager:
         """Langelier index with the pH and the temperature of now."""
         ph = self.ph_for_balance()
         hardness = self.calcium_hardness
-        alkalinity, _ = self.reference(REFERENCE_TOTAL_ALKALINITY)
+        # The estimate, when increaser was added after the test.
+        alkalinity = self.alkalinity_known()["value"]
         temperature = self._coordinator.water.value
         if ph is None or hardness is None or alkalinity is None or temperature is None:
             return None
@@ -525,7 +566,7 @@ class CareManager:
         """What the Langelier index was worked out from, and what to do."""
         index = self.langelier_index()
         state = balance_state(index)
-        alkalinity, alkalinity_at = self.reference(REFERENCE_TOTAL_ALKALINITY)
+        known = self.alkalinity_known()
         _, hardness_at = self.reference(REFERENCE_CALCIUM_HARDNESS)
         advice = None
         if state in (BALANCE_CORROSIVE, BALANCE_SCALING):
@@ -534,8 +575,12 @@ class CareManager:
             "state": state,
             "ph": self.ph_for_balance(),
             "water_temperature": self._coordinator.water.value,
-            "total_alkalinity": alkalinity,
-            "total_alkalinity_measured_at": alkalinity_at,
+            "total_alkalinity": known["value"],
+            "total_alkalinity_measured_at": known["measured_at"],
+            # Measured, or the test plus the increaser added after it.
+            "total_alkalinity_estimated": known["estimated"],
+            "total_alkalinity_measured": known["measured"],
+            "total_alkalinity_added": known["added_ppm"],
             "calcium_hardness": self.calcium_hardness,
             "calcium_hardness_measured_at": hardness_at,
             "cyanuric_acid": self.cyanuric_acid,
@@ -543,6 +588,265 @@ class CareManager:
             "target_high": 0.3,
             "advice": advice,
         }
+
+    # --- total alkalinity --------------------------------------------------
+    def alkalinity_known(self) -> dict[str, Any]:
+        """The total alkalinity: the last test, plus what was added after it.
+
+        ``measured`` is what the test said and is never changed from here;
+        ``value`` adds the ppm of the alkalinity increaser logged with a
+        time after that test, and is then an estimate (``estimated``). What
+        was logged with a time before the test is in the test already.
+        """
+        measured, at = self.reference(REFERENCE_TOTAL_ALKALINITY)
+        tested = _when(at)
+        later = [
+            entry
+            for entry in self.alkalinity_added
+            if tested is not None and datetime.fromisoformat(entry["at"]) > tested
+        ]
+        ppm = sum(float(entry["ppm"]) for entry in later)
+        grams = sum(float(entry["grams"]) for entry in later)
+        estimated = measured is not None and ppm > 0
+        return {
+            "value": None if measured is None else round(measured + ppm, 1),
+            "measured": measured,
+            "measured_at": at,
+            "estimated": estimated,
+            "added_ppm": round(ppm, 1) if estimated else 0.0,
+            "added_grams": round(grams, 1) if estimated else 0.0,
+            "added": [dict(entry) for entry in later] if estimated else [],
+        }
+
+    def alkalinity_ever(self) -> bool:
+        """Whether an alkalinity or its increaser was ever logged here."""
+        return (
+            self.reference(REFERENCE_TOTAL_ALKALINITY)[0] is not None
+            or self._logged(MANUAL_ALKALINITY_INCREASER) is not None
+        )
+
+    def alkalinity_status(self, now: datetime) -> dict[str, Any]:
+        """Where the alkalinity stands, and whether a test is needed first.
+
+        An amount of increaser only ever comes from a recent test with
+        nothing added since. After a batch nothing else is suggested until a
+        test made at least 24 hours later: the estimate is not enough.
+        """
+        options = self._options
+        known = self.alkalinity_known()
+        measured = known["measured"]
+        tested = _when(known["measured_at"])
+        low_limit = float(options[CONF_ALKALINITY_MIN])
+        high_limit = float(options[CONF_ALKALINITY_MAX])
+        days = float(options[CONF_ALKALINITY_TEST_DAYS])
+        last = self._logged(MANUAL_ALKALINITY_INCREASER)
+        retest = None if last is None else last + ALKALINITY_RETEST
+        state, reason = ALKALINITY_OK, None
+        valid = False  # a test that still says something of the water
+        if measured is None or tested is None:
+            state, reason = ALKALINITY_MEASURE, ALKALINITY_NO_TEST
+        elif now - tested > timedelta(days=days):
+            state, reason = ALKALINITY_MEASURE, ALKALINITY_TEST_OLD
+        elif retest is not None and tested < retest:
+            valid = True
+            if now < retest:
+                state = ALKALINITY_WAITING
+            else:
+                state, reason = ALKALINITY_MEASURE, ALKALINITY_AFTER_INCREASER
+        elif measured < low_limit:
+            valid, state = True, ALKALINITY_LOW
+        elif measured > high_limit:
+            valid, state = True, ALKALINITY_HIGH
+        else:
+            valid = True
+        return {
+            **known,
+            "state": state,
+            "reason": reason,
+            # The last test was below the range and still counts: the pH
+            # increaser waits for the alkalinity to be settled first.
+            "low": valid and measured is not None and measured < low_limit,
+            "last_added_at": _iso(last),
+            "retest_at": _iso(retest) if state == ALKALINITY_WAITING else None,
+            "test_age_days": (
+                None if tested is None else (now - tested).total_seconds() / 86400.0
+            ),
+        }
+
+    def alkalinity_attributes(self, now: datetime | None = None) -> dict[str, Any]:
+        """The alkalinity for the entities: measured or estimated, and why."""
+        options = self._options
+        status = self.alkalinity_status(now or dt_util.utcnow())
+        suggestion = next(
+            (s for s in self.suggestions if s["kind"] == ADVICE_ALKALINITY_UP), None
+        )
+        return {
+            "source": (
+                None
+                if status["value"] is None
+                else "estimated"
+                if status["estimated"]
+                else "measured"
+            ),
+            "estimated": status["estimated"],
+            "measured": status["measured"],
+            "measured_at": status["measured_at"],
+            "added_ppm": status["added_ppm"],
+            "added_grams": status["added_grams"],
+            "added": status["added"],
+            "last_added_at": status["last_added_at"],
+            "state": status["state"],
+            "reason": status["reason"],
+            "retest_at": status["retest_at"],
+            "minimum": float(options[CONF_ALKALINITY_MIN]),
+            "target": float(options[CONF_ALKALINITY_TARGET]),
+            "maximum": float(options[CONF_ALKALINITY_MAX]),
+            "suggested_grams": None if suggestion is None else suggestion["amount"],
+            "held_by": self._alkalinity_held,
+        }
+
+    def on_alkalinity_logged(self, at: datetime, grams: float) -> float:
+        """Alkalinity increaser was added by hand; returns the ppm it is worth.
+
+        Worked out with the volume and the dose of the label of this moment,
+        and kept with its time: logged afterwards with a time before the
+        last test, it is not added to it.
+        """
+        dose = self._options.get(CONF_ALKALINITY_INCREASER_DOSE)
+        ppm = alkalinity_rise(
+            self._volume() or 0.0, grams, float(dose) if dose else None
+        )
+        self.alkalinity_added.append(
+            {"at": at.isoformat(), "grams": grams, "ppm": round(ppm, 2)}
+        )
+        self.alkalinity_added.sort(key=lambda entry: entry["at"])
+        del self.alkalinity_added[:-ALKALINITY_ADDED_KEPT]
+        # Only the last batch matters to what comes next: an older one
+        # logged afterwards does not move it back.
+        last = self._logged(MANUAL_ALKALINITY_INCREASER)
+        if last is None or at > last:
+            self.manual_logged[MANUAL_ALKALINITY_INCREASER] = at.isoformat()
+        self._answered(NOTIFY_PRODUCT)
+        return ppm
+
+    def _alkalinity_text_age(self, at: datetime, now: datetime) -> str:
+        days = (now - at).total_seconds() / 86400.0
+        if days < 2:
+            return self.age_text(at, now)
+        return text(self._hass, "age_days", n=number(self._hass, days, 0))
+
+    def _alkalinity_suggestions(
+        self, now: datetime, volume: float | None
+    ) -> list[dict[str, Any]]:
+        """The alkalinity is below its range: its increaser, from a test.
+
+        One thing at a time: with the pH low as well the alkalinity goes
+        first, unless the pH is below ``alkalinity_ph_first``, which takes a
+        pH that can be trusted. Above the range nothing is suggested: it is
+        only told. Without a test that counts, a test is asked for, and only
+        of those who have ever logged an alkalinity or its increaser.
+        """
+        hass = self._hass
+        options = self._options
+        self._alkalinity_held = None
+        status = self.alkalinity_status(now)
+        if status["state"] == ALKALINITY_MEASURE:
+            if not self.alkalinity_ever():
+                return []  # a task asks for it; no notice for it
+            reason = str(status["reason"])
+            if reason == ALKALINITY_TEST_OLD and self._water_test_due(now):
+                # The reminder of the water test already asks for it: one
+                # notice for one matter. The task stays.
+                return []
+            sentence = text(
+                hass,
+                f"suggest_measure_alkalinity_{reason}",
+                days=number(hass, float(status["test_age_days"] or 0.0), 0),
+            )
+            return [
+                {
+                    "kind": ADVICE_MEASURE_ALKALINITY,
+                    "product": None,
+                    "product_type": None,
+                    "reason": f"alkalinity_{reason}",
+                    "amount": None,
+                    "unit": None,
+                    "text": sentence,
+                    "steps": [sentence, text(hass, "task_measure_alkalinity_how")],
+                }
+            ]
+        if status["state"] != ALKALINITY_LOW or not volume:
+            return []
+        known = self.ph_known(now)
+        ph = known["value"]
+        if ph is None and known["reason"] is not None:
+            # The probe is not trusted and no test stands in: the pH could
+            # be the one that has to go first. Measure it.
+            self._alkalinity_held = HELD_PH_UNKNOWN
+            return self._measure_suggestions(now, (PROBE_PH,))
+        if ph is not None and ph < float(options[CONF_ALKALINITY_PH_FIRST]):
+            self._alkalinity_held = HELD_PH_FIRST
+            return []
+        dose = options.get(CONF_ALKALINITY_INCREASER_DOSE)
+        label = float(dose) if dose else None
+        measured = float(status["measured"])
+        grams = alkalinity_increaser_amount(
+            volume,
+            measured,
+            float(options[CONF_ALKALINITY_TARGET]),
+            float(options[CONF_ALKALINITY_MAX_STEP]),
+            label,
+        )
+        if grams <= 0:
+            return []
+        rise = alkalinity_rise(volume, grams, label)
+        running = self._coordinator.pump_running is True
+        shown = number(hass, grams, 0)
+        tested = datetime.fromisoformat(status["measured_at"])
+        sentence = text(
+            hass,
+            "suggest_alkalinity_up" if running else "suggest_alkalinity_up_stopped",
+            value=number(hass, measured, 0),
+            age=self._alkalinity_text_age(tested, now),
+            grams=shown,
+            rise=number(hass, rise, 0),
+        )
+        steps = [
+            text(hass, "alkalinity_step_dissolve", grams=shown),
+            text(hass, "alkalinity_step_pour"),
+            text(hass, "alkalinity_step_apart"),
+            text(hass, "alkalinity_step_measure"),
+        ]
+        if not running:
+            # Never as if it could be poured in now: the pump comes first.
+            steps.insert(0, text(hass, "alkalinity_step_wait_pump"))
+        return [
+            {
+                "kind": ADVICE_ALKALINITY_UP,
+                "product": MANUAL_ALKALINITY_INCREASER,
+                "product_type": ALKALINITY_INCREASER_TYPE,
+                "reason": REASON_ALKALINITY_LOW,
+                "amount": grams,
+                "unit": "g",
+                "alkalinity": measured,
+                "alkalinity_measured_at": status["measured_at"],
+                "rise_ppm": round(rise, 1),
+                "pump_running": running,
+                "text": sentence,
+                "steps": steps,
+            }
+        ]
+
+    def _ph_up_waits(self, now: datetime, ph: float) -> bool:
+        """Whether the pH increaser waits for the alkalinity to be settled.
+
+        The alkalinity was measured below its range: its increaser goes
+        first and raises the pH a little too, so the pH increaser waits for
+        the test that follows the batch. Not below ``alkalinity_ph_first``.
+        """
+        if ph < float(self._options[CONF_ALKALINITY_PH_FIRST]):
+            return False
+        return bool(self.alkalinity_status(now)["low"])
 
     def cya_attributes(self) -> dict[str, Any]:
         """The stabiliser and the chlorine it asks for."""
@@ -564,6 +868,16 @@ class CareManager:
             self.cya_added = 0.0
         if REFERENCE_CALCIUM_HARDNESS in readings:
             self.hardness_added = 0.0
+        if REFERENCE_TOTAL_ALKALINITY in readings:
+            # A new test starts the estimate again: what was added before
+            # it is in what it measured.
+            tested = _when(self.reference(REFERENCE_TOTAL_ALKALINITY)[1])
+            if tested is not None:
+                self.alkalinity_added = [
+                    entry
+                    for entry in self.alkalinity_added
+                    if datetime.fromisoformat(entry["at"]) > tested
+                ]
         self._notified.pop("water_test", None)
         self._notified.pop("balance", None)
         self._notified.pop("cya", None)
@@ -580,6 +894,12 @@ class CareManager:
             )
         ]
         return max((t for t in times if t is not None), default=None)
+
+    def _water_test_due(self, now: datetime) -> bool:
+        """Whether the whole water test is overdue, and its reminder is due."""
+        days = float(self._options[CONF_WATER_TEST_DAYS])
+        last = self.last_water_test()
+        return days > 0 and last is not None and now - last > timedelta(days=days)
 
     def _update_balance(self, now: datetime) -> None:
         hass = self._hass
@@ -610,7 +930,7 @@ class CareManager:
             self._once("cya", None)
         days = float(self._options[CONF_WATER_TEST_DAYS])
         last = self.last_water_test()
-        due = days > 0 and last is not None and now - last > timedelta(days=days)
+        due = self._water_test_due(now)
         if due and last is not None and self._once("water_test", last.isoformat()):
             self._notify("water_test", "water_test_due", days=number(hass, days, 0))
         # The probes are checked against the kit only when there is a reason:
@@ -1283,6 +1603,20 @@ class CareManager:
         suggestions.extend(self._ph_up_suggestions(now, volume))
         return suggestions
 
+    def _others(self, now: datetime) -> list[dict[str, Any]]:
+        """Everything by hand that is not the dose of acid or chlorine."""
+        others = self._other_suggestions(now)
+        for entry in self._alkalinity_suggestions(now, self._volume()):
+            same = any(
+                entry["kind"] == ADVICE_MEASURE
+                and other["kind"] == ADVICE_MEASURE
+                and other.get("probe") == entry.get("probe")
+                for other in (*self.suggestions_measures, *others)
+            )
+            if not same:
+                others.append(entry)
+        return others
+
     def _ph_up_suggestions(self, now: datetime, volume: float) -> list[dict[str, Any]]:
         """The pH is below its range: a pH increaser by hand, never from a guess.
 
@@ -1296,8 +1630,22 @@ class CareManager:
         settings = self._coordinator.dosing.controller.settings[PRODUCT_ACID]
         if ph is None or ph >= settings.band_low:
             return []
-        logged = self._logged(MANUAL_PH_INCREASER)
+        # The alkalinity increaser raises the pH a little too: the same wait
+        # after either of them, and a test older than either is stale.
+        logged = max(
+            (
+                at
+                for at in (
+                    self._logged(MANUAL_PH_INCREASER),
+                    self._logged(MANUAL_ALKALINITY_INCREASER),
+                )
+                if at is not None
+            ),
+            default=None,
+        )
         if logged is not None and now - logged < MANUAL_SETTLE:
+            return []
+        if self._ph_up_waits(now, ph):
             return []
         stale = logged is not None and known["at"] < logged
         if known["source"] == SOURCE_KIT and stale:
@@ -1420,7 +1768,8 @@ class CareManager:
         water is then no longer the one that was tested.
         """
         if kind == PROBE_PH:
-            pumped, by_hand = PRODUCT_ACID, (PRODUCT_ACID, MANUAL_PH_INCREASER)
+            pumped = PRODUCT_ACID
+            by_hand = (PRODUCT_ACID, MANUAL_PH_INCREASER, MANUAL_ALKALINITY_INCREASER)
         else:
             pumped, by_hand = PRODUCT_CHLORINE, (PRODUCT_CHLORINE,)
         state = self._coordinator.dosing.controller.states[pumped]
@@ -2320,6 +2669,13 @@ class CareManager:
         probes = coordinator.probes
         return (
             tuple(sorted(self.manual_logged.items())),
+            len(self.alkalinity_added),
+            # What only the clock changes: a test that gets old, the day
+            # after a batch.
+            tuple(
+                self.alkalinity_status(dt_util.utcnow())[key]
+                for key in ("state", "reason")
+            ),
             tuple(
                 sorted(
                     (kind, entry.get("at"), entry.get("value"))
@@ -2381,7 +2737,9 @@ class CareManager:
             return
         self._suggested_from = inputs
         chlorine = self._chlorine_suggestions(now)
-        others = self._other_suggestions(now)
+        # A measure already asked for with the doses is not asked for twice.
+        self.suggestions_measures = [s for s in chlorine if s["kind"] == ADVICE_MEASURE]
+        others = self._others(now)
         if any(
             s["product"] == PRODUCT_CHLORINE and s["kind"] != ADVICE_MEASURE
             for s in chlorine
@@ -2391,6 +2749,8 @@ class CareManager:
                 s
                 for s in others
                 if s["reason"] in ("shock", "ph_low", CHECK_BIG_CORRECTION)
+                or s["kind"] in (ADVICE_ALKALINITY_UP, ADVICE_MEASURE_ALKALINITY)
+                or s["kind"] == ADVICE_MEASURE
             ]
         self.suggestions = [*chlorine, *others]
         self._price_suggestions()

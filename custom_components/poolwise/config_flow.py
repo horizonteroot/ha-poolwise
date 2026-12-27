@@ -75,6 +75,14 @@ from .const import (
     CONF_AEMET_ZONE,
     CONF_AIR_TEMPERATURE_SENSOR,
     CONF_ALARM_DELAY,
+    CONF_ALKALINITY_INCREASER_DOSE,
+    CONF_ALKALINITY_INCREASER_PRICE_SENSOR,
+    CONF_ALKALINITY_MAX,
+    CONF_ALKALINITY_MAX_STEP,
+    CONF_ALKALINITY_MIN,
+    CONF_ALKALINITY_PH_FIRST,
+    CONF_ALKALINITY_TARGET,
+    CONF_ALKALINITY_TEST_DAYS,
     CONF_AWAY_HOURS,
     CONF_BACKWASH_SECONDS,
     CONF_BATHERS_ENTITY,
@@ -177,6 +185,7 @@ from .const import (
     CONF_LEAF_WIND_GUST,
     CONF_MANAGE_SWITCH,
     CONF_MANUAL_DOSE_FLOW_WAIT,
+    CONF_MANUAL_MIX_MINUTES,
     CONF_MAX_HOURS,
     CONF_MIN_FLOW_MINUTES,
     CONF_MIN_HOURS,
@@ -659,6 +668,15 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_TABLET_TYPE: lambda: _select(TABLET_TYPES, "manual_chlorine_type"),
     CONF_PH_INCREASER_TYPE: lambda: _select(INCREASER_TYPES, "ph_increaser_type"),
     CONF_PH_INCREASER_DOSE: lambda: _increaser_dose(DEFAULT_PARAMETERS),
+    # The alkalinity increaser and its range
+    CONF_ALKALINITY_INCREASER_DOSE: lambda: _number(50, 1000, 1, "g/10 m³"),
+    CONF_ALKALINITY_MIN: lambda: _number(40, 200, 5, "ppm"),
+    CONF_ALKALINITY_TARGET: lambda: _number(40, 200, 5, "ppm"),
+    CONF_ALKALINITY_MAX: lambda: _number(40, 300, 5, "ppm"),
+    CONF_ALKALINITY_MAX_STEP: lambda: _number(5, 50, 1, "ppm"),
+    CONF_ALKALINITY_TEST_DAYS: lambda: _number(1, 365, 1, UnitOfTime.DAYS),
+    CONF_ALKALINITY_PH_FIRST: lambda: _number(6.0, 7.2, 0.05, "pH"),
+    CONF_MANUAL_MIX_MINUTES: lambda: _number(0, 240, 5, MINUTES),
     # Life cycle of the probes, checks and tasks
     CONF_CALIBRATION_MIN_WAIT: lambda: _number(0, 600, 5, UnitOfTime.SECONDS),
     CONF_CALIBRATION_STABLE_SECONDS: lambda: _number(10, 300, 5, UnitOfTime.SECONDS),
@@ -703,6 +721,9 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_GRANULAR_PRICE_SENSOR: lambda: _entity(["sensor", "input_number", "number"]),
     CONF_TABLETS_PRICE_SENSOR: lambda: _entity(["sensor", "input_number", "number"]),
     CONF_PH_INCREASER_PRICE_SENSOR: lambda: _entity(
+        ["sensor", "input_number", "number"]
+    ),
+    CONF_ALKALINITY_INCREASER_PRICE_SENSOR: lambda: _entity(
         ["sensor", "input_number", "number"]
     ),
     # Weather episodes
@@ -1116,6 +1137,14 @@ STEP_MANUAL_PRODUCTS = (
     CONF_ZERO_CHLORINE_ORP,
     CONF_PH_INCREASER_TYPE,
     CONF_PH_INCREASER_DOSE,
+    CONF_ALKALINITY_INCREASER_DOSE,
+    CONF_ALKALINITY_MIN,
+    CONF_ALKALINITY_TARGET,
+    CONF_ALKALINITY_MAX,
+    CONF_ALKALINITY_MAX_STEP,
+    CONF_ALKALINITY_TEST_DAYS,
+    CONF_ALKALINITY_PH_FIRST,
+    CONF_MANUAL_MIX_MINUTES,
 )
 STEP_LIFECYCLE = (
     CONF_CALIBRATION_MIN_WAIT,
@@ -1182,6 +1211,7 @@ STEP_COST = (
     CONF_GRANULAR_PRICE_SENSOR,
     CONF_TABLETS_PRICE_SENSOR,
     CONF_PH_INCREASER_PRICE_SENSOR,
+    CONF_ALKALINITY_INCREASER_PRICE_SENSOR,
 )
 STEP_CLEANING = (
     CONF_CLEANING_HOLD_HOURS,
@@ -1293,6 +1323,8 @@ ORDERED_PAIRS = (
     (CONF_ACID_MIN_DOSE, CONF_ACID_MAX_DOSE),
     (CONF_CHLORINE_MIN_DOSE, CONF_CHLORINE_MAX_DOSE),
     (CONF_POOL_DEPTH_MIN, CONF_POOL_DEPTH_MAX),
+    (CONF_ALKALINITY_MIN, CONF_ALKALINITY_TARGET),
+    (CONF_ALKALINITY_TARGET, CONF_ALKALINITY_MAX),
 )
 # Measures each shape of pool needs to tell its surface.
 SHAPE_MEASURES = {

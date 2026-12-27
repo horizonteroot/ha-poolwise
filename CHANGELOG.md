@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.19] - 2026-12-27
+
+The alkalinity increaser, and the pump kept on while a product added by hand
+mixes.
+
+### Added
+
+- **Alkalinity increaser as a product of its own.**
+  `poolwise.log_manual_dose` takes `product: alkalinity_increaser` with
+  `amount` in grams and an optional `time`, apart from the pH increaser.
+  Its label dose (grams per 10 m³ for +10 ppm, 168 by default), its price
+  and its package are set like those of the other products, and its cost is
+  counted.
+- **Estimated alkalinity.** The new `sensor.poolwise_total_alkalinity` is
+  the last test plus what the increaser logged after it has added, and
+  always says whether it is measured or estimated, with the date of the test
+  and what was added. A new test replaces the estimate.
+  `number.poolwise_reference_total_alkalinity` keeps only what was measured.
+- **A suggestion to raise the alkalinity** (`alkalinity_up` in
+  `sensor.poolwise_manual_suggestion`, a task and the card): below 80 ppm,
+  towards 100 ppm, at most 15 ppm in one batch, only from a test of the last
+  30 days, with its steps. With no recent test PoolWise asks you to measure
+  (`measure_alkalinity`) and gives no amount. After a batch nothing more is
+  suggested until a test made at least 24 hours later. Above 120 ppm it only
+  informs.
+- **The pump while a product added by hand mixes.** A poured product logged
+  with the pump running asks that it stays on for 60 minutes from the time
+  it was added (*Keep the pump on after adding by hand*; 0 turns it off). In
+  cooperative mode that is a hold of its own (`manual_mix`), within the
+  longest hold for a dose; otherwise a single notice says the pump may stop
+  first and offers Boost. It never starts the pump, a safety stop comes
+  first, and the hold is released at the end.
+- The status card shows the alkalinity, measured or estimated, and logs the
+  increaser with the suggested amount filled in.
+
+### Changed
+
+- The suggested acid dose and the Langelier index use the estimated
+  alkalinity and say so. The automatic acid dose and what is learned (the
+  volume, the response to the acid) keep using the measured alkalinity
+  alone.
+- The alkalinity increaser counts like the pH increaser for the pH: it ends
+  the use of an older pH test, its readings are left out of the probe
+  offset, and the pH increaser is not suggested for the 4 hours after it.
+- With the alkalinity and the pH both low, the alkalinity goes first and the
+  pH increaser waits for the new test, unless the pH is below 6.8 from a
+  test or a trusted probe.
+- A pool with no recent test of the alkalinity gets a task to measure it.
+
 ## [0.8.18] - 2026-12-25
 
 A notice every 30 seconds after an update; notices that are said once.
