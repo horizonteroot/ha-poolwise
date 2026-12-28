@@ -591,14 +591,16 @@ class KitPhotoManager:
                     or abs(float(reading["value"]) - float(second_value))
                     > tolerances[key] + 1e-9
                 )
-            if reading["value"] is None and reading.get("range"):
-                # A range is not a value: nothing is proposed for it.
+            if reading["value"] is None and reading["issues"]:
+                # Open at the top, above the scale or not on it: that is
+                # not a value, and nothing is proposed for it.
                 result["values"][key] = None
             result["tubes"][key] = {
                 "doubtful": origin == MARKS_UNSURE
                 or reading["quality"] != QUALITY_GOOD
                 or apart,
                 "range": reading.get("range"),
+                "above": reading.get("above"),
             }
         photo.result = result
         if (

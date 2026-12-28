@@ -1498,19 +1498,24 @@ export class PoolWiseKitPhoto extends LitElement {
         ${Object.entries(result.local.tubes).map(([tube, reading]) => {
           const other = ai ? ai[tube] : null;
           const range = reading.range;
+          const above = reading.above ?? null;
           return html`<div class="reading ${tube} ${this._doubtfulTube(tube) ? "doubtful" : ""}">
             <span class="name"
               >${TUBES.includes(tube) ? this._t(`kit_name_${tube}` as TextKey) : tube}</span
             >
             <span class="value">
               <small class="muted">${this._t("kit_local")}</small>
-              ${range
-                ? html`<b class="range"
-                    >${this._t("kit_between", {
-                      low: num(lang, range[0], 1),
-                      high: num(lang, range[1], 1),
-                    })}${unit(tube)}</b
-                  >`
+              ${above !== null
+                ? html`<b class="range above">${this._t("kit_more_than", { value: `${num(lang, above, 1)}${unit(tube)}` })}</b>`
+                : range
+                  ? html`<b class="range"
+                      >${range[1] === null
+                        ? this._t("kit_or_more", { value: `${num(lang, range[0], 1)}${unit(tube)}` })
+                        : `${this._t("kit_between", {
+                            low: num(lang, range[0], 1),
+                            high: num(lang, range[1], 1),
+                          })}${unit(tube)}`}</b
+                    >`
                 : reading.value === null || reading.uncertainty === null
                   ? html`<b>—</b>`
                   : html`<b

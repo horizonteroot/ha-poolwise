@@ -113,8 +113,13 @@ export interface KitTubeReading {
   uncertainty: number | null;
   between?: [number, number];
   nearest?: number;
-  /** Two strips the value lies between, when they cannot be told apart. */
-  range?: [number, number] | null;
+  /**
+   * No value, but the strip it is at least at: deeper than the last strip,
+   * with no upper end (the last strip is not a cap).
+   */
+  range?: [number, number | null] | null;
+  /** No value: above the scale, whose last strip this is. */
+  above?: number | null;
   quality?: "good" | "poor";
   /** The colour of the liquid and of each strip, as measured (#rrggbb). */
   colour?: string;
@@ -135,7 +140,7 @@ export interface KitResult {
   /** What was read, to correct and log; null where nothing was read. */
   values: Record<string, number | null> | null;
   /** Each tube by itself: one may be good when the other is not. */
-  tubes?: Record<string, { doubtful: boolean; range: [number, number] | null }>;
+  tubes?: Record<string, { doubtful: boolean; range: [number, number | null] | null; above?: number | null }>;
   local: {
     quality: "good" | "poor";
     issues: string[];

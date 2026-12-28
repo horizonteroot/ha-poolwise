@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.21] - 2026-12-28
+
+A chlorine tube read from a photo never gets a value it cannot stand for.
+
+### Fixed
+
+- **Chlorine above the scale was read low.** With much more chlorine than
+  its scale has, OTO turns from yellow to amber, to orange and to brown. An
+  amber tube came back as *between 1.5 and 3.0 ppm* with no warning, and an
+  orange one as the strip most like it (0.5 ppm), with a pH given as good:
+  an invitation to add chlorine to a pool that had too much. The reader now
+  looks at the hue: a tube more than 10° past the hue of every strip
+  towards orange is above the scale, even when the hues of the last two
+  strips cannot tell them apart. The same goes for a tube well past the
+  last strip along the scale, which used to be given the last strip as its
+  value.
+- **Above the scale** there is no value: *more than 3.0 ppm* (the last
+  strip of the scale), an empty field, the chlorine doubtful, the warnings
+  `above_scale` and `high_chlorine`, and the pH doubtful with its reason
+  (`high_chlorine_ph`), because phenol red reads false with that much
+  chlorine. The card says to add no chlorine and to repeat the measurement
+  with the sample diluted by half with chlorine-free water, multiplying the
+  chlorine by two.
+- **A colour that is not on the chlorine scale has no value.** With
+  `no_match` the value is null and the field empty: the strip most like the
+  tube is never proposed.
+- **A range was read as a cap.** A tube deeper than its last strip, in the
+  hue of the scale, may be between the last two strips or above them: it is
+  now *1.5 ppm or more* (`range: [1.5, null]`), not *between 1.5 and 3.0*,
+  with a warning that a very high chlorine makes the pH read false. The pH
+  is not doubted for it.
+
+### Changed
+
+- `tubes` in the answer of `poolwise/kit_photo/analyze` and of
+  `poolwise.analyze_kit_photo` has `above` next to `range`, and an open
+  `range` has a null upper end.
+- Nothing changes for a chlorine inside its scale, nor in how the kit is
+  found, in the dosing, its caps and interlocks, or in what a kit reading
+  counts for. None of the three cases above is ever logged by itself.
+
 ## [0.8.20] - 2026-12-28
 
 The test kit is found in the photo, at any angle and size, and read the same

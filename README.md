@@ -1243,10 +1243,11 @@ the next photo are still fractions of the whole photo.
    same pH, while a hue off the scale or a colour too dull to have one is
    still rejected. OTO is read by its yellow (b*) and DPD by its red (a*);
    when the liquid is deeper than the last strip and its hue cannot tell the
-   last two strips apart, the answer is a range (*between 1.5 and 3.0 ppm*)
-   with no value, and the field is left empty for you to pick by eye. The
-   doubt is never less than 0.1 and grows with the step of the scale and
-   with how far the tube is from the line between its two strips;
+   last two strips apart, the answer is *1.5 ppm or more* with no value (the
+   last strip is not a cap: the chlorine may be above the scale too), and
+   the field is left empty for you to pick by eye. The doubt is never less
+   than 0.1 and grows with the step of the scale and with how far the tube
+   is from the line between its two strips;
 4. the photo is judged: a strip narrower than 22 pixels (get closer) or
    edges wider than a fifth of a strip (blurred) are never a good reading;
    too dark or burnt, a shadow on one scale or across the kit, a reflection
@@ -1254,9 +1255,32 @@ the next photo are still fractions of the whole photo.
    that matches no part of its scale or is past its ends. Each tube is
    judged by itself.
 
-Two warnings: a chlorine reading at the top of its scale (phenol red reads
-false with much chlorine, from about 3 ppm) and a chlorine tube whose colour
-changes along its length (the reagent is not mixed: shake it).
+**A chlorine tube never gets a value it cannot stand for.**
+
+- **Above the scale.** With much more chlorine than its scale has, OTO
+  turns from yellow to amber, to orange and to brown. A tube whose hue has
+  left the hue of every strip towards orange by more than 10°, or that is
+  well past the last strip along the scale, reads *more than 3.0 ppm* (the
+  last strip of your scale): no value, the field empty, the chlorine
+  doubtful, and the pH doubtful too, because phenol red reads false with
+  that much chlorine. The card says what to do: add no chlorine, and repeat
+  the measurement with the sample diluted by half with chlorine-free water,
+  multiplying the chlorine you read by two.
+- **Not a colour of the scale.** A chlorine tube that matches no part of
+  its scale has no value: the strip that looks most like it is never
+  proposed.
+- **Deeper than the last strip, in its hue.** *1.5 ppm or more*, as said
+  above, with a warning that a very high chlorine makes the pH read false.
+  The pH is not doubted for it.
+
+None of the three is ever logged by itself.
+
+<img src="docs/images/card-kit-photo-above.png" alt="A chlorine tube turned orange: more than 3.0 ppm, no value proposed, a doubtful pH and the advice to dilute the sample" width="320">
+
+Three warnings: a chlorine reading at the top of its scale or above it
+(phenol red reads false with much chlorine, from about 3 ppm), a chlorine
+that may be above its scale, and a chlorine tube whose colour changes along
+its length (the reagent is not mixed: shake it).
 
 **With an AI task as well (optional).** With an `ai_task` entity that takes
 images set in the options, the photo is also sent to it with
@@ -1279,7 +1303,9 @@ with high confidence, the reading is as good as the photo is; otherwise
 (found with less, or only the marks of the last photo to go by) it comes
 back with `doubtful: true` and `can_log: false`. `marks` says where the
 marks came from (`located`, `given`, `unsure`) and `tubes` gives each value
-its own `doubtful` and, for a range, `range` with a null value.
+its own `doubtful`, with a null value and `range` (`[1.5, null]`: 1.5 or
+more) or `above` (`3.0`: more than the last strip) when the chlorine has no
+value to give.
 
 | Option (Test kit: reading it from a photo) | Default | |
 | --- | --- | --- |

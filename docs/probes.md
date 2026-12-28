@@ -80,8 +80,12 @@ pH tube leaves the free chlorine a good reading, and `doubtful` of
 `poolwise.log_water_test` takes the list of the doubtful values as well as
 `true` for all of them. A reading from a photo in which the kit was not
 found with high confidence, analysed without anyone checking the marks, is
-doubtful and is never logged by itself. See *The test kit read from a
-photo* in the README.
+doubtful and is never logged by itself. A chlorine tube turned amber, orange
+or brown is above its scale: no chlorine is proposed, and the pH read next
+to it is doubtful, because phenol red reads false with that much chlorine.
+Dilute the sample by half with chlorine-free water, measure again and
+multiply the chlorine by two. See *The test kit read from a photo* in the
+README.
 
 The pump does not have to be running. Without a recent reading with flow the
 value is kept (`reference_comparison: pending`) and compared with the next

@@ -55,6 +55,7 @@ const SHOTS = [
   { name: "card-kit-photo-marks", query: "view=status&kit=task&width=420", clip: "poolwise-kit-photo", run: flowProbe([]) },
   { name: "card-kit-photo", query: "view=status&kit=ai&width=420", clip: "poolwise-kit-photo", run: flowProbe(["analyse"]) },
   { name: "card-kit-photo-range", query: "view=status&kit=range&width=420", clip: "poolwise-kit-photo", run: flowProbe(["analyse"]) },
+  { name: "card-kit-photo-above", query: "view=status&kit=above&width=420", clip: "poolwise-kit-photo", run: flowProbe(["analyse"]) },
   { name: "card-kit-photo-doubtful", query: "view=status&kit=retake&width=420", clip: "poolwise-kit-photo", run: flowProbe(["analyse", "log", "stop"]) },
   { name: "card-filter-question", query: "view=status&kit=none&filter=question&width=420", clip: ".tasks" },
   {

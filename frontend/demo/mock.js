@@ -73,8 +73,9 @@ const hoursMode = params.get("hours") || "auto";
 // kit: on (default: the test kit can be read from a photo) | task (a task
 // to measure with the kit is open too) | ai (an AI task reads the photo as
 // well, and agrees) | disagree (it does not agree) | retake (a reflection on
-// the photo) | range (the chlorine lies between two strips that cannot be
-// told apart) | none (an integration older than the photo of the kit).
+// the photo) | range (a chlorine deeper than its last strip: 1.5 ppm or
+// more) | above (a chlorine turned orange: above its scale, and a pH that
+// cannot be trusted) | none (an integration older than the photo of the kit).
 const kit = params.get("kit") || "on";
 // filter: none (default) | question (the pump draws more after a stop:
 // PoolWise asks whether the filter or the basket were cleaned).
@@ -1325,27 +1326,58 @@ async function kitCommand(message) {
       },
     });
   } else if (kit === "range") {
-    // A chlorine deeper than its last strip: a range, and no value; the
-    // pH is still a good one.
+    // A chlorine deeper than its last strip: that strip is not a cap, so
+    // "1.5 or more" and no value; the pH is still a good one.
     Object.assign(tubes.free_chlorine, {
       value: null,
       uncertainty: null,
-      range: [1.5, 3.0],
-      nearest: 3.0,
+      range: [1.5, null],
+      nearest: undefined,
+      between: undefined,
       issues: ["range"],
       quality: "poor",
     });
     result.local.quality = "poor";
     result.local.issues = ["range_free_chlorine"];
     result.local.marks = { range_free_chlorine: ["free_chlorine:-1"] };
+    result.local.warnings = ["maybe_high_chlorine"];
     Object.assign(result, {
       verdict: "retake",
       can_log: false,
       doubtful: true,
       values: { free_chlorine: null, ph: tubes.ph.value },
       tubes: {
-        free_chlorine: { doubtful: true, range: [1.5, 3.0] },
-        ph: { doubtful: false, range: null },
+        free_chlorine: { doubtful: true, range: [1.5, null], above: null },
+        ph: { doubtful: false, range: null, above: null },
+      },
+    });
+  } else if (kit === "above") {
+    // OTO turned orange: above its scale. No chlorine is proposed, and the
+    // pH read next to it is doubtful.
+    Object.assign(tubes.free_chlorine, {
+      value: null,
+      uncertainty: null,
+      above: 3.0,
+      nearest: undefined,
+      between: undefined,
+      colour: "#c8640f",
+      issues: ["off_scale"],
+      quality: "poor",
+    });
+    tubes.ph.issues = ["high_chlorine"];
+    tubes.ph.quality = "poor";
+    result.local.quality = "poor";
+    result.local.issues = ["off_scale_free_chlorine", "high_chlorine_ph"];
+    result.local.marks = { off_scale_free_chlorine: ["free_chlorine:-1"], high_chlorine_ph: ["ph:-1"] };
+    result.local.warnings = ["above_scale_free_chlorine", "high_chlorine", "dilute"];
+    Object.assign(result, {
+      verdict: "retake",
+      can_log: false,
+      doubtful: true,
+      values: { free_chlorine: null, ph: tubes.ph.value },
+      tubes: {
+        free_chlorine: { doubtful: true, range: null, above: 3.0 },
+        ph: { doubtful: true, range: null, above: null },
       },
     });
   } else if (kit === "ai" || kit === "disagree") {

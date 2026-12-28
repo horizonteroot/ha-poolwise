@@ -1021,13 +1021,23 @@ async function main() {
   check("Locate again puts the marks, says why it is not sure and points at the doubtful one", /not for sure/.test(flow.again.located) && /cover part of the scales/.test(flow.again.located) && flow.again.doubts.join() === "ph:0" && flow.again.framed === true && flow.again.calls.join() === "upload,upload,analyze,discard,upload,locate", flow.again);
 
   flow = await probe("view=status&kit=range&width=420&lang=es", flowProbe(["analyse", "pick", "log"], 310));
-  check("a chlorine between two strips is a range and an empty field, in Spanish", /^Por color entre 1,5 y 3,0 ppm$/.test(flow.readings[0]) && flow.fields[0] === "" && flow.fields[1] === "7" && /más intenso que sus franjas impresas/.test(flow.issues.join()) && flow.faults.join() === "free_chlorine:-1", [flow.readings, flow.fields, flow.issues, flow.faults]);
+  check("a chlorine deeper than its last strip is that strip or more, never a capped range, and an empty field, in Spanish", /^Por color 1,5 ppm o más$/.test(flow.readings[0]) && flow.fields[0] === "" && flow.fields[1] === "7" && /más intenso que sus franjas impresas/.test(flow.issues.join()) && /puede estar por encima de la escala/.test(flow.issues.join()) && flow.faults.join() === "free_chlorine:-1", [flow.readings, flow.fields, flow.issues, flow.faults]);
+  check("and a very high chlorine is warned of, for the pH", flow.warnings.length === 1 && /si es muy alto, el tubo de pH puede dar lecturas falsas/.test(flow.warnings[0]), flow.warnings);
   logged = (flow.calls || []).filter((call) => call.name === "poolwise.log_water_test");
   check("the value picked by eye is logged as doubtful, the pH as a good one", flow.picked === "3" && flow.confirm === "Dudoso: cloro. ¿Anotar los valores de todas formas? Solo lo dudoso se guarda como tal." && flow.callsAtConfirm === 0 && logged.length === 1 && logged[0].data.free_chlorine === 3 && logged[0].data.ph === 7 && JSON.stringify(logged[0].data.doubtful) === '["free_chlorine"]', [flow.picked, flow.confirm, flow.calls]);
   check("the kit is framed upright however it was turned", near(flow.up[0], 0, 2) && flow.up[1] < -100 && flow.chlorineLeft === true && flow.inSight === true, [flow.up, flow.chlorineLeft, flow.inSight]);
   for (const lang of ["en", "es"]) {
     flow = await probe(`view=status&kit=range&width=320&lang=${lang}`, flowProbe(["analyse", "pick", "log", "stop"], 37));
     check(`the view and the comparison stay inside the card on a phone (320 px, ${lang})`, flow.over === 0 && flow.kitWidth <= 320 && typeof flow.confirm === "string", [flow.over, flow.kitWidth, flow.confirm]);
+  }
+
+  flow = await probe("view=status&kit=above&width=420", flowProbe(["analyse"]));
+  check("a chlorine turned orange is more than the last strip, with no value proposed", /^By colour more than 3\.0 ppm$/.test(flow.readings[0]) && flow.fields[0] === "" && flow.fields[1] === "7" && flow.faults.join() === "free_chlorine:-1,ph:-1", [flow.readings, flow.fields, flow.faults]);
+  check("its pH is doubtful, with the reason", flow.issues.length === 2 && /off its scale/.test(flow.issues[0]) && /the pH tube reads false with that much chlorine, so this pH is doubtful/.test(flow.issues[1]), flow.issues);
+  check("no more chlorine, and a diluted sample to know how much there is", flow.warnings.length === 3 && /above the last strip/.test(flow.warnings[0]) && /^Much chlorine/.test(flow.warnings[1]) && /^Do not add chlorine\. Repeat the measurement with the sample diluted by half with chlorine-free water, and multiply the chlorine you read by two\.$/.test(flow.warnings[2]), flow.warnings);
+  for (const lang of ["en", "es"]) {
+    flow = await probe(`view=status&kit=above&width=320&lang=${lang}`, flowProbe(["analyse", "log", "stop"], 37));
+    check(`above the scale stays inside the card on a phone and asks twice for both values (320 px, ${lang})`, flow.over === 0 && flow.kitWidth <= 320 && typeof flow.confirm === "string" && (lang === "en" || (/^Por color más de 3,0 ppm$/.test(flow.readings[0]) && /No añadas cloro/.test(flow.warnings.join()))), [flow.over, flow.kitWidth, flow.confirm, flow.readings, flow.warnings]);
   }
 
   kit = await probe("view=status&kit=none", kitProbe(true));

@@ -35,12 +35,23 @@ tube is only refused for a hue that is off the scale or for too little
 colour to have one. For OTO and DPD it matters: a tube deeper than the last
 strip is either above the scale or simply deeper than the print. Unless
 the hue of the last strips can tell and says the top of the scale too, the
-reading is then a range ("between 1.5 and 3.0") and is doubtful, never a
-sure top of the scale.
+reading is then open at the top ("1.5 ppm or more") and is doubtful, never
+a sure top of the scale and never a range with a cap.
 
-Two things are warned of: a chlorine reading at the top of the scale
-(phenol red reads false with much chlorine) and a chlorine tube whose colour
-changes from top to bottom (the reagent is not mixed: shake it).
+A chlorine tube never gets a value it cannot stand for. With much more
+chlorine than its scale has, OTO turns from yellow to amber, to orange and
+to brown: a tube whose hue has left the hues of the strips that way is
+above the scale ("more than 3.0 ppm"), whatever its depth says and even
+when the hues of the last strips cannot tell them apart. So is a tube well
+past the last strip along the scale. Neither has a value, and the pH read
+with them is doubtful, because phenol red reads false with that much
+chlorine. A chlorine tube whose colour is not on its scale at all has no
+value either: the strip that looks most like it is never proposed.
+
+Three things are warned of: a chlorine reading at the top of the scale or
+above it (phenol red reads false with much chlorine), a chlorine that may
+be above its scale, and a chlorine tube whose colour changes from top to
+bottom (the reagent is not mixed: shake it).
 """
 
 from __future__ import annotations
@@ -90,6 +101,9 @@ MAX_GRADIENT = 6.0  # CIEDE2000 between the two ends of a tube
 MIN_TONE_CHROMA = 8.0  # a tube with less colour than this has no hue to read
 HUE_PAST = 45.0  # degrees past an end of a hue scale: not on the scale at all
 MIN_HUE_STEP = 5.0  # degrees between two strips for their hue to tell a value
+ORANGE_TURN = 10.0  # degrees of hue from the strips towards red: OTO above its scale
+ORANGE_REACH = 75.0  # further round than this it is no orange and no brown
+ORANGE_CHROMA = 16.0  # a tube with less colour than this is not told so by its hue
 AS_DEEP = 1.1  # of the last step: as deep as the last strip, no deeper
 HUE_AGREES = 0.75  # of the last step: the hue says the top of the scale too
 OFF_SCALE = 0.35  # how far past the last strip, in steps of the scale
@@ -114,12 +128,23 @@ ISSUE_OFF_SCALE = "off_scale"
 ISSUE_SMALL = "small"
 ISSUE_BLURRED = "blurred"
 ISSUE_RANGE = "range"
+ISSUE_HIGH_CHLORINE = "high_chlorine"  # of the pH, for the chlorine next to it
 
 WARNING_HIGH_CHLORINE = "high_chlorine"
 WARNING_SHAKE = "shake_tube"
 WARNING_ABOVE = "above_scale"
 WARNING_BELOW = "below_scale"
 WARNING_NO_WHITE = "no_white"
+WARNING_MAYBE_HIGH = "maybe_high_chlorine"
+WARNING_DILUTE = "dilute"
+
+# Said once, without the name of a tube.
+_WARNINGS_OF_THE_KIT = (
+    WARNING_HIGH_CHLORINE,
+    WARNING_SHAKE,
+    WARNING_MAYBE_HIGH,
+    WARNING_DILUTE,
+)
 
 QUALITY_GOOD = "good"
 QUALITY_POOR = "poor"
@@ -545,8 +570,44 @@ def _hue_cue(sample: np.ndarray, labs: list[np.ndarray]) -> float | None:
     return ((hue_of(sample) - before + 180.0) % 360.0 - 180.0) / span
 
 
+def _turned_orange(sample: np.ndarray, labs: list[np.ndarray]) -> bool:
+    """Whether a tube of OTO has left the yellow of its scale towards orange.
+
+    With more chlorine than the scale has, OTO goes from yellow to amber,
+    to orange and to brown: its hue turns towards red, past the hue of the
+    last strip and of every other strip that has one, and no further than
+    red itself (a green, a blue or a pink liquid is not OTO at all). That is
+    told without the hues of the last two strips having to tell them apart,
+    and whatever the depth of the liquid is.
+    """
+    if _chroma(sample) < ORANGE_CHROMA or _chroma(labs[-1]) < MIN_TONE_CHROMA:
+        return False
+    last = hue_of(labs[-1])
+
+    def turn(lab: np.ndarray) -> float:
+        # Degrees from the last strip towards red.
+        return (last - hue_of(lab) + 180.0) % 360.0 - 180.0
+
+    reddest = max(turn(lab) for lab in labs if _chroma(lab) >= MIN_TONE_CHROMA)
+    return turn(sample) - reddest > ORANGE_TURN and turn(sample) <= ORANGE_REACH
+
+
+def _no_value(result: dict[str, Any]) -> None:
+    """A reading with nothing to propose: no value and no strip like it."""
+    result["value"] = None
+    result["uncertainty"] = None
+    result.pop("nearest", None)
+    result.pop("between", None)
+
+
 def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
-    """The value of a tube from its colour and those of its strips."""
+    """The value of a tube from its colour and those of its strips.
+
+    A tube read by its depth (the chlorine) may have no value: ``above``
+    is then the last strip of a scale it is above ("more than 3.0"), or
+    ``range`` the strip it is at least at, with no upper end ("1.5 or
+    more"); a colour that is not on the scale has neither.
+    """
     result: dict[str, Any] = {
         "value": None,
         "uncertainty": None,
@@ -648,19 +709,23 @@ def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
     on_line = labs[low] + past * (labs[low + 1] - labs[low])
     if float(np.linalg.norm(sample.lab - on_line)) > OFF_LINE:
         past = 0.5  # nowhere near the scale: not past its end, just not on it
-    if top and share > AS_DEEP:
-        # Deeper than the last strip. A liquid deeper than the ink reads so
-        # with less in it: unless the hue can tell, and says the top of the
-        # scale too, the reading is a range and not that top.
+    above = tube.metric == METRIC_B and _turned_orange(sample.lab, labs)
+    if not above and top and share > AS_DEEP:
+        # Deeper than the last strip, in the hue of the scale. A liquid
+        # deeper than the ink reads so with less in it: unless the hue can
+        # tell, and says the top of the scale too, the value is somewhere
+        # from the strip before the last one upwards. The last strip is
+        # not a cap: the tube may be above the scale as well.
         hue = _hue_cue(sample.lab, labs)
         if hue is None or hue < HUE_AGREES:
-            result["value"] = None
-            result["uncertainty"] = None
-            result["range"] = [scale[-2], scale[-1]]
+            _no_value(result)
+            result["range"] = [scale[-2], None]
             issues.append(ISSUE_RANGE)
             return result
-    if top and past > 1.0 + OFF_SCALE:
-        result["value"] = scale[-1]
+    if above or (top and past > 1.0 + OFF_SCALE):
+        # Above the scale: more than its last strip, and no value.
+        _no_value(result)
+        result["above"] = scale[-1]
         result["warnings"].append(WARNING_ABOVE)
         issues.append(ISSUE_OFF_SCALE)
     elif bottom and past < -OFF_SCALE:
@@ -668,6 +733,8 @@ def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
         result["warnings"].append(WARNING_BELOW)
         issues.append(ISSUE_OFF_SCALE)
     elif residual > MAX_RESIDUAL:
+        # Not a colour of the scale: the strip most like it is not a value.
+        _no_value(result)
         issues.append(ISSUE_NO_MATCH)
     return result
 
@@ -760,11 +827,14 @@ def analyze(
         if tube.key == TUBE_FREE_CHLORINE and reading["value"] is not None:
             if sample.gradient > MAX_GRADIENT:
                 reading["warnings"].append(WARNING_SHAKE)
-            if (
-                reading["value"] >= HIGH_CHLORINE - 1e-9
-                or WARNING_ABOVE in reading["warnings"]
-            ):
+            if reading["value"] >= HIGH_CHLORINE - 1e-9:
                 reading["warnings"].append(WARNING_HIGH_CHLORINE)
+        if tube.key == TUBE_FREE_CHLORINE and reading.get("above") is not None:
+            # Above its scale: no more chlorine, and a diluted sample tells
+            # how much there is.
+            reading["warnings"] += [WARNING_HIGH_CHLORINE, WARNING_DILUTE]
+        elif tube.key == TUBE_FREE_CHLORINE and reading.get("range"):
+            reading["warnings"].append(WARNING_MAYBE_HIGH)
         tubes[tube.key] = reading
         zones = [sample, *strips]
         for issue in reading["issues"]:
@@ -783,11 +853,16 @@ def analyze(
             ]
         issues.extend(f"{issue}_{tube.key}" for issue in reading["issues"])
         warnings.extend(
-            warning
-            if warning in (WARNING_SHAKE, WARNING_HIGH_CHLORINE)
-            else f"{warning}_{tube.key}"
+            warning if warning in _WARNINGS_OF_THE_KIT else f"{warning}_{tube.key}"
             for warning in reading["warnings"]
         )
+    chlorine, ph = tubes.get(TUBE_FREE_CHLORINE), tubes.get(TUBE_PH)
+    if chlorine and ph and chlorine.get("above") is not None:
+        # Phenol red reads false with that much chlorine: the pH read next
+        # to a chlorine above its scale is doubtful, whatever its colour.
+        ph["issues"].append(ISSUE_HIGH_CHLORINE)
+        issues.append(f"{ISSUE_HIGH_CHLORINE}_{TUBE_PH}")
+        where_issue[f"{ISSUE_HIGH_CHLORINE}_{TUBE_PH}"] = [f"{TUBE_PH}:-1"]
     # What is wrong with the photo as a whole, or with the light on one of
     # the scales.
     whole: list[str] = []

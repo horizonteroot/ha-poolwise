@@ -533,6 +533,7 @@ export const flowProbe = (steps, angle = 127) => `(function () {
         out.readings = texts(kit().shadowRoot, ".reading > .value");
         out.verdict = text(inside(".verdict"));
         out.issues = texts(kit().shadowRoot, ".issues li");
+        out.warnings = texts(kit().shadowRoot, ".warnings li");
         out.faults = all(".mark.fault").map(function (node) { return node.getAttribute("data-key"); });
         out.fields = all(".field input").map(function (input) { return input.value; });
         out.compare = all(".compare").map(function (row) {

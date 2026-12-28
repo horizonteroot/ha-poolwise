@@ -710,8 +710,8 @@ async def test_upload_finds_the_kit(
     assert result["values"]["ph"] == pytest.approx(7.1, abs=0.05)
     assert result["values"]["free_chlorine"] == pytest.approx(1.25, abs=0.25)
     assert result["tubes"] == {
-        "free_chlorine": {"doubtful": False, "range": None},
-        "ph": {"doubtful": False, "range": None},
+        "free_chlorine": {"doubtful": False, "range": None, "above": None},
+        "ph": {"doubtful": False, "range": None, "above": None},
     }
     # Nothing was corrected: nothing is learned, the marks are kept.
     assert manager.geometries == {}
@@ -853,8 +853,8 @@ async def test_chlorine_as_a_range_and_one_good_value(
     freezer: FrozenDateTimeFactory,
     connect: Any,
 ) -> None:
-    """A chlorine deeper than its last strip: no value, the range apart,
-    and the pH still a good one. Logged together, only the chlorine the
+    """A chlorine deeper than its last strip: no value, "1.5 or more"
+    apart, and the pH still a good one. Logged together, only the chlorine the
     user picked is kept as doubtful."""
     await _start(hass, mock_entry, freezer)
     client = await connect()
@@ -863,8 +863,13 @@ async def test_chlorine_as_a_range_and_one_good_value(
     photo = (await _upload(client, data))["result"]
     result = (await _analyze(client, photo["photo_id"]))["result"]
     assert result["values"]["free_chlorine"] is None
-    assert result["tubes"]["free_chlorine"] == {"doubtful": True, "range": [1.5, 3.0]}
-    assert result["tubes"]["ph"] == {"doubtful": False, "range": None}
+    assert result["tubes"]["free_chlorine"] == {
+        "doubtful": True,
+        "range": [1.5, None],
+        "above": None,
+    }
+    assert result["tubes"]["ph"] == {"doubtful": False, "range": None, "above": None}
+    assert result["local"]["warnings"] == ["maybe_high_chlorine"]
     assert result["values"]["ph"] == pytest.approx(7.1, abs=0.05)
     assert result["local"]["issues"] == ["range_free_chlorine"]
     assert result["local"]["marks"] == {"range_free_chlorine": ["free_chlorine:-1"]}
@@ -1163,3 +1168,71 @@ async def test_data_kept_by_an_older_version_loads(
     assert photo["geometry"] == "factory"
     manager.load({**old, "geometries": "nonsense"})
     assert manager.geometries == {}
+
+
+@pytest.mark.parametrize(
+    ("chlorine", "values", "tubes", "issues"),
+    [
+        (  # amber: OTO above its scale, and a pH that cannot be trusted
+            (205, 140, 15),
+            {"free_chlorine": None, "ph": pytest.approx(7.1, abs=0.05)},
+            {
+                "free_chlorine": {"doubtful": True, "range": None, "above": 3.0},
+                "ph": {"doubtful": True, "range": None, "above": None},
+            },
+            ["off_scale_free_chlorine", "high_chlorine_ph"],
+        ),
+        (  # green: not a colour of the scale, and not its nearest strip
+            (60, 170, 90),
+            {"free_chlorine": None, "ph": pytest.approx(7.1, abs=0.05)},
+            {
+                "free_chlorine": {"doubtful": True, "range": None, "above": None},
+                "ph": {"doubtful": False, "range": None, "above": None},
+            },
+            ["no_match_free_chlorine"],
+        ),
+        (  # deeper than the last strip, in its hue: 1.5 or more
+            liquid("free_chlorine", 3, 1.0, 1.3),
+            {"free_chlorine": None, "ph": pytest.approx(7.1, abs=0.05)},
+            {
+                "free_chlorine": {
+                    "doubtful": True,
+                    "range": [1.5, None],
+                    "above": None,
+                },
+                "ph": {"doubtful": False, "range": None, "above": None},
+            },
+            ["range_free_chlorine"],
+        ),
+    ],
+)
+async def test_chlorine_without_a_value_is_never_logged_by_itself(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    with_ai: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+    chlorine: tuple[int, int, int],
+    values: dict[str, Any],
+    tubes: dict[str, Any],
+    issues: list[str],
+) -> None:
+    """Above the scale, off it or open at the top: no chlorine is proposed
+    and nothing is logged by itself, whatever an AI task would say."""
+    with_ai[CONF_KIT_PHOTO_AUTO_LOG] = True
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    ai = FakeAI(hass, {"ph": 7.1, "free_chlorine": 0.5})
+    probes = mock_entry.runtime_data.probes
+    data, marks, _ = _kit(chlorine=chlorine)
+    photo = (await _upload(client, data))["result"]
+    result = (
+        await _analyze(client, photo["photo_id"], positions=marks, confirmed=True)
+    )["result"]
+    assert result["values"] == values
+    assert result["tubes"] == tubes
+    assert result["local"]["issues"] == issues
+    assert (result["verdict"], result["can_log"]) == ("retake", False)
+    assert result["logged"] is False
+    assert ai.calls == []
+    assert probes.references == {}
