@@ -46,7 +46,10 @@ animation levels, the products dosed by hand, the weather line, the pump
 button and its confirmation, the levels of the background effects, the
 bottles, the suggested doses, the chart of the learned response, the photo
 of the test kit (a synthetic kit drawn in the page, marked, read, logged and
-proposed again) and the error message. The `Frontend` workflow runs it twice, in the current Chrome
+proposed again; and a large photo with a small kit, turned, that is cut out
+around the kit, framed upright, zoomed, panned and turned while a touch and
+a drag still give the right place on the photo, corrected, read and logged)
+and the error message. The `Frontend` workflow runs it twice, in the current Chrome
 and in Chromium 80. The build is deterministic and the `Frontend` workflow
 fails when the committed bundle does not match the sources, so rebuild and
 commit the bundle together with any change under `frontend/src/`.

@@ -8,22 +8,35 @@ printed next to each tube, the strips of colour of its scale: free chlorine
 magenta). Telling by eye which strip a tube matches is hard; a photo that
 shows the tube and its strips in the same light can be measured.
 
-The photo is read where the user says the tubes and the strips are (their
-centres, as fractions of the width and the height), so nothing has to be
-found in the picture:
+The photo is read where the marks say the tubes and the strips are (their
+centres, as fractions of the width and the height). The marks come from the
+user or from ``kit_locate``; either way the zones that are read take their
+size and their direction from the marks themselves, so the kit may be held
+any way round and at any distance:
 
 1. the light is balanced with the white of the kit and its background, when
    there is enough of it around the marks;
 2. each zone gives one colour, the median in CIELAB of its pixels without
-   the dark ones (printed text, edges) and the burnt ones (reflections);
+   the dark ones (printed text, edges) and the burnt ones (reflections). A
+   strip is read over a part of its own width; a tube along its own axis,
+   which is that of its scale;
 3. the tube is compared with every strip (CIEDE2000) and its value is
-   interpolated between the two strips around the closest one, along what
-   changes with the value: the hue for phenol red, the yellow (b*) for OTO,
-   the red (a*) for DPD;
+   interpolated between two strips, along what changes with the value: the
+   hue for phenol red, the yellow (b*) for OTO, the red (a*) for DPD;
 4. the photo is judged: its exposure, a shadow across the kit, the
-   reflections on each zone, strips that cannot be told apart and a tube
-   that matches no part of its scale.
-   A photo that does not pass asks to be taken again.
+   reflections on each zone, strips too small or too blurred to read,
+   strips that cannot be told apart and a tube that matches no part of its
+   scale. Each tube is judged by itself: a doubt about one of them is not a
+   doubt about the other.
+
+The liquid of a tube is often deeper in colour than the ink of the strips.
+For phenol red that changes nothing, because the hue is what is read: a
+tube is only refused for a hue that is off the scale or for too little
+colour to have one. For OTO and DPD it matters: a tube deeper than the last
+strip is either above the scale or simply deeper than the print. Unless
+the hue of the last strips can tell and says the top of the scale too, the
+reading is then a range ("between 1.5 and 3.0") and is doubtful, never a
+sure top of the scale.
 
 Two things are warned of: a chlorine reading at the top of the scale
 (phenol red reads false with much chlorine) and a chlorine tube whose colour
@@ -53,27 +66,39 @@ PROFILE_DPD = "dpd_phenol_red"
 # Above this much free chlorine phenol red starts to read false.
 HIGH_CHLORINE = 3.0
 
-# Half the width of a zone, as a share of the short side of the photo.
-ZONE_RADIUS = 0.016
-# A tube is read over a taller zone than a strip: its colour from top to
-# bottom tells whether the reagent is mixed.
-TUBE_ASPECT = 4.0
-MIN_RADIUS_PX = 2
+# The zones, as shares of the spacing between the strips of a scale: half
+# the side of the zone of a strip, and half the length and half the width of
+# the zone of a tube, which runs along the tube.
+STRIP_ZONE = 0.22
+TUBE_LENGTH = 0.6
+TUBE_WIDTH = 0.18
+# Width of a strip over the spacing of its scale.
+STRIP_SHARE = 0.79
+# A strip narrower than this many pixels cannot be read: get closer.
+MIN_STRIP_PX = 22.0
+# An edge wider than this share of a strip: the photo is blurred.
+MAX_BLUR = 0.2
 
 DARK_L = 22.0  # darker than this: printed text, an edge
 BURNT = 243  # every channel at or above this: a reflection
 MIN_KEPT = 0.3  # share of a zone that must be left to read it
+CLOSE = 10.0  # CIELAB distance from the median for a pixel to count
 MAX_GLARE = 0.3  # share of a zone that may be burnt
 MAX_RESIDUAL = 12.0  # CIEDE2000 from the tube to its place on the scale
 MIN_STRIP_STEP = 1.5  # CIEDE2000 between neighbouring strips
-MAX_GRADIENT = 6.0  # CIEDE2000 between the top and the bottom of a tube
+MAX_GRADIENT = 6.0  # CIEDE2000 between the two ends of a tube
+MIN_TONE_CHROMA = 8.0  # a tube with less colour than this has no hue to read
+HUE_PAST = 45.0  # degrees past an end of a hue scale: not on the scale at all
+MIN_HUE_STEP = 5.0  # degrees between two strips for their hue to tell a value
+AS_DEEP = 1.1  # of the last step: as deep as the last strip, no deeper
+HUE_AGREES = 0.75  # of the last step: the hue says the top of the scale too
 OFF_SCALE = 0.35  # how far past the last strip, in steps of the scale
 DARK_WHITE = 0.18  # luminance of the white of a photo that is too dark
 MAX_BURNT_SHARE = 0.25  # of the kit, in a photo that is overexposed
 WHITE_SHARE = 0.08  # of the kit that must be white to balance the light
 OFF_LINE = 25.0  # CIELAB distance from the line of the scale to be past its end
 READING_DOUBT = 0.15  # of a step of the scale, however good the photo
-SHADOW_REACH = 3  # the white is looked for this many zones around a strip
+SHADOW_REACH = 0.9  # the white is looked for this far, in spacings of the scale
 SHADOW_WHITE = 0.15  # share of that surround that must be white
 SHADOW_RATIO = 0.5  # darkest white over brightest: under this, a shadow
 SHADOW_MARKS = 4  # strips with white around them needed to tell
@@ -86,6 +111,9 @@ ISSUE_NO_MATCH = "no_match"
 ISSUE_STRIPS = "strips"
 ISSUE_ZONE = "zone"
 ISSUE_OFF_SCALE = "off_scale"
+ISSUE_SMALL = "small"
+ISSUE_BLURRED = "blurred"
+ISSUE_RANGE = "range"
 
 WARNING_HIGH_CHLORINE = "high_chlorine"
 WARNING_SHAKE = "shake_tube"
@@ -288,16 +316,16 @@ class Zone:
 
 
 def _box(
-    shape: tuple[int, ...], centre: Any, half_w: int, half_h: int
+    shape: tuple[int, ...], centre: Any, half_w: float, half_h: float
 ) -> tuple[int, int, int, int]:
     height, width = shape[0], shape[1]
-    x = round(float(centre[0]) * (width - 1))
-    y = round(float(centre[1]) * (height - 1))
+    x = float(centre[0]) * (width - 1)
+    y = float(centre[1]) * (height - 1)
     return (
-        max(x - half_w, 0),
-        min(x + half_w + 1, width),
-        max(y - half_h, 0),
-        min(y + half_h + 1, height),
+        max(math.floor(x - half_w), 0),
+        min(math.ceil(x + half_w) + 1, width),
+        max(math.floor(y - half_h), 0),
+        min(math.ceil(y + half_h) + 1, height),
     )
 
 
@@ -315,24 +343,54 @@ def _colour(
     glare = float(burnt.mean())
     if kept < MIN_KEPT:
         return None, glare, kept
-    return np.median(lab[keep], axis=0), glare, kept
+    # The median says what the zone is; the mean of the pixels close to it
+    # says it finely, which a pale strip of a few pixels needs.
+    middle = np.median(lab[keep], axis=0)
+    close = lab[keep][np.linalg.norm(lab[keep] - middle, axis=1) <= CLOSE]
+    if len(close) >= 4:
+        middle = close.mean(axis=0)
+    return middle, glare, kept
 
 
 def read_zone(
-    image: np.ndarray, centre: Any, radius: int, gains: np.ndarray, tall: bool = False
+    image: np.ndarray,
+    centre: Any,
+    axis: Any,
+    half_along: float,
+    half_across: float,
+    gains: np.ndarray,
+    ends: bool = False,
 ) -> Zone:
-    """The colour of the zone around a mark."""
-    half_h = round(radius * TUBE_ASPECT) if tall else radius
-    x0, x1, y0, y1 = _box(image.shape, centre, radius, half_h)
+    """The colour of the zone around a mark.
+
+    The zone is a rectangle that runs along ``axis`` (a unit vector, in
+    pixels): ``half_along`` that way and ``half_across`` the other. With
+    ``ends`` its two ends are compared too: a tube that changes along its
+    length.
+    """
+    ax, ay = float(axis[0]), float(axis[1])
+    reach_x = abs(ax) * half_along + abs(ay) * half_across
+    reach_y = abs(ay) * half_along + abs(ax) * half_across
+    x0, x1, y0, y1 = _box(image.shape, centre, reach_x, reach_y)
+    if x1 <= x0 or y1 <= y0:
+        return Zone(None, 0.0, 0.0)
+    cx = float(centre[0]) * (image.shape[1] - 1)
+    cy = float(centre[1]) * (image.shape[0] - 1)
+    ys, xs = np.mgrid[y0:y1, x0:x1]
+    along = (xs - cx) * ax + (ys - cy) * ay
+    across = (ys - cy) * ax - (xs - cx) * ay
+    inside = (np.abs(along) <= half_along + 0.5) & (np.abs(across) <= half_across + 0.5)
     patch = image[y0:y1, x0:x1]
-    lab, glare, kept = _colour(patch, gains)
+    lab, glare, kept = _colour(patch[inside], gains)
     zone = Zone(lab, glare, kept)
-    if tall and lab is not None and patch.shape[0] >= 6:
-        third = patch.shape[0] // 3
-        top, _, _ = _colour(patch[:third], gains)
-        bottom, _, _ = _colour(patch[-third:], gains)
-        if top is not None and bottom is not None:
-            zone.gradient = ciede2000(top, bottom)
+    if ends and lab is not None:
+        first = inside & (along < -half_along / 3.0)
+        last = inside & (along > half_along / 3.0)
+        if first.sum() >= 4 and last.sum() >= 4:
+            start, _, _ = _colour(patch[first], gains)
+            finish, _, _ = _colour(patch[last], gains)
+            if start is not None and finish is not None:
+                zone.gradient = ciede2000(start, finish)
     return zone
 
 
@@ -370,10 +428,9 @@ def white_balance(
     return luminance / white, luminance, burnt_share
 
 
-def white_around(image: np.ndarray, centre: Any, radius: int) -> float | None:
+def white_around(image: np.ndarray, centre: Any, reach: float) -> float | None:
     """Luminance of the white of the kit around a mark; None with too
     little of it. It tells how much light falls there."""
-    reach = radius * SHADOW_REACH
     x0, x1, y0, y1 = _box(image.shape, centre, reach, reach)
     values = image[y0:y1, x0:x1].reshape(-1, 3).astype(np.float64)
     if not len(values):
@@ -394,6 +451,46 @@ def shadowed(whites: list[float | None]) -> bool:
     if len(found) < SHADOW_MARKS:
         return False
     return min(found) / max(found) < SHADOW_RATIO
+
+
+def blur_of(image: np.ndarray, box: tuple[int, int, int, int]) -> float | None:
+    """How many pixels the sharpest edges of a part of the photo take.
+
+    The steepest changes of brightness over the range of brightness there:
+    about 2 for a sharp photo, more the more it is blurred. None when there
+    is nothing to judge it by.
+    """
+    x0, x1, y0, y1 = box
+    patch = image[y0:y1, x0:x1].astype(np.float64)
+    if patch.shape[0] < 8 or patch.shape[1] < 8:
+        return None
+    light = patch @ np.array([0.2126, 0.7152, 0.0722])
+    low, high = np.quantile(light, (0.02, 0.98))
+    if high - low < 20.0:
+        return None
+    steps = np.concatenate(
+        [np.abs(np.diff(light, axis=0)).ravel(), np.abs(np.diff(light, axis=1)).ravel()]
+    )
+    # The sharpest edges, however few of them the photo has.
+    count = min(max(20, len(steps) // 2000), len(steps))
+    steepest = float(np.partition(steps, -count)[-count])
+    if steepest <= 0.0:
+        return None
+    return float(high - low) / steepest
+
+
+def lab_to_hex(lab: Any) -> str:
+    """A CIELAB colour as the sRGB colour a browser draws ("#rrggbb")."""
+    light, a, b = (float(v) for v in lab)
+    fy = (light + 16.0) / 116.0
+    f = np.array([fy + a / 500.0, fy, fy - b / 200.0])
+    delta = 6.0 / 29.0
+    xyz = np.where(f > delta, f**3, 3 * delta**2 * (f - 4.0 / 29.0)) * _WHITE_D65
+    linear = np.clip(np.linalg.solve(_RGB_TO_XYZ, xyz), 0.0, 1.0)
+    srgb = np.where(
+        linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055
+    )
+    return "#" + "".join(f"{round(float(v) * 255):02x}" for v in srgb)
 
 
 # --- reading -----------------------------------------------------------------
@@ -419,6 +516,35 @@ def _along(lab: np.ndarray, start: np.ndarray, end: np.ndarray) -> float:
     return float((lab - start) @ line) / length if length else 0.0
 
 
+def _chroma(lab: np.ndarray) -> float:
+    return math.hypot(float(lab[1]), float(lab[2]))
+
+
+def _toned(sample: np.ndarray, point: np.ndarray) -> np.ndarray:
+    """A colour with its own hue and the lightness and the depth of another:
+    what is left to compare is the hue alone."""
+    depth = _chroma(sample)
+    if depth <= 0.0:
+        return np.array([point[0], 0.0, 0.0])
+    scale = _chroma(point) / depth
+    return np.array([point[0], sample[1] * scale, sample[2] * scale])
+
+
+def _hue_cue(sample: np.ndarray, labs: list[np.ndarray]) -> float | None:
+    """Where the hue of a tube falls between the last two strips of a scale
+    read by its depth (0: the one before the last; 1: the last). None when
+    the hue of those strips does not tell them apart."""
+    if _chroma(sample) < MIN_TONE_CHROMA:
+        return None
+    if min(_chroma(labs[-2]), _chroma(labs[-1])) < MIN_TONE_CHROMA:
+        return None
+    before, last = hue_of(labs[-2]), hue_of(labs[-1])
+    span = (last - before + 180.0) % 360.0 - 180.0
+    if abs(span) < MIN_HUE_STEP:
+        return None
+    return ((hue_of(sample) - before + 180.0) % 360.0 - 180.0) / span
+
+
 def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
     """The value of a tube from its colour and those of its strips."""
     result: dict[str, Any] = {
@@ -436,14 +562,20 @@ def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
             issues.append(ISSUE_ZONE)
         return result
     labs = [strip.lab for strip in strips]
+    result["colour"] = lab_to_hex(sample.lab)
+    result["strips"] = [lab_to_hex(lab) for lab in labs]
     count = len(labs)
+    by_hue = tube.metric == METRIC_HUE
     steps = [ciede2000(labs[i], labs[i + 1]) for i in range(count - 1)]
     metrics = [_metric(lab, tube.metric) for lab in labs]
     value_metric = _metric(sample.lab, tube.metric)
     distances = [ciede2000(sample.lab, lab) for lab in labs]
     nearest = int(np.argmin(distances))
-    if tube.metric == METRIC_HUE:
+    if by_hue:
         metrics = _unwrap(metrics)
+        # The strip closest in hue: the depth of the liquid does not count.
+        gaps = [abs((value_metric - m + 180.0) % 360.0 - 180.0) for m in metrics]
+        nearest = int(np.argmin(gaps))
         anchor = metrics[nearest]
         value_metric = anchor + ((value_metric - anchor + 180.0) % 360.0 - 180.0)
     changes = [b - a for a, b in itertools.pairwise(metrics)]
@@ -454,7 +586,7 @@ def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
         issues.append(ISSUE_STRIPS)
         return result
 
-    best: tuple[float, int, float] | None = None
+    best: tuple[float, float, float, int, float] | None = None
     for low in (nearest - 1, nearest):
         if low < 0 or low + 1 >= count:
             continue
@@ -463,10 +595,14 @@ def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
         placed = min(max(share, 0.0), 1.0)
         point = labs[low] + placed * (labs[low + 1] - labs[low])
         residual = ciede2000(sample.lab, point)
-        if best is None or residual < best[0]:
-            best = (residual, low, share)
+        # For a hue the depth and the lightness are left out of the fit,
+        # and the two strips the hue falls between are the ones to use.
+        fit = ciede2000(_toned(sample.lab, point), point) if by_hue else residual
+        outside = max(-share, share - 1.0, 0.0) if by_hue else 0.0
+        if best is None or (outside, fit) < best[:2]:
+            best = (outside, fit, residual, low, share)
     assert best is not None
-    residual, low, share = best
+    _, fit, residual, low, share = best
     placed = min(max(share, 0.0), 1.0)
     scale = tube.scale
     step = scale[low + 1] - scale[low]
@@ -474,7 +610,7 @@ def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
     doubt = math.hypot(
         READING_DOUBT * step, 0.5 * step * residual / max(steps[low], 1e-6)
     )
-    shown = value_metric % 360.0 if tube.metric == METRIC_HUE else value_metric
+    shown = value_metric % 360.0 if by_hue else value_metric
     result.update(
         {
             "value": round(value, 2),
@@ -486,17 +622,48 @@ def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
             "metric": round(shown, 1),
         }
     )
+    top = nearest == count - 1 and low == count - 2
+    bottom = nearest == 0 and low == 0
+    if by_hue:
+        # Past an end of the scale by its hue. Far past it, or with too
+        # little colour to have a hue, the tube is not on the scale at all.
+        span = abs(metrics[low + 1] - metrics[low])
+        beyond = max(share - 1.0, -share, 0.0) * span
+        if _chroma(sample.lab) < MIN_TONE_CHROMA or beyond > HUE_PAST:
+            issues.append(ISSUE_NO_MATCH)
+        elif top and share > 1.0 + OFF_SCALE:
+            result["value"] = scale[-1]
+            result["warnings"].append(WARNING_ABOVE)
+            issues.append(ISSUE_OFF_SCALE)
+        elif bottom and share < -OFF_SCALE:
+            result["value"] = scale[0]
+            result["warnings"].append(WARNING_BELOW)
+            issues.append(ISSUE_OFF_SCALE)
+        elif fit > MAX_RESIDUAL:
+            issues.append(ISSUE_NO_MATCH)
+        return result
     # Past an end of the scale the tube is not on it: deeper than the last
     # strip or paler than the first, along the line the scale itself draws.
     past = _along(sample.lab, labs[low], labs[low + 1])
     on_line = labs[low] + past * (labs[low + 1] - labs[low])
     if float(np.linalg.norm(sample.lab - on_line)) > OFF_LINE:
         past = 0.5  # nowhere near the scale: not past its end, just not on it
-    if nearest == count - 1 and low == count - 2 and past > 1.0 + OFF_SCALE:
+    if top and share > AS_DEEP:
+        # Deeper than the last strip. A liquid deeper than the ink reads so
+        # with less in it: unless the hue can tell, and says the top of the
+        # scale too, the reading is a range and not that top.
+        hue = _hue_cue(sample.lab, labs)
+        if hue is None or hue < HUE_AGREES:
+            result["value"] = None
+            result["uncertainty"] = None
+            result["range"] = [scale[-2], scale[-1]]
+            issues.append(ISSUE_RANGE)
+            return result
+    if top and past > 1.0 + OFF_SCALE:
         result["value"] = scale[-1]
         result["warnings"].append(WARNING_ABOVE)
         issues.append(ISSUE_OFF_SCALE)
-    elif nearest == 0 and low == 0 and past < -OFF_SCALE:
+    elif bottom and past < -OFF_SCALE:
         result["value"] = scale[0]
         result["warnings"].append(WARNING_BELOW)
         issues.append(ISSUE_OFF_SCALE)
@@ -505,11 +672,22 @@ def read_tube(tube: Tube, sample: Zone, strips: list[Zone]) -> dict[str, Any]:
     return result
 
 
+def _scale_frame(
+    where: dict[str, Any], width: int, height: int
+) -> tuple[np.ndarray, float]:
+    """The direction of a scale on the photo (a unit vector, in pixels) and
+    the spacing of its strips, from its marks."""
+    strips = np.array(where["strips"], dtype=np.float64) * (width - 1, height - 1)
+    line = strips[-1] - strips[0]
+    length = float(np.hypot(*line))
+    if length < 1e-6:
+        return np.array([0.0, 1.0]), 0.0
+    gaps = np.hypot(*np.diff(strips, axis=0).T)
+    return line / length, float(np.median(gaps))
+
+
 def analyze(
-    image: np.ndarray,
-    profile: Profile,
-    positions: dict[str, Any],
-    radius: float = ZONE_RADIUS,
+    image: np.ndarray, profile: Profile, positions: dict[str, Any]
 ) -> dict[str, Any]:
     """Read a kit from a photo.
 
@@ -519,39 +697,64 @@ def analyze(
 
         {"ph": {"tube": [x, y], "strips": [[x, y], ...]}, "free_chlorine": ...}
 
-    with x and y as fractions of the width and the height.
+    with x and y as fractions of the width and the height. The kit may be
+    turned any way and be of any size: the zones follow the marks.
 
-    Returns the reading of each tube (value and uncertainty), whether the
-    photo is good enough (``quality``, with the ``issues`` that make it
-    poor) and the ``warnings`` worth telling.
+    Returns the reading of each tube (value and uncertainty, or a range),
+    whether the photo is good enough (``quality``, with the ``issues`` that
+    make it poor) and the ``warnings`` worth telling. Each tube has its own
+    ``quality`` too, and ``marks`` says which marks each issue is about.
     """
     height, width = image.shape[0], image.shape[1]
-    half = max(round(radius * min(width, height)), MIN_RADIUS_PX)
+    frames = {
+        tube.key: _scale_frame(positions[tube.key], width, height)
+        for tube in profile.tubes
+    }
+    spacings = [spacing for _, spacing in frames.values()]
+    strip_px = STRIP_SHARE * min(spacings)
     marks: list[Any] = []
     for tube in profile.tubes:
         marks.append(positions[tube.key]["tube"])
         marks.extend(positions[tube.key]["strips"])
     xs = [float(mark[0]) for mark in marks]
     ys = [float(mark[1]) for mark in marks]
-    margin = 0.15 * max(max(xs) - min(xs), max(ys) - min(ys), 4 * radius)
+    margin_x = 0.15 * max(max(xs) - min(xs), max(ys) - min(ys)) + max(spacings) / width
+    margin_y = margin_x * width / height
     box = (
-        max(round((min(xs) - margin) * width), 0),
-        min(round((max(xs) + margin) * width) + 1, width),
-        max(round((min(ys) - margin) * height), 0),
-        min(round((max(ys) + margin) * height) + 1, height),
+        max(round((min(xs) - margin_x) * width), 0),
+        min(round((max(xs) + margin_x) * width) + 1, width),
+        max(round((min(ys) - margin_y) * height), 0),
+        min(round((max(ys) + margin_y) * height) + 1, height),
     )
     gains, white, burnt = white_balance(image, box)
 
     issues: list[str] = []
     warnings: list[str] = []
+    where_issue: dict[str, list[str]] = {}
     tubes: dict[str, Any] = {}
     lightness: list[float] = []
-    whites: list[float | None] = []
+    whites: dict[str, list[float | None]] = {}
     for tube in profile.tubes:
         where = positions[tube.key]
-        whites.extend(white_around(image, centre, half) for centre in where["strips"])
-        sample = read_zone(image, where["tube"], half, gains, tall=True)
-        strips = [read_zone(image, centre, half, gains) for centre in where["strips"]]
+        axis, spacing = frames[tube.key]
+        half = max(STRIP_ZONE * spacing, 1.0)
+        whites[tube.key] = [
+            white_around(image, centre, max(SHADOW_REACH * spacing, 3.0))
+            for centre in where["strips"]
+        ]
+        sample = read_zone(
+            image,
+            where["tube"],
+            axis,
+            max(TUBE_LENGTH * spacing, 2.0),
+            max(TUBE_WIDTH * spacing, 1.0),
+            gains,
+            ends=True,
+        )
+        strips = [
+            read_zone(image, centre, axis, half, half, gains)
+            for centre in where["strips"]
+        ]
         reading = read_tube(tube, sample, strips)
         lightness.extend(float(s.lab[0]) for s in strips if s.lab is not None)
         if tube.key == TUBE_FREE_CHLORINE and reading["value"] is not None:
@@ -563,6 +766,21 @@ def analyze(
             ):
                 reading["warnings"].append(WARNING_HIGH_CHLORINE)
         tubes[tube.key] = reading
+        zones = [sample, *strips]
+        for issue in reading["issues"]:
+            if issue == ISSUE_GLARE:
+                about = [
+                    i - 1 for i, zone in enumerate(zones) if zone.glare > MAX_GLARE
+                ]
+            elif issue == ISSUE_ZONE:
+                about = [i - 1 for i, zone in enumerate(zones) if zone.lab is None]
+            elif issue == ISSUE_STRIPS:
+                about = list(range(len(strips)))
+            else:
+                about = [-1]
+            where_issue[f"{issue}_{tube.key}"] = [
+                f"{tube.key}:{index}" for index in about
+            ]
         issues.extend(f"{issue}_{tube.key}" for issue in reading["issues"])
         warnings.extend(
             warning
@@ -570,14 +788,43 @@ def analyze(
             else f"{warning}_{tube.key}"
             for warning in reading["warnings"]
         )
+    # What is wrong with the photo as a whole, or with the light on one of
+    # the scales.
+    whole: list[str] = []
+    shaded: list[str] = []
+    blur = blur_of(image, box)
+    every_white = [white for found in whites.values() for white in found]
     if burnt > MAX_BURNT_SHARE:
-        issues.insert(0, ISSUE_OVEREXPOSED)
+        whole.append(ISSUE_OVEREXPOSED)
     elif (white is not None and white < DARK_WHITE) or (
         white is None and lightness and max(lightness) < 40.0
     ):
-        issues.insert(0, ISSUE_DARK)
-    elif shadowed(whites):
-        issues.insert(0, ISSUE_SHADOW)
+        whole.append(ISSUE_DARK)
+    elif shadowed(every_white):
+        brightest = max(w for w in every_white if w is not None)
+        for key, found in whites.items():
+            dim = [
+                f"{key}:{index}"
+                for index, value in enumerate(found)
+                if value is not None and value < SHADOW_RATIO * brightest
+            ]
+            if dim:
+                shaded.append(key)
+                where_issue.setdefault(ISSUE_SHADOW, []).extend(dim)
+        if len(shaded) == 1:
+            where_issue[f"{ISSUE_SHADOW}_{shaded[0]}"] = where_issue.pop(ISSUE_SHADOW)
+    if strip_px < MIN_STRIP_PX:
+        whole.append(ISSUE_SMALL)
+    elif blur is not None and blur > max(MAX_BLUR * strip_px, 5.0):
+        whole.append(ISSUE_BLURRED)
+    if len(shaded) == 1:
+        issues.insert(0, f"{ISSUE_SHADOW}_{shaded[0]}")
+    elif shaded:
+        whole.insert(0, ISSUE_SHADOW)
+    issues[:0] = whole
+    for key, reading in tubes.items():
+        poor = bool(reading["issues"] or whole or key in shaded)
+        reading["quality"] = QUALITY_POOR if poor else QUALITY_GOOD
     if white is None:
         warnings.append(WARNING_NO_WHITE)
     return {
@@ -585,7 +832,10 @@ def analyze(
         "quality": QUALITY_POOR if issues else QUALITY_GOOD,
         "issues": issues,
         "warnings": warnings,
+        "marks": where_issue,
         "white_balance": "white" if white is not None else "none",
+        "strip_px": round(strip_px, 1),
+        "blur": None if blur is None else round(blur, 1),
         "tubes": tubes,
     }
 

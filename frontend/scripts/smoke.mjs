@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { kitProbe, photoProbe } from "./kit.mjs";
+import { flowProbe, kitProbe, photoProbe } from "./kit.mjs";
 
 const PORT = Number(process.env.PORT || 8137);
 const DEBUG_PORT = PORT + 1;
@@ -937,7 +937,8 @@ async function main() {
   check("Log calls log_water_test as a photo", logged.length === 1 && logged[0].data.source === "photo" && Math.abs(logged[0].data.ph - 7.0) < 0.06 && Math.abs(logged[0].data.free_chlorine - 2.4) < 0.15 && logged[0].data.config_entry_id === "demo", kit.calls);
   check("the reading is confirmed, the task is said to be closed and the panel closes", /^Logged: free chlorine 2\.\d ppm, pH 7\.0\d\. Task closed\.$/.test(kit.logged) && kit.closed === true, [kit.logged, kit.closed]);
   check("the photo is deleted once logged", kit.kitCalls.slice(0, 3).join() === "upload,analyze,discard", kit.kitCalls);
-  check("the second photo proposes the marks", kit.proposed === 12 && kit.proposedReady === true && /Check the marks/.test(kit.proposedHint), [kit.proposed, kit.proposedHint]);
+  check("the second photo proposes the marks of the first", kit.proposed === 12 && /Check the marks/.test(kit.proposedHint) && /not found/.test(kit.proposedFound) && /marks of the last photo/.test(kit.proposedFound), [kit.proposed, kit.proposedHint, kit.proposedFound]);
+  check("and they are not analysed until they are checked on this photo", kit.proposedReady === false && kit.reviewedReady === true, [kit.proposedReady, kit.reviewedReady]);
 
   kit = await probe("view=status&kit=ai", kitProbe(false));
   check("with an AI task both readings are shown", kit.readings.length === 2 && /AI 7\.1\d/.test(kit.readings[1]) && /agree/.test(kit.verdict) && kit.logButton === "Log" && /Even light/.test(kit.notes), kit);
@@ -945,9 +946,9 @@ async function main() {
 
   kit = await probe("view=status&kit=disagree", kitProbe(true));
   check("readings that do not agree can still be logged", /do not agree: take another photo, or correct the values/.test(kit.verdict) && kit.logButton === "Log" && /AI 7\.6\d/.test(kit.readings[1]), kit);
-  check("but Log asks once more first, and logs nothing yet", kit.confirm === "The photo is doubtful: log these values all the same?" && kit.callsAtConfirm === 0, [kit.confirm, kit.callsAtConfirm]);
+  check("but Log asks once more first, and logs nothing yet", kit.confirm === "Doubtful: pH. Log the values all the same? Only what is doubtful is kept as such." && kit.callsAtConfirm === 0, [kit.confirm, kit.callsAtConfirm]);
   logged = (kit.calls || []).filter((call) => call.name === "poolwise.log_water_test");
-  check("confirmed: logged as a doubtful photo", logged.length === 1 && logged[0].data.source === "photo" && logged[0].data.doubtful === true && /^Logged: free chlorine/.test(kit.logged), [kit.calls, kit.logged]);
+  check("confirmed: only the value they are apart on is logged as doubtful", logged.length === 1 && logged[0].data.source === "photo" && JSON.stringify(logged[0].data.doubtful) === '["ph"]' && /^Logged: free chlorine/.test(kit.logged), [kit.calls, kit.logged]);
 
   kit = await probe("view=status&kit=retake&lang=es", kitProbe(true, { ph: "7,4" }));
   check("a poor photo says what failed and how to fix it, in Spanish", /La foto es dudosa/.test(kit.verdict) && /sombra sobre parte del kit\. Ponlo entero a la misma luz/.test(kit.issues.join()) && /Reflejo en el tubo de pH.*Inclina/.test(kit.issues.join()) && /agítalo/.test(kit.warnings.join()) && kit.label === "Analizar foto del kit", kit);
@@ -990,6 +991,43 @@ async function main() {
     check(`logging by hand stays inside the card on a phone (320 px, ${lang})`, hand.over.length === 0 && /pH 7[.,]30?\.? /.test(hand.logged + " ") && hand.card <= 320, [hand.card, hand.over.slice(0, 6), hand.logged]);
     hand = await probe(`view=status&kit=task&width=320&lang=${lang}`, handProbe("done"));
     check(`the notice stays inside the card on a phone (320 px, ${lang})`, typeof hand.notice === "string" && hand.over.length === 0 && hand.card <= 320, [hand.card, hand.over.slice(0, 6)]);
+  }
+
+  console.log("Test kit photo: the kit found in the photo");
+  let flow = await probe("view=status&kit=task&width=420", flowProbe(["view", "analyse", "pick", "log", "again"]));
+  const near = (value, wanted, slack) => Math.abs(value - wanted) <= slack;
+  check("a small kit is cut out from the original file, in the place of the photo", flow.uploads.length === 2 && flow.uploads[0].frame === null && flow.uploads[1].frame.length === 4 && flow.uploads[1].replaces === "demo-1" && flow.photo[0] < 1000 && flow.stripPx > 40, [flow.uploads, flow.photo, flow.stripPx]);
+  check("the marks come with the photo, where the kit is", flow.marks === 12 && flow.zones === 12 && flow.truthOff < 0.001 && flow.analyseReady === true && /^Kit found\. Check that each mark/.test(flow.found) && /cut out from the original file/.test(flow.found) && flow.foundClass === "found good", [flow.marks, flow.zones, flow.truthOff, flow.found]);
+  check("the view stands the kit upright and fills with it", near(flow.up[0], 0, 2) && flow.up[1] < -100 && flow.chlorineLeft === true && flow.inSight === true && flow.fills > 0.5 && flow.whole === true, [flow.up, flow.chlorineLeft, flow.inSight, flow.fills]);
+  check("each mark is drawn where the browser draws its place", flow.markOff < 1, flow.markOff);
+  for (const state of ["framed", "zoomed", "quarter", "fine", "wheel", "whole"]) {
+    check(`a touch gives the right place of the photo (${state})`, flow.touch[state] < 0.002 && flow.markAt[state] < 1.5, [flow.touch[state], flow.markAt[state]]);
+  }
+  check("the marks keep their size and the zones grow with the zoom", flow.markSize[0] === flow.markSize[1] && near(flow.zoneGrowth, 1.5, 0.01) && near(flow.zoomGrowth, 1.5, 0.01), [flow.markSize, flow.zoneGrowth, flow.zoomGrowth]);
+  check("the wheel zooms about the pointer and two fingers about their middle", flow.wheel[0] === true && flow.wheel[1] < 0.002 && near(flow.pinch, flow.pinchWanted, 0.02), [flow.wheel, flow.pinch, flow.pinchWanted]);
+  check("a double tap zooms and places nothing", flow.doubleTap[0] === 2.5 && flow.doubleTap[1] === 0, flow.doubleTap);
+  check("a dragged mark follows the finger, alone, under a magnifier beside it", flow.drag < 0.002 && flow.loupe === true && flow.loupeSize === 112 && flow.loupeGone === true && flow.othersMoved === 0, [flow.drag, flow.loupe, flow.loupeSize, flow.othersMoved]);
+  check("the arrow keys move a mark by a pixel of the screen", near(flow.key[0], 1, 0.3) && near(flow.key[1], 0, 0.3), flow.key);
+  check("a finger scrolls the page unless the photo is zoomed or it is on a mark", flow.touchActionWhole === "pan-y" && flow.touchActionZoomed === "none" && flow.touchAction.mark === "none", [flow.touchActionWhole, flow.touchActionZoomed, flow.touchAction]);
+  check("the view has a button for everything, with a name", ["Zoom out", "Zoom in", "Rotate 90°", "Fit", "View whole photo", "Move left", "Move up", "Move down", "Move right"].every((label) => flow.labels.includes(label)) && flow.panButtons === 4 && flow.fine === "17°", [flow.labels, flow.fine]);
+  check("View whole photo undoes the framing, and Frame the kit brings it back", flow.wholeView[0] === 1 && flow.wholeView[1] === 0 && flow.wholeView[2] < 1 && flow.wholeView[3] < 1 && flow.frameButton === true, flow.wholeView);
+  check("the corrected marks are sent as fractions of the photo, as seen by the user", flow.corrected > 0.005 && flow.sent === 0 && flow.confirmed === true, [flow.corrected, flow.sent, flow.confirmed]);
+  check("the result keeps the framing and reads both tubes", flow.sameFraming === true && flow.readings.length === 2 && /By colour 2\.[345] ± 0\.\d+ ppm/.test(flow.readings[0]) && /By colour 7\.0\d ± 0\.10/.test(flow.readings[1]) && /The photo is good/.test(flow.verdict), [flow.sameFraming, flow.readings, flow.verdict]);
+  check("the liquid is shown next to each strip of its scale", flow.compare.length === 2 && flow.compare[0].name === "Compare by eye: Chlorine" && flow.compare[0].strips.join() === "0.3,0.5,1.0,1.5,3.0" && flow.compare[0].gaps === 4 && flow.compare[0].nearest === "3.0" && flow.compare[0].same === true && flow.compare[1].nearest === "6.8" && /Touch a strip/.test(flow.compareHint), flow.compare);
+  check("touching a strip, or between two, puts that value in the field", flow.pickedGap === "2.25" && flow.picked === "3" && flow.pickedCell === "3.0", [flow.pickedGap, flow.picked, flow.pickedCell]);
+  logged = (flow.calls || []).filter((call) => call.name === "poolwise.log_water_test");
+  check("and it is logged as a good photo", logged.length === 1 && logged[0].data.free_chlorine === 3 && logged[0].data.ph === 7 && logged[0].data.source === "photo" && logged[0].data.doubtful === undefined && flow.confirm === undefined, [flow.calls, flow.confirm]);
+  check("no kit in the next photo: the marks of the whole photo, to be checked", flow.again.foundClass === "found poor" && /not found/.test(flow.again.found) && /No test kit could be seen/.test(flow.again.found) && flow.again.marks === 12 && flow.again.guesses === 12 && flow.again.ready === false && flow.again.reviewed === true && flow.again.whole === true && flow.again.off < 0.02, flow.again);
+  check("Locate again puts the marks, says why it is not sure and points at the doubtful one", /not for sure/.test(flow.again.located) && /cover part of the scales/.test(flow.again.located) && flow.again.doubts.join() === "ph:0" && flow.again.framed === true && flow.again.calls.join() === "upload,upload,analyze,discard,upload,locate", flow.again);
+
+  flow = await probe("view=status&kit=range&width=420&lang=es", flowProbe(["analyse", "pick", "log"], 310));
+  check("a chlorine between two strips is a range and an empty field, in Spanish", /^Por color entre 1,5 y 3,0 ppm$/.test(flow.readings[0]) && flow.fields[0] === "" && flow.fields[1] === "7" && /más intenso que sus franjas impresas/.test(flow.issues.join()) && flow.faults.join() === "free_chlorine:-1", [flow.readings, flow.fields, flow.issues, flow.faults]);
+  logged = (flow.calls || []).filter((call) => call.name === "poolwise.log_water_test");
+  check("the value picked by eye is logged as doubtful, the pH as a good one", flow.picked === "3" && flow.confirm === "Dudoso: cloro. ¿Anotar los valores de todas formas? Solo lo dudoso se guarda como tal." && flow.callsAtConfirm === 0 && logged.length === 1 && logged[0].data.free_chlorine === 3 && logged[0].data.ph === 7 && JSON.stringify(logged[0].data.doubtful) === '["free_chlorine"]', [flow.picked, flow.confirm, flow.calls]);
+  check("the kit is framed upright however it was turned", near(flow.up[0], 0, 2) && flow.up[1] < -100 && flow.chlorineLeft === true && flow.inSight === true, [flow.up, flow.chlorineLeft, flow.inSight]);
+  for (const lang of ["en", "es"]) {
+    flow = await probe(`view=status&kit=range&width=320&lang=${lang}`, flowProbe(["analyse", "pick", "log", "stop"], 37));
+    check(`the view and the comparison stay inside the card on a phone (320 px, ${lang})`, flow.over === 0 && flow.kitWidth <= 320 && typeof flow.confirm === "string", [flow.over, flow.kitWidth, flow.confirm]);
   }
 
   kit = await probe("view=status&kit=none", kitProbe(true));

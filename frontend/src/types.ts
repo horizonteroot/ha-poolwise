@@ -83,10 +83,29 @@ export interface KitPhoto {
   width: number;
   height: number;
   profile: { key: string; tubes: Array<{ key: string; scale: number[] }> };
-  /** The marks of the last photo, to propose. */
+  /** The marks to put: where the kit was found, else those of the last photo. */
   positions: KitPositions | null;
+  /** Where `positions` come from. */
+  source?: "located" | "template" | null;
+  /** What looking for the kit in the photo gave; null when its geometry is not known. */
+  located?: KitLocated | null;
+  /** Where the geometry of the kit comes from; null: marked by hand until learned. */
+  geometry?: "factory" | "learned" | null;
   ai: boolean;
   tolerances: Record<string, number>;
+}
+
+/** The kit as it was found in a photo. */
+export interface KitLocated {
+  confidence: "high" | "medium" | "low";
+  /** Angle of the pH scale on the photo, in degrees. */
+  angle: number | null;
+  /** Width of a strip, in pixels of the photo that was sent. */
+  strip_px: number | null;
+  mirrored: boolean;
+  /** Keys of the marks that are not sure ("ph:0", "ph:-1" for the tube). */
+  doubtful: string[];
+  reason: "no_kit" | "mirrored" | "covered" | "cut" | null;
 }
 
 export interface KitTubeReading {
@@ -94,6 +113,12 @@ export interface KitTubeReading {
   uncertainty: number | null;
   between?: [number, number];
   nearest?: number;
+  /** Two strips the value lies between, when they cannot be told apart. */
+  range?: [number, number] | null;
+  quality?: "good" | "poor";
+  /** The colour of the liquid and of each strip, as measured (#rrggbb). */
+  colour?: string;
+  strips?: string[];
   issues: string[];
   warnings: string[];
 }
@@ -109,10 +134,14 @@ export interface KitResult {
   logged: boolean;
   /** What was read, to correct and log; null where nothing was read. */
   values: Record<string, number | null> | null;
+  /** Each tube by itself: one may be good when the other is not. */
+  tubes?: Record<string, { doubtful: boolean; range: [number, number] | null }>;
   local: {
     quality: "good" | "poor";
     issues: string[];
     warnings: string[];
+    /** The marks each issue is about. */
+    marks?: Record<string, string[]>;
     tubes: Record<string, KitTubeReading>;
   };
   ai: {

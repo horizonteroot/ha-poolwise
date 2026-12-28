@@ -466,13 +466,14 @@ class ProbeManager:
         self,
         readings: dict[str, float],
         source: str = CHECK_KIT,
-        doubtful: bool = False,
+        doubtful: bool | list[str] = False,
     ) -> dict[str, Any]:
         """Manual readings from a kit or a photometer, with or without flow.
 
         ``source`` says where they come from: the kit read by eye, or a
         photo of it; ``doubtful`` that the photo was not a good one and the
-        user logged it all the same. They are kept with their time at once.
+        user logged it all the same, for every reading (True) or for the
+        ones named. They are kept with their time at once.
         Those that check a probe are
         compared with its reading now when it is a valid one; else with the
         next valid one, see ``_compare_pending``. Returns what became of
@@ -485,7 +486,7 @@ class ProbeManager:
                 "at": now.isoformat(),
                 "source": source,
             }
-            if doubtful:
+            if doubtful is True or (doubtful and kind in doubtful):
                 entry["doubtful"] = True
             if self._probe_checked(kind) is not None:
                 entry["comparison"] = COMPARISON_PENDING

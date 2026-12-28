@@ -1760,12 +1760,13 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self,
         readings: dict[str, float],
         source: str = CHECK_KIT,
-        doubtful: bool = False,
+        doubtful: bool | list[str] = False,
     ) -> dict[str, Any]:
         """Manual readings from a test kit (or a photo of it) or a photometer.
 
         ``doubtful``: read from a photo that was not good, and logged by
-        the user all the same. Returns what became of the checks of the
+        the user all the same; True for every reading, or the names of
+        those it is true of. Returns what became of the checks of the
         probes, with notes for the user when a reading checked nothing.
         """
         result = self.probes.log_references(readings, source, doubtful)

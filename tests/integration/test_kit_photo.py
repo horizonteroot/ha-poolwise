@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 from datetime import UTC, datetime, timedelta
+from functools import cache
 import math
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from homeassistant.components.media_source import MediaSourceItem
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+import numpy as np
 import pytest
 from pytest_homeassistant_custom_component.common import (
     CLIENT_ID,
@@ -35,7 +37,18 @@ from custom_components.poolwise.const import (
     DOMAIN,
 )
 from custom_components.poolwise.media_source import PoolWiseMediaSource
-from tests.kit_images import STRIPS, as_jpeg, between, kit_image, positions
+from custom_components.poolwise.model.kit_geometry import signature
+from tests.kit_images import (
+    STRIPS,
+    as_jpeg,
+    between,
+    chart_photo,
+    kit_image,
+    kit_photo,
+    liquid,
+    mark_errors,
+    positions,
+)
 
 from .conftest import POOL, run, set_sources, setup_entry
 
@@ -424,9 +437,19 @@ async def test_log_by_itself_only_when_both_agree(
     assert "ph" not in probes.references
 
     ai.answer = {"ph": 7.45, "free_chlorine": 0.9}
+    # The marks of the last photo, taken as they come: since 0.8.20 that is
+    # not enough to log by itself, they may not be where this kit is.
     photo = (await _upload(client))["result"]
+    assert photo["source"] == "template"
     result = (await _analyze(client, photo["photo_id"]))["result"]
+    assert (result["marks"], result["logged"]) == ("unsure", False)
+    assert "ph" not in probes.references
+    # The user has seen them on this photo: logged.
+    result = (
+        await _analyze(client, photo["photo_id"], positions=positions(), confirmed=True)
+    )["result"]
     assert result["verdict"] == "agree"
+    assert result["marks"] == "confirmed"
     assert result["logged"] is True
     assert probes.references["ph"]["source"] == "photo"
     assert probes.references["ph"]["value"] == result["values"]["ph"]
@@ -534,8 +557,11 @@ async def test_photos_are_not_kept(
     await _analyze(client, photo["photo_id"], positions=positions())
     assert manager.pending() == 1
     saved = coordinator._data_to_save()["kit_photo"]
+    # The marks of the last photo and, since 0.8.20, what was learned of the
+    # geometry of the kit: nothing, these marks were not checked by a user.
     assert saved == {
-        "template": {"profile": "oto_phenol_red", "positions": positions()}
+        "template": {"profile": "oto_phenol_red", "positions": positions()},
+        "geometries": {},
     }
 
     freezer.tick(timedelta(minutes=16))
@@ -633,3 +659,507 @@ async def test_options_of_the_kit(
     ]
     assert result["local"]["profile"] == "dpd_phenol_red"
     assert result["local"]["tubes"]["ph"]["value"] == pytest.approx(7.4, abs=0.07)
+
+
+# --- 0.8.20: the kit is found in the photo ----------------------------------
+# Chlorine half way from 1.0 to 1.5 ppm; pH 7.1, deeper than the print.
+CHLORINE = liquid("free_chlorine", 2, 0.5)
+PH = liquid("ph", 0, 0.75, 1.4)
+
+
+@cache
+def _kit(**variant: Any) -> tuple[bytes, dict[str, Any], float]:
+    """A photo of the kit as a file, its true marks and its strip width."""
+    chlorine = variant.pop("chlorine", CHLORINE)
+    image, marks, strip = kit_photo(chlorine, PH, **variant)
+    return as_jpeg(image, 95), marks, strip
+
+
+def _worst(found: dict[str, Any], true: dict[str, Any], strip: float) -> float:
+    """The worst error of some marks, in widths of a strip (1200 x 900)."""
+    return max(mark_errors(found, true, (1200, 900)).values()) / strip
+
+
+async def test_upload_finds_the_kit(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+) -> None:
+    """The marks come with the answer to the upload, and may be read as
+    they are when the kit was found with a high confidence."""
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    manager = mock_entry.runtime_data.kit_photo
+    data, true, strip = _kit(angle=37.0, scale=0.5)
+    photo = (await _upload(client, data))["result"]
+    assert photo["source"] == "located"
+    assert photo["geometry"] == "factory"
+    located = photo["located"]
+    assert located["confidence"] == "high"
+    assert located["angle"] == pytest.approx(37.0, abs=2.0)
+    assert located["strip_px"] == pytest.approx(strip, rel=0.05)
+    assert (located["mirrored"], located["reason"]) == (False, None)
+    assert located["doubtful"] == []
+    assert _worst(photo["positions"], true, strip) <= 0.3
+
+    result = (await _analyze(client, photo["photo_id"]))["result"]
+    assert result["marks"] == "located"
+    assert (result["verdict"], result["can_log"]) == ("local", True)
+    assert result["doubtful"] is False
+    assert result["values"]["ph"] == pytest.approx(7.1, abs=0.05)
+    assert result["values"]["free_chlorine"] == pytest.approx(1.25, abs=0.25)
+    assert result["tubes"] == {
+        "free_chlorine": {"doubtful": False, "range": None},
+        "ph": {"doubtful": False, "range": None},
+    }
+    # Nothing was corrected: nothing is learned, the marks are kept.
+    assert manager.geometries == {}
+    assert manager.template["positions"] == photo["positions"]
+
+    # No kit in the next photo: nothing is made up; the marks of the last
+    # photo are offered, and are not taken as seen by the user.
+    other = (await _upload(client, as_jpeg(chart_photo())))["result"]
+    assert other["located"]["confidence"] == "low"
+    assert other["located"]["reason"] == "no_kit"
+    assert other["located"]["angle"] is None
+    assert other["source"] == "template"
+    assert other["positions"] == photo["positions"]
+    result = (await _analyze(client, other["photo_id"]))["result"]
+    assert result["marks"] == "unsure"
+    assert (result["can_log"], result["doubtful"]) == (False, True)
+    assert all(tube["doubtful"] for tube in result["tubes"].values())
+    # The marks of the photo before are still the ones kept.
+    assert manager.template["positions"] == photo["positions"]
+
+    # Locate again: the same answer for the same photo.
+    await client.send_json_auto_id(
+        {"type": "poolwise/kit_photo/locate", "photo_id": photo["photo_id"]}
+    )
+    again = (await client.receive_json())["result"]
+    assert again["located"] == located
+    assert again["positions"] == photo["positions"]
+    await client.send_json_auto_id(
+        {"type": "poolwise/kit_photo/locate", "photo_id": "gone"}
+    )
+    assert (await client.receive_json())["error"]["code"] == "kit_photo_not_found"
+
+
+@pytest.mark.parametrize(
+    ("variant", "reason", "doubtful"),
+    [
+        ({"mirror": True, "angle": 20.0}, "mirrored", []),
+        ({"cover": ("ph:0",)}, "covered", ["ph:0"]),
+        ({"scale": 0.31}, None, None),
+    ],
+    ids=["mirrored", "covered", "small"],
+)
+async def test_a_kit_to_review_is_not_logged_unseen(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    with_ai: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+    variant: dict[str, Any],
+    reason: str | None,
+    doubtful: list[str] | None,
+) -> None:
+    """A medium confidence: the marks are put and are to be reviewed. Read
+    as they come the reading is doubtful; once seen it is a reading."""
+    with_ai[CONF_KIT_PHOTO_AUTO_LOG] = True
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    FakeAI(hass, {"ph": 7.1, "free_chlorine": 1.25})
+    probes = mock_entry.runtime_data.probes
+    data, true, strip = _kit(**variant)
+    photo = (await _upload(client, data))["result"]
+    assert photo["source"] == "located"
+    assert photo["located"]["confidence"] == "medium"
+    if doubtful is not None:
+        assert photo["located"]["reason"] == reason
+        assert photo["located"]["doubtful"] == doubtful
+    assert _worst(photo["positions"], true, strip) <= 0.3
+
+    result = (await _analyze(client, photo["photo_id"]))["result"]
+    assert result["marks"] == "unsure"
+    assert (result["can_log"], result["doubtful"]) == (False, True)
+    assert result["logged"] is False
+    assert "ph" not in probes.references
+    # The same marks, not said to be seen: still not logged by itself.
+    result = (await _analyze(client, photo["photo_id"], positions=photo["positions"]))[
+        "result"
+    ]
+    assert result["marks"] == "given"
+    assert result["logged"] is False
+
+
+async def test_action_without_positions_finds_the_kit(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    with_ai: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    tmp_path: Path,
+) -> None:
+    """The action looks for the kit first. Found with a high confidence it
+    is a reading like any other; found with less, or with marks given by
+    the call, it is not logged by itself."""
+    with_ai[CONF_KIT_PHOTO_AUTO_LOG] = True
+    await _start(hass, mock_entry, freezer)
+    hass.config.allowlist_external_dirs = {str(tmp_path)}
+    FakeAI(hass, {"ph": 7.1, "free_chlorine": 1.25})
+    probes = mock_entry.runtime_data.probes
+
+    async def _call(data: bytes, **extra: Any) -> dict[str, Any]:
+        file = tmp_path / "kit.jpg"
+        file.write_bytes(data)
+        return await hass.services.async_call(
+            DOMAIN,
+            "analyze_kit_photo",
+            {"media": str(file), **extra},
+            blocking=True,
+            return_response=True,
+        )
+
+    # A kit that is small in the photo: found, but not for sure.
+    small, true, _ = _kit(scale=0.31)
+    result = await _call(small)
+    assert result["marks"] == "unsure"
+    assert (result["can_log"], result["doubtful"]) == (False, True)
+    assert result["logged"] is False
+    # Its marks given by the call: read, and left for someone to confirm.
+    result = await _call(small, positions=true)
+    assert result["marks"] == "given"
+    assert (result["verdict"], result["can_log"]) == ("agree", True)
+    assert result["logged"] is False
+    assert "ph" not in probes.references
+
+    # No kit at all, and marks from before: doubtful.
+    result = await _call(as_jpeg(chart_photo()))
+    assert result["marks"] == "unsure"
+    assert (result["can_log"], result["doubtful"]) == (False, True)
+    assert result["logged"] is False
+
+    result = await _call(_kit(angle=90.0)[0])
+    assert result["marks"] == "located"
+    assert result["verdict"] == "agree"
+    assert result["logged"] is True
+    assert probes.references["ph"]["value"] == pytest.approx(7.1, abs=0.05)
+    assert "doubtful" not in probes.references["ph"]
+
+
+async def test_chlorine_as_a_range_and_one_good_value(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+) -> None:
+    """A chlorine deeper than its last strip: no value, the range apart,
+    and the pH still a good one. Logged together, only the chlorine the
+    user picked is kept as doubtful."""
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    probes = mock_entry.runtime_data.probes
+    data, _, _ = _kit(chlorine=liquid("free_chlorine", 3, 1.0, 1.3))
+    photo = (await _upload(client, data))["result"]
+    result = (await _analyze(client, photo["photo_id"]))["result"]
+    assert result["values"]["free_chlorine"] is None
+    assert result["tubes"]["free_chlorine"] == {"doubtful": True, "range": [1.5, 3.0]}
+    assert result["tubes"]["ph"] == {"doubtful": False, "range": None}
+    assert result["values"]["ph"] == pytest.approx(7.1, abs=0.05)
+    assert result["local"]["issues"] == ["range_free_chlorine"]
+    assert result["local"]["marks"] == {"range_free_chlorine": ["free_chlorine:-1"]}
+    assert result["can_log"] is False  # not the two of them as they are
+
+    # The user picks 3.0 in the comparison: that value is the doubtful one.
+    await hass.services.async_call(
+        DOMAIN,
+        "log_water_test",
+        {
+            "ph": result["values"]["ph"],
+            "free_chlorine": 3.0,
+            "source": "photo",
+            "doubtful": ["free_chlorine"],
+        },
+        blocking=True,
+    )
+    assert probes.references["free_chlorine"]["value"] == 3.0
+    assert probes.references["free_chlorine"]["doubtful"] is True
+    assert probes.references["ph"]["source"] == "photo"
+    assert "doubtful" not in probes.references["ph"]
+
+    # And the other way round; a boolean still means every value.
+    await hass.services.async_call(
+        DOMAIN,
+        "log_water_test",
+        {"ph": 7.2, "free_chlorine": 1.0, "source": "photo", "doubtful": ["ph"]},
+        blocking=True,
+    )
+    assert probes.references["ph"]["doubtful"] is True
+    assert "doubtful" not in probes.references["free_chlorine"]
+    await hass.services.async_call(
+        DOMAIN,
+        "log_water_test",
+        {"ph": 7.2, "free_chlorine": 1.0, "source": "photo", "doubtful": True},
+        blocking=True,
+    )
+    assert probes.references["ph"]["doubtful"] is True
+    assert probes.references["free_chlorine"]["doubtful"] is True
+    await hass.services.async_call(
+        DOMAIN,
+        "log_water_test",
+        {"ph": 7.2, "free_chlorine": 1.0, "source": "photo", "doubtful": []},
+        blocking=True,
+    )
+    assert "doubtful" not in probes.references["ph"]
+    assert "doubtful" not in probes.references["free_chlorine"]
+    with pytest.raises(Exception, match="doubtful"):
+        await hass.services.async_call(
+            DOMAIN,
+            "log_water_test",
+            {"ph": 7.2, "source": "photo", "doubtful": ["colour"]},
+            blocking=True,
+        )
+
+
+async def test_cut_out_from_the_original_file(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+) -> None:
+    """A kit that is small in the photo: the card sends a cut-out around
+    it from the file. It takes the place of the photo, and the marks kept
+    for the next photo are those of the whole photo."""
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    manager = mock_entry.runtime_data.kit_photo
+    original, true, strip = kit_photo(CHLORINE, PH, size=(2400, 1800), scale=0.28)
+    # What the card sends first: the whole photo, at half its size.
+    sent = original.reshape(900, 2, 1200, 2, 3).mean(axis=(1, 3)).astype(np.uint8)
+    photo = (await _upload(client, as_jpeg(sent, 95)))["result"]
+    assert photo["located"]["confidence"] == "medium"
+    assert photo["located"]["strip_px"] < 24.0
+
+    frame = [0.3, 0.2, 0.7, 0.8]
+    part = original[360:1440, 720:1680]
+    await client.send_json_auto_id(
+        {
+            "type": "poolwise/kit_photo/upload",
+            "image": base64.b64encode(as_jpeg(part, 95)).decode(),
+            "frame": frame,
+            "replaces": photo["photo_id"],
+        }
+    )
+    cut = (await client.receive_json())["result"]
+    assert manager.pending() == 1  # it took the place of the photo
+    answer = await _analyze(client, photo["photo_id"])
+    assert answer["error"]["code"] == "kit_photo_not_found"
+    assert (cut["width"], cut["height"]) == (960, 1080)
+    assert cut["located"]["confidence"] == "high"
+    assert cut["located"]["strip_px"] == pytest.approx(strip, rel=0.05)
+
+    result = (
+        await _analyze(
+            client, cut["photo_id"], positions=cut["positions"], confirmed=True
+        )
+    )["result"]
+    assert result["can_log"] is True
+    assert result["values"]["ph"] == pytest.approx(7.1, abs=0.05)
+    # Kept as fractions of the whole photo, not of the cut-out.
+    kept = manager.template["positions"]
+    errors = mark_errors(kept, true, (2400, 1800))
+    assert max(errors.values()) / strip <= 0.3
+
+    # Offered as they are for a whole photo, and moved for a cut-out.
+    whole = (await _upload(client, as_jpeg(chart_photo())))["result"]
+    assert (whole["source"], whole["positions"]) == ("template", kept)
+    await client.send_json_auto_id(
+        {
+            "type": "poolwise/kit_photo/upload",
+            "image": base64.b64encode(as_jpeg(chart_photo())).decode(),
+            "frame": frame,
+        }
+    )
+    moved = (await client.receive_json())["result"]
+    assert moved["source"] == "template"
+    x, y = kept["ph"]["tube"]
+    assert moved["positions"]["ph"]["tube"] == pytest.approx(
+        [(x - 0.3) / 0.4, (y - 0.2) / 0.6], abs=2e-4
+    )
+    # A cut-out the marks do not fit in: nothing to offer.
+    await client.send_json_auto_id(
+        {
+            "type": "poolwise/kit_photo/upload",
+            "image": base64.b64encode(as_jpeg(chart_photo())).decode(),
+            "frame": [0.0, 0.0, 0.3, 0.3],
+        }
+    )
+    outside = (await client.receive_json())["result"]
+    assert (outside["source"], outside["positions"]) == (None, None)
+    await client.send_json_auto_id(
+        {
+            "type": "poolwise/kit_photo/upload",
+            "image": base64.b64encode(as_jpeg(chart_photo())).decode(),
+            "frame": [0.6, 0.0, 0.3, 0.3],
+        }
+    )
+    assert (await client.receive_json())["error"]["code"] == "kit_photo_positions"
+
+
+async def test_geometry_is_learned_from_checked_marks(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    entry_options: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+) -> None:
+    """A kit with other scales has no known geometry: marked by hand once,
+    by a user, it is found by itself from then on, with the colours seen in
+    that photo. Changing the scales, or asking for it, forgets it."""
+    entry_options[CONF_KIT_CHLORINE_SCALE] = "0.5 1 2 3 5"
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    coordinator = mock_entry.runtime_data
+    manager = coordinator.kit_photo
+    data, true, strip = _kit(angle=37.0)
+    photo = (await _upload(client, data))["result"]
+    assert photo["geometry"] is None
+    assert (photo["located"], photo["positions"], photo["source"]) == (None,) * 3
+
+    # Marks nobody has seen teach nothing.
+    await _analyze(client, photo["photo_id"], positions=true)
+    assert manager.geometries == {}
+    # Marks that cannot be those of a flat kit teach nothing either.
+    bent = {key: {**where} for key, where in true.items()}
+    bent["ph"] = {
+        "tube": true["ph"]["tube"],
+        "strips": [
+            true["ph"]["strips"][0],
+            true["ph"]["strips"][1],
+            [true["ph"]["strips"][2][0] + 0.03, true["ph"]["strips"][2][1] - 0.04],
+            *true["ph"]["strips"][3:],
+        ],
+    }
+    await _analyze(client, photo["photo_id"], positions=bent, confirmed=True)
+    assert manager.geometries == {}
+    # Marks on the white of the kit: the reading does not know its strips,
+    # nothing is learned.
+    shift = np.array(true["ph"]["tube"]) - np.array(true["ph"]["strips"][1])
+    off = {
+        **true,
+        "ph": {
+            "tube": true["ph"]["tube"],
+            "strips": [
+                (np.array(strip) + 0.45 * shift).tolist()
+                for strip in true["ph"]["strips"]
+            ],
+        },
+    }
+    result = (await _analyze(client, photo["photo_id"], positions=off, confirmed=True))[
+        "result"
+    ]
+    assert "strips_ph" in result["local"]["issues"]
+    assert manager.geometries == {}
+
+    result = (
+        await _analyze(client, photo["photo_id"], positions=true, confirmed=True)
+    )["result"]
+    assert result["marks"] == "confirmed"
+    key = signature(manager.profile)
+    assert list(manager.geometries) == [key]
+    stored = manager.geometries[key]
+    # Without the turn or the size of that photo: the pH scale lies on x.
+    assert [y for _, y in stored["tubes"]["ph"]["strips"]] == pytest.approx(
+        [0.0] * 5, abs=0.01
+    )
+    assert stored["tubes"]["ph"]["strips"][4] == pytest.approx([4.0, 0.0], abs=0.01)
+    assert stored["tubes"]["free_chlorine"]["strips"][0][1] > 5.0  # y up
+    # The colours seen in the photo, where a strip has a colour to tell.
+    assert stored["tubes"]["ph"]["hues"][4] is not None
+    assert coordinator._data_to_save()["kit_photo"]["geometries"] == {key: stored}
+
+    # The next photo, turned another way and smaller: found by itself.
+    data, true, strip = _kit(angle=200.0, scale=0.6)
+    photo = (await _upload(client, data))["result"]
+    assert photo["geometry"] == "learned"
+    assert photo["source"] == "located"
+    assert photo["located"]["confidence"] in ("high", "medium")
+    assert _worst(photo["positions"], true, strip) <= 0.3
+
+    # Back to the start, from the card.
+    await client.send_json_auto_id(
+        {
+            "type": "poolwise/kit_photo/locate",
+            "photo_id": photo["photo_id"],
+            "reset_geometry": True,
+        }
+    )
+    again = (await client.receive_json())["result"]
+    assert again["geometry"] is None and again["located"] is None
+    assert manager.geometries == {}
+
+
+async def test_factory_geometry_is_refined_and_restored(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+) -> None:
+    """A mark the user moves refines the geometry of this kit, part of the
+    way; what was learned for one kit is not used for another one."""
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    manager = mock_entry.runtime_data.kit_photo
+    data, _, strip = _kit()
+    photo = (await _upload(client, data))["result"]
+    marks = photo["positions"]
+    # Seen and left as they are: nothing to learn.
+    await _analyze(client, photo["photo_id"], positions=marks, confirmed=True)
+    assert manager.geometries == {}
+    # The pH tube marked 0.4 strips further along the tube.
+    moved = {key: dict(where) for key, where in marks.items()}
+    x, y = marks["ph"]["tube"]
+    moved["ph"]["tube"] = [x + 0.4 * strip / 1199, y]
+    result = (
+        await _analyze(client, photo["photo_id"], positions=moved, confirmed=True)
+    )["result"]
+    assert result["marks"] == "confirmed"
+    key = signature(manager.profile)
+    learned = manager.geometries[key]["tubes"]["ph"]["tube"]
+    assert 1.21 + 0.05 < learned[0] < 1.21 + 0.3
+    assert learned[1] == pytest.approx(1.81, abs=0.1)
+    second = (await _upload(client, data))["result"]
+    assert second["geometry"] == "learned"
+    assert second["located"]["confidence"] == "high"
+    assert second["positions"]["ph"]["tube"][0] > x
+
+    # Kept by kit and scales: loading it for another kit uses nothing of it.
+    manager.geometries = {"dpd_phenol_red|other": manager.geometries[key]}
+    assert manager.geometry_source() == "factory"
+    manager.geometries = {key: learned}  # not a geometry at all
+    assert manager.geometry_source() == "factory"
+
+
+async def test_data_kept_by_an_older_version_loads(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    connect: Any,
+) -> None:
+    """What 0.8.19 stored: a template and nothing else."""
+    await _start(hass, mock_entry, freezer)
+    client = await connect()
+    manager = mock_entry.runtime_data.kit_photo
+    for stored in (None, {}, {"template": None}):
+        manager.load(stored)
+        assert (manager.template, manager.geometries) == (None, {})
+    old = {"template": {"profile": "oto_phenol_red", "positions": positions()}}
+    manager.load(old)
+    assert manager.geometries == {}
+    assert manager.as_dict() == {**old, "geometries": {}}
+    # Its marks are still offered where the kit is not found.
+    photo = (await _upload(client))["result"]
+    assert (photo["source"], photo["positions"]) == ("template", positions())
+    assert photo["geometry"] == "factory"
+    manager.load({**old, "geometries": "nonsense"})
+    assert manager.geometries == {}

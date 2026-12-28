@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { sleep, start } from "./cdp.mjs";
-import { kitProbe } from "./kit.mjs";
+import { flowProbe } from "./kit.mjs";
 
 const PORT = Number(process.env.PORT || 8141);
 const OUT = fileURLToPath(new URL("../../docs/images/", import.meta.url));
@@ -52,8 +52,10 @@ const SHOTS = [
   { name: "card-pump-button", query: "view=status&flow=off&dose=none", clip: "top", tap: ".pump-chip" },
   { name: "card-suction", query: "view=status&dose=none&suction=cleaner", clip: "top" },
   { name: "card-suction-menu", query: "view=status&dose=none&suction=cleaner", clip: "top", tap: ".suction-chip" },
-  { name: "card-kit-photo", query: "view=status&kit=ai&width=420", clip: "poolwise-kit-photo", run: kitProbe(false) },
-  { name: "card-kit-photo-doubtful", query: "view=status&kit=retake&width=420", clip: "poolwise-kit-photo", run: kitProbe("ask") },
+  { name: "card-kit-photo-marks", query: "view=status&kit=task&width=420", clip: "poolwise-kit-photo", run: flowProbe([]) },
+  { name: "card-kit-photo", query: "view=status&kit=ai&width=420", clip: "poolwise-kit-photo", run: flowProbe(["analyse"]) },
+  { name: "card-kit-photo-range", query: "view=status&kit=range&width=420", clip: "poolwise-kit-photo", run: flowProbe(["analyse"]) },
+  { name: "card-kit-photo-doubtful", query: "view=status&kit=retake&width=420", clip: "poolwise-kit-photo", run: flowProbe(["analyse", "log", "stop"]) },
   { name: "card-filter-question", query: "view=status&kit=none&filter=question&width=420", clip: ".tasks" },
   {
     name: "card-css-variables",

@@ -6563,3 +6563,34 @@ SERVICES["log_manual_dose"]["fields"].update(
         ),
     }
 )
+
+# --- 0.8.20: the kit is located in the photo --------------------------------
+FIELDS["kit_photo_auto_log"] = (
+    FIELDS["kit_photo_auto_log"][0],
+    (
+        "With an AI task set: when the photo is good, both readings agree and the marks are reliable (the kit was located with high confidence, or you saw the marks on the card before analysing), the reading is logged without asking. Off by default: nothing is logged until you press Log.",
+        "Con una tarea de IA configurada: si la foto es buena, las dos lecturas coinciden y las marcas son fiables (el kit se ha localizado con confianza alta, o has visto las marcas en la tarjeta antes de analizar), la lectura se anota sin preguntar. Desactivado por defecto: no se anota nada hasta que pulsas Anotar.",
+    ),
+)
+SERVICES["analyze_kit_photo"]["description"] = (
+    "Reads the pH and the free chlorine from a photo of the comparator kit, taken from an image or camera entity or from a media file, and returns the reading with its doubt and the quality of the photo. Without positions the kit is located in the photo first: when it is not found with high confidence the reading is doubtful and cannot be logged. When a value falls between two strips that cannot be told apart, its value is empty and the range is given apart. Nothing is logged, unless the option to log by itself when both methods agree is on.",
+    "Lee el pH y el cloro libre de una foto del kit comparador, tomada de una entidad de imagen o de cámara o de un fichero de medios, y devuelve la lectura con su incertidumbre y la calidad de la foto. Sin posiciones, primero se localiza el kit en la foto: si no se encuentra con confianza alta, la lectura es dudosa y no se puede anotar. Si un valor queda entre dos franjas que no se distinguen, su valor va vacío y el rango se da aparte. No se anota nada, salvo que esté activada la opción de anotar solo cuando ambos métodos coinciden.",
+)
+SERVICES["analyze_kit_photo"]["fields"]["positions"] = (
+    ("Positions", "Posiciones"),
+    (
+        "Centre of each tube and of each strip, as fractions of the width and the height of the photo: under ph and under free_chlorine, a tube [x, y] and a list of strips [[x, y], ...] from the lowest value to the highest. Empty: the kit is located in the photo; when that fails, the marks of the last photo analysed from the card are used and the reading is doubtful. A reading with given positions is never logged by itself.",
+        "Centro de cada tubo y de cada franja, como fracciones del ancho y del alto de la foto: dentro de ph y de free_chlorine, un tube [x, y] y una lista strips [[x, y], ...] de menor a mayor valor. Vacío: se localiza el kit en la foto; si no se consigue, se usan las marcas de la última foto analizada desde la tarjeta y la lectura es dudosa. Una lectura con posiciones indicadas nunca se anota sola.",
+    ),
+)
+SERVICES["log_water_test"]["fields"]["doubtful"] = (
+    ("Doubtful photo", "Foto dudosa"),
+    (
+        "Only with the photo as the source: the photo was not a good one and its values are logged all the same. On: every value of the call. From YAML it can also be a list with only the doubtful values (for example [free_chlorine]): the others are logged as good ones. A doubtful value is kept with that mark and counts for less when a probe is judged: the doubt of the kit is taken as twice as large.",
+        "Solo con la foto como origen: la foto no era buena y sus valores se anotan de todas formas. Activado: todos los valores de la llamada. Desde YAML también puede ser una lista con solo los valores dudosos (por ejemplo [free_chlorine]): los demás se anotan como buenos. Un valor dudoso se guarda con esa marca y pesa menos al juzgar una sonda: la incertidumbre del kit se toma como el doble.",
+    ),
+)
+EXCEPTIONS["kit_photo_no_template"] = (
+    "The kit was not found in the photo and there are no marks from an earlier one: analyse a photo from the PoolWise card once and mark the tubes and the strips, or give them in positions.",
+    "No se ha encontrado el kit en la foto y no hay marcas de una anterior: analiza una foto desde la tarjeta de PoolWise una vez y marca los tubos y las franjas, o indícalas en positions.",
+)

@@ -242,8 +242,11 @@ WATER_TEST_SCHEMA = vol.Schema(
         vol.Optional(ATTR_TDS): vol.All(vol.Coerce(float), vol.Range(min=0, max=10000)),
         # Where the values come from: the kit read by eye, or a photo of it.
         vol.Optional(ATTR_SOURCE, default=CHECK_KIT): vol.In([CHECK_KIT, CHECK_PHOTO]),
-        # The photo was not a good one and its values are logged all the same.
-        vol.Optional(ATTR_DOUBTFUL, default=False): cv.boolean,
+        # The photo was not a good one and its values are logged all the
+        # same: every value (true), or only those named.
+        vol.Optional(ATTR_DOUBTFUL, default=False): vol.Any(
+            cv.boolean, vol.All(cv.ensure_list, [vol.In(WATER_TEST_KEYS)])
+        ),
     }
 )
 KIT_PHOTO_SCHEMA = vol.Schema(
@@ -476,9 +479,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
             )
         coordinator = async_get_coordinator(hass, call)
         source = call.data[ATTR_SOURCE]
-        result = await coordinator.async_reference(
-            readings, source, source == CHECK_PHOTO and call.data[ATTR_DOUBTFUL]
-        )
+        doubtful = call.data[ATTR_DOUBTFUL] if source == CHECK_PHOTO else False
+        result = await coordinator.async_reference(readings, source, doubtful)
         if source == CHECK_PHOTO:
             # The photo that was read has done its job.
             coordinator.kit_photo.async_finish()

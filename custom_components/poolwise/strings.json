@@ -713,7 +713,7 @@
           "kit_chlorine_scale": "Values printed on the strips of the chlorine tube, from the lowest to the highest, separated by spaces. Empty: the usual ones of the kind of kit (OTO: 0.3 0.5 1.0 1.5 3.0; DPD: 0.5 1.0 1.5 2.0 3.0).",
           "kit_ph_scale": "Values printed on the strips of the pH tube, from the lowest to the highest, separated by spaces. Empty: 6.8 7.2 7.6 7.8 8.2.",
           "kit_photo_ai_task": "Optional. An AI Task entity that accepts images: the photo is sent to it and its reading is shown next to the one PoolWise works out by itself. If the two do not agree within the doubt of the kit, the reading cannot be logged and you are asked for another photo. Empty: only the local method, and the photo never leaves Home Assistant.",
-          "kit_photo_auto_log": "With an AI task set: when the photo is good and both readings agree, the reading is logged without asking. Off by default: nothing is logged until you press Log.",
+          "kit_photo_auto_log": "With an AI task set: when the photo is good, both readings agree and the marks are reliable (the kit was located with high confidence, or you saw the marks on the card before analysing), the reading is logged without asking. Off by default: nothing is logged until you press Log.",
           "kit_photo_keep_minutes": "Minutes a photo stays in memory after it is logged or discarded. 0 (default): it is deleted at once. A photo that is neither logged nor discarded is deleted after 15 minutes. Photos are never written to the configuration folder."
         }
       },
@@ -5255,7 +5255,7 @@
         },
         "doubtful": {
           "name": "Doubtful photo",
-          "description": "Only with the photo as the source: the photo was not a good one and its values are logged all the same. The reading is kept with that mark and counts for less when a probe is judged: the doubt of the kit is taken as twice as large."
+          "description": "Only with the photo as the source: the photo was not a good one and its values are logged all the same. On: every value of the call. From YAML it can also be a list with only the doubtful values (for example [free_chlorine]): the others are logged as good ones. A doubtful value is kept with that mark and counts for less when a probe is judged: the doubt of the kit is taken as twice as large."
         }
       }
     },
@@ -5377,7 +5377,7 @@
     },
     "analyze_kit_photo": {
       "name": "Analyse a photo of the test kit",
-      "description": "Reads the pH and the free chlorine from a photo of the comparator kit, taken from an image or camera entity or from a media file, and returns the reading with its doubt and the quality of the photo. It uses the positions of the tubes and the strips marked the last time from the card, unless they are given. Nothing is logged, unless the option to log by itself when both methods agree is on.",
+      "description": "Reads the pH and the free chlorine from a photo of the comparator kit, taken from an image or camera entity or from a media file, and returns the reading with its doubt and the quality of the photo. Without positions the kit is located in the photo first: when it is not found with high confidence the reading is doubtful and cannot be logged. When a value falls between two strips that cannot be told apart, its value is empty and the range is given apart. Nothing is logged, unless the option to log by itself when both methods agree is on.",
       "fields": {
         "config_entry_id": {
           "name": "PoolWise entry",
@@ -5393,7 +5393,7 @@
         },
         "positions": {
           "name": "Positions",
-          "description": "Centre of each tube and of each strip, as fractions of the width and the height of the photo: under ph and under free_chlorine, a tube [x, y] and a list of strips [[x, y], ...] from the lowest value to the highest. Empty: the ones marked the last time from the card."
+          "description": "Centre of each tube and of each strip, as fractions of the width and the height of the photo: under ph and under free_chlorine, a tube [x, y] and a list of strips [[x, y], ...] from the lowest value to the highest. Empty: the kit is located in the photo; when that fails, the marks of the last photo analysed from the card are used and the reading is doubtful. A reading with given positions is never logged by itself."
         }
       }
     },
@@ -5723,7 +5723,7 @@
       "message": "That photo is no longer kept: take it again."
     },
     "kit_photo_no_template": {
-      "message": "The positions of the tubes and the strips are not known yet: analyse a photo from the PoolWise card once and mark them, or give them in positions."
+      "message": "The kit was not found in the photo and there are no marks from an earlier one: analyse a photo from the PoolWise card once and mark the tubes and the strips, or give them in positions."
     },
     "kit_photo_positions": {
       "message": "The positions do not fit the kit: one for each tube and one for each strip of its scale, between 0 and 1."

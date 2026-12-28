@@ -8,7 +8,8 @@
   pH and ORP and how long the pump must run before a reading is valid;
 - ``poolwise/doses``: the doses of a period (volume, origin, response), for
   the marks of the chart card;
-- ``poolwise/kit_photo/upload``, ``.../analyze`` and ``.../discard``: a photo
+- ``poolwise/kit_photo/upload``, ``.../locate``, ``.../analyze`` and
+  ``.../discard``: a photo
   of the test kit taken with the card, read where the user marks the tubes
   and the strips, and deleted when it is logged or discarded.
 """
@@ -98,6 +99,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_doses)
     websocket_api.async_register_command(hass, ws_kit_photo_upload)
     websocket_api.async_register_command(hass, ws_kit_photo_analyze)
+    websocket_api.async_register_command(hass, ws_kit_photo_locate)
     websocket_api.async_register_command(hass, ws_kit_photo_discard)
 
 
@@ -267,6 +269,11 @@ def _send_failure(
         vol.Optional("entry_id"): str,
         # The image file in base64 (a data URL is fine too).
         vol.Required("image"): str,
+        # A cut-out around the kit, from the file the photo before came
+        # from: the part of the whole photo it is (left, top, right and
+        # bottom, as fractions) and the photo it takes the place of.
+        vol.Optional("frame"): vol.All([vol.Coerce(float)], vol.Length(min=4, max=4)),
+        vol.Optional("replaces"): str,
     }
 )
 @websocket_api.async_response
@@ -289,7 +296,7 @@ async def ws_kit_photo_upload(
         return
     manager = entry.runtime_data.kit_photo
     try:
-        photo = await manager.async_add(data)
+        photo = await manager.async_add(data, msg.get("frame"), msg.get("replaces"))
     except HomeAssistantError as err:
         _send_failure(connection, msg, err)
         return
@@ -308,6 +315,8 @@ POSITIONS = {str: {vol.Required("tube"): POINT, vol.Required("strips"): [POINT]}
         # Centre of each tube and of each of its strips, as fractions of
         # the photo; left out, the marks of the last photo.
         vol.Optional("positions"): POSITIONS,
+        # The user has checked these marks on this photo.
+        vol.Optional("confirmed", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -322,12 +331,42 @@ async def ws_kit_photo_analyze(
         return
     try:
         result = await entry.runtime_data.kit_photo.async_analyze(
-            msg["photo_id"], msg.get("positions")
+            msg["photo_id"], msg.get("positions"), msg["confirmed"]
         )
     except HomeAssistantError as err:
         _send_failure(connection, msg, err)
         return
     connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "poolwise/kit_photo/locate",
+        vol.Optional("entry_id"): str,
+        vol.Required("photo_id"): str,
+        # Forget first what was learned about this kit.
+        vol.Optional("reset_geometry", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_kit_photo_locate(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Look for the kit in a photo again; answers as the upload does."""
+    entry = _entry(hass, connection, msg)
+    if entry is None:
+        return
+    manager = entry.runtime_data.kit_photo
+    try:
+        if msg["reset_geometry"]:
+            manager.async_reset_geometry()
+        photo = await manager.async_locate(msg["photo_id"])
+    except HomeAssistantError as err:
+        _send_failure(connection, msg, err)
+        return
+    connection.send_result(msg["id"], manager.describe(photo))
 
 
 @websocket_api.websocket_command(

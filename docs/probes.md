@@ -70,11 +70,18 @@ The kit can also be read from a photo (*Analyse kit photo* on the status
 card, or `poolwise.analyze_kit_photo`): PoolWise compares the colour of each
 tube with the strips printed next to it and gives the pH and the free
 chlorine with their doubt. Logged from there, the check is kept with the
-source `photo` instead of `kit`; it counts the same. A photo that was not
-good can be logged all the same after one more confirmation: that reading
-is kept as `doubtful` and counts for less, with the doubt of the kit taken
-as twice as large (0.4 pH, ±1 ppm of free chlorine) and no place in the
-curve of the ORP. See *The test kit read from a photo* in the README.
+source `photo` instead of `kit`; it counts the same. The kit is found in the
+photo by itself, at any angle, and the marks are yours to check. A reading
+that was not good can be logged all the same after one more confirmation:
+it is kept as `doubtful` and counts for less, with the doubt of the kit
+taken as twice as large (0.4 pH, ±1 ppm of free chlorine) and no place in
+the curve of the ORP. Each value is doubtful by itself: a reflection on the
+pH tube leaves the free chlorine a good reading, and `doubtful` of
+`poolwise.log_water_test` takes the list of the doubtful values as well as
+`true` for all of them. A reading from a photo in which the kit was not
+found with high confidence, analysed without anyone checking the marks, is
+doubtful and is never logged by itself. See *The test kit read from a
+photo* in the README.
 
 The pump does not have to be running. Without a recent reading with flow the
 value is kept (`reference_comparison: pending`) and compared with the next

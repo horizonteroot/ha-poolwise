@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from custom_components.poolwise.model.kit_photo import (
+    MIN_STRIP_PX,
     PROFILE_DPD,
     PROFILE_OTO,
     PROFILES,
@@ -17,7 +18,14 @@ from custom_components.poolwise.model.kit_photo import (
     parse_scale,
     srgb_to_lab,
 )
-from tests.kit_images import STRIPS, between, kit_image, positions
+from tests.kit_images import (
+    STRIPS,
+    between,
+    kit_image,
+    kit_photo,
+    liquid,
+    positions,
+)
 
 OTO = PROFILES[PROFILE_OTO]
 
@@ -248,3 +256,148 @@ def test_agreement() -> None:
     assert not agreement(local, {"ph": 7.3, "free_chlorine": 2.4}, tolerances)
     assert not agreement(local, {"ph": 7.0, "free_chlorine": 3.0}, tolerances)
     assert not agreement(local, {"ph": 7.0, "free_chlorine": None}, tolerances)
+
+
+# --- the kit as it is photographed: turned, small, deeper than its print -----
+CHLORINE = liquid("free_chlorine", 2, 0.5)  # 1.25 ppm
+PH = liquid("ph", 0, 0.75, 1.4)  # pH 7.1, deeper in colour than the strips
+
+
+@pytest.mark.parametrize("angle", [0.0, 37.0, 90.0, 180.0, 270.0])
+def test_zones_follow_the_marks(angle: float) -> None:
+    """The zone of a tube runs along the tube, however the photo is turned:
+    a tube that lies on its side is not read across its glass."""
+    image, marks, strip = kit_photo(CHLORINE, PH, angle=angle)
+    result = analyze(image, OTO, marks)
+    assert result["quality"] == "good", result["issues"]
+    assert result["tubes"]["ph"]["value"] == pytest.approx(7.1, abs=0.05)
+    assert result["tubes"]["free_chlorine"]["value"] == pytest.approx(1.25, abs=0.1)
+    assert result["warnings"] == []
+    assert result["strip_px"] == pytest.approx(strip, rel=0.05)
+
+
+@pytest.mark.parametrize("angle", [0.0, 37.0, 90.0, 200.0])
+def test_unmixed_is_measured_along_the_tube(angle: float) -> None:
+    """Shake the tube: only when the colour changes along it, at any turn."""
+    image, marks, _ = kit_photo(CHLORINE, PH, angle=angle, unmixed="free_chlorine")
+    assert "shake_tube" in analyze(image, OTO, marks)["warnings"]
+    image, marks, _ = kit_photo(CHLORINE, PH, angle=angle)
+    assert "shake_tube" not in analyze(image, OTO, marks)["warnings"]
+
+
+@pytest.mark.parametrize("scale", [0.2, 0.15])
+def test_too_few_pixels_is_never_a_good_reading(scale: float) -> None:
+    """A strip of a few pixels: doubtful, get closer. Both tubes."""
+    image, marks, strip = kit_photo(CHLORINE, PH, scale=scale)
+    assert strip < MIN_STRIP_PX
+    result = analyze(image, OTO, marks)
+    assert result["quality"] == "poor"
+    assert result["issues"] == ["small"]
+    assert {tube["quality"] for tube in result["tubes"].values()} == {"poor"}
+    # What could be read is still there, to correct and log as doubtful.
+    assert result["tubes"]["ph"]["value"] is not None
+
+
+def test_a_blurred_photo_is_doubtful() -> None:
+    """Edges several pixels wide: the strips run into their neighbours."""
+    image, marks, _ = kit_photo(CHLORINE, PH, scale=0.5, blur=6)
+    result = analyze(image, OTO, marks)
+    assert result["quality"] == "poor"
+    assert result["issues"] == ["blurred"]
+    assert {tube["quality"] for tube in result["tubes"].values()} == {"poor"}
+    sharp, marks, _ = kit_photo(CHLORINE, PH, scale=0.5, blur=1)
+    assert analyze(sharp, OTO, marks)["quality"] == "good"
+
+
+def test_one_doubtful_tube_leaves_the_other_good() -> None:
+    """A reflection on the pH tube, or a shadow on the chlorine scale: the
+    other value is still a good one, and the marks at fault are named."""
+    image, marks, _ = kit_photo(CHLORINE, PH, angle=37.0, glare="ph")
+    result = analyze(image, OTO, marks)
+    assert result["quality"] == "poor"
+    assert result["issues"] == ["glare_ph"]
+    assert result["marks"] == {"glare_ph": ["ph:-1"]}
+    assert result["tubes"]["ph"]["quality"] == "poor"
+    assert result["tubes"]["free_chlorine"]["quality"] == "good"
+    assert result["tubes"]["free_chlorine"]["value"] == pytest.approx(1.25, abs=0.1)
+
+    image, marks, _ = kit_photo(CHLORINE, PH, angle=37.0, shadow="free_chlorine")
+    result = analyze(image, OTO, marks)
+    assert result["issues"][0] == "shadow_free_chlorine"
+    assert result["marks"]["shadow_free_chlorine"] == [
+        f"free_chlorine:{index}" for index in range(5)
+    ]
+    assert result["tubes"]["free_chlorine"]["quality"] == "poor"
+    assert result["tubes"]["ph"]["quality"] == "good"
+    assert result["tubes"]["ph"]["value"] == pytest.approx(7.1, abs=0.05)
+
+
+@pytest.mark.parametrize("depth", [0.6, 1.0, 1.8])
+def test_phenol_red_is_read_by_its_hue(depth: float) -> None:
+    """A liquid paler or deeper than the print, of the same hue: the same
+    pH, not a tube that matches nothing. The doubt is not made smaller."""
+    image, marks, _ = kit_photo(CHLORINE, liquid("ph", 2, 0.5, depth))
+    tube = analyze(image, OTO, marks)["tubes"]["ph"]
+    assert tube["issues"] == []
+    assert tube["quality"] == "good"
+    assert tube["value"] == pytest.approx(7.7, abs=0.05)
+    plain, marks, _ = kit_photo(CHLORINE, liquid("ph", 2, 0.5))
+    assert (
+        tube["uncertainty"] >= analyze(plain, OTO, marks)["tubes"]["ph"]["uncertainty"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("colour", "issue"),
+    [
+        ((40, 90, 200), "no_match_ph"),  # a hue that is not on the scale
+        ((200, 196, 194), "no_match_ph"),  # too dull to tell its hue
+        ((90, 170, 90), "off_scale_ph"),  # past the yellow end of the scale
+    ],
+)
+def test_phenol_red_still_rejects_what_is_not_on_the_scale(
+    colour: tuple[int, int, int], issue: str
+) -> None:
+    """A hue off the scale, or a colour too dull for a hue, is not read."""
+    image, marks, _ = kit_photo(CHLORINE, colour)
+    result = analyze(image, OTO, marks)
+    assert issue in result["issues"]
+    assert result["marks"][issue] == ["ph:-1"]
+    assert result["tubes"]["ph"]["quality"] == "poor"
+    assert result["tubes"]["free_chlorine"]["quality"] == "good"
+
+
+def test_chlorine_deeper_than_its_last_strip_is_a_range() -> None:
+    """Depth says 3.0 or more and the hue cannot tell 1.5 from 3.0: no sure
+    3.0, a range and an empty value. The pH is not doubted for it."""
+    image, marks, _ = kit_photo(liquid("free_chlorine", 3, 1.0, 1.3), PH)
+    result = analyze(image, OTO, marks)
+    tube = result["tubes"]["free_chlorine"]
+    assert tube["value"] is None
+    assert tube["range"] == [1.5, 3.0]
+    assert tube["issues"] == ["range"]
+    assert tube["quality"] == "poor"
+    assert result["issues"] == ["range_free_chlorine"]
+    assert result["tubes"]["ph"]["quality"] == "good"
+    assert result["tubes"]["ph"]["value"] == pytest.approx(7.1, abs=0.05)
+    # As deep as the strip itself: that strip.
+    image, marks, _ = kit_photo(liquid("free_chlorine", 3, 1.0), PH)
+    tube = analyze(image, OTO, marks)["tubes"]["free_chlorine"]
+    assert tube["value"] == pytest.approx(3.0, abs=0.05)
+    assert "range" not in tube
+    assert tube["quality"] == "good"
+
+
+def test_colours_for_the_comparison_by_eye() -> None:
+    """The colour of each liquid and of each strip, to show side by side."""
+    image, marks, _ = kit_photo(CHLORINE, PH)
+    result = analyze(image, OTO, marks)
+    for key in ("free_chlorine", "ph"):
+        tube = result["tubes"][key]
+        assert len(tube["strips"]) == 5
+        for colour in [tube["colour"], *tube["strips"]]:
+            assert len(colour) == 7 and colour.startswith("#")
+            int(colour[1:], 16)
+    # The yellow of the chlorine strips deepens: less blue in each one.
+    blues = [int(c[5:7], 16) for c in result["tubes"]["free_chlorine"]["strips"]]
+    assert blues == sorted(blues, reverse=True)

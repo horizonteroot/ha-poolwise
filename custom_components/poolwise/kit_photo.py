@@ -3,9 +3,13 @@
 The user takes a photo of the comparator kit (two tubes, each next to the
 strips of its scale) and PoolWise tells the pH and the free chlorine:
 
-* locally, by colorimetry (``model/kit_photo.py``), where the user says
-  the tubes and the strips are. The marks are kept as a template, as
-  fractions of the photo, and proposed for the next one;
+* locally, by colorimetry (``model/kit_photo.py``), where the marks say
+  the tubes and the strips are. The kit is looked for in the photo
+  (``model/kit_locate.py``) and its marks are put for the user to check;
+  when it cannot be found the marks of the last photo are proposed, kept
+  as fractions of the whole photo, and those are only taken as checked
+  once the user says so. What the user corrects refines the geometry of
+  the kit (``model/kit_geometry.py``) for the next photo;
 * optionally with an AI task entity as well, which is sent the photo and
   asked for the same two values.
 
@@ -15,8 +19,10 @@ within the tolerance of the kit) and the card logs it with
 ``poolwise.log_water_test`` and the source ``photo``. A reading that is
 not good can still be logged, with the values the user corrects and after
 one more confirmation: it is kept as ``doubtful`` and counts for less when
-a probe is judged. Only with the option to log by itself, and only when
-both methods agree, is it logged at once.
+a probe is judged. Each tube is judged by itself, so a doubt about the
+chlorine is not a doubt about the pH. Only with the option to log by
+itself, when both methods agree and the marks can be trusted (found with a
+high confidence, or checked by the user), is it logged at once.
 
 A photo lives in memory, never in the configuration folder: until it is
 logged or discarded, for a quarter of an hour at most, or for as long as
@@ -59,7 +65,17 @@ from .const import (
 )
 from .lifecycle import CHECK_PHOTO
 from .messages import language
+from .model.kit_geometry import (
+    Geometry,
+    factory_geometry,
+    geometry_from_dict,
+    learn,
+    signature,
+)
+from .model.kit_locate import CONFIDENCE_HIGH, CONFIDENCE_LOW, locate
 from .model.kit_photo import (
+    ISSUE_STRIPS,
+    ISSUE_ZONE,
     QUALITY_GOOD,
     TUBE_FREE_CHLORINE,
     TUBE_PH,
@@ -68,6 +84,7 @@ from .model.kit_photo import (
     analyze,
     kit_profile,
     parse_scale,
+    srgb_to_lab,
 )
 
 if TYPE_CHECKING:
@@ -86,6 +103,15 @@ VERDICT_DISAGREE = "disagree"  # both ran and do not agree: another photo
 VERDICT_AI_FAILED = "ai_failed"  # the AI task gave nothing: local only
 VERDICT_RETAKE = "retake"  # the photo is not good enough
 
+# Where the marks that were read came from.
+MARKS_CONFIRMED = "confirmed"  # the user checked them on this photo
+MARKS_LOCATED = "located"  # found in the photo with a high confidence
+MARKS_GIVEN = "given"  # given by whoever asked, not checked by a user
+MARKS_UNSURE = "unsure"  # found with less confidence, or those of the last photo
+
+# A mark the user moved this far, in widths of a strip, is a correction.
+CORRECTION = 0.15
+
 AI_DOMAIN = "ai_task"
 AI_SERVICE = "generate_data"
 AI_TASK_NAME = "PoolWise test kit photo"
@@ -100,6 +126,11 @@ class Photo:
     jpeg: bytes
     expires: datetime
     result: dict[str, Any] | None = None
+    # Where the kit was found in it, if it was looked for.
+    located: dict[str, Any] | None = None
+    # The part of the whole photo this one is, when it is a cut-out of it:
+    # left, top, right and bottom, as fractions of the whole.
+    frame: tuple[float, float, float, float] | None = None
     unsub: Callable[[], None] | None = field(default=None, repr=False)
 
 
@@ -170,10 +201,66 @@ def clean_positions(profile: Profile, positions: Any) -> dict[str, Any]:
     return cleaned
 
 
+def clean_frame(frame: Any) -> tuple[float, float, float, float] | None:
+    """The part of the whole photo a cut-out is; ValueError if wrong."""
+    if frame is None:
+        return None
+    left, top, right, bottom = (float(value) for value in frame)
+    if not (0.0 <= left < right <= 1.0 and 0.0 <= top < bottom <= 1.0):
+        raise ValueError("not a part of the photo")
+    return (left, top, right, bottom)
+
+
+def _reframe(
+    positions: dict[str, Any],
+    frame: tuple[float, float, float, float] | None,
+    to_whole: bool,
+) -> dict[str, Any] | None:
+    """Marks of a cut-out as marks of the whole photo, or the other way
+    round; None when a mark of the whole is not in the cut-out."""
+    if frame is None:
+        return positions
+    left, top, right, bottom = frame
+    wide, tall = right - left, bottom - top
+
+    def _move(point: list[float]) -> list[float]:
+        if to_whole:
+            return [round(left + point[0] * wide, 4), round(top + point[1] * tall, 4)]
+        moved = [(point[0] - left) / wide, (point[1] - top) / tall]
+        if not (0.0 <= moved[0] <= 1.0 and 0.0 <= moved[1] <= 1.0):
+            raise ValueError("outside the cut-out")
+        return [round(moved[0], 4), round(moved[1], 4)]
+
+    try:
+        return {
+            key: {
+                "tube": _move(where["tube"]),
+                "strips": [_move(strip) for strip in where["strips"]],
+            }
+            for key, where in positions.items()
+        }
+    except ValueError:
+        return None
+
+
+def _same_marks(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    """Whether two sets of marks are the same, as they are sent and kept."""
+    try:
+        for key, where in first.items():
+            pairs = [(where["tube"], second[key]["tube"])]
+            pairs += list(zip(where["strips"], second[key]["strips"], strict=True))
+            for a, b in pairs:
+                if abs(a[0] - b[0]) > 2e-4 or abs(a[1] - b[1]) > 2e-4:
+                    return False
+    except KeyError, ValueError:
+        return False
+    return True
+
+
 def _number(value: Any) -> float | None:
     try:
         return None if value is None else float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -187,17 +274,43 @@ class KitPhotoManager:
         self._options = coordinator.options
         self.profile = options_profile(self._options)
         self.template: dict[str, Any] | None = None
+        # The geometry learned for each kit and its scales.
+        self.geometries: dict[str, Any] = {}
         self._photos: dict[str, Photo] = {}
         self._files: dict[str, Path] = {}
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
-        """Serialise: only the template, never a photo."""
-        return {"template": self.template}
+        """Serialise: the template and what was learned, never a photo."""
+        return {"template": self.template, "geometries": self.geometries}
 
     def load(self, data: dict[str, Any] | None) -> None:
-        """Restore."""
+        """Restore. What an older version kept has no geometries."""
         self.template = (data or {}).get("template") or None
+        geometries = (data or {}).get("geometries")
+        self.geometries = dict(geometries) if isinstance(geometries, dict) else {}
+
+    # --- the geometry of the kit ------------------------------------------
+    def geometry(self) -> Geometry | None:
+        """Where things are on the kit: what was learned for this kit and
+        these scales, else what is known from the start, else nothing."""
+        learned = geometry_from_dict(
+            self.profile, self.geometries.get(signature(self.profile))
+        )
+        return learned or factory_geometry(self.profile)
+
+    def geometry_source(self) -> str | None:
+        """ "learned", "factory" or None: where the geometry comes from."""
+        geometry = self.geometry()
+        if geometry is None:
+            return None
+        return "learned" if geometry.learned else "factory"
+
+    @callback
+    def async_reset_geometry(self) -> None:
+        """Forget what was learned about this kit: back to the start."""
+        if self.geometries.pop(signature(self.profile), None) is not None:
+            self._coordinator.async_schedule_save()
 
     # --- what the card needs -----------------------------------------------
     @property
@@ -222,21 +335,57 @@ class KitPhotoManager:
             TUBE_FREE_CHLORINE: float(self._options[CONF_KIT_CHLORINE_UNCERTAINTY]),
         }
 
+    def proposal(self, photo: Photo) -> tuple[dict[str, Any] | None, str | None]:
+        """The marks to put on a photo and where they come from: found in
+        it ("located"), or those of the last photo ("template")."""
+        located = photo.located
+        if located and located["confidence"] != CONFIDENCE_LOW:
+            return located["positions"], "located"
+        template = self.proposed()
+        if template is not None:
+            # Kept as marks of the whole photo: this one may be a cut-out.
+            template = _reframe(template, photo.frame, to_whole=False)
+        return template, "template" if template is not None else None
+
     def describe(self, photo: Photo) -> dict[str, Any]:
         """A photo taken in, for the card to mark."""
+        positions, source = self.proposal(photo)
+        located = photo.located
         return {
             "photo_id": photo.photo_id,
             "width": int(photo.image.shape[1]),
             "height": int(photo.image.shape[0]),
             "profile": self.profile.as_dict(),
-            "positions": self.proposed(),
+            "positions": positions,
+            "source": source,
+            "located": None
+            if located is None
+            else {
+                key: located[key]
+                for key in (
+                    "confidence",
+                    "angle",
+                    "strip_px",
+                    "mirrored",
+                    "doubtful",
+                    "reason",
+                )
+            },
+            "geometry": self.geometry_source(),
             "ai": self.ai_entity is not None,
             "tolerances": self.tolerances(),
         }
 
     # --- photos ------------------------------------------------------------
-    async def async_add(self, data: bytes) -> Photo:
-        """Take a photo in: it waits here to be read, logged or discarded."""
+    async def async_add(
+        self, data: bytes, frame: Any = None, replaces: str | None = None
+    ) -> Photo:
+        """Take a photo in: it waits here to be read, logged or discarded.
+
+        The kit is looked for in it at once. ``frame`` says which part of
+        the whole photo this one is, when it is a cut-out around the kit,
+        and ``replaces`` names the photo it takes the place of.
+        """
         if len(data) > MAX_BYTES:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="kit_photo_too_large"
@@ -247,10 +396,33 @@ class KitPhotoManager:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="kit_photo_invalid"
             ) from err
+        try:
+            part = clean_frame(frame)
+        except (TypeError, ValueError) as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="kit_photo_positions"
+            ) from err
         self._purge()
+        if replaces is not None:
+            self._drop(replaces)
         photo = Photo(uuid4().hex, image, jpeg, dt_util.utcnow() + PENDING)
+        photo.frame = part
         self._photos[photo.photo_id] = photo
         self._expire_later(photo)
+        await self.async_locate(photo.photo_id)
+        return photo
+
+    async def async_locate(self, photo_id: str) -> Photo:
+        """Look for the kit in a photo (again)."""
+        photo = self.get(photo_id)
+        geometry = self.geometry()
+        photo.located = (
+            None
+            if geometry is None
+            else await self._hass.async_add_executor_job(
+                locate, photo.image, self.profile, geometry
+            )
+        )
         return photo
 
     def get(self, photo_id: str) -> Photo:
@@ -322,28 +494,52 @@ class KitPhotoManager:
 
     # --- reading -----------------------------------------------------------
     async def async_analyze(
-        self, photo_id: str, positions: Any | None = None
+        self, photo_id: str, positions: Any | None = None, confirmed: bool = False
     ) -> dict[str, Any]:
-        """Read a photo: locally, and with the AI task when there is one."""
+        """Read a photo: locally, and with the AI task when there is one.
+
+        ``positions`` left out: where the kit was found; with less than a
+        high confidence, or with only the marks of the last photo to go
+        by, the reading is doubtful and is not logged by itself.
+        ``confirmed``: a user has checked these marks on this photo.
+        """
         photo = self.get(photo_id)
+        located = photo.located
+        sure = bool(located and located["confidence"] == CONFIDENCE_HIGH)
         if positions is None:
-            positions = self.proposed()
+            positions, source = self.proposal(photo)
             if positions is None:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="kit_photo_no_template"
                 )
+            origin = MARKS_LOCATED if source == "located" and sure else MARKS_UNSURE
+        else:
+            origin = MARKS_CONFIRMED if confirmed else MARKS_GIVEN
         try:
             marks = clean_positions(self.profile, positions)
         except ValueError as err:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="kit_photo_positions"
             ) from err
-        if self.template != {"profile": self.profile.key, "positions": marks}:
-            self.template = {"profile": self.profile.key, "positions": marks}
-            self._coordinator.async_schedule_save()
+        if (
+            origin == MARKS_GIVEN
+            and sure
+            and located is not None
+            and _same_marks(marks, located["positions"])
+        ):
+            origin = MARKS_LOCATED
         local = await self._hass.async_add_executor_job(
             analyze, photo.image, self.profile, marks
         )
+        if origin != MARKS_UNSURE:
+            # Kept as marks of the whole photo, to propose for the next one.
+            whole = _reframe(marks, photo.frame, to_whole=True)
+            template = {"profile": self.profile.key, "positions": whole}
+            if self.template != template:
+                self.template = template
+                self._coordinator.async_schedule_save()
+        if origin == MARKS_CONFIRMED:
+            self._learn(photo, marks, local)
         tolerances = self.tolerances()
         result: dict[str, Any] = {
             "photo_id": photo_id,
@@ -351,6 +547,7 @@ class KitPhotoManager:
             "ai": None,
             "tolerances": tolerances,
             "values": None,
+            "marks": origin,
             "can_log": False,
             "doubtful": False,
             "logged": False,
@@ -368,7 +565,7 @@ class KitPhotoManager:
                 result["verdict"] = VERDICT_AGREE
             else:
                 result["verdict"] = VERDICT_DISAGREE
-        result["can_log"] = result["verdict"] in (
+        result["can_log"] = origin != MARKS_UNSURE and result["verdict"] in (
             VERDICT_LOCAL,
             VERDICT_AGREE,
             VERDICT_AI_FAILED,
@@ -382,9 +579,32 @@ class KitPhotoManager:
             key: reading["value"] if reading["value"] is not None else other.get(key)
             for key, reading in local["tubes"].items()
         }
+        # Each tube by itself: one of them may be good when the other is not.
+        result["tubes"] = {}
+        for key, reading in local["tubes"].items():
+            apart = False
+            if result["verdict"] == VERDICT_DISAGREE:
+                second_value = other.get(key)
+                apart = (
+                    reading["value"] is None
+                    or second_value is None
+                    or abs(float(reading["value"]) - float(second_value))
+                    > tolerances[key] + 1e-9
+                )
+            if reading["value"] is None and reading.get("range"):
+                # A range is not a value: nothing is proposed for it.
+                result["values"][key] = None
+            result["tubes"][key] = {
+                "doubtful": origin == MARKS_UNSURE
+                or reading["quality"] != QUALITY_GOOD
+                or apart,
+                "range": reading.get("range"),
+            }
         photo.result = result
-        if result["verdict"] == VERDICT_AGREE and self._options.get(
-            CONF_KIT_PHOTO_AUTO_LOG
+        if (
+            result["verdict"] == VERDICT_AGREE
+            and origin in (MARKS_CONFIRMED, MARKS_LOCATED)
+            and self._options.get(CONF_KIT_PHOTO_AUTO_LOG)
         ):
             await self._coordinator.async_reference(
                 {key: float(value) for key, value in result["values"].items()},
@@ -393,6 +613,68 @@ class KitPhotoManager:
             result["logged"] = True
             self.async_finish(photo_id)
         return result
+
+    def _learn(
+        self, photo: Photo, marks: dict[str, Any], local: dict[str, Any]
+    ) -> None:
+        """Refine the geometry of the kit with marks a user has checked.
+
+        Only when the reading knows its strips at those marks, when the
+        user moved one of them (or nothing was known of this kit) and when
+        the marks can be those of a flat kit: a wrong marking must not
+        spoil what is known.
+        """
+        if any(
+            issue.startswith((f"{ISSUE_STRIPS}_", f"{ISSUE_ZONE}_"))
+            for issue in local["issues"]
+        ):
+            return
+        base = self.geometry()
+        height, width = photo.image.shape[0], photo.image.shape[1]
+        located = photo.located
+        if base is not None and located and located.get("positions"):
+            reach = CORRECTION * float(located["strip_px"] or 0.0)
+            moved = False
+            for key, where in marks.items():
+                found = located["positions"][key]
+                pairs = [(where["tube"], found["tube"])]
+                pairs += list(zip(where["strips"], found["strips"], strict=True))
+                for mine, theirs in pairs:
+                    if (
+                        np.hypot(
+                            (mine[0] - theirs[0]) * (width - 1),
+                            (mine[1] - theirs[1]) * (height - 1),
+                        )
+                        > reach
+                    ):
+                        moved = True
+            if not moved:
+                return
+        pixels = {
+            key: {
+                "tube": [
+                    where["tube"][0] * (width - 1),
+                    where["tube"][1] * (height - 1),
+                ],
+                "strips": [
+                    [x * (width - 1), y * (height - 1)] for x, y in where["strips"]
+                ],
+            }
+            for key, where in marks.items()
+        }
+        colours = {
+            key: [
+                srgb_to_lab([int(colour[i : i + 2], 16) for i in (1, 3, 5)])
+                for colour in reading.get("strips") or []
+            ]
+            or None
+            for key, reading in local["tubes"].items()
+        }
+        learned = learn(self.profile, base, pixels, colours)
+        if learned is None:
+            return
+        self.geometries[signature(self.profile)] = learned.as_dict()
+        self._coordinator.async_schedule_save()
 
     async def _async_ai(self, photo: Photo) -> dict[str, Any]:
         """Ask the AI task for the two values of the photo."""

@@ -7,6 +7,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.20] - 2026-12-28
+
+The test kit is found in the photo, at any angle and size, and read the same
+however it was taken.
+
+### Added
+
+- **The kit is located in the photo.** `poolwise/kit_photo/upload` now
+  answers with the place of every tube and strip, the angle of the kit, the
+  width of a strip and a confidence. High: the marks are put and only need a
+  look. Medium (also a mirrored photo, a covered strip, or strips under
+  24 pixels): the marks are put, to be reviewed, the doubtful ones
+  highlighted. Low: nothing is made up; the card says why (no kit, cut by
+  the edge, a hand over the scales) and offers the marks of the last photo,
+  to be confirmed expressly, or marking by hand. *Locate again* repeats the
+  search. Pillow and numpy only.
+- **The geometry of the kit** is part of its profile: known from the start
+  for the OTO and phenol red comparator with its default scales, learned for
+  any other kit or scales from marks the user has checked (without the turn,
+  the size or the perspective of the photo, with the colours seen in it),
+  kept by kind of kit and scales, and forgotten on request.
+- **Zoom, pan and rotation on the card**: pinch, double tap, drag, wheel,
+  and buttons for everything (`−`, `+`, *Rotate 90°*, *Fit*, arrows, a fine
+  rotation of ±45°), up to 8 times. Marks can be dragged, with a magnifier
+  beside the finger, or moved with the arrow keys; they keep their size on
+  screen and the zone that will be read is outlined at its real size. It is
+  only a view: marks are still fractions of the photo as it was taken.
+- **Framed upright by itself.** Once the kit is found the view turns and
+  zooms to it (caps up, chlorine left, pH right, lowest values at the
+  bottom); *View whole photo* undoes it and the result keeps the framing.
+  A kit that is small in what was sent is cut out from the original file
+  and sent again in the place of the photo.
+- **Comparison by eye**: the measured colour of the liquid next to each
+  strip of its scale; touching a strip or the gap between two fills the
+  field.
+- **Concrete advice** instead of "take another photo": get closer, blurred,
+  a shadow on one scale, a reflection on one tube, with the marks at fault
+  highlighted.
+
+### Changed
+
+- **Zones follow the marks.** The zone of a tube runs along the tube and
+  every zone is sized from the spacing of the strips, not from the photo, so
+  a kit lying on its side or far away reads the same. The unmixed-reagent
+  warning is measured along the tube.
+- **Too small or blurred is never a good reading**: strips under 22 pixels
+  or edges wider than a fifth of a strip make the reading doubtful, with the
+  advice to get closer or hold still.
+- **Phenol red by its hue.** A liquid deeper or paler than the printed
+  strips, of the same hue, is no longer a tube that matches nothing. A hue
+  off the scale and a colour too dull for a hue are still rejected, and the
+  doubt is not made smaller.
+- **OTO deeper than its last strip is a range.** When the depth says "the
+  last strip or more" and the hue cannot confirm it, the reading is
+  *between 1.5 and 3.0 ppm* with no value, and the field is left empty.
+- **Each value is doubtful by itself.** `doubtful` of
+  `poolwise.log_water_test` takes a list of values (`[free_chlorine]`) as
+  well as a boolean, which still means all of them.
+- **`poolwise.analyze_kit_photo` without `positions`** looks for the kit
+  first. When it is not found with high confidence the reading comes back
+  with `doubtful: true` and `can_log: false`. The response adds `marks`
+  (where they came from) and `tubes` (each value's `doubtful` and `range`).
+- **Logging by itself** additionally needs the kit found with high
+  confidence or marks the user saw on the card. Marks given to the action,
+  or taken from the last photo, never log by themselves.
+
+### Fixed
+
+- A photo with the tubes lying on their side read the chlorine across the
+  glass of the tube and warned to shake it; the same photo turned or at half
+  its size gave other values, one of them as a good reading.
+
 ## [0.8.19] - 2026-12-27
 
 The alkalinity increaser, and the pump kept on while a product added by hand

@@ -73,7 +73,8 @@ const hoursMode = params.get("hours") || "auto";
 // kit: on (default: the test kit can be read from a photo) | task (a task
 // to measure with the kit is open too) | ai (an AI task reads the photo as
 // well, and agrees) | disagree (it does not agree) | retake (a reflection on
-// the photo) | none (an integration older than the photo of the kit).
+// the photo) | range (the chlorine lies between two strips that cannot be
+// told apart) | none (an integration older than the photo of the kit).
 const kit = params.get("kit") || "on";
 // filter: none (default) | question (the pump draws more after a stop:
 // PoolWise asks whether the filter or the basket were cleaned).
@@ -1164,21 +1165,101 @@ function kitRead(photo, tube, where) {
   };
 }
 
+// Where the kit is in a photo. The stand-in cannot look for it: the page
+// that draws a synthetic kit says where it drew it, in
+// window.poolwiseKitTruth: { positions (fractions of the whole photo),
+// strip (width of a strip over the width of the photo), angle, and what to
+// answer instead of the plain truth: confidence, reason, doubtful,
+// mirrored }. Without it no kit is found, as in a photo of something else.
+function kitInto(positions, frame) {
+  if (!positions) return null;
+  const [left, top, right, bottom] = frame || [0, 0, 1, 1];
+  const moved = {};
+  let inside = true;
+  const move = (point) => {
+    const x = (point[0] - left) / (right - left);
+    const y = (point[1] - top) / (bottom - top);
+    if (x < 0 || x > 1 || y < 0 || y > 1) inside = false;
+    return [Number(x.toFixed(4)), Number(y.toFixed(4))];
+  };
+  for (const [key, where] of Object.entries(positions)) {
+    moved[key] = { tube: move(where.tube), strips: where.strips.map(move) };
+  }
+  return inside ? moved : null;
+}
+
+function kitWhole(positions, frame) {
+  if (!frame) return positions;
+  const [left, top, right, bottom] = frame;
+  const move = (point) => [
+    Number((left + point[0] * (right - left)).toFixed(4)),
+    Number((top + point[1] * (bottom - top)).toFixed(4)),
+  ];
+  const moved = {};
+  for (const [key, where] of Object.entries(positions)) {
+    moved[key] = { tube: move(where.tube), strips: where.strips.map(move) };
+  }
+  return moved;
+}
+
+function kitLocate(photo) {
+  const truth = window.poolwiseKitTruth;
+  const nothing = { confidence: "low", angle: null, strip_px: null, mirrored: false, doubtful: [], reason: "no_kit", positions: null };
+  if (!truth) return nothing;
+  const positions = kitInto(truth.positions, photo.frame);
+  if (!positions) return { ...nothing, reason: "cut" };
+  const frame = photo.frame || [0, 0, 1, 1];
+  const strip = (truth.strip * photo.width) / (frame[2] - frame[0]);
+  const confidence = truth.confidence || (strip < 24 ? "medium" : "high");
+  if (confidence === "low") return { ...nothing, reason: truth.reason || "no_kit" };
+  return {
+    confidence,
+    angle: truth.angle,
+    strip_px: Number(strip.toFixed(1)),
+    mirrored: Boolean(truth.mirrored),
+    doubtful: truth.doubtful || [],
+    reason: truth.reason || null,
+    positions,
+  };
+}
+
+function kitDescribe(id) {
+  const photo = kitPhotos[id];
+  const { positions, ...located } = photo.located;
+  const proposed = positions || kitInto(kitTemplate, photo.frame);
+  return {
+    photo_id: id,
+    width: photo.width,
+    height: photo.height,
+    profile: KIT_PROFILE,
+    positions: proposed,
+    source: positions ? "located" : proposed ? "template" : null,
+    located,
+    geometry: "factory",
+    ai: kit === "ai" || kit === "disagree",
+    tolerances: { ph: 0.2, free_chlorine: 0.5 },
+  };
+}
+
+const kitHex = (colour) => `#${colour.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
+
 async function kitCommand(message) {
-  kitCalls.push({ type: message.type, photo_id: message.photo_id || null });
+  kitCalls.push({
+    type: message.type,
+    photo_id: message.photo_id || null,
+    frame: message.frame || null,
+    replaces: message.replaces || null,
+    positions: message.positions || null,
+    confirmed: message.confirmed === undefined ? null : message.confirmed,
+  });
   if (message.type === "poolwise/kit_photo/upload") {
     const photo = await kitPixels(message.image);
     const id = `demo-${++kitCount}`;
+    photo.frame = message.frame || null;
+    if (message.replaces) delete kitPhotos[message.replaces];
     kitPhotos[id] = photo;
-    return {
-      photo_id: id,
-      width: photo.width,
-      height: photo.height,
-      profile: KIT_PROFILE,
-      positions: kitTemplate,
-      ai: kit === "ai" || kit === "disagree",
-      tolerances: { ph: 0.2, free_chlorine: 0.5 },
-    };
+    photo.located = kitLocate(photo);
+    return kitDescribe(id);
   }
   const photo = kitPhotos[message.photo_id];
   if (message.type === "poolwise/kit_photo/discard") {
@@ -1186,26 +1267,51 @@ async function kitCommand(message) {
     return null;
   }
   if (!photo) throw { code: "kit_photo_not_found", message: "That photo is no longer kept" };
-  kitTemplate = message.positions;
+  if (message.type === "poolwise/kit_photo/locate") {
+    photo.located = kitLocate(photo);
+    return kitDescribe(message.photo_id);
+  }
+  // Kept as marks of the whole photo, as the integration does.
+  kitTemplate = kitWhole(message.positions, photo.frame);
   const tubes = {};
-  for (const tube of KIT_PROFILE.tubes) tubes[tube.key] = kitRead(photo, tube, message.positions[tube.key]);
+  for (const tube of KIT_PROFILE.tubes) {
+    const where = message.positions[tube.key];
+    const reading = kitRead(photo, tube, where);
+    const [low, high] = reading.between;
+    tubes[tube.key] = {
+      ...reading,
+      nearest: reading.value - low <= high - reading.value ? low : high,
+      quality: "good",
+      // What was measured, to compare by eye.
+      colour: kitHex(kitColour(photo, where.tube)),
+      strips: where.strips.map((point) => kitHex(kitColour(photo, point))),
+    };
+  }
   const result = {
     photo_id: message.photo_id,
     verdict: "local",
+    marks: message.confirmed ? "confirmed" : "given",
     can_log: true,
     doubtful: false,
     logged: false,
     values: { free_chlorine: tubes.free_chlorine.value, ph: tubes.ph.value },
+    tubes: {
+      free_chlorine: { doubtful: false, range: null },
+      ph: { doubtful: false, range: null },
+    },
     tolerances: { ph: 0.2, free_chlorine: 0.5 },
-    local: { quality: "good", issues: [], warnings: [], tubes },
+    local: { quality: "good", issues: [], warnings: [], marks: {}, tubes },
     ai: null,
   };
   if (kit === "retake") {
     tubes.ph.value = null;
     tubes.ph.uncertainty = null;
     tubes.ph.issues = ["glare"];
+    tubes.ph.quality = "poor";
+    tubes.free_chlorine.quality = "poor";
     result.local.quality = "poor";
     result.local.issues = ["shadow", "glare_ph"];
+    result.local.marks = { glare_ph: ["ph:-1"] };
     result.local.warnings = ["shake_tube"];
     // What was read is still offered, to correct and log as doubtful.
     Object.assign(result, {
@@ -1213,6 +1319,34 @@ async function kitCommand(message) {
       can_log: false,
       doubtful: true,
       values: { free_chlorine: tubes.free_chlorine.value, ph: null },
+      tubes: {
+        free_chlorine: { doubtful: true, range: null },
+        ph: { doubtful: true, range: null },
+      },
+    });
+  } else if (kit === "range") {
+    // A chlorine deeper than its last strip: a range, and no value; the
+    // pH is still a good one.
+    Object.assign(tubes.free_chlorine, {
+      value: null,
+      uncertainty: null,
+      range: [1.5, 3.0],
+      nearest: 3.0,
+      issues: ["range"],
+      quality: "poor",
+    });
+    result.local.quality = "poor";
+    result.local.issues = ["range_free_chlorine"];
+    result.local.marks = { range_free_chlorine: ["free_chlorine:-1"] };
+    Object.assign(result, {
+      verdict: "retake",
+      can_log: false,
+      doubtful: true,
+      values: { free_chlorine: null, ph: tubes.ph.value },
+      tubes: {
+        free_chlorine: { doubtful: true, range: [1.5, 3.0] },
+        ph: { doubtful: false, range: null },
+      },
     });
   } else if (kit === "ai" || kit === "disagree") {
     const apart = kit === "disagree" ? 0.6 : 0.1;
@@ -1223,8 +1357,11 @@ async function kitCommand(message) {
       notes: spanish ? "Luz uniforme, sin reflejos." : "Even light, no reflections.",
       error: null,
     };
-    if (kit === "disagree") Object.assign(result, { verdict: "disagree", can_log: false, doubtful: true });
-    else result.verdict = "agree";
+    if (kit === "disagree") {
+      Object.assign(result, { verdict: "disagree", can_log: false, doubtful: true });
+      // Only the value the two readings are apart on.
+      result.tubes.ph.doubtful = true;
+    } else result.verdict = "agree";
   }
   return result;
 }
@@ -1266,6 +1403,7 @@ export const hass = {
         );
       }
       case "poolwise/kit_photo/upload":
+      case "poolwise/kit_photo/locate":
       case "poolwise/kit_photo/analyze":
       case "poolwise/kit_photo/discard":
         return kitCommand(message);
