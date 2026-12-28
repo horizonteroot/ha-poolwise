@@ -1,6 +1,6 @@
 [project]
 name = "ha-poolwise"
-version = "0.8.21"
+version = "0.8.22"
 description = "Home Assistant integration that keeps the water of a swimming pool at its best."
 license = "MIT"
 requires-python = ">=3.14"
@@ -13,6 +13,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "automatic_default: run with the real default filtration mode (Automatic)",
     "notice_policy: send the notices with their waits, limits and memory",
+    "chlorine_gate: keep the cap of free chlorine of the automatic dosing",
 ]
 
 [tool.ruff]

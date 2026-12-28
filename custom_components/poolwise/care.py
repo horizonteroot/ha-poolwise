@@ -35,6 +35,8 @@ from .const import (
     CONF_ALKALINITY_TEST_DAYS,
     CONF_BATHERS_ENTITY,
     CONF_BIG_CORRECTION_SHARE,
+    CONF_CHLORINE_MAX_FREE,
+    CONF_CHLORINE_TEST_DAYS,
     CONF_CYA_LIMIT,
     CONF_FILTER_CLEANED_RISE,
     CONF_FILTER_CLOG_DROP,
@@ -51,9 +53,11 @@ from .const import (
     CONF_FROST_TEMPERATURE,
     CONF_GRANULAR_CONCENTRATION,
     CONF_GRANULAR_TYPE,
+    CONF_KIT_CHLORINE_UNCERTAINTY,
     CONF_KIT_PRIORITY_HOURS,
     CONF_ORP_ALARM_HIGH,
     CONF_ORP_ALARM_LOW,
+    CONF_ORP_ANCHOR_HOURS,
     CONF_ORP_BAND_HIGH,
     CONF_ORP_BAND_LOW,
     CONF_ORP_SENSOR,
@@ -62,6 +66,8 @@ from .const import (
     CONF_PH_INCREASER_DOSE,
     CONF_PH_INCREASER_TYPE,
     CONF_PH_SENSOR,
+    CONF_PH_UP_MARGIN,
+    CONF_PH_UP_MAX_STEP,
     CONF_PROBE_REMINDER_HOURS,
     CONF_PUMP_POWER_SENSOR,
     CONF_PUMP_SWITCH,
@@ -92,12 +98,17 @@ from .lifecycle import CHECK_BIG_CORRECTION
 from .messages import number, text
 from .model.acid import DEFAULT_CYANURIC_ACID, DEFAULT_TOTAL_ALKALINITY
 from .model.calibration import (
-    INCREASER_MAX_STEP,
     increaser_amount,
     increaser_liquid,
     increaser_unit,
 )
-from .model.chemistry import CONFIDENCE_LOW, MODE_AUTO, STATUS_DAILY_LIMIT
+from .model.chemistry import (
+    CONFIDENCE_LOW,
+    MODE_AUTO,
+    STATUS_AWAITING_CHECK,
+    STATUS_CHLORINE_CAP,
+    STATUS_DAILY_LIMIT,
+)
 from .model.filter_power import (
     EVENT_CLOGGED,
     EVENT_HIGH_POWER,
@@ -113,9 +124,18 @@ from .model.filter_power import (
 )
 from .model.flow_offset import PHASE_RESTING_SETTLING, PHASE_RUNNING_SETTLING
 from .model.manual_chlorine import (
+    CURVE_MEMORY,
+    CURVE_MIN_FREE_CHLORINE,
+    CURVE_MIN_SAMPLES,
+    DEFAULT_ORP_ZERO,
+    ORP_ZERO_LIMITS,
     SOURCE_KIT,
+    SOURCE_ORP_ANCHORED,
     SOURCE_ORP_VERY_LOW,
     SOURCE_PROBE,
+    VERDICT_ENOUGH,
+    VERDICT_MEASURE,
+    VERDICT_SHORT,
     OrpCurve,
     chlorine_need,
     measure,
@@ -216,6 +236,24 @@ SUN_ENTITY = "sun.sun"
 # quiet after a dose was logged until it has mixed, and one incident across a
 # reading that comes and goes around the edge of its range.
 MANUAL_SETTLE = timedelta(hours=4)
+# The pH increaser by hand: see ``ph_up_basis``.
+PH_UP_NO_WAIT = 6.9  # below it one settled reading is enough
+PH_UP_AGAIN = timedelta(hours=24)  # after a batch, what is measured later counts
+PH_UP_KIT_AGE = timedelta(hours=24)
+PH_UP_DAYS = timedelta(days=3)  # how far back the reading of another day may be
+PH_DAYS_KEPT = 7
+# A suggested amount stays as shown until it changes by this share.
+STEADY_SHARE = 0.10
+# The free chlorine guessed from the ORP may or may not be enough.
+REASON_CHLORINE_UNSURE = "chlorine_unsure"
+# The tests of the free chlorine the cap of the automatic dosing looks at.
+TEST_VALID = "valid"
+TEST_DOUBTFUL = "doubtful"
+GATE_MIN_TEST_DAYS = 3  # days with a good test before the ORP estimate counts
+GATE_TEST_STANDS = timedelta(hours=24)  # a test plus what was added, for a day
+GATE_NO_TEST = "no_test"
+GATE_NO_VOLUME = "no_volume"
+GATE_CAP = "cap"
 SUGGESTION_CLEAR = timedelta(hours=1)
 # Its own key: a notice still on its way is not replaced by another one.
 NOTIFY_BY_HAND = "manual_by_hand"
@@ -388,6 +426,10 @@ class CareManager:
         self._big_decided: dict[str, bool] = {}
         # What the suggestions were last worked out from.
         self._suggested_from: tuple[Any, ...] | None = None
+        # The last settled reading of the pH of each day, newest last.
+        self.ph_days: list[dict[str, Any]] = []
+        # The amounts shown, kept until they really change: see ``_steady``.
+        self._shown: dict[str, tuple[float, Any]] = {}
         # A suggestion being withdrawn: what it said, while that is pending.
         self._withdrawn: tuple[str, float | None] | None = None
         self.manual_logged: dict[str, str] = {}
@@ -397,6 +439,13 @@ class CareManager:
         self.swim: list[str] = []
         # Why the alkalinity suggestion is held back, while it is.
         self._alkalinity_held: str | None = None
+        # The last test of the free chlorine that was a good one and the
+        # last doubtful one, each with the chlorine added since (ppm): what
+        # the cap of the automatic dosing is worked out from.
+        self.chlorine_tests: dict[str, dict[str, Any]] = {}
+        # When the chlorine probe last agreed with a test that was not
+        # doubtful: only then does its reading count as a measure.
+        self.chlorine_probe_agreed_at: str | None = None
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -430,6 +479,9 @@ class CareManager:
             "dose_hours": {k: dict(v) for k, v in self.dose_hours.items()},
             "safety": self._coordinator.link.safety,
             "orp_curve": self.curve.as_dict(),
+            "chlorine_tests": {k: dict(v) for k, v in self.chlorine_tests.items()},
+            "ph_days": list(self.ph_days),
+            "chlorine_probe_agreed_at": self.chlorine_probe_agreed_at,
             "suggestion_incident": self.incident,
             "suggestion_withdrawn": self._withdrawn,
             "manual_logged": dict(self.manual_logged),
@@ -472,6 +524,11 @@ class CareManager:
             k: dict(v) for k, v in (data.get("dose_hours") or {}).items()
         }
         self.curve.load(data.get("orp_curve"))
+        self.chlorine_tests = {
+            k: dict(v) for k, v in (data.get("chlorine_tests") or {}).items()
+        }
+        self.chlorine_probe_agreed_at = data.get("chlorine_probe_agreed_at")
+        self.ph_days = [dict(entry) for entry in data.get("ph_days") or []]
         self.incident = data.get("suggestion_incident") or None
         withdrawn = data.get("suggestion_withdrawn")
         self._withdrawn = (withdrawn[0], withdrawn[1]) if withdrawn else None
@@ -979,6 +1036,9 @@ class CareManager:
             incident = self.incidents.get(probe)
             if not low:
                 self.incidents.pop(probe, None)
+                # Trusted again before it was said: nothing to say.
+                for notice in ("decalibrated", "confidence_low"):
+                    self._coordinator.notifier.async_cancel(f"{probe}_{notice}")
                 continue
             reasons = [
                 test
@@ -1439,6 +1499,7 @@ class CareManager:
         self._coordinator.async_evaluate()
 
     def _side_effects(self, product_type: str | None, chlorine_ppm: float) -> None:
+        self.on_chlorine_added(chlorine_ppm)
         effects = side_effects(product_type, chlorine_ppm)
         self.cya_added += effects["cyanuric_acid"]
         self.hardness_added += effects["calcium_hardness"]
@@ -1526,9 +1587,24 @@ class CareManager:
             reason = "heat"
         elif away_days >= AWAY_DAYS:
             reason = "away"
+        held = self.trichlor_held(now)
         if reason is not None and not self.floater.active(now):
             daily = max(target, DEFAULT_DAILY_DEMAND)
-            if tablets_choice(self.tablets, cya, limit) == ADVICE_TABLETS:
+            if held is not None:
+                suggestions.append(
+                    {
+                        "kind": ADVICE_LIQUID,
+                        "product": None,
+                        "reason": reason,
+                        "product_type": None,
+                        "amount": None,
+                        "unit": None,
+                        "text": text(
+                            hass, "suggest_no_trichlor", ph=number(hass, held, 2)
+                        ),
+                    }
+                )
+            elif tablets_choice(self.tablets, cya, limit) == ADVICE_TABLETS:
                 count = self.tablets.tablets_for(volume, daily)
                 suggestions.append(
                     {
@@ -1617,21 +1693,71 @@ class CareManager:
                 others.append(entry)
         return others
 
-    def _ph_up_suggestions(self, now: datetime, volume: float) -> list[dict[str, Any]]:
-        """The pH is below its range: a pH increaser by hand, never from a guess.
+    def _ph_settled(self, now: datetime) -> tuple[float, datetime] | None:
+        """A settled reading of the pH probe that stands for the water.
 
-        Only from a pH that can be trusted (a trusted probe or a recent test);
-        with trichlor tablets in the floater, which lower the pH, one of them
-        should come out too.
+        With flow and corrected, or at rest; not one held from before, not
+        from a probe of low confidence, and not one at rest while the flow
+        offset says nothing of the reading at rest (see ``rest_trusted``).
         """
-        hass = self._hass
-        known = self.ph_known(now)
-        ph = known["value"]
+        if self.probe_blocked(PROBE_PH) is not None:
+            return None
+        probe = self._probe_value(PRODUCT_ACID, now)
+        if probe is None or probe["work"] == WORK_ESTIMATED:
+            return None
+        if probe["work"] == WORK_PROBE_RESTING and not (
+            self._coordinator.flow_offset.rest_trusted(PROBE_PH)
+        ):
+            return None
+        return float(probe["value"]), probe["at"]
+
+    def _note_ph(self, now: datetime) -> None:
+        """Keep the last settled reading of the pH of each day."""
+        found = self._ph_settled(now)
+        if found is None:
+            return
+        day = dt_util.as_local(found[1]).date().isoformat()
+        self.ph_days = [entry for entry in self.ph_days if entry["day"] != day]
+        self.ph_days.append(
+            {"day": day, "at": found[1].isoformat(), "value": round(found[0], 3)}
+        )
+        self.ph_days = self.ph_days[-PH_DAYS_KEPT:]
+
+    def _ph_kit(self, now: datetime) -> tuple[float, datetime] | None:
+        """A test of the pH good enough to add a pH increaser from."""
+        entry = self._coordinator.probes.references.get(PROBE_PH)
+        test = self._test(PROBE_PH)
+        if entry is None or test is None or entry.get("doubtful"):
+            return None
+        if now - test[1] > PH_UP_KIT_AGE:
+            return None
+        return test
+
+    def ph_up_basis(self, now: datetime) -> dict[str, Any]:
+        """Whether a pH increaser may be suggested, and from what pH.
+
+        Not until the pH is below its range by ``ph_up_margin``, and seen
+        there twice: by a test of the last day that is not doubtful, or by
+        settled readings of the probe on two different days. After a batch
+        of pH increaser or of alkalinity increaser only what is measured a
+        day later counts. Below ``PH_UP_NO_WAIT`` one settled reading is
+        enough, once the batch before it has mixed (``MANUAL_SETTLE``).
+        """
         settings = self._coordinator.dosing.controller.settings[PRODUCT_ACID]
-        if ph is None or ph >= settings.band_low:
-            return []
+        # Rounded: 7.2 less 0.1 is not quite 7.1 in floating point.
+        threshold = round(
+            settings.band_low - float(self._options[CONF_PH_UP_MARGIN]), 4
+        )
+        result: dict[str, Any] = {
+            "ph": None,
+            "source": None,
+            "threshold": round(threshold, 2),
+            "allowed": False,
+            "reason": "no_reading",
+            "known": None,
+        }
         # The alkalinity increaser raises the pH a little too: the same wait
-        # after either of them, and a test older than either is stale.
+        # after either of them, and nothing measured before counts.
         logged = max(
             (
                 at
@@ -1643,34 +1769,85 @@ class CareManager:
             ),
             default=None,
         )
-        if logged is not None and now - logged < MANUAL_SETTLE:
+        kit = self._ph_kit(now)
+        reading = self._ph_settled(now)
+        known = self.ph_known(now)
+        if known["source"] == SOURCE_KIT:
+            if kit is None:
+                return result
+            ph, at, by_kit = kit[0], kit[1], True
+        elif reading is not None:
+            ph, at, by_kit = reading[0], reading[1], False
+            known = {**known, "value": ph, "at": at}
+        else:
+            return result
+        result.update(ph=ph, source=SOURCE_KIT if by_kit else SOURCE_PROBE, known=known)
+        if ph >= threshold:
+            result["reason"] = "in_margin"
+            return result
+        urgent = ph < PH_UP_NO_WAIT
+        since: datetime | None = None
+        if logged is not None:
+            since = logged + (MANUAL_SETTLE if urgent else PH_UP_AGAIN)
+            if now < since or at < since:
+                result["reason"] = "after_batch"
+                return result
+        if urgent or by_kit:
+            result.update(allowed=True, reason=None)
+            return result
+        if (
+            kit is not None
+            and kit[0] < threshold
+            and (since is None or kit[1] >= since)
+        ):
+            result.update(allowed=True, reason=None)
+            return result
+        today = dt_util.as_local(at).date().isoformat()
+        oldest = now - PH_UP_DAYS
+        for entry in self.ph_days:
+            seen = datetime.fromisoformat(entry["at"])
+            if (
+                entry["day"] != today
+                and seen >= oldest
+                and (since is None or seen >= since)
+                and float(entry["value"]) < threshold
+            ):
+                result.update(allowed=True, reason=None)
+                return result
+        result["reason"] = "one_day"
+        return result
+
+    def _ph_up_suggestions(self, now: datetime, volume: float) -> list[dict[str, Any]]:
+        """The pH is below its range: a pH increaser by hand, never from a guess.
+
+        Only from a pH that was seen twice (see ``ph_up_basis``), and a
+        little at a time: up to the lower edge of the range and never more
+        than ``ph_up_max_step`` in one batch, then a day and a new measure.
+        With trichlor tablets in the floater, which lower the pH, one of
+        them should come out too.
+        """
+        hass = self._hass
+        basis = self.ph_up_basis(now)
+        if not basis["allowed"]:
             return []
+        ph = float(basis["ph"])
+        known = basis["known"]
+        settings = self._coordinator.dosing.controller.settings[PRODUCT_ACID]
         if self._ph_up_waits(now, ph):
-            return []
-        stale = logged is not None and known["at"] < logged
-        if known["source"] == SOURCE_KIT and stale:
             return []
         product_type = str(self._options[CONF_PH_INCREASER_TYPE])
         dose = self._options.get(CONF_PH_INCREASER_DOSE)
-        target = max(settings.setpoint, settings.band_low)
+        step = float(self._options[CONF_PH_UP_MAX_STEP])
         amount = increaser_amount(
-            volume, ph, target, product_type, float(dose) if dose else None
+            volume,
+            ph,
+            settings.band_low,
+            product_type,
+            float(dose) if dose else None,
+            step,
         )
         if amount <= 0:
             return []
-        if known["source"] == SOURCE_PROBE:
-            # No daily limit for a product with no pump: the same share of
-            # the most that is ever suggested at once.
-            share = float(self._options[CONF_BIG_CORRECTION_SHARE]) / 100.0
-            most = increaser_amount(
-                volume,
-                target - INCREASER_MAX_STEP,
-                target,
-                product_type,
-                float(dose) if dose else None,
-            )
-            if self._waits(PROBE_PH, MANUAL_PH_INCREASER, amount, share * most, now):
-                return self._measure_suggestions(now, (PROBE_PH,))
         liquid = increaser_liquid(product_type)
         unit = increaser_unit(product_type)
         shown = increaser_text(hass, amount, unit)
@@ -1689,13 +1866,13 @@ class CareManager:
                 text(hass, "ph_up_liquid_step_pour", amount=shown),
                 text(hass, "ph_up_liquid_step_caustic"),
                 text(hass, "ph_up_liquid_step_apart"),
-                text(hass, "ph_up_step_measure"),
+                text(hass, "ph_up_step_measure_day"),
             ]
         else:
             steps = [
                 text(hass, "ph_up_step_dissolve", grams=number(hass, amount, 0)),
                 text(hass, "ph_up_step_pour"),
-                text(hass, "ph_up_step_measure"),
+                text(hass, "ph_up_step_measure_day"),
             ]
         entries: list[dict[str, Any]] = [
             {
@@ -1706,6 +1883,7 @@ class CareManager:
                 "amount": amount,
                 "unit": unit,
                 "ph": ph,
+                "rise": round(min(settings.band_low - ph, step), 2),
                 "text": sentence,
                 "steps": steps,
             }
@@ -1724,6 +1902,207 @@ class CareManager:
                 }
             )
         return entries
+
+    def migrate_chlorine(self, data: dict[str, Any] | None) -> None:
+        """What a version before the anchor and the cap kept, put to use.
+
+        The last test of the free chlorine becomes the test the cap looks
+        at. It places the curve too when it was a good one compared with
+        the probe: not doubtful, and agreed. Older tests are left alone:
+        nothing says they were not doubtful.
+        """
+        if not data or "chlorine_tests" in data:
+            return
+        probes = self._coordinator.probes
+        entry = probes.references.get(REFERENCE_FREE_CHLORINE)
+        if entry is None:
+            return
+        at = datetime.fromisoformat(entry["at"])
+        doubtful = bool(entry.get("doubtful"))
+        self.chlorine_tests[TEST_DOUBTFUL if doubtful else TEST_VALID] = {
+            "at": entry["at"],
+            "value": float(entry["value"]),
+            "added": 0.0,
+        }
+        checks = probes.lifecycle[PROBE_ORP].checks
+        last = checks[-1] if checks else None
+        if (
+            doubtful
+            or self.curve.anchored
+            or entry.get("error") is None
+            or entry.get("reading") is None
+            or float(entry["value"]) < CURVE_MIN_FREE_CHLORINE
+            or last is None
+            or not last.get("agreed")
+            or probes.unreliable(PROBE_ORP) is not None
+        ):
+            return
+        # The error was taken against the curve as it was before the test:
+        # the table, or what had been learned from three tests or more.
+        zero = DEFAULT_ORP_ZERO
+        if self.curve.samples - 1 >= CURVE_MIN_SAMPLES:
+            # The average kept has this test in it already: taken out again.
+            weight = min(float(self.curve.samples), CURVE_MEMORY)
+            zero = self.curve.zero - float(entry["error"]) / weight
+        low, high = ORP_ZERO_LIMITS
+        placed = min(max(zero + float(entry["error"]), low), high)
+        self.curve.zeros = [
+            {
+                "at": entry["at"],
+                "day": dt_util.as_local(at).date().isoformat(),
+                "zero": round(placed, 1),
+                "free_chlorine": round(float(entry["value"]), 2),
+            }
+        ]
+        self.curve.reference = {"at": entry["at"], "zero": round(placed, 1)}
+
+    # --- the cap of free chlorine of the automatic dosing ------------------
+    def on_chlorine_test(self, value: float, at: datetime, doubtful: bool) -> None:
+        """A test of the free chlorine was logged.
+
+        A good one is what the cap is worked out from. A doubtful one never
+        lets the chlorine be dosed, but it can still say there is too much.
+        """
+        entry = {"at": at.isoformat(), "value": float(value), "added": 0.0}
+        if doubtful:
+            self.chlorine_tests[TEST_DOUBTFUL] = entry
+            return
+        self.chlorine_tests[TEST_VALID] = entry
+        self.chlorine_tests.pop(TEST_DOUBTFUL, None)
+        probe = self._coordinator.probes.secondary_chlorine()
+        doubt = float(self._options[CONF_KIT_CHLORINE_UNCERTAINTY])
+        if probe is not None and abs(probe - value) <= doubt:
+            self.chlorine_probe_agreed_at = at.isoformat()
+
+    def on_chlorine_added(self, ppm: float) -> None:
+        """Chlorine went into the water: by a pump, by hand, as granules or
+        from the tablets as they dissolve."""
+        if ppm <= 0:
+            return
+        for entry in self.chlorine_tests.values():
+            entry["added"] = round(float(entry.get("added") or 0.0) + ppm, 4)
+
+    def chlorine_ppm_per_ml(self, now: datetime) -> float | None:
+        """Free chlorine one mL (or gram) of the chlorine of the pump adds."""
+        volume = self._volume()
+        if not volume:
+            return None
+        coordinator = self._coordinator
+        product = coordinator.learning.chlorine_product(now)
+        per_unit = product.ppm_per_unit(volume, coordinator.chlorine_ageing())
+        return per_unit if per_unit > 0 else None
+
+    def on_chlorine_dosed(self, volume_ml: float, now: datetime) -> None:
+        """Liquid chlorine counted as dosed, by the pump or by hand."""
+        per_ml = self.chlorine_ppm_per_ml(now)
+        if per_ml is not None:
+            self.on_chlorine_added(volume_ml * per_ml)
+
+    def chlorine_gate(self, now: datetime) -> dict[str, Any]:
+        """Whether the chlorine may be dosed by itself, and how much fits.
+
+        The loop only knows the ORP, and an ORP that never reaches its
+        setpoint would have it dose for ever. So the free chlorine the water
+        may have is worked out, on the high side, and nothing is dosed past
+        ``chlorine_max_free``:
+
+        * with fewer than three days of good tests: the last test plus all
+          the chlorine added since, with nothing taken off for what the
+          pool used up;
+        * with three or more: the highest value of the estimate from the
+          ORP, and for a day after a test that same sum as well;
+        * a doubtful test and a chlorine probe can only say there is too
+          much, never that there is room, unless the probe agreed with a
+          good test within the days a test counts for.
+
+        With no good test in ``chlorine_test_days`` nothing is dosed.
+        """
+        options = self._options
+        probes = self._coordinator.probes
+        cap = float(options[CONF_CHLORINE_MAX_FREE])
+        keeps = timedelta(days=float(options[CONF_CHLORINE_TEST_DAYS]))
+        gate: dict[str, Any] = {
+            "status": None,
+            "reason": None,
+            "cap": cap,
+            "possible": None,
+            "room_ppm": None,
+            "room_ml": None,
+            "test_at": None,
+            "added_ppm": None,
+        }
+
+        def recent(entry: dict[str, Any] | None) -> dict[str, Any] | None:
+            if entry is None or now - datetime.fromisoformat(entry["at"]) > keeps:
+                return None
+            return entry
+
+        valid = recent(self.chlorine_tests.get(TEST_VALID))
+        doubtful = recent(self.chlorine_tests.get(TEST_DOUBTFUL))
+        probe = probes.secondary_chlorine()
+        agreed = _when(self.chlorine_probe_agreed_at)
+        probe_counts = (
+            probe is not None and agreed is not None and now - agreed <= keeps
+        )
+        # What can only close the gate.
+        possible: list[float] = []
+        if probe is not None:
+            possible.append(probe)
+        if doubtful is not None:
+            possible.append(float(doubtful["value"]) + float(doubtful["added"]))
+        if valid is None and not probe_counts:
+            gate["possible"] = round(max(possible), 2) if possible else None
+            gate["status"], gate["reason"] = STATUS_AWAITING_CHECK, GATE_NO_TEST
+            return gate
+        if valid is not None:
+            at = datetime.fromisoformat(valid["at"])
+            since_test = float(valid["value"]) + float(valid["added"])
+            gate["test_at"], gate["added_ppm"] = valid["at"], round(valid["added"], 2)
+            estimate = None
+            if self.curve.days() >= GATE_MIN_TEST_DAYS:
+                known = self.chlorine_known(now)
+                if known["value"] is not None and known["source"] in (
+                    SOURCE_ORP_ANCHORED,
+                    SOURCE_KIT,
+                ):
+                    estimate = float(known["high"])
+            if estimate is None:
+                possible.append(since_test)
+            else:
+                possible.append(estimate)
+                if now - at < GATE_TEST_STANDS:
+                    possible.append(since_test)
+        most = max(possible)
+        room = cap - most
+        gate["possible"], gate["room_ppm"] = round(most, 2), round(room, 2)
+        per_ml = self.chlorine_ppm_per_ml(now)
+        if per_ml is None:
+            # A dose cannot be turned into ppm without the volume of the pool.
+            gate["status"], gate["reason"] = STATUS_CHLORINE_CAP, GATE_NO_VOLUME
+            gate["room_ml"] = 0.0
+            return gate
+        gate["room_ml"] = round(max(room, 0.0) / per_ml, 1)
+        settings = self._coordinator.dosing.controller.settings[PRODUCT_CHLORINE]
+        if gate["room_ml"] < settings.min_dose:
+            gate["status"], gate["reason"] = STATUS_CHLORINE_CAP, GATE_CAP
+        return gate
+
+    def minimum_above_cap(self) -> float | None:
+        """The least free chlorine the stabiliser asks for, when it is more
+        than is ever dosed to; None when it is not. The cap stands."""
+        minimum = min_free_chlorine(self.cyanuric_acid)
+        if minimum <= float(self._options[CONF_CHLORINE_MAX_FREE]):
+            return None
+        return round(minimum, 2)
+
+    def setpoint_free_chlorine(self, now: datetime) -> float | None:
+        """Free chlorine the ORP setpoint stands for by the tests of this
+        pool; None while no test places the curve or the pH is not known."""
+        ph = self.ph_known(now)["value"]
+        if ph is None:
+            return None
+        settings = self._coordinator.dosing.controller.settings[PRODUCT_CHLORINE]
+        return self.curve.free_chlorine_at(settings.setpoint, ph, now, self.anchor_age)
 
     # --- chlorine by hand, whenever PoolWise will not dose it --------------
     def unavailable(self, product: str) -> str | None:
@@ -1955,9 +2334,23 @@ class CareManager:
         reason = self.probe_blocked(PROBE_ORP)
         if reason is not None and self.free_chlorine_now(now)[0] is None:
             wanted["orp"] = reason
+        elif self._chlorine_unsure(now):
+            wanted["orp"] = REASON_CHLORINE_UNSURE
         for probe in self.big_by_hand:
             wanted.setdefault(probe, CHECK_BIG_CORRECTION)
         return wanted
+
+    def _chlorine_unsure(self, now: datetime) -> bool:
+        """Whether the free chlorine guessed from the ORP may or may not
+        reach the least wanted, with PoolWise not dosing it by itself: a
+        test is asked for then, and no amount."""
+        if self.unavailable(PRODUCT_CHLORINE) is None:
+            return False
+        logged = self._logged(PRODUCT_CHLORINE)
+        if logged is not None and now - logged < MANUAL_SETTLE:
+            return False
+        info = self.chlorine_by_hand(now)
+        return bool(info and info["verdict"] == VERDICT_MEASURE)
 
     def _big(self, probe: str, product: str, amount: float, now: datetime) -> bool:
         """Whether a dose by hand from a probe is too large to give unchecked.
@@ -2012,38 +2405,81 @@ class CareManager:
         notifier.async_cancel(key)
         notifier.forget(key)
 
+    @property
+    def anchor_age(self) -> timedelta:
+        """How long the last test of the free chlorine is, alone, the curve."""
+        return timedelta(hours=float(self._options[CONF_ORP_ANCHOR_HOURS]))
+
     def free_chlorine_now(
         self, now: datetime
     ) -> tuple[float | None, str | None, str | None]:
-        """Free chlorine now: value, where it comes from and when measured.
+        """Free chlorine now: value, where it comes from and when measured."""
+        known = self.chlorine_known(now)
+        return known["value"], known["source"], known["measured_at"]
+
+    def chlorine_known(self, now: datetime) -> dict[str, Any]:
+        """Free chlorine now, with the range it may be in.
 
         The same order as for the pH (see ``ph_known``): a test of the last
         hours, a chlorine probe, a guess from the ORP and the pH (none with
         a very low ORP), and an older test when the ORP tells nothing. A
         test older than the last chlorine added, by a pump or by hand, no
         longer tells what the water has.
+
+        The guess from the ORP is placed by the tests of this pool (see
+        ``OrpCurve``) and comes with its lowest and its highest value.
         """
         coordinator = self._coordinator
+
+        def known(
+            value: float | None,
+            source: str | None,
+            at: str | None,
+            low: float | None = None,
+            high: float | None = None,
+            anchored_at: datetime | None = None,
+        ) -> dict[str, Any]:
+            return {
+                "value": value,
+                "source": source,
+                "measured_at": at,
+                "low": value if low is None else low,
+                "high": value if high is None else high,
+                "anchored_at": anchored_at,
+            }
+
         test = self._test(REFERENCE_FREE_CHLORINE)
         max_age = timedelta(hours=float(self._options[CONF_FREE_CHLORINE_MAX_AGE]))
         if test is not None and now - test[1] > max_age:
             test = None
         if test is not None and now - test[1] <= self._kit_first():
-            return test[0], SOURCE_KIT, test[1].isoformat()
+            return known(test[0], SOURCE_KIT, test[1].isoformat())
         probe = coordinator.probes.secondary_chlorine()
         if probe is not None:
-            return probe, SOURCE_PROBE, now.isoformat()
+            return known(probe, SOURCE_PROBE, now.isoformat())
         orp = self.orp_known(now)
-        value: float | None = None
-        source: str | None = None
         if orp is not None:
             if orp < float(self._options[CONF_ZERO_CHLORINE_ORP]):
-                return 0.0, SOURCE_ORP_VERY_LOW, None
-            value, source = self.curve.estimate(orp, self.ph_known(now)["value"])
-        if value is None and test is not None:
+                return known(0.0, SOURCE_ORP_VERY_LOW, None)
+            estimate = self.curve.estimate(
+                orp,
+                self.ph_known(now)["value"],
+                now,
+                float(self._options[CONF_KIT_CHLORINE_UNCERTAINTY]),
+                self.anchor_age,
+            )
+            return known(
+                estimate.value,
+                estimate.source,
+                None,
+                estimate.low,
+                estimate.high,
+                estimate.anchored_at,
+            )
+        if test is not None:
             # An older test, with no ORP to tell the chlorine from.
-            return test[0], SOURCE_KIT, test[1].isoformat()
-        return value, source, None
+            return known(test[0], SOURCE_KIT, test[1].isoformat())
+        return known(None, None, None)
 
     def orp_known(self, now: datetime) -> float | None:
         """The ORP a dose may be worked out from: none of an untrusted probe."""
@@ -2063,7 +2499,9 @@ class CareManager:
         volume = self._volume()
         if not volume:
             return None
-        current, source, measured_at = self.free_chlorine_now(now)
+        known = self.chlorine_known(now)
+        current, source = known["value"], known["source"]
+        measured_at = known["measured_at"]
         if current is None or source is None:
             return None
         cya, limit = self.cyanuric_acid, float(options[CONF_CYA_LIMIT])
@@ -2072,14 +2510,33 @@ class CareManager:
         settings = coordinator.dosing.controller.settings[PRODUCT_CHLORINE]
         orp = self.orp_known(now)
         orp_low = orp is not None and orp < settings.band_low
-        need = chlorine_need(volume, target, current, source, orp_low)
         ph = self.ph_known(now)
-        # A test (or a chlorine probe) says what the water has: with it in
-        # range nothing is asked for, whatever the ORP reads.
-        needed = orp_low if need.estimated else current < minimum
+        verdict: str | None = None
+        if source == SOURCE_ORP_ANCHORED:
+            # A curve placed by the tests of this pool has a range, and the
+            # range decides: with even its lowest value at the least free
+            # chlorine wanted nothing is asked for, however low the ORP
+            # reads; with even its highest value short of it the amount is
+            # worked out from that highest value, not to overshoot; with
+            # the least in between, a test is asked for and no amount.
+            if known["low"] >= minimum:
+                verdict = VERDICT_ENOUGH
+            elif known["high"] < minimum:
+                verdict = VERDICT_SHORT
+            else:
+                verdict = VERDICT_MEASURE
+            need = chlorine_need(volume, target, known["high"], source)
+            needed = verdict == VERDICT_SHORT
+        else:
+            need = chlorine_need(volume, target, current, source, orp_low)
+            # A test (or a chlorine probe) says what the water has: with it
+            # in range nothing is asked for, whatever the ORP reads.
+            needed = orp_low if need.estimated else current < minimum
         product = coordinator.learning.chlorine_product(now)
         per_unit = product.grams_per_unit(coordinator.chlorine_ageing())
         amount = measure(need.grams / per_unit) if per_unit > 0 else 0.0
+        why = (verdict, source, product.unit, product.chlorine_type)
+        amount = self._steady("chlorine", amount, why)
         granular_type = str(options[CONF_GRANULAR_TYPE])
         granular = None
         if allowed(granular_type, cya, limit):
@@ -2091,8 +2548,11 @@ class CareManager:
                     options.get(CONF_GRANULAR_CONCENTRATION),
                 )
             )
+            granular = self._steady("granular", granular, (*why, granular_type))
         tablets = None
-        if allowed(self.tablets.product_type, cya, limit):
+        stabilised = allowed(self.tablets.product_type, cya, limit)
+        trichlor_ph = self.trichlor_held(now)
+        if stabilised and trichlor_ph is None:
             tablets = self.tablets.tablets_for(
                 volume, max(target, DEFAULT_DAILY_DEMAND)
             )
@@ -2105,6 +2565,12 @@ class CareManager:
             "target": round(target, 2),
             "minimum": round(minimum, 2),
             "current": round(current, 2),
+            "low": round(known["low"], 2),
+            "high": round(known["high"], 2),
+            "verdict": verdict,
+            "anchored_at": known["anchored_at"].isoformat()
+            if known["anchored_at"]
+            else None,
             "source": source,
             "estimated": need.estimated,
             "measured_at": measured_at,
@@ -2119,13 +2585,23 @@ class CareManager:
             "granular_type": granular_type,
             "tablets": tablets,
             "tablet_type": self.tablets.product_type,
-            "stabilised_excluded": granular is None or tablets is None,
+            "stabilised_excluded": granular is None or not stabilised,
+            "trichlor_held_ph": trichlor_ph,
             "cyanuric_acid": cya,
             "cya_limit": limit,
         }
 
     def _chlorine_source(self, info: dict[str, Any], now: datetime) -> str:
         """Where the free chlorine comes from; a test with its age."""
+        if info["source"] == SOURCE_ORP_ANCHORED and info.get("anchored_at"):
+            at = dt_util.as_local(datetime.fromisoformat(info["anchored_at"]))
+            return text(
+                self._hass,
+                "byhand_source_orp_anchored",
+                date=f"{at.day}/{at.month}",
+                low=number(self._hass, info["low"], 1),
+                high=number(self._hass, info["high"], 1),
+            )
         source = text(self._hass, f"byhand_source_{info['source']}")
         if info["source"] != SOURCE_KIT or not info.get("measured_at"):
             return source
@@ -2204,7 +2680,7 @@ class CareManager:
                         text(
                             hass,
                             "byhand_then_amount"
-                            if reason == CHECK_BIG_CORRECTION
+                            if reason in (CHECK_BIG_CORRECTION, REASON_CHLORINE_UNSURE)
                             else "byhand_recalibrate",
                             probe=name,
                         ),
@@ -2385,6 +2861,14 @@ class CareManager:
                     "text": sentence,
                     "steps": [sentence],
                 }
+            )
+        if info["trichlor_held_ph"] is not None and not self.floater.active(now):
+            steps.append(
+                text(
+                    hass,
+                    "byhand_no_trichlor",
+                    ph=number(hass, info["trichlor_held_ph"], 2),
+                )
             )
         if info["stabilised_excluded"]:
             steps.append(
@@ -2720,6 +3204,39 @@ class CareManager:
                 return True
         return False
 
+    def _steady(self, key: str, amount: float, why: Any) -> float:
+        """An amount to show: the one shown before unless it really changed.
+
+        A reading that moves by a hair moves the amount by one step of the
+        measuring jug, back and forth. The amount shown stays until the new
+        one differs by ``STEADY_SHARE`` or what it is for changes.
+        """
+        shown = self._shown.get(key)
+        if (
+            shown is not None
+            and shown[1] == why
+            and shown[0] > 0
+            and amount > 0
+            and abs(amount - shown[0]) < STEADY_SHARE * shown[0]
+        ):
+            return shown[0]
+        self._shown[key] = (amount, why)
+        return amount
+
+    def trichlor_held(self, now: datetime) -> float | None:
+        """The pH that keeps trichlor tablets out of the water; None: none.
+
+        Trichlor is acid: with the pH already below its range it is not
+        proposed, not even to keep the chlorine up.
+        """
+        if self.tablets.product_type != "trichlor":
+            return None
+        ph = self.ph_known(now)["value"]
+        settings = self._coordinator.dosing.controller.settings[PRODUCT_ACID]
+        if ph is None or ph >= settings.band_low:
+            return None
+        return float(ph)
+
     def _update_suggestions(self, now: datetime) -> None:
         """What to add by hand, with the amount.
 
@@ -2727,6 +3244,7 @@ class CareManager:
         held from before: what was published stands, rather than being
         worked out again from it, until something it depends on changes.
         """
+        self._note_ph(now)
         inputs = self._inputs()
         if (
             self._suggested_from is not None

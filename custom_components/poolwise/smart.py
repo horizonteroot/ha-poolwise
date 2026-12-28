@@ -403,6 +403,8 @@ class SmartManager:
                 continue
             if not coordinator.probes.trusted(PRODUCT_PROBE[product]):
                 continue
+            if dosing.capped(product):
+                continue  # nothing would be dosed: nothing to bring forward
             per_hour = self.drift_per_hour(product)
             last = dosing.last_valid.get(product)
             if per_hour is None or last is None or now - last[1] > LAST_VALID_MAX_AGE:

@@ -197,7 +197,10 @@
       "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
       "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
       "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
-      "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
+      "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada.",
+      "chlorine_cap_below_target": "El cloro libre máximo para dosificar no puede ser menor que el objetivo de cloro libre.",
+      "chlorine_cap_below_minimum": "El cloro libre máximo para dosificar no puede ser menor que el mínimo que pide el estabilizante de esta piscina.",
+      "chlorine_target_above_cap": "El objetivo de cloro libre no puede ser mayor que el cloro libre máximo para dosificar (reglas de química)."
     }
   },
   "options": {
@@ -452,6 +455,9 @@
           "start_settle_max_minutes": "Tras arrancar la bomba: espera máxima",
           "reading_max_age": "Validez de una lectura",
           "kit_priority_hours": "Prioridad del análisis del kit",
+          "chlorine_max_free": "Cloro libre máximo para dosificar",
+          "chlorine_test_days": "Días que un análisis de cloro libre permite dosificar",
+          "orp_anchor_hours": "Horas en que el último análisis sitúa por sí solo el ORP",
           "product_gap": "Pausa entre productos",
           "chlorine_max_ph": "pH máximo para dosificar cloro",
           "alarm_delay": "Retardo de las alarmas",
@@ -470,6 +476,9 @@
           "start_settle_max_minutes": "Minutos de caudal tras los que una lectura que sigue derivando se usa tal cual. Por defecto 90.",
           "reading_max_age": "Una lectura que lleva estos minutos sin actualizarse no se usa.",
           "kit_priority_hours": "Durante estas horas un análisis del kit es el valor con el que se calculan las sugerencias, por delante de la sonda, siempre que después no se haya añadido a la piscina nada que lo cambie. Pasado ese tiempo, o en cuanto se añade algo, se usa la lectura corregida y asentada de la sonda, y un análisis más antiguo solo sustituye a una sonda sin lectura válida o de confianza baja. Las dosis que PoolWise da por sí solo salen siempre de la sonda. 0: la sonda va siempre primero. Por defecto 3 h.",
+          "chlorine_max_free": "PoolWise nunca dosifica cloro por sí solo por encima de este cloro libre, lea lo que lea el ORP. Antes de cada dosis calcula el cloro libre que puede tener el agua, por lo alto (el último análisis más todo lo añadido desde entonces, o el valor más alto de la estimación por el ORP cuando ya hay análisis de tres días), le suma lo que subiría la dosis, y la recorta o no la da. Igual en modo sombra. No puede ser menor que el objetivo de cloro libre ni que el mínimo que pide el estabilizante. Una dosis pedida con poolwise.dose y el choque no se limitan con esto. Por defecto 3 ppm.",
+          "chlorine_test_days": "Sin ningún análisis válido de cloro libre en estos días, PoolWise no dosifica cloro por sí solo: el estado indica que espera una comprobación y, en modo automático, una tarea te pide medir. Un análisis dudoso no cuenta, aunque sí detiene la dosificación si da el tope o más. Por defecto 14 días.",
+          "orp_anchor_hours": "Un análisis válido de cloro libre, comparado con una sonda de ORP fiable, dice dónde queda el ORP de esta piscina. Durante estas horas se usa solo el último análisis para estimar el cloro libre por el ORP; después, la mediana de los últimos cinco días con análisis, y la estimación se ensancha según lo que difieran. Por defecto 72 h.",
           "product_gap": "Minutos entre el final de una dosis de un producto y una dosis del otro. Nunca se dosifican los dos a la vez.",
           "chlorine_max_ph": "El cloro solo se dosifica con el pH por debajo de esto: el ORP depende del pH y con el pH alto el cloro apenas actúa.",
           "alarm_delay": "Minutos que el pH o el ORP deben seguir fuera de su rango de alarma antes de avisar.",
@@ -985,6 +994,8 @@
           "alkalinity_max_step": "Alcalinidad total: subida máxima por tanda",
           "alkalinity_test_days": "Alcalinidad total: validez del análisis",
           "alkalinity_ph_first": "Subir antes el pH por debajo de",
+          "ph_up_margin": "Margen antes de subir el pH",
+          "ph_up_max_step": "Subida máxima de pH por tanda",
           "manual_mix_minutes": "Mantener la bomba tras añadir a mano"
         },
         "data_description": {
@@ -1004,6 +1015,8 @@
           "alkalinity_max_step": "Lo máximo que sube una sola tanda de elevador, en ppm. Después de una tanda no se sugiere otra hasta tener un análisis nuevo hecho al menos 24 horas después. Por defecto 15.",
           "alkalinity_test_days": "Días durante los que un análisis de alcalinidad es lo bastante reciente para calcular una cantidad de elevador. Más antiguo, o sin análisis, PoolWise te pide medir y nunca inventa una cantidad. Por defecto 30.",
           "alkalinity_ph_first": "Con la alcalinidad y el pH bajos, primero va la alcalinidad y el incrementador de pH espera al análisis nuevo. Por debajo de este pH, de un análisis o de una sonda fiable, va primero el pH. Por defecto 6,8.",
+          "ph_up_margin": "No se sugiere incrementador de pH hasta que el pH esté por debajo de su banda en más de este margen, y visto ahí por un análisis válido del último día o por lecturas asentadas de dos días distintos. Por debajo de 6,9 basta una lectura asentada. Por defecto 0,1.",
+          "ph_up_max_step": "Cada tanda de incrementador sube el pH como mucho hasta el borde inferior de su banda, y nunca más que esto. Tras una tanda, de incrementador de pH o de elevador de alcalinidad, solo se sugiere otra con lo que se mida un día después. Por defecto 0,15.",
           "manual_mix_minutes": "Minutos que la bomba debería seguir en marcha después de anotar un producto vertido a mano (ácido, cloro líquido o granulado, incrementador de pH o elevador de alcalinidad; no las pastillas), contados desde que se añadió. En modo cooperativo PoolWise pide a SolarSplit que no pare la bomba durante ese tiempo, hasta la retención más larga; si no, te avisa una vez de que la bomba puede pararse antes de que el producto se haya mezclado. Nunca arranca la bomba. 0: desactivado. Por defecto 60."
         }
       },
@@ -1051,7 +1064,10 @@
       "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
       "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
       "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
-      "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
+      "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada.",
+      "chlorine_cap_below_target": "El cloro libre máximo para dosificar no puede ser menor que el objetivo de cloro libre.",
+      "chlorine_cap_below_minimum": "El cloro libre máximo para dosificar no puede ser menor que el mínimo que pide el estabilizante de esta piscina.",
+      "chlorine_target_above_cap": "El objetivo de cloro libre no puede ser mayor que el cloro libre máximo para dosificar (reglas de química)."
     },
     "progress": {
       "verify_wait": "Esperando una lectura estable en la solución de {standard}…"
@@ -1561,10 +1577,11 @@
           "waiting_evening": "Esperando al atardecer",
           "scale_unconfirmed": "Dosis sin confirmar por la báscula",
           "safety_stop": "Bomba parada por seguridad",
-          "awaiting_check": "Esperando una comprobación de la sonda",
+          "awaiting_check": "Esperando una comprobación",
           "rain_pause": "En pausa mientras llueve",
           "cleaning": "En pausa por la limpieza",
-          "reading_settling": "Lectura asentándose"
+          "reading_settling": "Lectura asentándose",
+          "chlorine_cap": "En el tope de cloro"
         },
         "state_attributes": {
           "mode": {
@@ -1667,10 +1684,11 @@
           "waiting_evening": "Esperando al atardecer",
           "scale_unconfirmed": "Dosis sin confirmar por la báscula",
           "safety_stop": "Bomba parada por seguridad",
-          "awaiting_check": "Esperando una comprobación de la sonda",
+          "awaiting_check": "Esperando una comprobación",
           "rain_pause": "En pausa mientras llueve",
           "cleaning": "En pausa por la limpieza",
-          "reading_settling": "Lectura asentándose"
+          "reading_settling": "Lectura asentándose",
+          "chlorine_cap": "En el tope de cloro"
         },
         "state_attributes": {
           "mode": {
@@ -2844,7 +2862,8 @@
               "probe": "Sonda de cloro",
               "orp_learned": "Estimado por el ORP (curva aprendida)",
               "orp_default": "Estimado por el ORP (tabla por defecto)",
-              "orp_very_low": "Se supone nulo: ORP muy bajo"
+              "orp_very_low": "Se supone nulo: ORP muy bajo",
+              "orp_anchored": "Estimado por el ORP, ajustado con el último análisis"
             }
           },
           "volume_m3": {
@@ -5848,7 +5867,10 @@
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
           "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
           "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
-          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
+          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada.",
+          "chlorine_cap_below_target": "El cloro libre máximo para dosificar no puede ser menor que el objetivo de cloro libre.",
+          "chlorine_cap_below_minimum": "El cloro libre máximo para dosificar no puede ser menor que el mínimo que pide el estabilizante de esta piscina.",
+          "chlorine_target_above_cap": "El objetivo de cloro libre no puede ser mayor que el cloro libre máximo para dosificar (reglas de química)."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5883,7 +5905,10 @@
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
           "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
           "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
-          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
+          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada.",
+          "chlorine_cap_below_target": "El cloro libre máximo para dosificar no puede ser menor que el objetivo de cloro libre.",
+          "chlorine_cap_below_minimum": "El cloro libre máximo para dosificar no puede ser menor que el mínimo que pide el estabilizante de esta piscina.",
+          "chlorine_target_above_cap": "El objetivo de cloro libre no puede ser mayor que el cloro libre máximo para dosificar (reglas de química)."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5918,7 +5943,10 @@
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
           "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
           "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
-          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
+          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada.",
+          "chlorine_cap_below_target": "El cloro libre máximo para dosificar no puede ser menor que el objetivo de cloro libre.",
+          "chlorine_cap_below_minimum": "El cloro libre máximo para dosificar no puede ser menor que el mínimo que pide el estabilizante de esta piscina.",
+          "chlorine_target_above_cap": "El objetivo de cloro libre no puede ser mayor que el cloro libre máximo para dosificar (reglas de química)."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."
@@ -5953,7 +5981,10 @@
           "kit_scale": "Escribe dos o más valores de menor a mayor, separados por espacios.",
           "aemet_zone": "La zona de avisos son seis dígitos, por ejemplo 722802.",
           "increaser_unit_changed": "La unidad ha cambiado con el producto: esta es la dosis típica del nuevo. Sustitúyela por la de tu etiqueta, en la unidad que se muestra, y vuelve a enviar.",
-          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada."
+          "cleaner_camera_needs": "Elige antes la cámara de la piscina y la tarea de IA: sin las dos la comprobación queda desactivada.",
+          "chlorine_cap_below_target": "El cloro libre máximo para dosificar no puede ser menor que el objetivo de cloro libre.",
+          "chlorine_cap_below_minimum": "El cloro libre máximo para dosificar no puede ser menor que el mínimo que pide el estabilizante de esta piscina.",
+          "chlorine_target_above_cap": "El objetivo de cloro libre no puede ser mayor que el cloro libre máximo para dosificar (reglas de química)."
         },
         "abort": {
           "entry_missing": "La entrada de PoolWise no está cargada."

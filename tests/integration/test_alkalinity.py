@@ -25,7 +25,7 @@ from custom_components.poolwise.const import (
     STORAGE_VERSION,
 )
 
-from .conftest import checked, run, set_sources, setup_entry
+from .conftest import checked, run, seen_low, set_sources, setup_entry
 
 START = datetime(2026, 12, 27, 9, 0, tzinfo=UTC)
 TODO = "todo.poolwise_tasks"
@@ -92,6 +92,8 @@ async def _start(
     set_sources(hass, pump=pump, ph=str(ph))
     await setup_entry(hass, entry)
     checked(entry)
+    # Seen at this pH the day before too: a pH increaser asks for two days.
+    seen_low(entry, ph)
     await run(hass, freezer, 20, ph=ph)
     return notifications
 
@@ -416,10 +418,18 @@ async def test_no_ph_increaser_right_after_it(
     # Nothing is dosed because of it.
     assert doser.calls == []
 
-    await run(hass, freezer, 3 * 60 + 50, ph=7.0)
+    # Not the same day, whatever the probe reads: it raises the pH too, and
+    # only what is measured a day later counts.
+    await run(hass, freezer, 4 * 60 + 10, ph=7.0)
     assert "ph_up" not in _kinds(hass)
-    # The wait is over and the probe reads 7.0 again: it may come back.
-    await run(hass, freezer, 10, ph=7.0)
+    freezer.move_to(dt_util.utcnow() + timedelta(hours=15))
+    await run(hass, freezer, 20, ph=7.0)
+    assert "ph_up" not in _kinds(hass)
+    # A day after the batch a test of the pH says it is still low.
+    freezer.move_to(dt_util.utcnow() + timedelta(hours=5))
+    await run(hass, freezer, 20, ph=7.0)
+    await _call(hass, "log_water_test", ph=7.0)
+    await run(hass, freezer, 5, ph=7.0)
     assert "ph_up" in _kinds(hass)
     assert doser.calls == []
 
@@ -634,12 +644,16 @@ async def test_one_thing_at_a_time(
     # Past the wait after adding by hand, the pH still waits for the test.
     await run(hass, freezer, 5 * 60, ph=7.0)
     assert _kinds(hass) == []
-    # The test of the day after: in range, and the pH increaser may come.
+    # The test of the day after: in range, and the pH increaser may come,
+    # from a pH measured a day after the batch too.
     freezer.move_to(dt_util.utcnow() + timedelta(hours=20))
     await run(hass, freezer, 5, ph=7.0)
     checked(mock_entry)
     assert "ph_up" not in _kinds(hass)
     await _call(hass, "log_water_test", total_alkalinity=86)
+    await run(hass, freezer, 5, ph=7.0)
+    assert "ph_up" not in _kinds(hass)
+    await _call(hass, "log_water_test", ph=7.0)
     await run(hass, freezer, 5, ph=7.0)
     assert _kinds(hass) == ["ph_up"]
 

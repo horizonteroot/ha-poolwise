@@ -7,6 +7,121 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.22] - 2026-12-28
+
+The automatic chlorine has a ceiling of free chlorine, the last water test
+places the ORP of the pool, the pH increaser is suggested with care, and a
+notice that waited is checked before it is sent.
+
+> **After updating.** PoolWise no longer doses chlorine by itself (nor
+> shows a dose in shadow mode) without a good free chlorine test of the
+> last 14 days: the status is *Waiting for a check* and, in automatic mode,
+> one task asks you to measure. Log a test to open it again. No mode,
+> setpoint or band is changed by the update.
+
+### Added
+
+- **A cap of free chlorine for the automatic dosing.** The loop only knows
+  the ORP, and a pool at 607 mV with 2.5 ppm of free chlorine, whose
+  setpoint of 700 mV stood for more than 5 ppm, would be dosed for ever.
+  Before each automatic dose the free chlorine the water may have is taken
+  on the high side: the last good test plus everything added since (by the
+  pump, by hand, granules, tablets) while there are tests of fewer than
+  three days; with three or more, the highest value of the estimate from
+  the ORP and, for a day after a test, that sum as well. A dose that would
+  go past *Highest free chlorine to dose to* (new option, 3 ppm, 1 to 5) is
+  cut, and not given below the minimum dose: status `chlorine_cap`, *At the
+  chlorine cap*. The same in shadow mode. Held by the cap, a low ORP is no
+  urgency and asks for no extra hours of pump. `poolwise.dose` and the
+  shock are not capped.
+- **No test, no automatic chlorine.** With no good test in *Days a free
+  chlorine test allows dosing for* (new option, 14) the status is
+  `awaiting_check` and, in automatic mode only, one task asks to measure.
+  A doubtful test and a free chlorine probe can close the way but not open
+  it; the probe counts once it has agreed with a good test in those days.
+  Without the volume of the pool nothing is dosed either.
+- The cap cannot be set below the free chlorine target nor below the
+  minimum the stabiliser asks for, and the target not above the cap. When
+  the stabiliser later asks for more than the cap, or the ORP setpoint
+  stands for more chlorine than the cap by the tests of the pool, the
+  explanation says so (`orp_setpoint_above_cap`); neither is changed.
+- **The last test places the ORP curve.** A free chlorine test that is not
+  doubtful, compared with a trusted ORP probe, places the curve from the
+  first one, instead of after three. For *Hours the last test alone places
+  the ORP* (new option, 72) its zero is used alone; after that the median
+  of the last five days with a test. The estimate has a lowest and a
+  highest value (`free_chlorine_low`, `free_chlorine_high`) from the doubt
+  of the kit and from how far apart the tests are, and the source reads
+  *estimated from the ORP, adjusted with the test of 28/12* (`orp_anchored`).
+  The default table is only used with no test at all.
+- By hand, with a placed curve: nothing is asked for when even the lowest
+  value reaches the minimum free chlorine; the amount is worked out from
+  the highest value when even that one is short; with the minimum in
+  between a test is asked for and no amount is given.
+- The first test after a calibration or a new probe is kept as the
+  reference of the curve. When the curve has moved from it by more than
+  the ORP tolerance against the kit, one notice asks to check the probe in
+  a standard solution; nothing else changes.
+- **The pH offset checked against the kit.** A pH test that is not
+  doubtful, taken with the pump running or up to 30 minutes after it
+  stopped, with nothing added in between and after the last calibration,
+  gives a sample: the settled reading with flow less the kit. With samples
+  of two different days within 0.15, a probe in automatic mode takes their
+  median as its offset, and the reading at rest is corrected by the
+  difference between the jump of the pump and that offset. Without a valid
+  jump the reading at rest is left as it is and is not used to suggest a pH
+  increaser. A manual offset is not changed: `offset_kit` and the card show
+  what the tests would give. New attributes of `sensor.poolwise_ph`:
+  `offset_kit`, `offset_kit_days`, `offset_learned`, `rest_correction`.
+- Options *Margin before raising the pH* (0.1) and *Most pH raised in one
+  batch* (0.15), under *Manual products*.
+
+### Changed
+
+- **The pH increaser by hand is suggested with care.** Not until the pH is
+  below its range by more than the margin, and seen there by a good test
+  of the last 24 hours or by settled readings of two different days (one
+  below 6.9). A batch goes to the lower edge of the range and never past
+  +0.15, instead of +0.3 towards the setpoint: 390 g where 790 g were asked
+  for. After a batch of pH increaser or of alkalinity increaser, another
+  one is only suggested from what is measured at least 24 hours later
+  (below 6.9, a settled reading after the 4 hours of mixing). The check of
+  a large correction no longer applies to it.
+- **No trichlor tablets with the pH below its range**, not even to keep the
+  chlorine up; the suggestion says why. Dichlor is not affected.
+- **A suggested amount no longer flickers** between two values with a
+  reading that moves by a hair: it stays until it changes by 10 % or what
+  it is for changes.
+- The status `awaiting_check` reads *Waiting for a check*: it is also the
+  chlorine waiting for a free chlorine test.
+
+### Fixed
+
+- **Notices held back for more than a day.** The quiet time after a start
+  only began to count when the first notice arrived: a notifier created
+  while Home Assistant was starting, with nothing to say until it had
+  started, never heard the start, so its quiet time never began and never
+  ended, and every notice that was not critical stayed held as `grace`
+  until the next restart. The start is now listened for from the first
+  moment, and the quiet time also begins by itself once Home Assistant is
+  running.
+- **A notice that waited is checked before it is sent**, alone or in the
+  summary: a probe trusted again, a calibration no longer due, a task
+  closed. It is logged as `gone`. A probe that stops being of low
+  confidence also takes back its pending notice.
+- **A chlorine test no longer brings the ORP calibration forward.** The
+  difference between a test and an approximate curve was taken for the
+  drift of the probe: one test moved the next calibration from 361 days to
+  10. Only a check in a standard solution, or the health of the probe,
+  shortens the interval of the ORP probe now; it is worked out again on
+  the update.
+
+### Migration
+
+- The last stored free chlorine test becomes the test the cap looks at
+  and, when it was compared with a trusted probe and is not doubtful,
+  places the curve. Older tests are not rebuilt.
+
 ## [0.8.21] - 2026-12-28
 
 A chlorine tube read from a photo never gets a value it cannot stand for.

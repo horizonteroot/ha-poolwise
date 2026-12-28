@@ -6594,3 +6594,82 @@ EXCEPTIONS["kit_photo_no_template"] = (
     "The kit was not found in the photo and there are no marks from an earlier one: analyse a photo from the PoolWise card once and mark the tubes and the strips, or give them in positions.",
     "No se ha encontrado el kit en la foto y no hay marcas de una anterior: analiza una foto desde la tarjeta de PoolWise una vez y marca los tubos y las franjas, o indícalas en positions.",
 )
+
+# --- 0.8.22: a cap of free chlorine, the test places the ORP, a careful pH ---
+FIELDS.update(
+    {
+        "chlorine_max_free": (
+            ("Highest free chlorine to dose to", "Cloro libre máximo para dosificar"),
+            (
+                "PoolWise never doses chlorine by itself past this free chlorine, whatever the ORP reads. Before each dose it works out the free chlorine the water may have, on the high side (the last test plus everything added since, or the highest value of the estimate from the ORP once there are tests of three days), adds what the dose would raise it, and cuts the dose or does not give it. The same in shadow mode. It cannot be below the free chlorine target nor below the minimum the stabiliser asks for. A dose asked for with poolwise.dose and the shock are not limited by it. Default 3 ppm.",
+                "PoolWise nunca dosifica cloro por sí solo por encima de este cloro libre, lea lo que lea el ORP. Antes de cada dosis calcula el cloro libre que puede tener el agua, por lo alto (el último análisis más todo lo añadido desde entonces, o el valor más alto de la estimación por el ORP cuando ya hay análisis de tres días), le suma lo que subiría la dosis, y la recorta o no la da. Igual en modo sombra. No puede ser menor que el objetivo de cloro libre ni que el mínimo que pide el estabilizante. Una dosis pedida con poolwise.dose y el choque no se limitan con esto. Por defecto 3 ppm.",
+            ),
+        ),
+        "chlorine_test_days": (
+            (
+                "Days a free chlorine test allows dosing for",
+                "Días que un análisis de cloro libre permite dosificar",
+            ),
+            (
+                "With no good test of the free chlorine in this many days, PoolWise does not dose chlorine by itself: the status says it is waiting for a check and, in automatic mode, one task asks you to measure. A doubtful test does not count, though it still stops the dosing when it reads at or above the cap. Default 14 days.",
+                "Sin ningún análisis válido de cloro libre en estos días, PoolWise no dosifica cloro por sí solo: el estado indica que espera una comprobación y, en modo automático, una tarea te pide medir. Un análisis dudoso no cuenta, aunque sí detiene la dosificación si da el tope o más. Por defecto 14 días.",
+            ),
+        ),
+        "orp_anchor_hours": (
+            (
+                "Hours the last test alone places the ORP",
+                "Horas en que el último análisis sitúa por sí solo el ORP",
+            ),
+            (
+                "A good test of the free chlorine, compared with a trusted ORP probe, says where the ORP of this pool lies. For this many hours the last test alone is used to estimate the free chlorine from the ORP; after that, the median of the last five days of tests, and the estimate widens with how far apart they are. Default 72 h.",
+                "Un análisis válido de cloro libre, comparado con una sonda de ORP fiable, dice dónde queda el ORP de esta piscina. Durante estas horas se usa solo el último análisis para estimar el cloro libre por el ORP; después, la mediana de los últimos cinco días con análisis, y la estimación se ensancha según lo que difieran. Por defecto 72 h.",
+            ),
+        ),
+        "ph_up_margin": (
+            ("Margin before raising the pH", "Margen antes de subir el pH"),
+            (
+                "A pH increaser is not suggested until the pH is below its range by more than this, and seen there by a good test of the last day or by settled readings on two different days. Below 6.9 one settled reading is enough. Default 0.1.",
+                "No se sugiere incrementador de pH hasta que el pH esté por debajo de su banda en más de este margen, y visto ahí por un análisis válido del último día o por lecturas asentadas de dos días distintos. Por debajo de 6,9 basta una lectura asentada. Por defecto 0,1.",
+            ),
+        ),
+        "ph_up_max_step": (
+            ("Most pH raised in one batch", "Subida máxima de pH por tanda"),
+            (
+                "Each batch of pH increaser raises the pH to the lower edge of its range at most, and never by more than this. After a batch, of pH increaser or of alkalinity increaser, another one is only suggested from what is measured a day later. Default 0.15.",
+                "Cada tanda de incrementador sube el pH como mucho hasta el borde inferior de su banda, y nunca más que esto. Tras una tanda, de incrementador de pH o de elevador de alcalinidad, solo se sugiere otra con lo que se mida un día después. Por defecto 0,15.",
+            ),
+        ),
+    }
+)
+ERRORS.update(
+    {
+        "chlorine_cap_below_target": (
+            "The highest free chlorine to dose to cannot be below the free chlorine target.",
+            "El cloro libre máximo para dosificar no puede ser menor que el objetivo de cloro libre.",
+        ),
+        "chlorine_cap_below_minimum": (
+            "The highest free chlorine to dose to cannot be below the minimum the stabiliser of this pool asks for.",
+            "El cloro libre máximo para dosificar no puede ser menor que el mínimo que pide el estabilizante de esta piscina.",
+        ),
+        "chlorine_target_above_cap": (
+            "The free chlorine target cannot be above the highest free chlorine to dose to (chemistry rules).",
+            "El objetivo de cloro libre no puede ser mayor que el cloro libre máximo para dosificar (reglas de química).",
+        ),
+    }
+)
+CHEMISTRY_STATUS_STATES["chlorine_cap"] = (
+    "At the chlorine cap",
+    "En el tope de cloro",
+)
+# Also the chlorine waiting for a test of the free chlorine: the explanation
+# says which check it is.
+CHEMISTRY_STATUS_STATES["awaiting_check"] = (
+    "Waiting for a check",
+    "Esperando una comprobación",
+)
+ENTITIES["sensor"]["chlorine_suggested_dose"]["attributes"]["free_chlorine_source"][
+    "state"
+]["orp_anchored"] = (
+    "Estimated from the ORP, adjusted with the last test",
+    "Estimado por el ORP, ajustado con el último análisis",
+)

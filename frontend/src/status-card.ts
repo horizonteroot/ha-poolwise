@@ -1607,7 +1607,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
     const decimals = probe === "ph" ? 2 : 0;
     const details: string[] = [t(lang, mode === "manual" ? "offset_manual" : "offset_auto")];
     const samples = Number(attrs.offset_samples) || 0;
-    if (mode === "auto") {
+    const byKit = typeof attrs.offset_kit === "number" ? attrs.offset_kit : null;
+    if (attrs.offset_source === "kit") {
+      details.push(t(lang, "offset_from_kit", { count: Number(attrs.offset_kit_days) || 0 }));
+    } else if (byKit !== null) {
+      // A fixed offset is never changed by the tests: what they would give.
+      details.push(t(lang, "offset_kit_would", { value: this._signed(byKit, decimals) }));
+    }
+    if (mode === "auto" && attrs.offset_source !== "kit") {
       details.push(t(lang, samples === 1 ? "offset_sample" : "offset_samples", { count: samples }));
       if (typeof attrs.offset_spread === "number" && samples > 1) {
         details.push(t(lang, "offset_spread", { value: num(lang, attrs.offset_spread, decimals) }));

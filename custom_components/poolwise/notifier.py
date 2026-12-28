@@ -63,6 +63,7 @@ SUPPRESSED_REPEATED = "repeated"  # the same as the one sent, not due again
 SUPPRESSED_UNSTABLE = "unstable"  # gone before it had stood long enough
 SUPPRESSED_LIMIT = "limit"  # over the notices of an hour: in the summary
 SUPPRESSED_GRACE = "grace"  # held back just after a start
+SUPPRESSED_GONE = "gone"  # no longer true when its turn came
 # Keys of the notices that wait for nothing: someone has to act now.
 CRITICAL = re.compile(
     r"^(interlock_|pump_no_flow$|ph_alarm$|orp_alarm$|blocked_|prime_"
@@ -139,6 +140,9 @@ class Notifier:
         self.settings = settings or NoticeSettings()
         self._on_change = on_change
         self._waiting: dict[str, _Notice] = {}
+        # Asked before a notice that waited is sent: whether what the notice
+        # of a key says is still so. None, or True: it is sent.
+        self.still_true: Callable[[str], bool] | None = None
         self._started: CALLBACK_TYPE | None = None
         self._warned = False
         self._closed = False
@@ -157,10 +161,17 @@ class Notifier:
         self.log_sent: deque[dict[str, Any]] = deque(maxlen=LOG_SENT)
         self.log_suppressed: deque[dict[str, Any]] = deque(maxlen=LOG_SUPPRESSED)
         # The grace runs from the start of Home Assistant, or from now when
-        # only the integration was loaded again.
-        self._quiet_from: datetime | None = (
-            dt_util.utcnow() if hass.state is CoreState.running else None
-        )
+        # only the integration was loaded again. The start is listened for
+        # from the first moment: a notifier that only began to listen with
+        # its first notice missed a start that had already happened, and
+        # its grace never began, so it never ended either.
+        self._quiet_from: datetime | None = None
+        if hass.state is CoreState.running:
+            self._quiet_from = dt_util.utcnow()
+        else:
+            self._started = hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STARTED, self._async_started
+            )
 
     # --- persistence -------------------------------------------------------
     def as_dict(self) -> dict[str, Any]:
@@ -312,7 +323,11 @@ class Notifier:
     def _quiet_until(self) -> datetime | None:
         """Until when only critical notices go; None: not started yet."""
         if self._quiet_from is None:
-            return None
+            if self._hass.state is not CoreState.running:
+                return None
+            # Running, and the start was never heard of: the grace runs
+            # from now rather than not at all.
+            self._quiet_from = dt_util.utcnow()
         return self._quiet_from + self.settings.grace
 
     def _changed(self) -> None:
@@ -334,8 +349,18 @@ class Notifier:
                 return before
         return self._sent.get(key)
 
+    def _stands(self, key: str) -> bool:
+        """Whether what a notice that waited says is still so."""
+        if self.still_true is None:
+            return True
+        try:
+            return bool(self.still_true(key))
+        except Exception:
+            _LOGGER.exception("Could not check whether notice %s still stands", key)
+            return True
+
     @callback
-    def async_cancel(self, key: str) -> bool:
+    def async_cancel(self, key: str, why: str = SUPPRESSED_UNSTABLE) -> bool:
         """What a notice held back was about is gone: it is not sent.
 
         True when there was one. A notice already sent, or on its way, is
@@ -350,14 +375,14 @@ class Notifier:
             self._sent.pop(key, None)
             if item.get("before"):
                 self._sent[key] = item["before"]
-            self._suppressed(key, item["title"], SUPPRESSED_UNSTABLE, now)
+            self._suppressed(key, item["title"], why, now)
             gone = True
         notice = self._pending.pop(key, None)
         if notice is None:
             return gone
         if notice.cancel is not None:
             notice.cancel()
-        self._suppressed(key, notice.title, SUPPRESSED_UNSTABLE, now)
+        self._suppressed(key, notice.title, why, now)
         return True
 
     async def async_send(
@@ -472,8 +497,16 @@ class Notifier:
         notice.cancel = async_track_point_in_utc_time(self._hass, _due, due)
 
     def _release(self, key: str, notice: _Notice, now: datetime) -> None:
-        """A notice has waited long enough: send it, or keep it for the summary."""
+        """A notice has waited long enough: send it, or keep it for the summary.
+
+        Not when it waited and what it says is no longer so: a probe that
+        is trusted again, a task that was closed meanwhile.
+        """
         self._pending.pop(key, None)
+        if notice.since is not None and now > notice.since and not self._stands(key):
+            self._suppressed(key, notice.title, SUPPRESSED_GONE, now)
+            self._changed()
+            return
         self._hour = [at for at in self._hour if now - at < HOUR]
         limit = self.settings.per_hour
         if limit > 0 and len(self._hour) >= limit:
@@ -518,7 +551,13 @@ class Notifier:
 
     def _send_summary(self, now: datetime) -> None:
         """The hour is over: what did not fit in it goes as one notice."""
-        if not self._overflow or self._closed:
+        if self._closed:
+            return
+        for key in [item["key"] for item in self._overflow]:
+            if not self._stands(key):
+                self.async_cancel(key, SUPPRESSED_GONE)
+        if not self._overflow:
+            self._changed()
             return
         items = self._summarised = [*self._summarised, *self._overflow]
         self._overflow = []

@@ -356,6 +356,27 @@ calibration, as (days since it, deviation):
   times the usual interval;
 - **health**: a fair probe at 0.75 of it, a worn one at 0.5.
 
+For the **ORP** probe only a check in a standard solution counts as drift.
+A test of the free chlorine is compared with a curve that is itself an
+estimate, so how far the two are apart says where the curve of the pool
+lies, not that the probe has moved: logging a kit never brings the
+calibration forward. (A test 108 mV under the default table once took the
+next calibration from 361 days to 10.)
+
+## Tests that place the ORP curve
+
+A free chlorine test that is not doubtful, compared with a trusted ORP
+probe, places the curve of the pool from the first one (see *Suggested
+chlorine dose* in the README). It is compared with the curve as it was
+before, so a probe that jumps is still told. Each test only has to agree
+with the one before, which would let a probe that drifts slowly drag its
+curve along. So the **first** test after the last calibration, or after a
+new probe, is kept as the reference: when the curve has moved from it by
+more than the *ORP deviation from the free chlorine of the kit* (150 mV),
+one notice
+asks to check the probe in a standard solution. It changes nothing by
+itself: neither the confidence nor the calibration interval.
+
 ## Validation of a new probe
 
 *New probe* retires the old probe and starts the validation of the new one.
@@ -369,18 +390,51 @@ in the mode it had.
 ## Offset with the pump
 
 A probe in the pipe may read more (or less) with the pump running than at
-rest. The reading at rest, once settled, is the reference; the reading with
-flow is corrected by the **flow offset**, learned from the stops and starts
-of the pump or set by hand. Everything on this page, the reference readings
-of test 1 included, works on the corrected value: a test kit that says 6.9
-agrees with a probe that reads 7.38 with flow and has an offset of 0.5.
+rest. The reading with flow is corrected by the **flow offset**. Everything
+on this page, the reference readings of test 1 included, works on the
+corrected value: a test kit that says 6.9 agrees with a probe that reads
+7.38 with flow and has an offset of 0.5.
+
+Where the offset comes from (`offset_source`), for a probe in automatic
+mode, in this order:
+
+1. **Water tests** (`kit`, pH only). Each pH test that is not doubtful
+   gives a sample, the settled reading with flow less the kit, when it is
+   logged with the pump running or up to 30 minutes after it stopped (then
+   against the reading the run ended at), with nothing added to the water
+   around it and after the last calibration; one sample a day, the last.
+   With the newest samples of at least two different days within 0.15 of
+   each other, their median is the offset. A sample that stands apart from
+   the newer ones, and those before it, are left out.
+2. **The jump of the pump** (`learned`): the reading at rest, once settled,
+   is taken as the reference, and the offset is the median of the last
+   samples of the stops and starts.
+3. The offset worked out from the history (`seed`), or the manual value,
+   until there are three samples.
+
+With an offset from water tests the reading at rest is no longer assumed
+to be the water: it is corrected by the jump less the offset
+(`rest_correction`), so that the value does not step at a stop. On the pool
+of the example (7.37 with flow, 6.96 at rest, kit 7.1; samples of 0.21 and
+0.27) the offset is 0.24, the jump 0.44 and the reading at rest is raised
+by 0.20. With no valid jump yet the reading at rest is left as it is, and
+it is then not used to suggest a pH increaser. In **manual** mode the
+value you set is never changed; `offset_kit` shows what the tests would
+give, and a reading at rest stops counting for the pH increaser when the
+jump seen at the stops differs from your value by more than 0.05.
+
+A test never triggers a dose: it moves the corrected reading, and the acid
+keeps every condition it has. Note that the offset from water tests takes
+in whatever the probe reads off: a probe that needs a calibration is still
+told by its checks in a standard solution, not by this.
 
 The offset is kept apart from the calibration: it does not touch the
 controller. A calibration, or a new probe, starts its learning again:
 nothing the probe read before that moment makes a sample (the samples kept
 are dropped), and neither does a reading outside the valid range of the
 probe or, for the pH, outside 6.0 to 8.5, which is a standard solution or
-the air and not the pool. Two tests in a row that disagree with the corrected value
+the air and not the pool; the samples of the water tests are dropped too.
+Two tests in a row that disagree with the corrected value
 send a notice to review it; an offset that is too large or too scattered
 is not applied and lowers the confidence in the probe until it is learned
 again (`poolwise.set_flow_offset` with `relearn`) or set by hand. See

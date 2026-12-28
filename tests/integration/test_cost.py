@@ -38,6 +38,7 @@ from .conftest import (
     CHLORINE_COUNTER,
     checked,
     run,
+    seen_low,
     set_sources,
     setup_entry,
 )
@@ -286,6 +287,7 @@ async def test_the_products_cost_by_dose_by_hand_and_by_task(
     set_sources(hass, pump="on", ph="7.0")
     await setup_entry(hass, mock_entry)
     checked(mock_entry)
+    seen_low(mock_entry, 7.0)
     # A 20 L bottle of chlorine for 14 (0.70 a litre), acid for 9 (0.45), 5 kg
     # of dichlor for 32, 5 kg of pH increaser for 12.50 (2.50 a kg).
     await _number(hass, "chlorine_price", 14.0)
@@ -594,6 +596,7 @@ async def test_the_ph_increaser_has_its_cost_too(
     set_sources(hass, pump="on", ph="7.0")
     await setup_entry(hass, mock_entry)
     checked(mock_entry)
+    seen_low(mock_entry, 7.0)
     await _number(hass, "ph_increaser_price", 12.5)
     await run(hass, freezer, 20, ph=7.0)
     entry = _sensor(hass, "manual_suggestion").attributes["suggestions"][0]

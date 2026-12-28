@@ -112,6 +112,7 @@ from .const import (
     CONF_CHLORINE_INITIAL_CONSUMED,
     CONF_CHLORINE_MAX_DOSE,
     CONF_CHLORINE_MAX_FLOW_RATE,
+    CONF_CHLORINE_MAX_FREE,
     CONF_CHLORINE_MAX_PH,
     CONF_CHLORINE_MIN_DOSE,
     CONF_CHLORINE_MIN_EFFECT,
@@ -122,6 +123,7 @@ from .const import (
     CONF_CHLORINE_SCALE,
     CONF_CHLORINE_SCALE_TARE,
     CONF_CHLORINE_STOP_ACTION,
+    CONF_CHLORINE_TEST_DAYS,
     CONF_CHLORINE_TYPE,
     CONF_CLEANER_AI_TASK,
     CONF_CLEANER_AIR_MINUTES,
@@ -198,6 +200,7 @@ from .const import (
     CONF_OCCUPANCY_ENTITY,
     CONF_ORP_ALARM_HIGH,
     CONF_ORP_ALARM_LOW,
+    CONF_ORP_ANCHOR_HOURS,
     CONF_ORP_BAND_HIGH,
     CONF_ORP_BAND_LOW,
     CONF_ORP_CALIBRATION_ACCEPT,
@@ -244,6 +247,8 @@ from .const import (
     CONF_PH_SENSOR,
     CONF_PH_SETPOINT,
     CONF_PH_STABLE_TOLERANCE,
+    CONF_PH_UP_MARGIN,
+    CONF_PH_UP_MAX_STEP,
     CONF_PH_VALID_MAX,
     CONF_PH_VALID_MIN,
     CONF_PLAN_SENSOR,
@@ -549,6 +554,9 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_MIN_FLOW_MINUTES: lambda: _number(1, 120, 1, MINUTES),
     CONF_READING_MAX_AGE: lambda: _number(1, 120, 1, MINUTES),
     CONF_KIT_PRIORITY_HOURS: lambda: _number(0, 24, 0.5, HOURS),
+    CONF_CHLORINE_MAX_FREE: lambda: _number(1, 5, 0.1, "ppm"),
+    CONF_CHLORINE_TEST_DAYS: lambda: _number(1, 60, 1, UnitOfTime.DAYS),
+    CONF_ORP_ANCHOR_HOURS: lambda: _number(0, 336, 1, HOURS),
     CONF_START_SETTLE_MINUTES: lambda: _number(0, 60, 1, MINUTES),
     CONF_START_SETTLE_PH: lambda: _number(0.005, 0.5, 0.005, "pH"),
     CONF_START_SETTLE_ORP: lambda: _number(1, 50, 1, "mV"),
@@ -676,6 +684,8 @@ FIELDS: dict[str, Callable[[], Selector]] = {
     CONF_ALKALINITY_MAX_STEP: lambda: _number(5, 50, 1, "ppm"),
     CONF_ALKALINITY_TEST_DAYS: lambda: _number(1, 365, 1, UnitOfTime.DAYS),
     CONF_ALKALINITY_PH_FIRST: lambda: _number(6.0, 7.2, 0.05, "pH"),
+    CONF_PH_UP_MARGIN: lambda: _number(0, 0.5, 0.05, "pH"),
+    CONF_PH_UP_MAX_STEP: lambda: _number(0.05, 0.3, 0.05, "pH"),
     CONF_MANUAL_MIX_MINUTES: lambda: _number(0, 240, 5, MINUTES),
     # Life cycle of the probes, checks and tasks
     CONF_CALIBRATION_MIN_WAIT: lambda: _number(0, 600, 5, UnitOfTime.SECONDS),
@@ -1003,6 +1013,9 @@ STEP_CHEMISTRY = (
     CONF_START_SETTLE_MAX_MINUTES,
     CONF_READING_MAX_AGE,
     CONF_KIT_PRIORITY_HOURS,
+    CONF_CHLORINE_MAX_FREE,
+    CONF_CHLORINE_TEST_DAYS,
+    CONF_ORP_ANCHOR_HOURS,
     CONF_PRODUCT_GAP,
     CONF_CHLORINE_MAX_PH,
     CONF_ALARM_DELAY,
@@ -1144,6 +1157,8 @@ STEP_MANUAL_PRODUCTS = (
     CONF_ALKALINITY_MAX_STEP,
     CONF_ALKALINITY_TEST_DAYS,
     CONF_ALKALINITY_PH_FIRST,
+    CONF_PH_UP_MARGIN,
+    CONF_PH_UP_MAX_STEP,
     CONF_MANUAL_MIX_MINUTES,
 )
 STEP_LIFECYCLE = (
@@ -1737,6 +1752,7 @@ class PoolWiseOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             values = step_values(keys, user_input)
             errors = validate(keys, values)
+            errors.update(self._chlorine_cap_errors(keys, {**current, **values}))
             stored = self.config_entry.options
             if CONF_AEMET_API_KEY in keys:
                 # The key is not shown: left empty it stays as it was, and
@@ -1790,6 +1806,31 @@ class PoolWiseOptionsFlow(OptionsFlowWithReload):
         if increaser_unit(chosen) == increaser_unit(shown):
             return None
         return chosen
+
+    def _chlorine_cap_errors(
+        self, keys: tuple[str, ...], values: dict[str, Any]
+    ) -> dict[str, str]:
+        """The most free chlorine to dose to must leave room for what the
+        water needs: the target of free chlorine and the least its
+        stabiliser asks for."""
+        cap = values.get(CONF_CHLORINE_MAX_FREE)
+        target = values.get(CONF_FREE_CHLORINE_TARGET)
+        if cap is None:
+            return {}
+        if CONF_CHLORINE_MAX_FREE in keys:
+            if target is not None and float(cap) < float(target):
+                return {CONF_CHLORINE_MAX_FREE: "chlorine_cap_below_target"}
+            runtime = getattr(self.config_entry, "runtime_data", None)
+            care = getattr(runtime, "care", None)
+            if care is not None and float(cap) < care.min_free_chlorine():
+                return {CONF_CHLORINE_MAX_FREE: "chlorine_cap_below_minimum"}
+        if (
+            CONF_FREE_CHLORINE_TARGET in keys
+            and target is not None
+            and float(target) > float(cap)
+        ):
+            return {CONF_FREE_CHLORINE_TARGET: "chlorine_target_above_cap"}
+        return {}
 
 
 def _section_step(step_id: str) -> Any:

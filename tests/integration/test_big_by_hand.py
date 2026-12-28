@@ -225,32 +225,30 @@ async def test_a_large_acid_dose_from_the_ph_alone_asks_to_check(
     assert "add_acid" in _open(hass)
 
 
-async def test_a_large_dose_of_ph_increaser_asks_to_check(
+async def test_a_low_ph_from_the_probe_alone_gets_a_small_batch(
     hass: HomeAssistant,
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """A pH read far below its range by the probe alone: checked first."""
+    """A pH read below its range by the probe alone, one day: nothing yet.
+
+    Below 6.9 a settled reading is enough, and the batch is a small one:
+    0.15 at most, whatever is missing.
+    """
     freezer.move_to(START)
     async_mock_service(hass, "notify", "phone")
-    set_sources(hass, pump="on", ph="6.8")
+    set_sources(hass, pump="on", ph="7.0")
     await setup_entry(hass, mock_entry)
+    await run(hass, freezer, 20, ph=7.0)
+    assert _sensor(hass, "manual_suggestion").state == "none"
+
     await run(hass, freezer, 20, ph=6.8)
-
     suggestion = _sensor(hass, "manual_suggestion")
-    assert suggestion.state == "measure"
+    assert suggestion.state == "ph_up"
     entry = _suggestions(hass)[0]
-    assert (entry["kind"], entry["probe"]) == ("measure", "ph")
-    assert entry["reason"] == "big_correction"
-    assert entry["amount"] is None
-    tasks = _open(hass)
-    assert "raise_ph" not in tasks
-    assert tasks["check_standard"]["reason"] == "big_correction"
-
-    await _call(hass, "log_water_test", ph=6.8)
-    await run(hass, freezer, 5, ph=6.8)
-    assert _sensor(hass, "manual_suggestion").state == "ph_up"
-    assert _open(hass)["raise_ph"]["amount"] > 0
+    assert entry["rise"] == 0.15
+    assert entry["amount"] == 660.0
+    assert _open(hass)["raise_ph"]["amount"] == 660.0
 
 
 # --- done on a dose that no longer stands ------------------------------------

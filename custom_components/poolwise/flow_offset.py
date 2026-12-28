@@ -331,8 +331,9 @@ class FlowOffsetManager:
     def on_kit(self, probe: str, agreed: bool, kit: float, corrected: float) -> None:
         """A test was compared with the corrected value of a probe.
 
-        Two tests in a row that disagree ask the user to review the offset;
-        the offset itself never changes because of a test.
+        Two tests in a row that disagree ask the user to review the offset.
+        What a test says the offset is, is another matter: see
+        ``kit_sample``.
         """
         if not self.active(probe):
             return
@@ -360,6 +361,33 @@ class FlowOffsetManager:
                 ),
             )
         )
+
+    @callback
+    def kit_sample(self, probe: str, kit: float, now: datetime) -> float | None:
+        """A water test that is not doubtful: what it says the offset is.
+
+        The settled reading with flow less the test, kept one a day. Tests
+        of two days that agree set the offset of a probe that learns it,
+        before what the starts and stops of the pump say; with a fixed
+        offset they are only shown. Nothing is dosed because of it: the
+        loop keeps every condition it has.
+        """
+        if not self.active(probe):
+            return None
+        model = self.models[probe]
+        model.water_since = self._coordinator.probes.water_since(probe)
+        self._note_doses(probe, now)
+        day = dt_util.as_local(now).date().isoformat()
+        offset = model.add_kit(now, day, kit)
+        if offset is not None:
+            self._coordinator.async_schedule_save()
+        return offset
+
+    def rest_trusted(self, probe: str) -> bool:
+        """Whether a reading at rest of a probe stands for the water."""
+        if not self.active(probe):
+            return True
+        return bool(self.models[probe].status()["rest_trusted"])
 
     # --- what the entities show --------------------------------------------
     def attributes(self, probe: str) -> dict[str, Any]:
@@ -392,6 +420,22 @@ class FlowOffsetManager:
                 None if status["spread"] is None else round(status["spread"], decimals)
             ),
             "offset_learned_at": status["learned_at"],
+            "offset_learned": (
+                None
+                if status["learned"] is None
+                else round(status["learned"], decimals)
+            ),
+            "offset_kit": (
+                None
+                if status["kit_offset"] is None
+                else round(status["kit_offset"], decimals)
+            ),
+            "offset_kit_days": status["kit_days"],
+            "rest_correction": (
+                None
+                if status["rest_shift"] is None
+                else round(status["rest_shift"], decimals)
+            ),
             "phase": estimate.phase if estimate else None,
             "estimated": bool(estimate.estimated) if estimate else False,
             "estimated_reason": estimate.reason if estimate else None,
@@ -418,6 +462,7 @@ class FlowOffsetManager:
             "max_spread": model.settings.max_spread,
             "seeded_at": model.seeded_at.isoformat() if model.seeded_at else None,
             "kit_misses": model.kit_misses,
+            "kit_history": list(model.kit_samples),
             "water_since": (
                 model.water_since.isoformat() if model.water_since else None
             ),

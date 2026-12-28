@@ -38,6 +38,7 @@ from custom_components.poolwise.model.flow_offset import (
     PROBLEM_TOO_SCATTERED,
     REASON_PUMP_STARTED,
     REASON_PUMP_STOPPED,
+    SOURCE_KIT,
     SOURCE_LEARNED,
     SOURCE_MANUAL,
     SOURCE_SEED,
@@ -576,3 +577,169 @@ def test_the_rules_and_the_log_survive_a_restart() -> None:
     restored = FlowOffset()
     restored.load(legacy)
     assert restored.rules == 1
+
+
+# --- the offset checked against water tests ----------------------------------
+
+# 28 December, the same pool: the probe read 7.368 with flow and 6.96 at
+# rest, and the kit 7.1. The offset learned from the starts and the stops
+# (0.57, 0.46, 0.42, 0.41) was the jump of the probe, not what it reads more
+# than the water.
+KIT_DAY = datetime(2026, 12, 27, 0, 0, tzinfo=UTC)
+JUMPS = (0.57, 0.46, 0.42, 0.41)
+
+
+def _steady(model: FlowOffset, start: datetime, minutes: int, raw: float, on: bool):
+    """A reading that does not move, every 10 seconds; when it ended."""
+    now = start
+    for step in range(minutes * 6 + 1):
+        now = start + step * STEP
+        model.observe(now, raw, on)
+    return now
+
+
+def _learned(settings: FlowOffsetSettings | None = None) -> FlowOffset:
+    model = FlowOffset(settings)
+    for hour, jump in enumerate(JUMPS):
+        model._add("stop", 6.96 + jump, 6.96, KIT_DAY - timedelta(hours=10 - hour))
+    return model
+
+
+def _two_kits(model: FlowOffset) -> datetime:
+    """Tests of two days with the pump running: 0.21 and 0.27 over the kit."""
+    now = _steady(model, KIT_DAY + timedelta(hours=12), 30, 7.31, True)
+    assert model.add_kit(now, "2026-12-27", 7.1) == pytest.approx(0.21)
+    now = _steady(model, now + STEP, 24 * 60, 7.368, True)
+    assert model.add_kit(now, "2026-12-28", 7.098) == pytest.approx(0.27)
+    return now
+
+
+def test_one_day_of_tests_changes_nothing() -> None:
+    model = _learned()
+    now = _steady(model, KIT_DAY + timedelta(hours=12), 30, 7.31, True)
+    assert model.add_kit(now, "2026-12-27", 7.1) == pytest.approx(0.21)
+    # Another one the same day replaces it: still one day.
+    assert model.add_kit(now + STEP, "2026-12-27", 7.08) == pytest.approx(0.23)
+    status = model.status()
+    assert status["source"] == SOURCE_LEARNED
+    assert status["offset"] == pytest.approx(0.44)
+    assert status["kit_offset"] is None
+    assert status["kit_days"] == 1
+    assert status["rest_trusted"] is True
+
+
+def test_tests_of_two_days_set_the_offset_and_correct_the_rest() -> None:
+    model = _learned()
+    now = _two_kits(model)
+    status = model.status()
+    assert status["source"] == SOURCE_KIT
+    assert status["offset"] == pytest.approx(0.24)
+    assert status["learned"] == pytest.approx(0.44)
+    assert status["rest_shift"] == pytest.approx(0.20)
+    assert status["rest_trusted"] is True
+
+    # With flow the kit is what the corrected value says.
+    running = model.observe(now + STEP, 7.368, True)
+    assert running.value == pytest.approx(7.128)
+    # The pump stops: an hour later the probe reads 6.96 at rest. No step
+    # of more than 0.05 between the two.
+    stopped = now + 2 * STEP
+    rest = None
+    for step in range(75 * 6):
+        rest = model.observe(stopped + step * STEP, 6.96, False)
+    assert rest.phase == PHASE_RESTING_SETTLED
+    assert rest.raw == 6.96
+    # That stop is one more sample of the jump (0.408): the median is 0.42.
+    assert rest.value == pytest.approx(7.14)
+    assert abs(rest.value - running.value) <= 0.05
+    assert model.rest_reference[0] == pytest.approx(7.14)
+
+
+def test_without_a_learned_offset_the_rest_is_left_and_not_trusted() -> None:
+    model = FlowOffset()
+    now = _two_kits(model)
+    status = model.status()
+    assert status["source"] == SOURCE_KIT
+    assert status["offset"] == pytest.approx(0.24)
+    assert status["rest_shift"] is None
+    assert status["rest_trusted"] is False
+    rest = None
+    for step in range(75 * 6):
+        rest = model.observe(now + step * STEP, 6.96, False)
+    assert rest.value == 6.96
+
+
+def test_tests_that_disagree_do_not_set_the_offset() -> None:
+    model = _learned()
+    now = _steady(model, KIT_DAY + timedelta(hours=12), 30, 7.31, True)
+    assert model.add_kit(now, "2026-12-27", 7.1) == pytest.approx(0.21)
+    now = _steady(model, now + STEP, 24 * 60, 7.368, True)
+    assert model.add_kit(now, "2026-12-28", 6.95) == pytest.approx(0.418)
+    assert model.kit_offset() == (None, 1)
+    assert model.status()["source"] == SOURCE_LEARNED
+    # A third day that agrees with the second: those two.
+    now = _steady(model, now + STEP, 24 * 60, 7.368, True)
+    assert model.add_kit(now, "2026-12-29", 6.97) == pytest.approx(0.398)
+    offset, days = model.kit_offset()
+    assert days == 2
+    assert offset == pytest.approx(0.408)
+
+
+def test_a_fixed_offset_is_not_touched_by_the_tests() -> None:
+    model = _learned(FlowOffsetSettings(mode=MODE_MANUAL, manual=0.2))
+    _two_kits(model)
+    status = model.status()
+    assert status["source"] == SOURCE_MANUAL
+    assert status["offset"] == 0.2
+    # What the kit would give is shown, and the rest is known not to be on
+    # the scale of the corrected reading: the jump at the stops is 0.44.
+    assert status["kit_offset"] == pytest.approx(0.24)
+    assert status["rest_shift"] is None
+    assert status["rest_trusted"] is False
+    agreeing = FlowOffset(FlowOffsetSettings(mode=MODE_MANUAL, manual=0.45))
+    for hour, jump in enumerate(JUMPS):
+        agreeing._add("stop", 6.96 + jump, 6.96, KIT_DAY - timedelta(hours=9 - hour))
+    assert agreeing.status()["rest_trusted"] is True
+
+
+def test_a_test_shortly_after_a_stop_uses_the_reading_the_run_ended_at() -> None:
+    model = FlowOffset()
+    now = _steady(model, KIT_DAY + timedelta(hours=12), 30, 7.31, True)
+    stopped = now + STEP
+    for step in range(29 * 6):
+        model.observe(stopped + step * STEP, 6.5, False)
+    assert model.add_kit(stopped + timedelta(minutes=29), "2026-12-27", 7.1) == (
+        pytest.approx(0.21)
+    )
+    for step in range(29 * 6, 32 * 6):
+        model.observe(stopped + step * STEP, 6.5, False)
+    assert model.add_kit(stopped + timedelta(minutes=32), "2026-12-28", 7.1) is None
+
+
+def test_a_test_takes_no_sample_when_it_should_not() -> None:
+    # The reading with flow has not settled yet.
+    model = FlowOffset()
+    now = _steady(model, KIT_DAY + timedelta(hours=12), 5, 7.31, True)
+    assert model.add_kit(now, "2026-12-27", 7.1) is None
+    # Something was added to the water around it.
+    now = _steady(model, now + STEP, 30, 7.31, True)
+    model.dosed(now - timedelta(minutes=10))
+    assert model.add_kit(now, "2026-12-27", 7.1) is None
+    # The probe was calibrated after that reading.
+    model = FlowOffset()
+    now = _steady(model, KIT_DAY + timedelta(hours=12), 30, 7.31, True)
+    model.water_since = now + timedelta(minutes=1)
+    assert model.add_kit(now, "2026-12-27", 7.1) is None
+    assert model.kit_samples == []
+
+
+def test_the_tests_survive_a_restart_and_not_a_calibration() -> None:
+    model = _learned()
+    now = _two_kits(model)
+    restored = FlowOffset()
+    restored.load(model.as_dict())
+    assert restored.kit_samples == model.kit_samples
+    assert restored.status()["offset"] == pytest.approx(0.24)
+    model.calibrated(now)
+    assert model.kit_samples == []
+    assert model.status()["source"] != SOURCE_KIT

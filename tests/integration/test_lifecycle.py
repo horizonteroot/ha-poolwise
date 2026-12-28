@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -22,6 +23,11 @@ from custom_components.poolwise.const import (
     CONF_PH_CALIBRATION_BUTTONS,
     DOMAIN,
 )
+from custom_components.poolwise.lifecycle import ProbeLifecycle
+from custom_components.poolwise.model.calibration import (
+    INTERVAL_DRIFT,
+    INTERVAL_TYPE,
+)
 
 from .calibration_fake import FakeController, fake_controller
 from .conftest import (
@@ -29,6 +35,7 @@ from .conftest import (
     FakeDoser,
     checked,
     run,
+    seen_low,
     set_mode,
     set_sources,
     setup_entry,
@@ -431,13 +438,14 @@ async def test_raise_the_ph_by_hand(
     set_sources(hass, pump="on", ph="7.0")
     await setup_entry(hass, mock_entry)
     checked(mock_entry)
+    seen_low(mock_entry, 7.0)
     await run(hass, freezer, 20, ph=7.0)
 
     suggestion = _sensor(hass, "manual_suggestion")
     assert suggestion.state == "ph_up"
     entry = suggestion.attributes["suggestions"][0]
     assert entry["unit"] == "g"
-    assert 1200 <= entry["amount"] <= 1400  # 0.3 at a time in about 43 m3
+    assert 600 <= entry["amount"] <= 700  # 0.15 at a time in about 43 m3
     task = _open(hass)["raise_ph"]
     assert str(int(entry["amount"])) in task["title"]
     assert any("something to add by hand" in n.data["title"] for n in notifications)
@@ -473,6 +481,7 @@ async def test_tasks_close_by_themselves_and_are_not_repeated(
     set_sources(hass, pump="on", ph="7.0")
     await setup_entry(hass, mock_entry)
     checked(mock_entry)
+    seen_low(mock_entry, 7.0)
     await run(hass, freezer, 20, ph=7.0)
     tasks = _sensor(hass, "open_tasks").attributes["tasks"]
     assert [t["kind"] for t in tasks].count("raise_ph") == 1
@@ -553,3 +562,37 @@ async def test_maintenance_calendar(
     assert "Validation of the new ORP probe" in summaries
     assert "Clean the filter" in summaries
     assert hass.states.get("calendar.poolwise_maintenance") is not None
+
+
+def test_only_a_standard_shows_the_drift_of_an_orp_probe() -> None:
+    """The real case: a test of the free chlorine 108 mV under the table
+    brought the calibration of the ORP probe from 361 days to 10."""
+    since = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+    health = SimpleNamespace(
+        last_calibration={"at": since.isoformat(), "kind": "one_point"}, wear=None
+    )
+
+    def check(days: int, source: str, deviation: float) -> dict[str, Any]:
+        return {
+            "at": (since + timedelta(days=days)).isoformat(),
+            "source": source,
+            "value": None,
+            "reading": None,
+            "deviation": deviation,
+            "agreed": True,
+        }
+
+    orp = ProbeLifecycle("orp")
+    orp.checks = [check(27, "kit", -108.0), check(27, "photo", -65.0)]
+    assert orp.recalibration(health, 365.0, 150.0) == (365.0, INTERVAL_TYPE)
+    # A standard solution is what tells of the probe itself.
+    orp.checks.append(check(27, "standard", -108.0))
+    days, reason = orp.recalibration(health, 365.0, 150.0)
+    assert reason == INTERVAL_DRIFT
+    assert days < 60
+    # The pH is tested directly: its kit still counts.
+    ph = ProbeLifecycle("ph")
+    ph.checks = [check(30, "kit", 0.1)]
+    days, reason = ph.recalibration(health, 365.0, 0.2)
+    assert reason == INTERVAL_DRIFT
+    assert days == pytest.approx(48.0)

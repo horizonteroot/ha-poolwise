@@ -373,13 +373,14 @@ def increaser_amount(
     target: float,
     product_type: str,
     per_10m3: float | None,
+    max_step: float = INCREASER_MAX_STEP,
 ) -> float:
-    """Amount of a pH increaser for this pool, at most 0.3 units at a time.
+    """Amount of a pH increaser for this pool, at most ``max_step`` at a time.
 
     Grams rounded to 10 g for a powder, millilitres rounded to 50 mL for a
     liquid; 0 when the pH is already at the target.
     """
-    rise = min(target - ph, INCREASER_MAX_STEP)
+    rise = min(target - ph, max_step)
     if volume_m3 <= 0 or rise <= 0:
         return 0.0
     label = per_10m3 or INCREASER_GRAMS[product_type]

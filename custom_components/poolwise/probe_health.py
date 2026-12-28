@@ -286,6 +286,10 @@ class ProbeManager:
             self.alerts.update(f"{probe}_{key}", False, now, NO_DELAY)
         # Out of the water meanwhile, and it reads anew from now on.
         self._coordinator.flow_offset.on_calibrated(probe, now)
+        if probe == PROBE_ORP:
+            # Another probe as far as its curve goes: the next test of the
+            # free chlorine places it again and is its new reference.
+            self._coordinator.care.curve.recalibrated()
         if kind != CALIBRATION_CLEAR:
             self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
 
@@ -459,6 +463,8 @@ class ProbeManager:
         for key in ("calibration_due", "life_end", "confidence_low"):
             self.alerts.update(f"{probe}_{key}", False, now, NO_DELAY)
         self._coordinator.flow_offset.on_calibrated(probe, now)
+        if probe == PROBE_ORP:
+            self._coordinator.care.curve.recalibrated()
         self._coordinator.dosing.resume(PROBE_PRODUCT[probe])
 
     @callback
@@ -491,6 +497,14 @@ class ProbeManager:
             if self._probe_checked(kind) is not None:
                 entry["comparison"] = COMPARISON_PENDING
             self.references[kind] = entry
+            if kind == REFERENCE_FREE_CHLORINE:
+                self._coordinator.care.on_chlorine_test(
+                    float(value), now, bool(entry.get("doubtful"))
+                )
+            if kind == PROBE_PH and not entry.get("doubtful"):
+                # Before it is compared: the comparison is with the reading
+                # corrected by the offset this test may move.
+                self._coordinator.flow_offset.kit_sample(kind, float(value), now)
         # Once all of them are kept: the pH of the kit judges the ORP too.
         for kind in readings:
             probe = self._probe_checked(kind)
@@ -611,8 +625,10 @@ class ProbeManager:
             entry["comparison"] = COMPARISON_NO_PH
             self._unused(kind, "no_ph")
             return
-        curve = self._coordinator.care.curve
-        error = curve.error(reading, ph, value)
+        care = self._coordinator.care
+        curve = care.curve
+        age = care.anchor_age
+        error = curve.error(reading, ph, value, now, age)
         judged = self._kit_error(curve, reading, ph, value, wider)
         if error is None or judged is None:
             # Little chlorine and a low ORP: as expected, and no more is known.
@@ -629,8 +645,39 @@ class ProbeManager:
         )
         trusted = not doubtful and self.unreliable(PROBE_ORP) is None
         if status != RESULT_FAIL and trusted:
-            # A test taken while a trusted probe reads places its curve.
-            curve.add(reading, ph, value)
+            # A test taken while a trusted probe reads places its curve,
+            # from the first one. It was compared with the curve as it was
+            # before, so a probe that jumps is still told.
+            at = datetime.fromisoformat(entry["at"])
+            day = dt_util.as_local(at).date().isoformat()
+            entry["anchored"] = curve.add(reading, ph, value, at, day)
+            self._curve_drift(now, tolerance)
+
+    def _curve_drift(self, now: datetime, tolerance: float) -> None:
+        """Tell, once, that the curve has left its reference behind.
+
+        Each test agrees with the curve of the test before, so a probe that
+        drifts slowly drags its curve along. The first zero after the last
+        calibration is the reference: further from it than the tolerance of
+        a test, the probe is to be checked in a standard solution. The
+        interval between calibrations is not made shorter for it.
+        """
+        curve = self._coordinator.care.curve
+        drift = curve.drift(now, self._coordinator.care.anchor_age)
+        if drift is None or abs(drift) <= tolerance:
+            return
+        if curve.drift_told:
+            return
+        curve.drift_told = True
+        assert curve.reference is not None
+        self._notify(
+            PROBE_ORP,
+            "orp_curve_drift",
+            drift=number(self._hass, abs(drift), 0),
+            reference=number(self._hass, float(curve.reference["zero"]), 0),
+            zero=number(self._hass, drift + float(curve.reference["zero"]), 0),
+            tolerance=number(self._hass, tolerance, 0),
+        )
 
     def _kit_error(
         self,
@@ -646,8 +693,9 @@ class ProbeManager:
         smallest one within that doubt (none when the doubt spans it).
         """
         doubt = float(self._options[CONF_KIT_CHLORINE_UNCERTAINTY]) * wider
+        now, age = dt_util.utcnow(), self._coordinator.care.anchor_age
         errors = [
-            curve.error(reading, ph, value)
+            curve.error(reading, ph, value, now, age)
             for value in (
                 max(free_chlorine - doubt, 0.0),
                 free_chlorine,
@@ -931,6 +979,31 @@ class ProbeManager:
                 reasons=", ".join(reasons),
                 product=text(hass, f"product_{PROBE_PRODUCT[probe]}"),
             )
+
+    def notice_stands(self, key: str) -> bool | None:
+        """Whether a notice about a probe is still true; None: not one of them.
+
+        Asked before a notice that waited is sent: the probe may be
+        trusted again, or calibrated, by then.
+        """
+        now, today = dt_util.utcnow(), dt_util.now().date()
+        for probe in PROBES:
+            if not key.startswith(f"{probe}_"):
+                continue
+            health = self.health[probe]
+            what = key[len(probe) + 1 :]
+            warning_days = health.settings.warning_days
+            if what in ("confidence_low", "decalibrated"):
+                return health.confidence(now, today) == CONFIDENCE_LOW
+            if what in ("calibration_due", "calibration_overdue"):
+                due = health.calibration_due_days(today)
+                return due is not None and due <= warning_days
+            if what in ("life_ending", "life_ended"):
+                left = health.life_days_left(today)
+                return left is not None and left <= warning_days
+            if what == "probe_validated":
+                return self.unreliable(probe) != UNRELIABLE_VALIDATING
+        return None
 
     def _notify(self, key: str, message: str, /, **placeholders: Any) -> None:
         self._hass.async_create_task(

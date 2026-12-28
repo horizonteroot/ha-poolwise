@@ -197,7 +197,10 @@
       "kit_scale": "Write two or more values that go up, separated by spaces.",
       "aemet_zone": "The warning zone is six digits, for example 722802.",
       "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
-      "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
+      "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off.",
+      "chlorine_cap_below_target": "The highest free chlorine to dose to cannot be below the free chlorine target.",
+      "chlorine_cap_below_minimum": "The highest free chlorine to dose to cannot be below the minimum the stabiliser of this pool asks for.",
+      "chlorine_target_above_cap": "The free chlorine target cannot be above the highest free chlorine to dose to (chemistry rules)."
     }
   },
   "options": {
@@ -452,6 +455,9 @@
           "start_settle_max_minutes": "After a pump start: longest wait",
           "reading_max_age": "Reading valid for",
           "kit_priority_hours": "Priority of a water test",
+          "chlorine_max_free": "Highest free chlorine to dose to",
+          "chlorine_test_days": "Days a free chlorine test allows dosing for",
+          "orp_anchor_hours": "Hours the last test alone places the ORP",
           "product_gap": "Pause between products",
           "chlorine_max_ph": "Highest pH to dose chlorine",
           "alarm_delay": "Alarm delay",
@@ -470,6 +476,9 @@
           "start_settle_max_minutes": "Minutes of flow after which a reading that still drifts is used as it is. Default 90.",
           "reading_max_age": "A reading not reported for this many minutes is not used.",
           "kit_priority_hours": "For this many hours a water test is the value suggestions are worked out from, ahead of the probe, as long as nothing that changes it was added to the pool since. After that, or once something was added, the corrected and settled reading of the probe is used, and an older test only stands in for a probe with no valid reading or of low confidence. Doses PoolWise gives by itself always come from the probe. 0: the probe always comes first. Default 3 h.",
+          "chlorine_max_free": "PoolWise never doses chlorine by itself past this free chlorine, whatever the ORP reads. Before each dose it works out the free chlorine the water may have, on the high side (the last test plus everything added since, or the highest value of the estimate from the ORP once there are tests of three days), adds what the dose would raise it, and cuts the dose or does not give it. The same in shadow mode. It cannot be below the free chlorine target nor below the minimum the stabiliser asks for. A dose asked for with poolwise.dose and the shock are not limited by it. Default 3 ppm.",
+          "chlorine_test_days": "With no good test of the free chlorine in this many days, PoolWise does not dose chlorine by itself: the status says it is waiting for a check and, in automatic mode, one task asks you to measure. A doubtful test does not count, though it still stops the dosing when it reads at or above the cap. Default 14 days.",
+          "orp_anchor_hours": "A good test of the free chlorine, compared with a trusted ORP probe, says where the ORP of this pool lies. For this many hours the last test alone is used to estimate the free chlorine from the ORP; after that, the median of the last five days of tests, and the estimate widens with how far apart they are. Default 72 h.",
           "product_gap": "Minutes between the end of a dose of one product and a dose of the other. The two are never dosed at once.",
           "chlorine_max_ph": "Chlorine is only dosed with the pH below this: the ORP depends on the pH, and at a high pH chlorine hardly acts.",
           "alarm_delay": "Minutes the pH or the ORP must stay out of its alarm range before a warning is sent.",
@@ -985,6 +994,8 @@
           "alkalinity_max_step": "Total alkalinity: largest rise in one batch",
           "alkalinity_test_days": "Total alkalinity: a test counts for",
           "alkalinity_ph_first": "Raise the pH first below",
+          "ph_up_margin": "Margin before raising the pH",
+          "ph_up_max_step": "Most pH raised in one batch",
           "manual_mix_minutes": "Keep the pump on after adding by hand"
         },
         "data_description": {
@@ -1004,6 +1015,8 @@
           "alkalinity_max_step": "The most a single batch of increaser raises it, in ppm. After a batch nothing else is suggested until a new test made at least 24 hours later. Default 15.",
           "alkalinity_test_days": "Days a test of the alkalinity is recent enough to work out an amount of increaser. Older than this, or with no test, PoolWise asks you to measure and never makes an amount up. Default 30.",
           "alkalinity_ph_first": "With both the alkalinity and the pH low, the alkalinity goes first and the pH increaser waits for the new test. Below this pH, from a test or a probe that can be trusted, the pH goes first. Default 6.8.",
+          "ph_up_margin": "A pH increaser is not suggested until the pH is below its range by more than this, and seen there by a good test of the last day or by settled readings on two different days. Below 6.9 one settled reading is enough. Default 0.1.",
+          "ph_up_max_step": "Each batch of pH increaser raises the pH to the lower edge of its range at most, and never by more than this. After a batch, of pH increaser or of alkalinity increaser, another one is only suggested from what is measured a day later. Default 0.15.",
           "manual_mix_minutes": "Minutes the pump should stay on after you log a product poured in by hand (acid, liquid or granular chlorine, pH or alkalinity increaser; not tablets), counted from when it was added. In cooperative mode PoolWise asks SolarSplit not to stop the pump for that long, up to the longest hold; otherwise it tells you once that the pump may stop before the product has mixed. It never starts the pump. 0: off. Default 60."
         }
       },
@@ -1051,7 +1064,10 @@
       "kit_scale": "Write two or more values that go up, separated by spaces.",
       "aemet_zone": "The warning zone is six digits, for example 722802.",
       "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
-      "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
+      "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off.",
+      "chlorine_cap_below_target": "The highest free chlorine to dose to cannot be below the free chlorine target.",
+      "chlorine_cap_below_minimum": "The highest free chlorine to dose to cannot be below the minimum the stabiliser of this pool asks for.",
+      "chlorine_target_above_cap": "The free chlorine target cannot be above the highest free chlorine to dose to (chemistry rules)."
     },
     "progress": {
       "verify_wait": "Waiting for a stable reading in the {standard} solution…"
@@ -1561,10 +1577,11 @@
           "waiting_evening": "Waiting for dusk",
           "scale_unconfirmed": "Dose not confirmed by the scale",
           "safety_stop": "Pump stopped for safety",
-          "awaiting_check": "Waiting for a check of the probe",
+          "awaiting_check": "Waiting for a check",
           "rain_pause": "Paused while it rains",
           "cleaning": "Paused for the cleaning",
-          "reading_settling": "Reading settling"
+          "reading_settling": "Reading settling",
+          "chlorine_cap": "At the chlorine cap"
         },
         "state_attributes": {
           "mode": {
@@ -1667,10 +1684,11 @@
           "waiting_evening": "Waiting for dusk",
           "scale_unconfirmed": "Dose not confirmed by the scale",
           "safety_stop": "Pump stopped for safety",
-          "awaiting_check": "Waiting for a check of the probe",
+          "awaiting_check": "Waiting for a check",
           "rain_pause": "Paused while it rains",
           "cleaning": "Paused for the cleaning",
-          "reading_settling": "Reading settling"
+          "reading_settling": "Reading settling",
+          "chlorine_cap": "At the chlorine cap"
         },
         "state_attributes": {
           "mode": {
@@ -2844,7 +2862,8 @@
               "probe": "Chlorine probe",
               "orp_learned": "Estimated from the ORP (learned curve)",
               "orp_default": "Estimated from the ORP (default table)",
-              "orp_very_low": "Taken as none: very low ORP"
+              "orp_very_low": "Taken as none: very low ORP",
+              "orp_anchored": "Estimated from the ORP, adjusted with the last test"
             }
           },
           "volume_m3": {
@@ -5848,7 +5867,10 @@
           "kit_scale": "Write two or more values that go up, separated by spaces.",
           "aemet_zone": "The warning zone is six digits, for example 722802.",
           "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
-          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
+          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off.",
+          "chlorine_cap_below_target": "The highest free chlorine to dose to cannot be below the free chlorine target.",
+          "chlorine_cap_below_minimum": "The highest free chlorine to dose to cannot be below the minimum the stabiliser of this pool asks for.",
+          "chlorine_target_above_cap": "The free chlorine target cannot be above the highest free chlorine to dose to (chemistry rules)."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5883,7 +5905,10 @@
           "kit_scale": "Write two or more values that go up, separated by spaces.",
           "aemet_zone": "The warning zone is six digits, for example 722802.",
           "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
-          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
+          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off.",
+          "chlorine_cap_below_target": "The highest free chlorine to dose to cannot be below the free chlorine target.",
+          "chlorine_cap_below_minimum": "The highest free chlorine to dose to cannot be below the minimum the stabiliser of this pool asks for.",
+          "chlorine_target_above_cap": "The free chlorine target cannot be above the highest free chlorine to dose to (chemistry rules)."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5918,7 +5943,10 @@
           "kit_scale": "Write two or more values that go up, separated by spaces.",
           "aemet_zone": "The warning zone is six digits, for example 722802.",
           "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
-          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
+          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off.",
+          "chlorine_cap_below_target": "The highest free chlorine to dose to cannot be below the free chlorine target.",
+          "chlorine_cap_below_minimum": "The highest free chlorine to dose to cannot be below the minimum the stabiliser of this pool asks for.",
+          "chlorine_target_above_cap": "The free chlorine target cannot be above the highest free chlorine to dose to (chemistry rules)."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."
@@ -5953,7 +5981,10 @@
           "kit_scale": "Write two or more values that go up, separated by spaces.",
           "aemet_zone": "The warning zone is six digits, for example 722802.",
           "increaser_unit_changed": "The unit has changed with the product: this is the typical dose of the new one. Replace it with the dose of your label, in the unit shown, and submit again.",
-          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off."
+          "cleaner_camera_needs": "Choose the pool camera and the AI task first: without both the check stays off.",
+          "chlorine_cap_below_target": "The highest free chlorine to dose to cannot be below the free chlorine target.",
+          "chlorine_cap_below_minimum": "The highest free chlorine to dose to cannot be below the minimum the stabiliser of this pool asks for.",
+          "chlorine_target_above_cap": "The free chlorine target cannot be above the highest free chlorine to dose to (chemistry rules)."
         },
         "abort": {
           "entry_missing": "The PoolWise entry is not loaded."

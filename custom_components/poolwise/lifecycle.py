@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from .const import PROBE_ORP
 from .model.calibration import (
     CHECK_START_DAYS,
     HEALTH_UNKNOWN,
@@ -418,12 +419,19 @@ class ProbeLifecycle:
             for entry in self.checks
         )
 
-    def checks_since(self, since: datetime) -> list[tuple[float, float]]:
-        """Checks after a moment, as (days after it, deviation)."""
+    def checks_since(
+        self, since: datetime, sources: tuple[str, ...] | None = None
+    ) -> list[tuple[float, float]]:
+        """Checks after a moment, as (days after it, deviation).
+
+        ``sources`` keeps only the checks of some kinds.
+        """
         found: list[tuple[float, float]] = []
         for entry in self.checks:
             at = datetime.fromisoformat(entry["at"])
             if at <= since or entry.get("deviation") is None:
+                continue
+            if sources is not None and entry.get("source") not in sources:
                 continue
             found.append((days_between(since, at), float(entry["deviation"])))
         return found
@@ -431,12 +439,19 @@ class ProbeLifecycle:
     def recalibration(
         self, health: ProbeHealth, base_days: float, tolerance: float
     ) -> tuple[float, str]:
-        """Days between calibrations for this probe, and why."""
+        """Days between calibrations for this probe, and why.
+
+        The drift of an ORP probe is only what a standard solution shows.
+        A test of the free chlorine is compared with a curve that is itself
+        an estimate: how far the two are apart says where the curve of this
+        pool lies, not that the probe has moved.
+        """
+        sources = (CHECK_STANDARD,) if self.probe == PROBE_ORP else None
         last = health.last_calibration
         since: datetime | None = None
         if last is not None and last["kind"] != CALIBRATION_CLEAR:
             since = datetime.fromisoformat(last["at"])
-        checks = self.checks_since(since) if since is not None else []
+        checks = self.checks_since(since, sources) if since is not None else []
         return recalibration_interval(
             base_days, health.wear or HEALTH_UNKNOWN, checks, tolerance
         )

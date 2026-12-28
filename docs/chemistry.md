@@ -338,6 +338,54 @@ traces change it, and the air temperature now is not the temperature the
 bottle had all along. A drop test of the product, or the learned ppm per
 mL, is better when available.
 
+**Free chlorine from the ORP.** The ORP follows the hypochlorous acid, the
+share of the free chlorine the pH leaves active (pKa 7.54), with about
+120 mV for each tenfold (`model/manual_chlorine.py`):
+
+```
+ORP = zero + 120 × log10(free chlorine × HOCl share(pH))
+HOCl share = 1 / (1 + 10^(pH − 7.54))
+```
+
+The `zero` (the ORP with 1 ppm of hypochlorous acid) is what differs from
+pool to pool. The default table has it at 684 mV; a test gives the one of
+the pool, `zero = ORP − 120 × log10(test × HOCl share)`. With 2.5 ppm at
+607 mV and pH 7.01 it is 576 mV, 108 mV under the table: the table read
+those 607 mV as 0.3 ppm. For 72 hours the zero of the last test is used
+alone; after that the median of the last five, one a day. The range of the
+estimate comes from the same formula with the test moved by the doubt of
+the kit (2.0 and 3.0 ppm for a test of 2.5 ± 0.5) and, with several tests,
+with the highest and the lowest of their zeros. At 540 mV that pool reads
+0.69 ppm, between 0.55 and 0.83; four days later, with zeros of 617, 627
+and 576 mV, 607 mV may be 0.6 ppm or 3.1, and a test is asked for.
+
+**The cap of the automatic dosing.** Before a dose the free chlorine the
+water may have is taken on the high side, and the dose is cut so that
+
+```
+possible free chlorine + dose (mL) × grams of chlorine per mL / volume (m³) ≤ cap
+```
+
+With 43.7 m³ and hypochlorite at 13 % (0.156 g/mL) one ppm is 280 mL: a
+test of 2.5 ppm under a cap of 3 leaves room for 140 mL, and nothing after
+that until a new test. The consumption of the pool is not taken off on
+purpose: the sum is a ceiling, not an estimate.
+
+## pH increaser
+
+The label of a pH increaser gives the amount per 10 m³ that raises the pH
+by 0.2 (`model/calibration.py`):
+
+```
+amount = label × volume (m³) / 10 × rise / 0.2        rise = min(lower edge of the range − pH, 0.15)
+```
+
+With 120 g per 10 m³ and 43.7 m³, a pH of 7.01 under a range from 7.2 is
+raised by 0.15: 393 g, shown as 390 g. The response of the pH to a base
+depends on the alkalinity and on the dissolved carbon dioxide, which the
+label cannot know, so a batch is small and is followed by a measure a day
+later before another one.
+
 ## Alkalinity increaser and the estimated alkalinity
 
 Sodium bicarbonate adds one equivalent of alkalinity per mole: 84 g of
@@ -377,7 +425,8 @@ The assumptions, and what follows from them:
   no pH change is predicted. The pH is simply treated as disturbed: older
   tests of the pH stop being used, the readings that follow are kept out of
   the probe offset like those after a pH increaser, and the pH increaser
-  waits 4 hours and a new reading.
+  waits for what is measured a day later (below 6.9, 4 hours and a new
+  settled reading).
 
 ## Bottles by weight
 

@@ -246,12 +246,31 @@ figure is, in this order:
    up to the configured age (24 h), is only used when the ORP tells nothing.
 2. An estimate from the ORP and the pH. An ORP probe answers to the
    hypochlorous acid, the share of the free chlorine that the pH leaves
-   active, so the same ORP stands for more chlorine at a high pH. The default
-   table is a cautious one (about 1 ppm at 650 mV and pH 7.5, 0.4 ppm at
-   600 mV); every free chlorine test you log while the probes read moves it
-   to what your pool does, stabiliser included, and after three tests the
-   learned curve is used. The attribute `free_chlorine_source` says which
-   one it was (`reference`, `probe`, `orp_learned`, `orp_default`).
+   active, so the same ORP stands for more chlorine at a high pH. How much
+   chlorine an ORP stands for depends on the pool (its stabiliser, its
+   temperature, its probe), so **your last test places the curve**: a test
+   that is not doubtful, logged while a trusted ORP probe reads, says where
+   the ORP of this pool lies, from the first one. For 72 hours (*Hours the
+   last test alone places the ORP*) that test alone is the curve; after
+   that, the median of the last five days with a test. The estimate comes
+   with its lowest and highest value (`free_chlorine_low`,
+   `free_chlorine_high`): the doubt of the kit (*Doubt of the kit: chlorine*,
+   ±0.5 ppm) and, once several tests are used, how far apart they are. The
+   source then reads *estimated from the ORP, adjusted with the test of
+   28/12: between 2 and 3 ppm* (`orp_anchored`, with
+   `free_chlorine_anchored_at`). Only with no test at all the default table
+   is used (`orp_default`), a cautious one: about 1 ppm at 650 mV and
+   pH 7.5, 0.4 ppm at 600 mV. The attribute `free_chlorine_source` says
+   which one it was (`reference`, `probe`, `orp_anchored`, `orp_learned`,
+   `orp_default`).
+
+   With a curve placed by a test, a suggestion **by hand** goes by the
+   range: with even the lowest value at the minimum free chlorine nothing
+   is asked for, however low the ORP reads; with even the highest value
+   short of it, the amount is worked out from that highest value, not to
+   overshoot; with the minimum in between, you are asked to measure and no
+   amount is given. A pool seen with 2.5 ppm at 607 mV is not asked for
+   480 mL three hours later because a table reads 607 mV as 0.3 ppm.
 3. Nothing at all (`orp_very_low`) with the ORP under *No chlorine below*
    (450 mV).
 
@@ -279,6 +298,7 @@ the limit for chlorine, `aged_product` for an old bottle).
 | Density of the chlorine product (Products and bottles) | 1.20 g/mL | For sodium hypochlorite at 13 % |
 | Free chlorine target (Dose ratio and learning) | 2 ppm | What the suggested dose aims for; the minimum for the stabiliser when that is higher |
 | No chlorine below (Chlorine added by hand) | 450 mV | ORP under which the water is taken to have no free chlorine |
+| Hours the last test alone places the ORP (Chemistry: common rules) | 72 h | After them the median of the last five days with a test is used, and the range widens with how far apart they are |
 | Longest age of a free chlorine reading (Dose ratio and learning) | 24 h | An older reference reading is not used |
 
 **Example.** 43.7 m³ from 0 to 2 ppm with sodium hypochlorite at 13 %
@@ -516,6 +536,49 @@ range (pH 6.0–9.0, ORP 150–950 mV). Otherwise the product waits and its stat
 says why. `sensor.poolwise_ph` and `sensor.poolwise_orp` hold the last valid
 readings.
 
+**A cap of free chlorine.** The loop only knows the ORP, and an ORP that
+never reaches its setpoint would have it dose for ever: a pool was seen at
+607 mV with 2.5 ppm of free chlorine, where its setpoint of 700 mV stood
+for more than 5 ppm. So before each automatic dose of chlorine PoolWise
+works out the free chlorine the water **may** have, on the high side, adds
+what the dose would raise it, and never goes past the *Highest free
+chlorine to dose to* (3 ppm):
+
+- With good tests on fewer than three different days: the last test plus
+  all the chlorine added since (by the pump, by hand, granules, tablets),
+  with nothing taken off for what the pool used up.
+- With three days or more: the highest value of the estimate from the ORP
+  (see *Suggested chlorine dose*) and, for 24 hours after a test, that
+  same sum as well.
+- A dose that does not fit is cut to what does; what is left under the
+  minimum dose is not given, and the status is `chlorine_cap` (*At the
+  chlorine cap*) with the figures in the explanation.
+- With **no good test of the last 14 days** (*Days a free chlorine test
+  allows dosing for*) no chlorine is dosed: the status is `awaiting_check`
+  and, in automatic mode, one task asks you to measure. A doubtful test
+  and a free chlorine probe never open the way, but they do close it when
+  they read at the cap or above; the probe counts as a measure once it has
+  agreed with a good test within those days.
+- Without the volume of the pool a dose cannot be turned into ppm, so
+  nothing is dosed either, and the explanation says so.
+- The same in shadow mode: it would dose only what fits. Held by the cap,
+  a low ORP is no urgency and asks for no extra hours of pump.
+- When the ORP setpoint stands for more chlorine than the cap by the tests
+  of the pool, the explanation and `orp_setpoint_above_cap` say so; the
+  setpoint is not changed. When the stabiliser comes to ask for more than
+  the cap, the cap is kept and the explanation says it.
+- `poolwise.dose` and the shock are your own decision and are not capped.
+
+The attributes of `sensor.poolwise_chlorine_status` give the figures
+(`free_chlorine_cap`, `free_chlorine_possible`, `free_chlorine_room`,
+`chlorine_gate`, `last_chlorine_test`, `chlorine_added_since_test`,
+`orp_setpoint_free_chlorine`).
+
+| Option (Chemistry: common rules) | Default | |
+|---|---|---|
+| Highest free chlorine to dose to | 3 ppm | 1 to 5; not below the free chlorine target nor below the minimum the stabiliser asks for |
+| Days a free chlorine test allows dosing for | 14 | Without a good test in them no chlorine is dosed by itself |
+
 **A reading that jumps when the pump starts.** Some probes jump when the
 water starts to move and take long to come back: one seen on a real pool
 read 7.17 with the pump stopped (as the test kit did), 8.02 five seconds
@@ -541,14 +604,33 @@ a reading that still drifts after 90 minutes is used as it is.
 read differently with water flowing past them than at rest, with the same
 water. On a real pool the pH probe read 7.33 with the pump running, dropped
 to 5.80 ten seconds after it stopped, and an hour later sat at 6.77; the
-test kit said 7.0 to 7.1 that day, much closer to the reading at rest. The
-reading at rest, once it has settled, is taken as the true one, and what
-the probe reads more with flow, the **flow offset**, is taken off every
-reading with flow. `sensor.poolwise_ph` and `sensor.poolwise_orp` are that
+test kit said 7.0 to 7.1 that day, much closer to the reading at rest.
+What the probe reads more with flow, the **flow offset**, is taken off
+every reading with flow. Until the water is tested, the reading at rest,
+once it has settled, is taken as the true one and the offset is the jump
+between the two. `sensor.poolwise_ph` and `sensor.poolwise_orp` are that
 corrected value, and it is the one everything uses: the doses of acid and
 chlorine, the pH that stops the chlorine, the alarms, the urgency, the extra
 hours, the suggestions by hand, the free chlorine estimated from the ORP,
 the comparison with the test kit and the health of the probe.
+
+- **Checked against the kit (pH).** The reading at rest is not always the
+  water either: the same pool later read 7.37 with flow and 6.96 at rest
+  with 7.1 in the kit, so the jump was 0.41 but the probe only read 0.27
+  more than the water, and the reading at rest was 0.14 low. Every pH test
+  that is not doubtful, logged with the pump running (or up to 30 minutes
+  after it stopped, against the reading the run ended at), with nothing
+  added in between and after the last calibration, gives a sample: the
+  settled reading with flow less the kit. With samples of **two different
+  days within 0.15** of each other, a probe in automatic mode takes their
+  median as its offset (`offset_source: kit`), ahead of the jump, and the
+  reading at rest is corrected by the difference between the jump and that
+  offset (`rest_correction`), so the value does not step when the pump
+  stops. Without a valid jump the reading at rest is left as it is, and is
+  then not a reading to raise the pH from. A **manual** offset is never
+  changed: the attribute `offset_kit` and the card show what the tests
+  would give. A test never doses anything: the acid keeps every condition
+  it has.
 
 - **Phases.** The reading goes through `running_settling`,
   `running_settled`, `resting_settling` and `resting_settled`. With flow it
@@ -1350,10 +1432,21 @@ hand*, which takes the free chlorine and the pH you read on the kit. A new
 task is notified once, unless its matter already has a notice of its own,
 and reminded every 24 hours while open.
 
-**pH increaser.** With the pH below its range (from a trusted probe or a
-test of the last 24 hours) the task gives the amount of your pH increaser
-(sodium carbonate by default, or the dose of your label in *Manual
-products*), at most 0.3 pH at a time, and the steps. A powder (sodium
+**pH increaser.** A pH increaser is suggested with care, because a pH a
+little under its range does no harm and a batch too many is hard to take
+back. Nothing is suggested until the pH is below its range by more than
+the *Margin before raising the pH* (0.1: below 7.10 with a range from 7.2),
+and seen there twice: by a test of the last 24 hours that is not doubtful,
+or by settled readings of the probe on two different days. Below 6.9 one
+settled reading is enough. The task then gives the amount of your pH
+increaser (sodium carbonate by default, or the dose of your label in
+*Manual products*) to reach the lower edge of the range and no more than
+the *Most pH raised in one batch* (0.15), and the steps. After a batch, of
+pH increaser or of alkalinity increaser, another one is only suggested from
+what is measured at least 24 hours later (a test, or readings of two days);
+below 6.9 a settled reading taken after the 4 hours of mixing is enough.
+With 120 g per 10 m³ for +0.2 in 43.7 m³, a pH of 7.01 seen on two days
+asks for 390 g, not for the 790 g of a +0.3. A powder (sodium
 carbonate, sesquicarbonate or bicarbonate) is given in grams and dissolved
 in a bucket first. A **liquid alkaline increaser** (a caustic solution,
 sodium hydroxide typically) is given in millilitres, to the nearest 50 mL
@@ -1862,8 +1955,9 @@ acid dose keeps working with the measured alkalinity alone.
 **Its effect on the pH.** The alkalinity increaser raises the pH a little,
 so it counts like the pH increaser: it ends the use of an older test of the
 pH, the readings right after it are left out of the offset of the probe, the
-pH increaser is not suggested for the 4 hours that follow, and it never
-triggers an automatic dose.
+pH increaser is only suggested again from what is measured a day later
+(see *pH increaser* under *Tasks for you*), and it never triggers an
+automatic dose.
 
 **The suggestion.** With a test of the alkalinity of the last 30 days below
 the minimum (80 ppm), `sensor.poolwise_manual_suggestion` says
@@ -2182,7 +2276,12 @@ closes
 when you log the dose with `poolwise.log_manual_dose` (`product: chlorine`
 with `volume` in mL, `granular` or `tablets`) or when the ORP is back in its
 range; after a logged dose nothing is suggested for 4 hours, the time it
-takes to mix. The card shows the amount and the steps:
+takes to mix. The amount shown does not flicker with the reading: it stays
+until it changes by 10 % or what it is for changes. With the pH below its
+range no **trichlor** tablets are proposed, not even to keep the chlorine
+up, and the steps say why: they are acid and would lower it further
+(dichlor is not held back by this). The card shows the amount and the
+steps:
 
 ![Chlorine by hand on the status card](docs/images/card-by-hand.png)
 
@@ -2212,7 +2311,14 @@ Every notice of PoolWise goes through one place, and nothing is said twice:
 - **Quiet after a start**: for 15 minutes after Home Assistant starts or the
   integration is loaded again (*Quiet time after a start*), only critical
   notices go; those that still stand are sent afterwards, also those that
-  were waiting when Home Assistant stopped.
+  were waiting when Home Assistant stopped. The quiet time always ends: it
+  runs from the start of Home Assistant, or from the load of the
+  integration when Home Assistant was already running.
+- **Still true when its turn comes.** A notice that waited (for the quiet
+  time, for the limit of the hour, in the summary) is checked before it is
+  sent. A probe that is trusted again, a calibration that is no longer due
+  or a task that was closed meanwhile is not announced: it is logged as
+  `gone`.
 - **Critical notices** skip the wait, the limit and the quiet time, and are not
   repeated for the same incident: a safety stop of the pump, an interlock
   alarm, a pH or ORP out of its alarm range, an empty bottle and a dosing
@@ -2224,8 +2330,9 @@ Every notice of PoolWise goes through one place, and nothing is said twice:
 
 The diagnostic sensor `sensor.poolwise_notices` is the time of the last
 notice sent, with the last ones sent (`sent`: key, time, title), those held
-back or not sent and why (`suppressed`: `repeated`, `unstable`, `limit` or
-`grace`), those waiting (`pending`) and what will go in the summary.
+back or not sent and why (`suppressed`: `repeated`, `unstable`, `limit`,
+`grace` or `gone`), those waiting (`pending`) and what will go in the
+summary.
 
 | Option (Environment and notifications) | Default | |
 |---|---|---|

@@ -128,11 +128,13 @@ from .model.chemistry import (
     CONFIDENCE_LOW,
     MODE_AUTO,
     MODE_OFF,
+    MODE_SHADOW,
     NEEDS_FLOW_STATUSES,
     ORIGIN_AUTO,
     ORIGIN_EXTERNAL,
     ORIGIN_MANUAL,
     STATUS_AWAITING_CHECK,
+    STATUS_CHLORINE_CAP,
     STATUS_HOLD_REJECTED,
     STATUS_LOW_CONFIDENCE,
     STATUS_OFF,
@@ -174,6 +176,7 @@ UNKNOWN_DOSE_MAX = timedelta(minutes=45)  # longest dose not asked for by PoolWi
 LAST_VALID_MAX_AGE = timedelta(hours=24)
 # Statuses in which more pump hours would not let a product be dosed.
 NO_CAPACITY_STATUSES = {
+    STATUS_CHLORINE_CAP,
     STATUS_PH_FIRST,
     STATUS_PH_TOO_HIGH,
     STATUS_LOW_CONFIDENCE,
@@ -292,6 +295,10 @@ class DosingManager:
                 chlorine_max_ph=float(options[CONF_CHLORINE_MAX_PH]),
             ),
         )
+        self.controller.on_counted = self._counted
+        # Whether the chlorine may be dosed by itself and how much fits
+        # under the cap of free chlorine: worked out at each step.
+        self.chlorine_gate: dict[str, Any] | None = None
         self.alerts = Alerts()
         self.statuses: dict[str, str] = dict.fromkeys(PRODUCTS, STATUS_OFF)
         self.proposals: dict[str, float | None] = dict.fromkeys(PRODUCTS)
@@ -1064,6 +1071,37 @@ class DosingManager:
         if event is not None:
             self._notify_event(event)
 
+    def _counted(self, product: str, volume_ml: float) -> None:
+        """A volume was counted as dosed: the chlorine goes to the sum of
+        what was added since the last test."""
+        if product == PRODUCT_CHLORINE:
+            self._coordinator.care.on_chlorine_dosed(volume_ml, dt_util.utcnow())
+
+    def _chlorine_gate(self, now: datetime) -> tuple[dict[str, str], dict[str, float]]:
+        """What the cap of free chlorine lets the loop do, for its context.
+
+        Only for a chlorine that PoolWise doses or would dose (automatic or
+        shadow): the dose asked for by the user and the shock do not pass
+        through the loop.
+        """
+        self.chlorine_gate = None
+        if self.mode(PRODUCT_CHLORINE) not in (MODE_AUTO, MODE_SHADOW):
+            return {}, {}
+        gate = self._coordinator.care.chlorine_gate(now)
+        self.chlorine_gate = gate
+        if gate["status"] is not None:
+            return {PRODUCT_CHLORINE: gate["status"]}, {}
+        return {}, {PRODUCT_CHLORINE: float(gate["room_ml"])}
+
+    def capped(self, product: str) -> bool:
+        """Whether a product is not dosed for the cap of free chlorine or
+        for want of a test: more hours of pump would change nothing."""
+        return (
+            product == PRODUCT_CHLORINE
+            and self.chlorine_gate is not None
+            and self.chlorine_gate["status"] is not None
+        )
+
     # --- evaluation --------------------------------------------------------
     @callback
     def evaluate(self, now: datetime, day: date) -> None:
@@ -1105,6 +1143,7 @@ class DosingManager:
             day=day,
             held=self._held(now),
         )
+        ctx.gates, ctx.limits = self._chlorine_gate(now)
         result = self.controller.evaluate(now, ctx)
         self.statuses = result.statuses
         self.proposals = result.proposals
@@ -2018,6 +2057,8 @@ class DosingManager:
                 continue
             if self.defer_evening(product, now):
                 continue  # kept for the evening: no hours are asked for it now
+            if self.capped(product):
+                continue  # at the cap of free chlorine: a low ORP is not urgent
             settings = self.controller.settings[product]
             if self.controller.remaining_today(product) < settings.min_dose:
                 continue
@@ -2048,6 +2089,8 @@ class DosingManager:
                 continue
             if self.statuses.get(product) in NO_CAPACITY_STATUSES:
                 continue  # more hours would not let this product be dosed
+            if self.capped(product):
+                continue
             last = self.last_valid.get(product)
             if last is None or now - last[1] > LAST_VALID_MAX_AGE:
                 continue

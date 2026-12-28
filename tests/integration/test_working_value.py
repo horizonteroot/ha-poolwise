@@ -116,7 +116,8 @@ async def test_an_old_test_and_a_product_after_it_leave_the_probe(
     assert dose["ph_working_source"] == "probe_corrected"
     entry = _suggestion(hass)
     assert entry["unit"] == "g"
-    assert entry["amount"] == 1310
+    # Below 6.9 and past the wait after the batch: another one, a small one.
+    assert entry["amount"] == 660
     assert "Low pH: 6.85 (probe, corrected, just now)" in entry["text"]
 
 
@@ -137,17 +138,17 @@ async def test_a_recent_test_comes_first(
     hass: HomeAssistant, mock_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:
     coordinator = await _running(hass, mock_entry, freezer)
-    _test(coordinator, "ph", 7.1, hours=1)
+    _test(coordinator, "ph", 7.05, hours=1)
     await run(hass, freezer, 2, ph=7.35, orp=700)
 
     known = coordinator.care.ph_known()
-    assert known["value"] == 7.1
+    assert known["value"] == 7.05
     assert known["source"] == SOURCE_KIT
     assert known["work"] == WORK_KIT
     dose = hass.states.get(ACID_DOSE).attributes
-    assert dose["ph_from"] == 7.1
+    assert dose["ph_from"] == 7.05
     assert dose["ph_working_source"] == "kit"
-    assert "Low pH: 7.1 (test kit, 62 min ago)" in _suggestion(hass)["text"]
+    assert "Low pH: 7.05 (test kit, 62 min ago)" in _suggestion(hass)["text"]
 
 
 @pytest.mark.parametrize("product", [MANUAL_PH_INCREASER, PRODUCT_ACID])
@@ -206,7 +207,7 @@ async def test_a_probe_of_low_confidence_falls_back_on_the_old_test(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     coordinator = await _running(hass, mock_entry, freezer)
-    _test(coordinator, "ph", 7.1, hours=5)
+    _test(coordinator, "ph", 7.05, hours=5)
     unreliable = coordinator.probes.unreliable
     monkeypatch.setattr(
         coordinator.probes,
@@ -216,9 +217,9 @@ async def test_a_probe_of_low_confidence_falls_back_on_the_old_test(
     await run(hass, freezer, 2, ph=7.35, orp=700)
 
     known = coordinator.care.ph_known()
-    assert known["value"] == 7.1
+    assert known["value"] == 7.05
     assert known["work"] == WORK_KIT
-    assert "Low pH: 7.1 (test kit, 5 h ago)" in _suggestion(hass)["text"]
+    assert "Low pH: 7.05 (test kit, 5 h ago)" in _suggestion(hass)["text"]
 
     # Not once something was added after it: then there is no pH at all.
     await coordinator.async_log_manual_dose(

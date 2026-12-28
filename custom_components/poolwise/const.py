@@ -216,6 +216,12 @@ CONF_READING_MAX_AGE = "reading_max_age"
 # Hours a water test comes before the corrected reading of the probe as the
 # value suggestions are worked out from; 0: the probe always does.
 CONF_KIT_PRIORITY_HOURS = "kit_priority_hours"
+# The most free chlorine the automatic dosing may take the water to (ppm).
+CONF_CHLORINE_MAX_FREE = "chlorine_max_free"
+# Days a test of the free chlorine lets the chlorine be dosed by itself.
+CONF_CHLORINE_TEST_DAYS = "chlorine_test_days"
+# Hours the last test of the free chlorine is, alone, the curve of the ORP.
+CONF_ORP_ANCHOR_HOURS = "orp_anchor_hours"
 # A reading only counts after a pump start once it has stopped drifting.
 CONF_START_SETTLE_MINUTES = "start_settle_minutes"
 CONF_START_SETTLE_PH = "start_settle_ph"
@@ -479,6 +485,9 @@ CONF_ALKALINITY_MAX = "alkalinity_max"
 CONF_ALKALINITY_MAX_STEP = "alkalinity_max_step"  # ppm raised in one batch
 CONF_ALKALINITY_TEST_DAYS = "alkalinity_test_days"  # a test counts this long
 CONF_ALKALINITY_PH_FIRST = "alkalinity_ph_first"  # below this pH, the pH first
+# How far below its band the pH goes before a pH increaser is suggested.
+CONF_PH_UP_MARGIN = "ph_up_margin"
+CONF_PH_UP_MAX_STEP = "ph_up_max_step"  # pH a batch of increaser raises at most
 # Minutes the pump is asked to stay on after a product is poured in by hand
 CONF_MANUAL_MIX_MINUTES = "manual_mix_minutes"  # 0: off
 CONF_PROBE_REMINDER_HOURS = "probe_reminder_hours"
@@ -783,6 +792,9 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_CHECK_START_DAYS: 14.0,
     CONF_CHECK_MAX_DAYS: None,
     CONF_KIT_PRIORITY_HOURS: 3.0,
+    CONF_CHLORINE_MAX_FREE: 3.0,
+    CONF_CHLORINE_TEST_DAYS: 14.0,
+    CONF_ORP_ANCHOR_HOURS: 72.0,
     CONF_BIG_CORRECTION_SHARE: 50.0,
     CONF_KIT_PH_UNCERTAINTY: 0.2,
     CONF_KIT_CHLORINE_UNCERTAINTY: 0.5,
@@ -834,6 +846,8 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     CONF_ALKALINITY_MAX_STEP: 15.0,
     CONF_ALKALINITY_TEST_DAYS: 30.0,
     CONF_ALKALINITY_PH_FIRST: 6.8,
+    CONF_PH_UP_MARGIN: 0.1,
+    CONF_PH_UP_MAX_STEP: 0.15,
     CONF_MANUAL_MIX_MINUTES: 60.0,
     CONF_PROBE_REMINDER_HOURS: 24.0,
     CONF_CYA_LIMIT: 50.0,

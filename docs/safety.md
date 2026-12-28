@@ -196,6 +196,8 @@ These are fixed by your options and nothing learned can go past them:
 | Reading valid for | 10 min | same |
 | Never two products at once; pause between products | 15 min | same |
 | Highest pH to dose chlorine | 7.8 | same |
+| Highest free chlorine to dose to | 3 ppm | same; before each automatic dose of chlorine the free chlorine the water may have is taken on the high side (the last test plus everything added since, or the highest value of the estimate from the ORP), and the dose is cut or not given. In shadow too. `poolwise.dose` and the shock are not capped |
+| A free chlorine test allows dosing for | 14 days | same; with no good test in them no chlorine is dosed by itself, and one task asks to measure |
 
 | Filtration hours | 2 h to 12 h | *Filtration*; the automatic mode stays between them, whatever the weather and the water say. Only the hours forced in the manual mode can be outside |
 | Learned hours lower limit | 50 % of the basic rule | *Filtration*; the learned base never goes below it |
@@ -208,6 +210,7 @@ These are fixed by your options and nothing learned can go past them:
 | Longest hold for a dose | 60 min | *Energy coordination (SolarSplit)* |
 | Keep the pump on after adding by hand | 60 min, 0: off | *Manual products*; in cooperative mode a hold, never longer than the longest hold for a dose |
 | Alkalinity increaser in one batch | at most 15 ppm, then a test after 24 h | *Manual products*; only from a test of the last 30 days |
+| pH increaser in one batch | at most +0.15 and up to the lower edge of the range, then a measure after 24 h | *Manual products*; only below the range by more than the margin (0.1), from a test of the last day or settled readings of two days |
 
 The learned response and the learned dose ratio only size a dose **between
 the minimum and the maximum dose**. The learned ratio is used only in active
@@ -228,6 +231,16 @@ work best (`sensor.poolwise_<product>_best_time`) is learned and only
 informs: it changes no dose. The days with chlorine added by hand are left
 out of the learned chlorine demand, so that tablets do not teach the model
 that the pool needs less.
+
+The cap of free chlorine is there because the loop only sees the ORP: in
+a pool whose ORP cannot reach its setpoint (stabiliser, cold water, a tired
+probe) every dose looks like one that was not enough. The cap needs your
+tests to mean anything, so it stops the automatic chlorine when there are
+none: **after updating to 0.8.22, an installation with no good free
+chlorine test of the last 14 days doses no chlorine until one is logged.**
+The cap does not change a mode, a setpoint or a band, and it does not
+touch the interlock, the safety stop, the daily limits, the minimum and
+maximum dose or the waits.
 
 ## Priming a peristaltic pump
 
@@ -335,6 +348,14 @@ Nothing added by hand moves a pump or a dosing pump:
   of at most 15 ppm, with a new test before the next one, and never together
   with the pH increaser. Above the maximum PoolWise only informs: it never
   suggests acid to lower the alkalinity.
+- The pH increaser is only suggested from a pH seen low twice (a test of
+  the last day that is not doubtful, or settled readings of two different
+  days; one settled reading below 6.9), in batches of at most +0.15, and
+  after a batch only from what is measured a day later. A water test moves
+  the offset of the pH probe and so the corrected reading, but it never
+  starts a dose: the acid keeps every condition it has.
+- With the pH below its range no trichlor tablets are proposed: they are
+  acid.
 - With the pump stopped a suggestion says to wait until it is running.
 - Never mix the increaser with the acid or the chlorine: 30 minutes apart
   and at another point of the pool.

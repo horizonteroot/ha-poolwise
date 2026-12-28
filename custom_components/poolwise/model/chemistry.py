@@ -70,6 +70,8 @@ STATUS_SCALE_UNCONFIRMED = "scale_unconfirmed"  # the weight did not drop
 STATUS_SAFETY_STOP = "safety_stop"
 # A large correction waits for a check of the probe against a reference.
 STATUS_AWAITING_CHECK = "awaiting_check"
+# The water may already have as much free chlorine as is ever dosed to.
+STATUS_CHLORINE_CAP = "chlorine_cap"
 STATUS_RAIN_PAUSE = "rain_pause"  # it rains hard: the readings are passing ones
 STATUS_CLEANING = "cleaning"  # the pool is being vacuumed or the filter washed
 
@@ -105,6 +107,7 @@ STATUSES = [
     STATUS_SCALE_UNCONFIRMED,
     STATUS_SAFETY_STOP,
     STATUS_AWAITING_CHECK,
+    STATUS_CHLORINE_CAP,
     STATUS_RAIN_PAUSE,
     STATUS_CLEANING,
 ]
@@ -471,6 +474,13 @@ class Context:
     # Products whose dose must wait for something outside the loop (a hold
     # refused, a safety stop...), with the status to show meanwhile.
     held: dict[str, str] = field(default_factory=dict)
+    # Products that are not dosed at all for something the readings do not
+    # tell (no test of the free chlorine for too long), with the status to
+    # show; and the most that may be dosed of a product now, in mL (the
+    # room left under the cap of free chlorine). Both count in shadow too:
+    # the shadow shows what would really be done.
+    gates: dict[str, str] = field(default_factory=dict)
+    limits: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -518,6 +528,9 @@ class ChemistryController:
         # (the learned dose ratio); None, or an answer of None: from the
         # response per mL learned here.
         self.sizer: Sizer | None = None
+        # Told of every volume that is counted as dosed, by a pump or by
+        # hand: (product, mL).
+        self.on_counted: Callable[[str, float], None] | None = None
         # Recent valid readings of each product, to tell its plateaus.
         self._recent: dict[str, deque[tuple[datetime, float]]] = {
             p: deque() for p in PRODUCTS
@@ -631,6 +644,10 @@ class ChemistryController:
         self.decisions.append(decision)
         return decision
 
+    def _counted(self, product: str, volume_ml: float) -> None:
+        if self.on_counted is not None and volume_ml > 0:
+            self.on_counted(product, volume_ml)
+
     def _roll_day(self, day: date | None) -> None:
         if day is None:
             return
@@ -720,6 +737,7 @@ class ChemistryController:
             return
         state = self.states[product]
         state.dosed_today += volume_ml
+        self._counted(product, volume_ml)
         dose = state.active or state.pending
         if dose is None:
             dose = state.pending = Dose(
@@ -744,6 +762,7 @@ class ChemistryController:
         self._roll_day(day)
         state = self.states[product]
         state.dosed_today += volume
+        self._counted(product, volume)
         at = at or now
         dose = state.active or state.pending
         logged = Dose(
@@ -835,6 +854,7 @@ class ChemistryController:
         if not has_counter and dose.commanded_ml:
             dose.volume_ml += dose.commanded_ml
             state.dosed_today += dose.commanded_ml
+            self._counted(product, dose.commanded_ml)
         dose.ended_at = now
         dose.flow_seconds = 0.0
         state.last_end = now
@@ -1314,6 +1334,14 @@ class ChemistryController:
                 result.events.append(self._log(now, product, "daily_limit"))
             return STATUS_DAILY_LIMIT, None
         volume = min(volume, float(int(remaining)))
+        if (gate := ctx.gates.get(product)) is not None:
+            return gate, None
+        if (limit := ctx.limits.get(product)) is not None:
+            # Cut to what fits under the cap; less than the smallest dose
+            # is not given at all.
+            volume = min(volume, float(int(max(limit, 0.0))))
+            if volume < settings.min_dose:
+                return STATUS_CHLORINE_CAP, None
         gap = timedelta(minutes=self.loop.product_gap_minutes)
         if other.active is not None or (
             other.last_end is not None and now - other.last_end < gap

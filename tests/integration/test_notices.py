@@ -14,7 +14,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -42,7 +43,7 @@ from custom_components.poolwise.const import (
 )
 from custom_components.poolwise.notifier import NoticeSettings, Notifier
 
-from .conftest import checked, report, run, set_mode, set_sources, setup_entry
+from .conftest import checked, report, run, seen_low, set_mode, set_sources, setup_entry
 
 RESTART = datetime(2026, 12, 25, 18, 3, tzinfo=UTC)
 CHLORINE_TITLE = "PoolWise: add chlorine by hand"
@@ -549,18 +550,20 @@ async def test_the_ph_increaser_is_said_again_when_it_changes_or_was_answered(
     def said() -> int:
         return sum("Low pH" in call.data["message"] for call in calls)
 
-    await run(hass, freezer, 45, ph=7.6, orp=700)  # a pH of 7.1
+    seen_low(mock_entry, 7.0)
+    await run(hass, freezer, 45, ph=7.58, orp=700)  # a pH of 7.08
     assert said() == 1
-    await run(hass, freezer, 30, ph=7.59, orp=700)  # hardly another amount
+    await run(hass, freezer, 30, ph=7.57, orp=700)  # hardly another amount
     assert said() == 1
-    await run(hass, freezer, 30, ph=7.4, orp=700)  # 6.9: a lot more
+    await run(hass, freezer, 30, ph=7.35, orp=700)  # 6.85: a full batch
     assert said() == 2
 
-    # Added and logged; hours later the pH is still as low: said again.
+    # Added and logged; hours later the pH is still below 6.9, where one
+    # settled reading after the wait is enough: said again.
     await coordinator.async_log_manual_dose(MANUAL_PH_INCREASER, 800)
-    await run(hass, freezer, 230, ph=7.4, orp=700)
+    await run(hass, freezer, 230, ph=7.35, orp=700)
     assert said() == 2
-    await run(hass, freezer, 30, ph=7.4, orp=700)
+    await run(hass, freezer, 30, ph=7.35, orp=700)
     assert said() == 3
 
 
@@ -618,3 +621,150 @@ async def test_a_withdrawal_in_the_summary_takes_the_suggestion_back(
     await _advance(hass, freezer, minutes=61)
     assert "Do not add" in phone[-1].data["message"]
     assert after.sent(NOTIFY_BY_HAND) is None
+
+
+async def _start_home_assistant(hass: HomeAssistant) -> None:
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.notice_policy
+async def test_the_grace_ends_when_nothing_was_held_during_the_start(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, phone: list[Any]
+) -> None:
+    """Loaded while Home Assistant starts, with nothing to say until it has
+    started: the grace runs from that start and ends, it does not wait for
+    a start that already happened."""
+    freezer.move_to(RESTART)
+    hass.set_state(CoreState.starting)
+    notifier = _notifier(hass, grace=timedelta(minutes=15))
+    await _start_home_assistant(hass)
+    await _advance(hass, freezer, minutes=5)
+    await notifier.async_send("filter", "Filter", "Clean the filter")
+    await hass.async_block_till_done()
+    assert _titles(phone) == []
+    assert notifier.attributes()["quiet_until"] is not None
+    await _advance(hass, freezer, minutes=11)
+    assert _titles(phone) == ["Filter"]
+    # A day later nothing is held back for a start any more.
+    await _advance(hass, freezer, hours=27)
+    await notifier.async_send("basket", "Basket", "Empty the basket")
+    await hass.async_block_till_done()
+    assert _titles(phone) == ["Filter", "Basket"]
+    notifier.async_close()
+
+
+@pytest.mark.notice_policy
+async def test_the_grace_ends_after_a_reload_in_the_middle_of_a_start(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, phone: list[Any]
+) -> None:
+    """The integration is loaded again while Home Assistant starts: the
+    notices held by the second notifier still go out."""
+    freezer.move_to(RESTART)
+    hass.set_state(CoreState.starting)
+    first = _notifier(hass, grace=timedelta(minutes=15))
+    await first.async_send("filter", "Filter", "Clean the filter")
+    saved = first.as_dict()
+    first.async_close()
+    second = _notifier(hass, grace=timedelta(minutes=15))
+    second.load(saved)
+    await _start_home_assistant(hass)
+    await _advance(hass, freezer, minutes=1)
+    await second.async_send("filter", "Filter", "Clean the filter")
+    await hass.async_block_till_done()
+    assert _titles(phone) == []
+    await _advance(hass, freezer, minutes=15)
+    assert _titles(phone) == ["Filter"]
+    second.async_close()
+
+
+# --- a notice that waited is checked before it is sent -----------------------
+
+
+@pytest.mark.notice_policy
+async def test_what_is_no_longer_true_after_the_grace_is_not_sent(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, phone: list[Any]
+) -> None:
+    """The real case: the probe was trusted again while its notice waited."""
+    notifier = _notifier(hass, grace=timedelta(minutes=15))
+    low = {"ph_decalibrated": True, "orp_decalibrated": True}
+    notifier.still_true = lambda key: low.get(key, True)
+    await notifier.async_send("ph_decalibrated", "pH probe", "Still not trusted")
+    await notifier.async_send("orp_decalibrated", "ORP probe", "Still not trusted")
+    await hass.async_block_till_done()
+    assert phone == []
+
+    low["ph_decalibrated"] = False  # confidence high again, minutes later
+    await _advance(hass, freezer, minutes=16)
+    assert _titles(phone) == ["ORP probe"]
+    suppressed = notifier.attributes()["suppressed"][-1]
+    assert suppressed["key"] == "ph_decalibrated"
+    assert suppressed["reason"] == "gone"
+    assert notifier.sent("ph_decalibrated") is None
+    # Low again later: it is a new notice.
+    low["ph_decalibrated"] = True
+    await notifier.async_send("ph_decalibrated", "pH probe", "Still not trusted")
+    await hass.async_block_till_done()
+    assert _titles(phone) == ["ORP probe", "pH probe"]
+
+
+@pytest.mark.notice_policy
+async def test_what_is_no_longer_true_is_left_out_of_the_summary(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, phone: list[Any]
+) -> None:
+    notifier = _notifier(hass)
+    closed: set[str] = set()
+    notifier.still_true = lambda key: key not in closed
+    for index in range(4):
+        await notifier.async_send(f"notice_{index}", f"Title {index}", "Text")
+    await notifier.async_send("task_done", "A task", "Text")
+    await notifier.async_send("task_open", "Another task", "Text")
+    await hass.async_block_till_done()
+    assert notifier.attributes()["summary"] == ["A task", "Another task"]
+
+    closed.add("task_done")
+    await _advance(hass, freezer, minutes=61)
+    assert len(phone) == 5
+    assert "Another task" in phone[-1].data["message"]
+    assert "A task" not in phone[-1].data["message"]
+    notifier.async_close()
+
+
+@pytest.mark.notice_policy
+async def test_a_notice_sent_at_once_is_not_checked(
+    hass: HomeAssistant, phone: list[Any]
+) -> None:
+    """Whoever sends it has just seen it to be true."""
+    notifier = _notifier(hass)
+    notifier.still_true = lambda key: False
+    await notifier.async_send("ph_confidence_low", "pH probe", "Not trusted")
+    await hass.async_block_till_done()
+    assert _titles(phone) == ["pH probe"]
+
+
+async def test_the_integration_answers_for_its_probes_and_tasks(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(RESTART)
+    async_mock_service(hass, "notify", "phone")
+    set_sources(hass, pump="on", ph="7.4", orp="700")
+    await setup_entry(hass, mock_entry)
+    await run(hass, freezer, 20, ph=7.4, orp=700)
+    coordinator = mock_entry.runtime_data
+    stands = coordinator.notifier.still_true
+    assert stands is not None
+    # Both probes are trusted: a notice saying otherwise is not true.
+    assert coordinator.probes.confidence("ph") != "low"
+    assert stands("ph_confidence_low") is False
+    assert stands("ph_decalibrated") is False
+    assert stands("orp_decalibrated") is False
+    # A task that is not open, and one that is.
+    assert stands("task_nothing_like_it") is False
+    for key in coordinator.tasks.items:
+        assert stands(f"task_{key}") is (
+            coordinator.tasks.items[key]["status"] == "needs_action"
+        )
+    # What nobody answers for is sent.
+    assert stands("manual_by_hand") is True
+    assert stands("acid_bottle") is True

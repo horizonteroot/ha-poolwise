@@ -2,9 +2,18 @@
 
 A probe in the pipe may read differently with water flowing past it than at
 rest: the same water, 7.35 with the pump running and 6.81 an hour after it
-stopped. The reading at rest, once it has stopped moving, is the one that
-agrees with a test kit, so it is taken as the truth, and the reading with
-flow is corrected by what the two differ: the **flow offset**.
+stopped. The reading with flow is corrected by the **flow offset**, and
+there are two ways to know it:
+
+* from the pump: the reading at rest, once it has stopped moving, is taken
+  as the truth, and the offset is the jump between it and the reading with
+  flow. That is all there is to go by until the water is tested;
+* from water tests: the settled reading with flow less the pH of the kit.
+  Once tests of two different days agree, their median is the offset of a
+  probe that learns it, ahead of the jump. A pool was seen to read 7.37
+  with flow and 6.96 at rest with 7.1 in the kit: the jump was 0.41, the
+  offset 0.27, and the reading at rest 0.14 low. So the reading at rest is
+  then corrected too, by the difference between the jump and the offset.
 
 ``FlowOffset`` follows one probe through the runs and the pauses of the pump:
 
@@ -13,12 +22,21 @@ flow is corrected by what the two differ: the **flow offset**.
   same test of drift for both: over a window, the median of the second half
   within a tolerance of the median of the first, after a shortest wait;
   after the longest wait the reading is taken as it is;
-* it gives the **corrected** value: the reading at rest as it is, the
-  reading with flow less the offset, and during a transition the last
-  corrected value, held and marked as an estimate;
-* it **learns** the offset from pairs of settled readings on both sides of a
+* it gives the **corrected** value: the reading with flow less the offset,
+  the reading at rest as it is (or raised by what water tests say it reads
+  low), and during a transition the last corrected value, held and marked
+  as an estimate;
+* it **learns** the jump from pairs of settled readings on both sides of a
   stop or of a start, with nothing dosed in between: the median of the last
-  samples, with their spread.
+  samples, with their spread;
+* it keeps what each **water test** says the offset is, one a day
+  (``add_kit``): a test that is not doubtful, taken with the pump running
+  or up to half an hour after it stopped, with nothing added to the water
+  around it and after the last calibration. A fixed offset is never
+  changed by them: what they would give is only shown.
+
+A test never doses anything: the offset moves the corrected reading, and
+the loop keeps every condition it has for a dose.
 
 The reading at rest only stands for the water of the pool for a while: what
 stays in the pipe wanders by itself over the hours (an ORP of 631 mV an
@@ -65,6 +83,7 @@ SOURCE_NONE = "none"
 SOURCE_LEARNED = "learned"
 SOURCE_SEED = "seed"
 SOURCE_MANUAL = "manual"
+SOURCE_KIT = "kit"  # the median of what water tests say
 
 # Why a learned offset is not applied.
 PROBLEM_TOO_LARGE = "too_large"
@@ -86,6 +105,15 @@ SETTLE_SPAN = 0.8
 MIN_SPACING = timedelta(seconds=5)
 # A dose this long before the pump stopped may not be mixed in yet.
 DOSE_GUARD = timedelta(minutes=30)
+# Samples from a water test: the settled reading with flow less the test.
+KIT_GRACE = timedelta(minutes=30)  # after a stop, the reading the run ended at
+KIT_MIN_DAYS = 2  # tests of different days before they set the offset
+KIT_AGREE = 0.15  # how far apart those tests may be
+KIT_DAYS = 5  # days of tests the offset is the median of
+KIT_KEPT = 10
+# A fixed offset and the jump seen at the stops may differ by this much and
+# the reading at rest still be on the scale of the corrected one.
+REST_AGREE = 0.05
 # A gap this long without being fed (a restart): the phase starts again.
 RESUME_GAP = timedelta(minutes=15)
 DOSES_KEPT = timedelta(days=3)
@@ -177,6 +205,8 @@ class FlowOffset:
         self.seeded_at: datetime | None = None
         # Tests in a row that disagreed with the corrected value.
         self.kit_misses = 0
+        # What water tests say the offset is, one a day: see ``add_kit``.
+        self.kit_samples: list[dict[str, Any]] = []
         # The run or the pause under way.
         self._running: bool | None = None
         self._since: datetime | None = None
@@ -221,6 +251,7 @@ class FlowOffset:
             "seed": self.seed,
             "seeded_at": self.seeded_at.isoformat() if self.seeded_at else None,
             "kit_misses": self.kit_misses,
+            "kit_samples": list(self.kit_samples),
             "rules": self.rules,
             "log": list(self.log),
             "running": self._running,
@@ -270,6 +301,7 @@ class FlowOffset:
         self.seed = None if seed is None else float(seed)
         self.seeded_at = moment(data.get("seeded_at"))
         self.kit_misses = int(data.get("kit_misses", 0))
+        self.kit_samples = [dict(sample) for sample in data.get("kit_samples", [])]
         self.rules = int(data.get("rules", 1))
         self.log = [dict(entry) for entry in data.get("log", [])]
         self._running = data.get("running")
@@ -306,10 +338,84 @@ class FlowOffset:
         spread = median(abs(value - middle) for value in recent)
         return middle, spread, len(recent)
 
+    def kit_offset(self) -> tuple[float | None, int]:
+        """The offset water tests give, and of how many days.
+
+        The median of the newest tests that agree with each other, one a
+        day; None until two days of them do. A test that stands apart from
+        the newer ones, and all those before it, are left out.
+        """
+        chosen: list[float] = []
+        for sample in reversed(self.kit_samples[-KIT_DAYS:]):
+            values = [*chosen, float(sample["offset"])]
+            if max(values) - min(values) > KIT_AGREE:
+                break
+            chosen = values
+        if len(chosen) < KIT_MIN_DAYS:
+            return None, len(chosen)
+        return median(chosen), len(chosen)
+
+    def running_raw(self, now: datetime) -> tuple[float, datetime] | None:
+        """The settled reading with flow a test of now compares with.
+
+        The one of now with the pump running; shortly after a stop, the
+        one that run ended at. None: no such reading, or something was
+        added to the water around it.
+        """
+        found: tuple[float, datetime] | None = None
+        last = self.last
+        if self._running and self._settled:
+            if last is not None and last.raw is not None and not last.estimated:
+                found = (last.raw, self._seen or now)
+        elif self._running is False and self._run_end is not None:
+            run = self._run_end
+            if run.settled and now - run.at <= KIT_GRACE:
+                found = (run.value, run.at)
+        if found is None or not self._in_water(found[0]):
+            return None
+        if self.water_since is not None and found[1] < self.water_since:
+            return None
+        if self._dosed_between(found[1] - DOSE_GUARD, now):
+            return None
+        return found
+
+    def add_kit(self, now: datetime, day: str, kit: float) -> float | None:
+        """A water test taken now: what it says the offset is, if anything.
+
+        One sample a day, the last one of it. The test is not a doubtful
+        one: the caller sees to that.
+        """
+        found = self.running_raw(now)
+        if found is None:
+            return None
+        offset = round(found[0] - kit, 4)
+        self.kit_samples = [s for s in self.kit_samples if s.get("day") != day]
+        self.kit_samples.append(
+            {
+                "at": now.isoformat(),
+                "day": day,
+                "offset": offset,
+                "running": round(found[0], 4),
+                "kit": kit,
+            }
+        )
+        self.kit_samples = self.kit_samples[-KIT_KEPT:]
+        return offset
+
     def status(self) -> dict[str, Any]:
-        """The offset in use, where it comes from and whether it is trusted."""
+        """The offset in use, where it comes from and whether it is trusted.
+
+        ``rest_shift`` is what is added to a reading at rest: only when the
+        offset comes from water tests, which say that the reading at rest
+        is not the water either. ``rest_trusted`` says whether a reading at
+        rest stands for the water like the corrected one with flow does:
+        not with an offset from water tests while the reading at rest is
+        not corrected, and not with a fixed offset that the jump seen at
+        the stops of the pump contradicts.
+        """
         settings = self.settings
         offset, spread, count = self.learned()
+        kit, kit_days = self.kit_offset()
         result: dict[str, Any] = {
             "mode": settings.mode,
             "offset": 0.0,
@@ -320,11 +426,37 @@ class FlowOffset:
             "seed": self.seed,
             "learned_at": self.samples[-1]["at"] if self.samples else None,
             "problem": None,
+            "kit_offset": kit,
+            "kit_days": kit_days,
+            "rest_shift": None,
+            "rest_trusted": True,
         }
+        steady = (
+            count >= MIN_SAMPLES
+            and offset is not None
+            and spread is not None
+            and abs(offset) <= settings.max_offset
+            and spread <= settings.max_spread
+        )
         if settings.mode == MODE_MANUAL:
-            result.update(offset=settings.manual, source=SOURCE_MANUAL)
+            result.update(
+                offset=settings.manual,
+                source=SOURCE_MANUAL,
+                rest_trusted=not steady
+                or abs(float(offset or 0.0) - settings.manual) <= REST_AGREE,
+            )
         elif settings.mode == MODE_AUTO:
-            if count >= MIN_SAMPLES and offset is not None and spread is not None:
+            if kit is not None and abs(kit) <= settings.max_offset:
+                # Checked against the water itself: it comes before what
+                # the starts and stops of the pump say.
+                shift = float(offset or 0.0) - kit if steady else None
+                result.update(
+                    offset=kit,
+                    source=SOURCE_KIT,
+                    rest_shift=shift,
+                    rest_trusted=shift is not None,
+                )
+            elif count >= MIN_SAMPLES and offset is not None and spread is not None:
                 if abs(offset) > settings.max_offset:
                     result["problem"] = PROBLEM_TOO_LARGE
                 elif spread > settings.max_spread:
@@ -358,6 +490,7 @@ class FlowOffset:
     def forget(self) -> None:
         """Drop what was learned; the phase under way is kept."""
         self.samples = []
+        self.kit_samples = []
         self.seed = None
         self.seeded_at = None
         self.kit_misses = 0
@@ -515,6 +648,7 @@ class FlowOffset:
         it does now, and it was out of the water meanwhile.
         """
         self.water_since = now
+        self.kit_samples = []
         self.prune(now)
         self.disturb(now)
 
@@ -632,7 +766,8 @@ class FlowOffset:
         return self.last
 
     def _estimate(self, now: datetime, raw: float | None) -> Estimate:
-        offset = self.offset
+        status = self.status()
+        offset = float(status["offset"])
         phase = self.phase()
         if raw is not None and self._settled and self._running:
             value = raw - offset
@@ -645,8 +780,10 @@ class FlowOffset:
             longest = timedelta(minutes=self.settings.rest_max_minutes)
             fresh = self._since is not None and now - self._since <= longest
             if fresh or self._rest_reference is None:
-                self._rest_reference = (raw, now)
-                self._held = (raw, now)
+                # Water tests may say the reading at rest is off too.
+                value = raw + float(status["rest_shift"] or 0.0)
+                self._rest_reference = (value, now)
+                self._held = (value, now)
             return Estimate(self._rest_reference[0], raw, phase, False, None, offset)
         if self._running is None or self._settled:
             reason = REASON_NO_READING

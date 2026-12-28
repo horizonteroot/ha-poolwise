@@ -22,7 +22,7 @@ from custom_components.poolwise.const import (
     DOMAIN,
 )
 
-from .conftest import checked, run, set_sources, setup_entry
+from .conftest import checked, run, seen_low, set_sources, setup_entry
 
 START = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
 TODO = "todo.poolwise_tasks"
@@ -68,6 +68,7 @@ async def _low_ph(
     set_sources(hass, pump="on", ph="7.0")
     await setup_entry(hass, entry)
     checked(entry)
+    seen_low(entry, 7.0)
     await run(hass, freezer, 20, ph=7.0)
     suggestion = _sensor(hass, "manual_suggestion")
     assert suggestion.state == "ph_up"
@@ -80,16 +81,16 @@ async def test_the_liquid_is_asked_for_in_millilitres(
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """350 mL per 10 m3 for +0.2: 0.3 at a time in 43.7 m3, to 50 mL."""
+    """350 mL per 10 m3 for +0.2: 0.15 at a time in 43.7 m3, to 50 mL."""
     entry = await _low_ph(hass, mock_entry, freezer)
-    # 350 x 4.37 x 0.3 / 0.2 = 2294 mL, rounded to 50 mL.
-    assert entry["amount"] == 2300.0
+    # 350 x 4.37 x 0.15 / 0.2 = 1147 mL, rounded to 50 mL.
+    assert entry["amount"] == 1150.0
     assert entry["unit"] == "mL"
     assert entry["product_type"] == "liquid_alkaline"
-    assert "Add 2.3 L of liquid pH increaser" in entry["text"]
+    assert "Add 1.1 L of liquid pH increaser" in entry["text"]
     task = _task(hass)
-    assert task["title"] == "Raise the pH: 2.3 L of increaser"
-    assert task["amount"] == 2300.0
+    assert task["title"] == "Raise the pH: 1.1 L of increaser"
+    assert task["amount"] == 1150.0
     assert task["unit"] == "mL"
 
 
@@ -104,7 +105,7 @@ async def test_the_liquid_is_poured_as_it_is_and_is_caustic(
     whole = " ".join(steps)
     assert len(steps) == 4
     assert steps[0].startswith("Do not dissolve or dilute it.")
-    assert "pour the 2.3 L slowly in front of the return jets" in steps[0]
+    assert "pour the 1.1 L slowly in front of the return jets" in steps[0]
     assert "away from the skimmers" in steps[0]
     assert "caustic" in steps[1]
     assert "gloves and goggles" in steps[1]
@@ -125,11 +126,11 @@ async def test_the_dose_of_the_label_and_small_amounts_in_millilitres(
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """100 mL per 10 m3: 655 mL, shown in mL below a litre."""
+    """100 mL per 10 m3: 328 mL, shown in mL below a litre."""
     entry = await _low_ph(hass, mock_entry, freezer)
-    assert entry["amount"] == 650.0
-    assert "Add 650 mL of liquid pH increaser" in entry["text"]
-    assert _task(hass)["title"] == "Raise the pH: 650 mL of increaser"
+    assert entry["amount"] == 350.0
+    assert "Add 350 mL of liquid pH increaser" in entry["text"]
+    assert _task(hass)["title"] == "Raise the pH: 350 mL of increaser"
 
 
 @pytest.mark.parametrize("extra_options", [LIQUID])
@@ -165,11 +166,13 @@ async def test_the_liquid_is_logged_in_millilitres_and_costs_by_the_litre(
     await hass.async_block_till_done()
     care = mock_entry.runtime_data.care
     assert care.last_manual["product"] == "ph_increaser"
-    assert care.last_manual["amount"] == 2300.0
+    assert care.last_manual["amount"] == 1150.0
     assert care.last_manual["unit"] == "mL"
     today = _sensor(hass, "cost_today")
-    assert today.attributes["amounts"]["ph_increaser"] == 2300.0
-    assert today.attributes["products"]["ph_increaser"] == pytest.approx(5.75)
+    assert today.attributes["amounts"]["ph_increaser"] == 1150.0
+    assert today.attributes["products"]["ph_increaser"] == pytest.approx(
+        2.875, abs=0.006
+    )
 
     # The action takes its amount in millilitres too.
     await hass.services.async_call(
@@ -182,16 +185,18 @@ async def test_the_liquid_is_logged_in_millilitres_and_costs_by_the_litre(
     assert care.last_manual["amount"] == 400.0
     assert care.last_manual["unit"] == "mL"
     today = _sensor(hass, "cost_today")
-    assert today.attributes["amounts"]["ph_increaser"] == 2700.0
-    assert today.attributes["products"]["ph_increaser"] == pytest.approx(6.75)
+    assert today.attributes["amounts"]["ph_increaser"] == 1550.0
+    assert today.attributes["products"]["ph_increaser"] == pytest.approx(
+        3.875, abs=0.006
+    )
 
 
 @pytest.mark.parametrize(
     ("extra_options", "amount", "name"),
     [
-        ({}, 1310.0, "sodium carbonate"),
-        ({CONF_PH_INCREASER_TYPE: "sodium_sesquicarbonate"}, 1970.0, "sesquicarbonate"),
-        ({CONF_PH_INCREASER_TYPE: "sodium_bicarbonate"}, 3280.0, "bicarbonate"),
+        ({}, 660.0, "sodium carbonate"),
+        ({CONF_PH_INCREASER_TYPE: "sodium_sesquicarbonate"}, 980.0, "sesquicarbonate"),
+        ({CONF_PH_INCREASER_TYPE: "sodium_bicarbonate"}, 1640.0, "bicarbonate"),
     ],
 )
 async def test_the_powders_stay_as_they_were(

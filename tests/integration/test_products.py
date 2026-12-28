@@ -191,7 +191,8 @@ async def test_suggested_chlorine_dose_from_a_reference_reading(
         wobble = minute % 3
         await run(hass, freezer, 1, ph=7.4 + wobble / 50, orp=640 + wobble)
     sensor = _sensor(hass, "chlorine_suggested_dose")
-    assert sensor.attributes["free_chlorine_source"] == "orp_default"
+    # It is the ORP again, placed now by that test and not by the table.
+    assert sensor.attributes["free_chlorine_source"] == "orp_anchored"
 
 
 async def test_suggested_chlorine_dose_needs_the_volume(hass: HomeAssistant) -> None:

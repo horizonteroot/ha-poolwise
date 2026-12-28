@@ -844,6 +844,7 @@ def _status_attributes(product: str) -> Callable[[PoolWiseCoordinator], dict]:
             "last_assessment": state.last_assessment,
             "remaining_today": round(c.dosing.controller.remaining_today(product), 1),
             **c.dosing.mixing_attributes(product),
+            **(c.chlorine_gate_attributes() if product == PRODUCT_CHLORINE else {}),
         }
 
     return _attributes

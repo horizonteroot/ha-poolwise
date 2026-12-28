@@ -52,6 +52,7 @@ from custom_components.poolwise.const import (
     DOMAIN,
     SETTING_FILTRATION_MODE,
 )
+from custom_components.poolwise.dosing import DosingManager
 from custom_components.poolwise.notifier import Notifier
 
 PUMP = "switch.pool_pump"
@@ -137,6 +138,22 @@ def notice_policy(
     if request.node.get_closest_marker("notice_policy"):
         return
     monkeypatch.setattr(Notifier, "policy", False)
+
+
+@pytest.fixture(autouse=True)
+def chlorine_gate(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Let the chlorine be dosed by itself unless a test asks for the gate.
+
+    Since 0.8.22 the automatic chlorine needs a recent test of the free
+    chlorine and stops at a cap. The tests of everything else are about the
+    loop itself: for them the pool always has room. A test marked
+    ``chlorine_gate`` gets the real thing.
+    """
+    if request.node.get_closest_marker("chlorine_gate"):
+        return
+    monkeypatch.setattr(DosingManager, "_chlorine_gate", lambda self, now: ({}, {}))
 
 
 @pytest.fixture(autouse=True)
@@ -263,6 +280,22 @@ def checked(entry: MockConfigEntry, *probes: str) -> None:
                 "agreed": True,
             }
         )
+
+
+def seen_low(entry: MockConfigEntry, ph: float, days: float = 1.0) -> None:
+    """Say the probe already read this pH, settled, some days ago.
+
+    A pH increaser is only suggested from a pH seen low on two different
+    days (or by a test): with this the reading of now is the second one.
+    """
+    at = dt_util.utcnow() - timedelta(days=days)
+    entry.runtime_data.care.ph_days.append(
+        {
+            "day": dt_util.as_local(at).date().isoformat(),
+            "at": at.isoformat(),
+            "value": ph,
+        }
+    )
 
 
 async def advance(

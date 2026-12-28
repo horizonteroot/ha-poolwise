@@ -2689,6 +2689,73 @@ _TEXTS_0_8_19: tuple[tuple[str, str, str], ...] = (
         "mezclar un producto añadido a mano",
     ),
 )
+_TEXTS_0_8_22 = (
+    (
+        "orp_curve_drift_title",
+        "PoolWise: check the ORP probe in a standard solution",
+        "PoolWise: comprueba la sonda de ORP en una solución patrón",
+    ),
+    (
+        "orp_curve_drift",
+        "The water tests place the ORP of this pool {drift} mV away from where the first test after the last calibration placed it (zero at {zero} mV, then {reference} mV; tolerance {tolerance} mV). Each test agreed with the one before, so the probe may be drifting little by little: check it in a standard solution. Nothing changes meanwhile.",
+        "Los análisis del kit sitúan el ORP de esta piscina a {drift} mV de donde lo situó el primer análisis tras la última calibración (cero en {zero} mV, entonces {reference} mV; tolerancia {tolerance} mV). Cada análisis coincidía con el anterior, así que la sonda puede estar derivando poco a poco: compruébala en una solución patrón. Mientras tanto no cambia nada.",
+    ),
+    (
+        "byhand_source_orp_anchored",
+        "estimated from the ORP, adjusted with the test of {date}: between {low} and {high} ppm",
+        "estimado por el ORP, ajustado con el análisis del {date}: entre {low} y {high} ppm",
+    ),
+    (
+        "byhand_probe_chlorine_unsure",
+        "the estimate from the ORP cannot tell whether the free chlorine is above or below the minimum",
+        "la estimación por el ORP no permite saber si el cloro libre está por encima o por debajo del mínimo",
+    ),
+    (
+        "chem_chlorine_cap",
+        "{probe} {value}: no {product} is dosed. The free chlorine may already be {free} ppm and nothing is dosed past {cap} ppm, whatever the ORP reads.",
+        "{probe} {value}: no se dosifica {product}. El cloro libre puede estar ya en {free} ppm y no se dosifica por encima de {cap} ppm, lea lo que lea el ORP.",
+    ),
+    (
+        "chem_chlorine_cap_no_volume",
+        "{probe} {value}: no {product} is dosed. Without the volume of the pool a dose cannot be turned into ppm of free chlorine, so the cap of {cap} ppm cannot be kept: set the volume in the options.",
+        "{probe} {value}: no se dosifica {product}. Sin el volumen de la piscina no se puede pasar una dosis a ppm de cloro libre, así que no se puede respetar el tope de {cap} ppm: indica el volumen en las opciones.",
+    ),
+    (
+        "chem_awaiting_chlorine_test",
+        "{probe} {value}: no {product} is dosed until the free chlorine is measured. There is no good test of the last {days} days: measure it with the kit and log it.",
+        "{probe} {value}: no se dosifica {product} hasta que se mida el cloro libre. No hay ningún análisis válido de los últimos {days} días: mídelo con el kit y anótalo.",
+    ),
+    (
+        "chem_setpoint_above_cap",
+        "By the tests of this pool the ORP setpoint of {setpoint} mV stands for about {free} ppm of free chlorine, more than the cap of {cap} ppm: the setpoint is not changed, but it will not be reached by dosing.",
+        "Según los análisis de esta piscina, la consigna de ORP de {setpoint} mV equivale a unos {free} ppm de cloro libre, más que el tope de {cap} ppm: la consigna no se cambia, pero no se alcanzará dosificando.",
+    ),
+    (
+        "chem_minimum_above_cap",
+        "The stabiliser now asks for at least {minimum} ppm of free chlorine, more than the cap of {cap} ppm: the cap is kept. Raise it in the options or lower the stabiliser.",
+        "El estabilizante pide ahora al menos {minimum} ppm de cloro libre, más que el tope de {cap} ppm: se mantiene el tope. Súbelo en las opciones o baja el estabilizante.",
+    ),
+    (
+        "check_why_chlorine_test",
+        "No chlorine is dosed by itself: there is no good test of the free chlorine of the last {days} days.",
+        "No se dosifica cloro automáticamente: no hay ningún análisis válido de cloro libre de los últimos {days} días.",
+    ),
+    (
+        "suggest_no_trichlor",
+        "The pool would take more chlorine, but the pH is {ph}, below its range: no trichlor tablets, which lower it further. Use liquid chlorine, or bring the pH up first.",
+        "A la piscina le vendría bien más cloro, pero el pH está en {ph}, por debajo de su banda: nada de pastillas de tricloro, que lo bajan más. Usa cloro líquido o sube antes el pH.",
+    ),
+    (
+        "byhand_no_trichlor",
+        "No trichlor tablets: the pH is {ph}, below its range, and they lower it further.",
+        "Sin pastillas de tricloro: el pH está en {ph}, por debajo de su banda, y lo bajan más.",
+    ),
+    (
+        "ph_up_step_measure_day",
+        "Log it with poolwise.log_manual_dose and measure the pH again a day later: no other batch is suggested before that.",
+        "Anótalo con poolwise.log_manual_dose y vuelve a medir el pH un día después: antes no se sugiere otra tanda.",
+    ),
+)
 for _key, _english, _spanish in (
     *_TEXTS_0_8,
     *_TEXTS_0_8_1,
@@ -2708,6 +2775,7 @@ for _key, _english, _spanish in (
     *_TEXTS_0_8_17,
     *_TEXTS_0_8_18,
     *_TEXTS_0_8_19,
+    *_TEXTS_0_8_22,
 ):
     MESSAGES["en"][_key] = _english
     MESSAGES["es"][_key] = _spanish

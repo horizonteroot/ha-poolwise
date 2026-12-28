@@ -33,12 +33,14 @@ from .care import (
     ADVICE_ALKALINITY_UP,
     FILTER_ANSWER_NO,
     FILTER_ANSWER_WASHED,
+    GATE_NO_TEST,
     MANUAL_ALKALINITY_INCREASER,
     MANUAL_PH_INCREASER,
     REASON_ALKALINITY_LOW,
     increaser_text,
 )
 from .const import (
+    CONF_CHLORINE_TEST_DAYS,
     CONF_TASK_REMINDER_HOURS,
     DOMAIN,
     PROBE_ORP,
@@ -58,6 +60,7 @@ from .episodes import (
     TASK_RENEW_AEMET_KEY,
 )
 from .messages import number, text
+from .model.chemistry import MODE_AUTO
 from .model.manual_products import (
     ADVICE_ACID,
     ADVICE_ACID_THEN_CHLORINE,
@@ -186,6 +189,8 @@ SUCTION_KINDS = {
 # Checks whose cause is already told by a notice of the probe or the dose.
 QUIET_CHECK_REASONS = {"anomaly", "unreliable"}
 DONE_KEPT = timedelta(days=2)  # a completed task stays visible this long
+# No test of the free chlorine for too long: the chlorine is not dosed.
+TASK_CHLORINE_TEST = "chlorine_test"
 DISMISSED = timedelta(hours=12)  # a dismissed task comes back after this
 
 DOSE_KINDS = (
@@ -353,6 +358,17 @@ class TaskManager:
             and item.get("reason") in QUIET_CHECK_REASONS
         )
 
+    def notice_stands(self, key: str) -> bool | None:
+        """Whether the notice of a task is still true; None: not one of them.
+
+        Asked before a notice that waited is sent: the task may have been
+        closed by then.
+        """
+        if not key.startswith("task_") or key.startswith("task_unlogged_"):
+            return None
+        item = self.items.get(key[len("task_") :])
+        return item is not None and item["status"] == STATUS_OPEN
+
     def _notify(self, item: dict[str, Any], now: datetime, first: bool) -> None:
         if self._quiet(item):
             return
@@ -383,11 +399,54 @@ class TaskManager:
         found.extend(self._from_suggestions())
         found.extend(self._from_alkalinity(now))
         found.extend(self._from_probes(now, today))
+        found.extend(self._from_chlorine_gate(found))
         found.extend(self._from_equipment(today))
         found.extend(self._from_episodes(now))
         found.extend(self._from_cleaning(now))
         found.extend(self._from_suction(now))
         return found
+
+    def _from_chlorine_gate(self, found: list[Wanted]) -> list[Wanted]:
+        """A test of the free chlorine, when the chlorine is not dosed by
+        itself for want of one.
+
+        Only with the chlorine in automatic (the shadow shows the status
+        and asks for nothing), and never a second task to measure with the
+        kit when one is already open for something else.
+        """
+        dosing = self._coordinator.dosing
+        gate = dosing.chlorine_gate
+        if (
+            gate is None
+            or gate["reason"] != GATE_NO_TEST
+            or not dosing.master
+            or dosing.mode(PRODUCT_CHLORINE) != MODE_AUTO
+            or not dosing.configured(PRODUCT_CHLORINE)
+            or any(item.kind == KIND_MEASURE_KIT for item in found)
+        ):
+            return []
+        hass = self._hass
+        days = number(
+            hass, float(self._coordinator.options[CONF_CHLORINE_TEST_DAYS]), 0
+        )
+        return [
+            Wanted(
+                key=TASK_CHLORINE_TEST,
+                kind=KIND_MEASURE_KIT,
+                title=text(hass, f"task_{KIND_MEASURE_KIT}"),
+                description="\n".join(
+                    (
+                        text(hass, "check_why_chlorine_test", days=days),
+                        text(
+                            hass,
+                            f"task_{KIND_MEASURE_KIT}_how",
+                            probe=text(hass, f"probe_{PROBE_ORP}"),
+                        ),
+                    )
+                ),
+                reason=TASK_CHLORINE_TEST,
+            )
+        ]
 
     def _from_alkalinity(self, now: datetime) -> list[Wanted]:
         """A test of the alkalinity, when there is none that still counts."""
@@ -810,6 +869,10 @@ class TaskManager:
             coordinator.suction.task_done(item["key"])
         elif kind == KIND_NEW_BOTTLE and product:
             await coordinator.async_new_bottle(product)
+        elif item["key"] == TASK_CHLORINE_TEST:
+            # Done without a test logged: asked again later, and said so.
+            self.dismissed[item["key"]] = (now + DISMISSED).isoformat()
+            unlogged = True
         elif kind in (KIND_CHECK_STANDARD, KIND_MEASURE_KIT) and item.get("probe"):
             # Done without a reading: asked again later if still needed. A
             # reading that was logged would have closed the task by itself,

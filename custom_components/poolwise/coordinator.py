@@ -19,7 +19,13 @@ from homeassistant.util import dt as dt_util
 
 from .boost import RUN_ID as BOOST_RUN_ID, BoostManager
 from .calibration import CalibrationAssistant
-from .care import MANUAL_ALKALINITY_INCREASER, MANUAL_PH_INCREASER, CareManager
+from .care import (
+    GATE_NO_TEST,
+    GATE_NO_VOLUME,
+    MANUAL_ALKALINITY_INCREASER,
+    MANUAL_PH_INCREASER,
+    CareManager,
+)
 from .cleaning import CleaningAssistant
 from .const import (
     CAPACITY_KEYS,
@@ -40,7 +46,9 @@ from .const import (
     CONF_CHEMISTRY_URGENCY_MAX_HOURS,
     CONF_CHLORINE_CONCENTRATION,
     CONF_CHLORINE_DENSITY,
+    CONF_CHLORINE_MAX_FREE,
     CONF_CHLORINE_MAX_PH,
+    CONF_CHLORINE_TEST_DAYS,
     CONF_CHLORINE_TYPE,
     CONF_DAY_START,
     CONF_DEADLINE,
@@ -160,6 +168,8 @@ from .model.chemistry import (
     ORIGIN_AUTO,
     ORIGIN_LOGGED,
     ORIGIN_MANUAL,
+    STATUS_AWAITING_CHECK,
+    STATUS_CHLORINE_CAP,
     STATUS_DOSE_REQUESTED,
     STATUS_LOW_CONFIDENCE,
     STATUS_WOULD_DOSE,
@@ -408,6 +418,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.hours = HoursManager(hass, self)
         self.cost = CostManager(hass, self)
         self.tasks = TaskManager(hass, self)
+        self.notifier.still_true = self._notice_stands
         self.kit_photo = KitPhotoManager(hass, self)
         self._evaluating = False
         self._soon: asyncio.Handle | None = None
@@ -504,6 +515,7 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
         self.smart.load(data.get("smart"))
         self.learning.load(data.get("dose_learning"))
         self.care.load(data.get("care"))
+        self.care.migrate_chlorine(data.get("care"))
         self.mixing.load(data.get("mixing_hold"))
         self.calibration.restore_safety()
         self.episodes.load(data.get("episodes"))
@@ -1255,6 +1267,11 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 "add_now": round(info["amount"] / 20.0) * 10.0,
                 "free_chlorine": info["current"],
                 "free_chlorine_estimated": info["estimated"],
+                # The range of an estimate from the ORP placed by a test,
+                # and the test that placed it.
+                "free_chlorine_low": info["low"],
+                "free_chlorine_high": info["high"],
+                "free_chlorine_anchored_at": info["anchored_at"],
                 "free_chlorine_minimum": info["minimum"],
                 "rise_ppm": info["rise"],
                 "active_chlorine_g": info["grams"],
@@ -2119,7 +2136,20 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
                 key = "chem_mixing_dose"
             else:
                 key = "chem_mixing_settling"
-        return text(
+        gate = dosing.chlorine_gate if product == PRODUCT_CHLORINE else None
+        extra: dict[str, str] = {}
+        if gate is not None:
+            possible = gate["possible"]
+            extra = {
+                "cap": number(hass, gate["cap"], 1),
+                "free": "?" if possible is None else number(hass, possible, 1),
+                "days": number(hass, float(self.options[CONF_CHLORINE_TEST_DAYS]), 0),
+            }
+            if status == STATUS_AWAITING_CHECK and gate["reason"] == GATE_NO_TEST:
+                key = "chem_awaiting_chlorine_test"
+            elif status == STATUS_CHLORINE_CAP and gate["reason"] == GATE_NO_VOLUME:
+                key = "chem_chlorine_cap_no_volume"
+        said = text(
             hass,
             key,
             time=time,
@@ -2128,4 +2158,77 @@ class PoolWiseCoordinator(DataUpdateCoordinator[None]):
             value="?" if value is None else number(hass, value, decimals),
             product=text(hass, f"product_{product}"),
             volume="?" if volume is None else number(hass, volume, 0),
+            **extra,
         )
+        above = self.setpoint_above_cap() if gate is not None else None
+        if above is not None:
+            # The setpoint is left as it is: the user is told what it means.
+            said = " ".join(
+                (
+                    said,
+                    text(
+                        hass,
+                        "chem_setpoint_above_cap",
+                        setpoint=number(hass, above["setpoint"], 0),
+                        free=number(hass, above["free_chlorine"], 1),
+                        cap=number(hass, above["cap"], 1),
+                    ),
+                )
+            )
+        minimum = self.care.minimum_above_cap() if gate is not None else None
+        if minimum is not None:
+            said = " ".join(
+                (
+                    said,
+                    text(
+                        hass,
+                        "chem_minimum_above_cap",
+                        minimum=number(hass, minimum, 1),
+                        cap=number(hass, gate["cap"], 1),
+                    ),
+                )
+            )
+        return said
+
+    def _notice_stands(self, key: str) -> bool:
+        """Whether a notice that waited to be sent is still true.
+
+        A notice may wait for the grace of a start, for the limit of an
+        hour or for the summary; by then the probe may be trusted again or
+        the task closed. What nobody answers for is sent.
+        """
+        for stands in (self.probes.notice_stands, self.tasks.notice_stands):
+            answer = stands(key)
+            if answer is not None:
+                return answer
+        return True
+
+    def setpoint_above_cap(self) -> dict[str, float] | None:
+        """The ORP setpoint, when by the tests of this pool it stands for
+        more free chlorine than is ever dosed to; None when it does not."""
+        cap = float(self.options[CONF_CHLORINE_MAX_FREE])
+        free = self.care.setpoint_free_chlorine(dt_util.utcnow())
+        if free is None or free <= cap:
+            return None
+        settings = self.dosing.controller.settings[PRODUCT_CHLORINE]
+        return {
+            "setpoint": settings.setpoint,
+            "free_chlorine": round(min(free, 99.0), 1),
+            "cap": cap,
+        }
+
+    def chlorine_gate_attributes(self) -> dict[str, Any]:
+        """The cap of free chlorine, for the status of the chlorine."""
+        gate = self.dosing.chlorine_gate
+        above = self.setpoint_above_cap()
+        return {
+            "free_chlorine_cap": float(self.options[CONF_CHLORINE_MAX_FREE]),
+            "free_chlorine_possible": gate["possible"] if gate else None,
+            "free_chlorine_room": gate["room_ppm"] if gate else None,
+            "chlorine_gate": gate["reason"] if gate else None,
+            "last_chlorine_test": gate["test_at"] if gate else None,
+            "chlorine_added_since_test": gate["added_ppm"] if gate else None,
+            "orp_setpoint_free_chlorine": above["free_chlorine"] if above else None,
+            "orp_setpoint_above_cap": above is not None,
+            "free_chlorine_minimum_above_cap": self.care.minimum_above_cap(),
+        }
