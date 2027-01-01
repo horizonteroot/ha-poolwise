@@ -15,6 +15,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -730,8 +731,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_LOG_CALIBRATION, _log_calibration, LOG_CALIBRATION_SCHEMA
     )
-    hass.services.async_register(
-        DOMAIN, SERVICE_NEW_PROBE, _new_probe, NEW_PROBE_SCHEMA
+    # These two save into the options of the entry and load it again: only
+    # an administrator may call them. A call with no user (an automation)
+    # still goes through.
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_NEW_PROBE, _new_probe, NEW_PROBE_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CALIBRATE_PROBE, _calibrate, CALIBRATE_SCHEMA
@@ -756,7 +760,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         PROBE_INFO_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_SET_FLOW_OFFSET,
         _set_flow_offset,

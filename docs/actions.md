@@ -18,11 +18,11 @@
 | `poolwise.prime`, `poolwise.cancel_prime` | Prime a peristaltic pump with its outlet in a container (`product`, optional `volume`, `confirm`); stop it |
 | `poolwise.reference_reading` | Readings of a test kit or photometer (`ph`, `orp`, `free_chlorine`, `total_alkalinity`, `cyanuric_acid`) |
 | `poolwise.log_calibration` | A probe was calibrated (`probe`, optional `kind`: `single`, `mid`, `low`, `high`, `two_point`, `three_point`, `manual` or `clear`) |
-| `poolwise.new_probe` | A new probe was fitted (`probe`, optional `probe_type` and `model`) |
+| `poolwise.new_probe` | A new probe was fitted (`probe`, optional `probe_type` and `model`). Administrators only |
 | `poolwise.calibrate_probe` | Start the calibration assistant (`probe`, optional `mode`: `calibrate` or `check`, optional `points`) |
 | `poolwise.calibration_next`, `poolwise.calibration_wait`, `poolwise.calibration_cancel` | Next step of the assistant (the probe is in the solution, or set the point anyway on a reading that still drifts); keep waiting for that reading; stop it |
 | `poolwise.reassess_probe` | Work the health of a probe out again from its last calibration (`probe`), or set it by hand (`health` and `reason`) |
-| `poolwise.set_flow_offset` | How a probe is corrected for the pump (`probe`, optional `mode`: `off`, `auto` or `manual`, `value` for manual, `relearn` to drop the samples and learn again from the history); returns the model when a response is asked for |
+| `poolwise.set_flow_offset` | How a probe is corrected for the pump (`probe`, optional `mode`: `off`, `auto` or `manual`, `value` for manual, `relearn` to drop the samples and learn again from the history); returns the model when a response is asked for. Administrators only |
 | `poolwise.set_probe_info` | Write down what is known of a probe without resetting it (`probe`, optional `model`, `lot`, `manufactured`, `notes`) |
 | `poolwise.start_cleaning` | Start the cleaning mode (`mode`: `vacuum`, the default, `vacuum_to_waste` or `backwash`) |
 | `poolwise.cleaning_next`, `poolwise.stop_cleaning` | The step is done (or more time to vacuum); end the cleaning (optional `floor_clean`) |
@@ -30,3 +30,11 @@
 | `poolwise.report_mud_rain` | Confirm or discard a mud rain (`happened`, yes by default) |
 | `poolwise.reset_learning` | Forget what was learned (optional `models`: `thermal`, `ph`, `chlorine`, `filtration`, `acid_response`, `chlorine_response`, all of them when empty; optional `import_history`) |
 | `poolwise.discard_doses` | Mark the doses of a period as never given (`product`, optional `start` and `end`; `include_manual` for the ones logged by hand too): out of the statistics and of the learning, not of the bottle |
+
+## Administrators only
+
+`poolwise.new_probe` and `poolwise.set_flow_offset` save into the
+configuration of PoolWise and load it again, so only an administrator can
+call them. A user who is not an administrator gets an error, also from a
+button of a dashboard or from a script that they start. Automations are
+not affected: they run with no user.

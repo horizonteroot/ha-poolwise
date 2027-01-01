@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2027-01-01
+
+Two actions that change the configuration are now for administrators only.
+
+> **After updating.** Restart Home Assistant. A user who is not an
+> administrator can no longer call `poolwise.new_probe` or
+> `poolwise.set_flow_offset`, not even from a button of a dashboard or from
+> a script that they start: Home Assistant answers with an error.
+> Automations keep working as before.
+
+### Security
+
+- **`poolwise.new_probe` and `poolwise.set_flow_offset` need an
+  administrator.** Both save into the options of PoolWise and load it
+  again, and the flow offset is taken off the readings the automatic dosing
+  works from; until now any user could call them. A call with no user,
+  as an automation makes, still goes through, and
+  `poolwise.set_flow_offset` still returns the model when a response is
+  asked for. See [actions](docs/actions.md#administrators-only).
+
 ## [0.9.0] - 2027-01-01
 
 PoolWise gets ready for the Marketplace of Home Assistant and for Home
