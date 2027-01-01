@@ -109,7 +109,7 @@ Two optional fields in *Configure → Filtration pump* of PoolWise:
 
 | PoolWise field | SolarSplit entity | What for |
 | --- | --- | --- |
-| SolarSplit Manage switch | The *Manage* switch of the pump's load | A boost turns it off so that SolarSplit does not switch the pump off, and restores it when the boost ends or is cancelled, once the pump is seen off and after a short settling margin ([how](../README.md#how-a-boost-hands-the-control-back)) |
+| SolarSplit Manage switch | The *Manage* switch of the pump's load | A boost turns it off so that SolarSplit does not switch the pump off, and restores it when the boost ends or is cancelled, once the pump is seen off and after a short settling margin ([how](filtration.md#how-a-boost-hands-the-control-back)) |
 | SolarSplit plan sensor | The *Estimated cost* sensor of the pump's load (its `plan` attribute holds the planned hours) | The status card draws the plan of the day: hours with solar surplus and hours from the grid |
 
 ## Cooperative mode
@@ -181,7 +181,7 @@ pump never runs with the filtration pump stopped.
   for its mixing time, under the same limit; it never starts the pump, and
   if SolarSplit shortens or refuses it you are told once.
 - **Safety stop** (`safety_stop`): the pump is on and moves no water (see
-  [the filter and the pump power](../README.md#filter-and-pump-power)).
+  [the filter and the pump power](care.md#filter-and-pump-power)).
   SolarSplit stops it at once and nothing starts it again until it is
   acknowledged, here or in SolarSplit.
 

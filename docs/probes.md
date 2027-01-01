@@ -4,6 +4,239 @@ A pH or ORP probe is a consumable: it ages, it drifts and one day it dies.
 A dosing loop that trusts a wrong reading doses wrongly, so PoolWise follows
 each probe and stops dosing on one it cannot trust.
 
+## Day to day
+
+A pH or ORP probe wears out and drifts, and a loop that doses on a wrong
+reading is worse than no loop. Each probe is a device with these entities
+(`ph` or `orp`):
+
+| Entity | What it is |
+| --- | --- |
+| `sensor.poolwise_ph_confidence` | `high`, `medium` or `low`; the result of every test is in its attributes |
+| `sensor.poolwise_ph_deviation` | Estimated deviation of the probe, from the newest reference, check or secondary probe |
+| `sensor.poolwise_ph_probe_age` | Days since it was installed |
+| `sensor.poolwise_ph_probe_life` | Life remaining, in percent |
+| `sensor.poolwise_ph_calibration_due` | Days until the next recalibration (negative: overdue) |
+| `button.poolwise_ph_new_probe` | Press it when you fit a new probe |
+| `sensor.poolwise_ph_health` | `good`, `fair` or `worn`, from the last calibration; its history in the attributes |
+| `sensor.poolwise_ph_flow_offset` | What the probe reads more with the pump running than at rest (diagnostic); mode, source, samples, spread and phase in the attributes |
+| `button.poolwise_ph_calibrate`, `button.poolwise_ph_check` | Start the calibration assistant, or a check in a standard solution |
+
+**Life and calibrations.** The typical life and recalibration interval come
+from the probe type (Atlas Scientific: pH consumer 15 and 12 months, lab 30
+and 12, industrial 48 and 12; ORP consumer 15 and 3, lab 24 and 12,
+industrial 48 and 12) and can be overridden. A calibration done with the
+calibration buttons of the controller is logged by itself; any other is
+logged with `poolwise.log_calibration`. A warning is sent 14 days before a
+recalibration is due and before the life ends.
+
+**Five tests** decide the confidence:
+
+1. **Reference reading.** Enter what a test kit or a photometer reads in
+   `number.poolwise_reference_ph` or `number.poolwise_reference_orp` (or with
+   `poolwise.reference_reading`). More than the tolerance away from the
+   probe (0.2 pH, 50 mV) fails it; more than half is a warning. The pump does
+   not have to be running: the value is kept at once and compared with the
+   next reading taken with flow (see
+   [Water test and balance](care.md#water-test-and-balance)). The free chlorine of
+   the kit (`number.poolwise_reference_free_chlorine`) checks the ORP probe
+   too: with a pH that can be trusted PoolWise works out the ORP that
+   chlorine stands for, and a reading more than 150 mV away from it, above
+   or below, fails the probe.
+2. **Secondary probe**, if there is one: a difference above the threshold
+   (0.3 pH, 60 mV) sustained for 2 hours is a warning; twice as much fails.
+3. **Coherence with the model**: doses that do not answer as expected, or
+   trends that cannot be (a pH that falls with no acid dosed).
+4. **Signal**: a reading with no change at all for 24 hours of pump running
+   (a dead probe), a noisy one, or one that takes more and more time to
+   settle after a dose (a worn probe).
+5. **Check in a standard solution**: *Configure → Check a probe in a standard
+   solution* guides you: dip the probe, PoolWise waits for a stable reading
+   and tells you the error.
+
+One warning makes the confidence **medium**; a failed test, two warnings or a
+cleared calibration make it **low**. With a low confidence a warning is sent
+and nothing is learned from the probe.
+
+**No dose is ever worked out from a probe that is not trusted**: one of low
+confidence (decalibrated or not) or one whose calibration is overdue. Its
+product is not dosed by PoolWise, the *Dose suggested* button and
+`poolwise.dose` with `use_suggested` refuse, and no amount is suggested by
+hand from its readings, until the probe is calibrated, checked or replaced.
+Meanwhile a test of the last 24 hours stands in for it in the suggestions
+(the pH of the kit for the acid, its free chlorine for the chlorine); with
+no such test the suggestion is to measure, with no amount. See
+[Probes that are not trusted](care.md#probes-that-are-not-trusted).
+
+| Option (Probes section) | Default | Meaning |
+| --- | --- | --- |
+| Probe type (per probe) | Atlas Scientific consumer | Sets the typical life and recalibration |
+| Installed on (per probe) | empty | Installation date; *New probe* sets it to today |
+| Life / recalibration (per probe) | from the type | Months |
+| Deviation that means decalibrated | 0.2 pH, 50 mV | Against a reference or a standard solution |
+| Difference with the secondary probe | 0.3 pH, 60 mV | Sustained for the time below |
+| Time the difference must last | 2 h | |
+| Flat reading after | 24 h | Of pump running with no change at all |
+| Advance warning | 14 days | Before a recalibration or the end of life |
+| ORP deviation from the free chlorine of the kit | 150 mV | How far the ORP may read from what a tested free chlorine stands for before the ORP probe counts as decalibrated |
+
+### Calibration assistant
+
+Press *Calibrate probe* on a probe (or call `poolwise.calibrate_probe`) and
+follow the steps on the card, in the notifications or in
+`sensor.poolwise_calibration_assistant`:
+
+1. Stop the pump, close the valves, take the probe out, rinse it and put it
+   in the first solution (pH 7, or the ORP solution); press *Calibration:
+   next step*.
+2. PoolWise waits at least 30 s and then for a reading that has really
+   settled: for 60 s it must stay within 0.01 pH (2 mV) from its lowest to
+   its highest value, over at least 3 new reports of the sensor (a sensor
+   that has not reported again looks stable and says nothing). It keeps that
+   reading and the time it took and presses the calibration button of the
+   controller for that point.
+3. It waits for two new reports of the sensor and checks that the probe now
+   reads the solution (within 0.1 pH, or 10 mV). If it does not, it waits
+   once more; if the reading is still away, the point is reported as
+   **failed** and is not kept as calibrated.
+4. Rinse and put the probe in the next solution (pH 4, and pH 10 if you
+   asked for it); press *next step* again.
+
+A reading that still drifts after 10 minutes is never calibrated on. The
+assistant stops and asks: *Calibration: keep waiting* gives it as long
+again, *next step* (*Calibrate anyway* on the card) sets the point on the
+last reading, and *Calibration: cancel* stops without keeping anything. A
+point set anyway, a failed one and one set by hand say nothing about the
+health of the probe, for better or worse.
+
+While the assistant runs the product is not dosed and the pump is kept
+stopped (a safety stop with the reason `probe_maintenance`, told to
+SolarSplit in a cooperative session); it is released at the end. *Check in
+pH 7* does the same without calibrating anything: the reading in the
+standard against its value, a better reference than any test kit.
+
+**A new probe.** The first calibration after *New probe* starts by clearing
+the calibration of the controller, when one of the *calibration buttons* of
+the probe is its *clear calibration* button: the readings before each point
+are then the raw ones of the new probe. Without such a button the
+controller still holds the calibration of the probe before, so neither the
+offset nor the slope is worked out from those readings: the health comes
+from how fast the probe answers and from the reading once each point is
+set. A probe out of its storage solution also takes a while to wake up, so
+the time of its very first point only counts when it was short.
+
+**Buttons pressed by hand.** A calibration button of the controller pressed
+while the assistant waits in that solution is that point, set by hand. One
+pressed up to 30 minutes after the assistant ended sets one of its points
+again: the reading is taken again, the point and the health are worked out
+again and the same entry of the history is updated.
+
+**Health.** From the points that can be relied on PoolWise works out the
+offset at the midpoint, the slope and the response time. The slope is the
+answer between pH 7 and each of the other points as a share of the ideal
+one, measured from what the probe reads in pH 7 *once that point is set*
+(the points are set one after the other, so an offset is not a lack of
+slope); with pH 4 and pH 10 the lower of both counts.
+
+| Health | Slope | Response |
+| --- | --- | --- |
+| Good | 90 % or more | under 60 s |
+| Fair | 80–90 % | under 3 min |
+| Worn | under 80 % | 3 min or more |
+
+The worse of both decides. A worn probe counts as a warning in the
+confidence (medium), is calibrated twice as often and gets the task
+*Replace the probe*. The history of each probe (probes fitted and retired,
+every calibration with its readings, every check against a reference) is in
+the attributes of its health sensor and in the diagnostics. A calibration
+is one entry, with the kind it really was (`mid`, `two_point`,
+`three_point`…) and what became of each point (`status`: `ok` or `failed`;
+`slow`; `manual`).
+
+**A health that was judged wrongly.** `poolwise.reassess_probe` works the
+health out again from the last calibration with readings, with the rules
+above, and with it the interval to the next calibration:
+
+```yaml
+action: poolwise.reassess_probe
+data:
+  probe: ph
+response_variable: result   # previous, health, interval_days, interval_reason…
+```
+
+With `health` (`good`, `fair` or `worn`) and a `reason` it is set by hand
+instead, and the reason stays in the history (`health_history`, with
+`health_source`: `calibration`, `reassessed` or `manual`). And a probe
+judged worn that you decide to keep: mark the task *Replace the probe* as
+done (or press `button.poolwise_<probe>_acknowledge_probe`). The card stops
+asking to replace
+it, even though its health is still `worn`, until a later check against a
+reference fails.
+
+**What is known of a probe.** `poolwise.set_probe_info` (`probe`, and any of
+`model`, `lot`, `manufactured`, `notes`) writes it down without touching
+the age of the probe or its calibrations; *New probe* is only for a probe
+that was really changed. The probe it retires is kept under `retired`, with
+the dates it was fitted and retired, its type, what was known of it, its
+last calibration and its health.
+
+**Recalibration interval.** It starts from the type of the probe and follows
+the checks made since the last calibration: a drift that would reach the
+tolerance sooner shortens it (never under 14 days); checks that all stay
+within half the tolerance lengthen it up to half again the usual interval; a
+fair probe is calibrated at three quarters of it and a worn one at half.
+`sensor.poolwise_<probe>_calibration_due` says how many days are left and,
+in its attributes, the interval and why.
+
+**A new probe** (*New probe*, or `poolwise.new_probe` with its type and
+model) goes to the history, the old one is retired and the new one is
+validated: it gets the task *Calibrate the new probe*, and nothing is dosed
+from it until it is calibrated and has agreed with a reference (the kit or a
+standard solution) twice over at least 3 days. Then its product is dosed
+again in the mode it had, and a notice says so. Meanwhile its reading is shown
+and is the pH suggestions by hand are worked out from: a probe being
+validated is not one of low confidence.
+
+### Checks only when they are needed
+
+PoolWise asks for a check against a reference only when it has a reason,
+and says which in the task:
+
+- a new probe, or a calibration done with a button or by hand;
+- something does not add up: a dose with no effect, a drift that cannot be,
+  a flat or noisy reading, two probes that disagree;
+- a large correction: more than half the daily limit of the product (by
+  default) waits, as `awaiting_check`, until the probe has been checked in
+  the last 24 hours. The same goes for a dose **by hand** worked out from
+  the probe alone: you are asked to measure with the kit, with no amount,
+  until then;
+- a probe that is not trusted, with no recent reading that stands in for it;
+- a long time without a reference: 14 days at first, doubling every time the
+  probe agrees, up to 60 days for a laboratory or industrial probe and 30 for
+  any other, and back to 14 when it does not.
+
+For the pH probe the task is *Check the pH probe in pH 7*, with the
+assistant; measuring the pH with the kit counts as well. For the ORP probe it
+is *Measure the water with the kit* (free chlorine and pH). The comparison
+with the kit allows for the doubt of the kit itself: 0.2 pH and 0.5 ppm of
+free chlorine by default, added to the tolerance of the probe.
+
+| Option (Probes: calibration, checks and tasks) | Default |
+| --- | --- |
+| Minimum time in each solution / settled for | 30 s / 60 s |
+| pH, ORP: settled within | 0.01 pH, 2 mV |
+| New readings of the sensor (0: do not count the reports) | 3 |
+| Longest wait in a solution before asking | 10 min |
+| pH, ORP: point set within | 0.1 pH, 10 mV |
+| ORP calibration solution | 225 mV |
+| Good probe: slope from / settles within | 90 % / 60 s |
+| Fair probe: slope from / settles within | 80 % / 180 s |
+| New probe: checks to trust it / over at least | 2 / 3 days |
+| First routine check after / longest interval | 14 days / by the type |
+| Large correction from | 50 % of the daily limit |
+| Doubt of the kit: pH / chlorine | 0.2 / 0.5 ppm |
+| Remind open tasks every | 24 h |
+
 ## Life and recalibration
 
 Set the type and the installation date of each probe in *Configure →
@@ -84,8 +317,8 @@ doubtful and is never logged by itself. A chlorine tube turned amber, orange
 or brown is above its scale: no chlorine is proposed, and the pH read next
 to it is doubtful, because phenol red reads false with that much chlorine.
 Dilute the sample by half with chlorine-free water, measure again and
-multiply the chlorine by two. See *The test kit read from a photo* in the
-README.
+multiply the chlorine by two. See [The test kit read from a
+photo](kit-photo.md).
 
 The pump does not have to be running. Without a recent reading with flow the
 value is kept (`reference_comparison: pending`) and compared with the next
@@ -366,8 +599,8 @@ next calibration from 361 days to 10.)
 ## Tests that place the ORP curve
 
 A free chlorine test that is not doubtful, compared with a trusted ORP
-probe, places the curve of the pool from the first one (see *Suggested
-chlorine dose* in the README). It is compared with the curve as it was
+probe, places the curve of the pool from the first one (see [Suggested
+chlorine dose](dosing.md#suggested-chlorine-dose)). It is compared with the curve as it was
 before, so a probe that jumps is still told. Each test only has to agree
 with the one before, which would let a probe that drifts slowly drag its
 curve along. So the **first** test after the last calibration, or after a
@@ -438,7 +671,7 @@ Two tests in a row that disagree with the corrected value
 send a notice to review it; an offset that is too large or too scattered
 is not applied and lowers the confidence in the probe until it is learned
 again (`poolwise.set_flow_offset` with `relearn`) or set by hand. See
-*A probe that reads more with the pump running* in the README.
+*A probe that reads more with the pump running* in [Dosing](dosing.md#chemistry).
 
 ## Checks on demand
 

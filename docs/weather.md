@@ -325,6 +325,13 @@ While you vacuum, the power of the pump is watched (with a pump power
 sensor): a drop like the one of a dirty filter says so on the card, sends a
 notice and leaves the task *Backwash the filter*.
 
+With the [suction](care.md#suction-and-pool-cleaner) already on a pool cleaner
+that is always connected, the vacuum steps ask for no valves (only the
+multiport valve, when vacuuming to waste), and the task after mud rain is
+*Check that the pool cleaner covers the floor*. The guided backwash is the
+same, and when it ends the baseline of the position of now starts again and
+the others are learned again at their next run.
+
 After mud rain the task *Vacuum the pool* is open. A cleaning that ends
 without *The floor is clean* brings it back the next day, until you say the
 floor is clean (the button, `floor_clean` in `poolwise.stop_cleaning`, or
