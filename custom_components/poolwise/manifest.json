@@ -12,6 +12,9 @@
     "sun",
     "weather"
   ],
+  "categories": [
+    "water.pools_spas"
+  ],
   "codeowners": [
     "@horizonteroot"
   ],
@@ -26,5 +29,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/horizonteroot/ha-poolwise/issues",
   "requirements": [],
-  "version": "0.8.22"
+  "version": "0.9.0"
 }

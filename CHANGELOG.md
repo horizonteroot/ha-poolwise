@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
+PoolWise gets ready for the Marketplace of Home Assistant and for Home
+Assistant 2027.1. Nothing changes in how the pool is run.
+
+> **After updating.** PoolWise now needs **Home Assistant 2026.11 or
+> later**. No mode, setpoint or option is changed by the update, and acid
+> and chlorine stay in the mode they were in. Restart Home Assistant after
+> updating.
+
+### Added
+
+- **A category for the Marketplace.** The manifest declares
+  `water.pools_spas`, so PoolWise is found under *Pools & spas*.
+- **Installation from the Marketplace** in the README: a button that opens
+  the repository in the Marketplace, *Add from link* by hand, and a button
+  that starts the set up.
+- **Documentation by topic.** The reference that was in the README is in
+  `docs/`: [configuration](docs/configuration.md),
+  [filtration](docs/filtration.md), [dosing](docs/dosing.md),
+  [pool care and tasks](docs/care.md), [the test kit read from a
+  photo](docs/kit-photo.md), [cards](docs/cards.md),
+  [entities](docs/entities.md) and [actions](docs/actions.md). The text is
+  the same.
+- **Tests on three versions of Home Assistant**: the minimum (2026.11.0),
+  the latest release and the latest beta, which is shown and does not fail
+  the run. A test checks every internal link, anchor and image of the
+  documentation.
+
+### Changed
+
+- **Home Assistant 2026.11 is the minimum**, the first version with the
+  Marketplace. The code kept for older versions is gone: the ppm unit and
+  the position of the sun are read the one way those versions have. The
+  ppm entities show the same unit and their statistics carry on.
+- **The cards no longer depend on the previous `hass`.** From Home
+  Assistant 2027.1 `hass.states` can be a live view, and a card placed in a
+  container that hands it over as such compared the new states with
+  themselves and stood still. Each card now remembers the states it drew
+  and compares with those. It redraws as often as before.
+- **The README is a front page**: what PoolWise does, what it needs,
+  installation, set up, first steps, cards, safety and where to read more.
+- The tests use `pytest-homeassistant`, the test package of Home Assistant,
+  in place of `pytest-homeassistant-custom-component`.
+- The validation job is named *Marketplace*.
+
 ## [0.8.22] - 2026-12-28
 
 The automatic chlorine has a ceiling of free chlorine, the last water test

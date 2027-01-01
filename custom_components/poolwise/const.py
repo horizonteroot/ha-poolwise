@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.const import UnitOfRatio
+
 DOMAIN = "poolwise"
 MANUFACTURER = "Horizonte Root"
 MODEL = "PoolWise"
@@ -19,14 +21,7 @@ STORAGE_SAVE_DELAY = 30  # s
 
 UPDATE_INTERVAL_SECONDS = 60
 
-try:  # CONCENTRATION_PARTS_PER_MILLION is removed in Home Assistant 2027.8
-    from homeassistant.const import UnitOfRatio
-
-    PARTS_PER_MILLION: str = UnitOfRatio.PARTS_PER_MILLION
-except ImportError:  # Home Assistant before UnitOfRatio
-    from homeassistant.const import CONCENTRATION_PARTS_PER_MILLION
-
-    PARTS_PER_MILLION = CONCENTRATION_PARTS_PER_MILLION
+PARTS_PER_MILLION: str = UnitOfRatio.PARTS_PER_MILLION
 
 # Products and probes.
 PRODUCT_ACID = "acid"

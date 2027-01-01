@@ -11,8 +11,21 @@ permissions:
 
 jobs:
   pytest:
-    name: Pytest
+    name: Pytest (${{ matrix.name }})
     runs-on: ubuntu-latest
+    # A beta of Home Assistant that breaks something is seen, not a failure.
+    continue-on-error: ${{ matrix.homeassistant == 'beta' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The minimum declared in hacs.json.
+          - name: minimum
+            homeassistant: "2026.11.0"
+          - name: stable
+            homeassistant: stable
+          - name: beta
+            homeassistant: beta
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,17 +33,26 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: requirements_test.txt
-      - name: Install dependencies
+      - name: Choose the Home Assistant version
+        id: version
+        # The test package carries the number of the Home Assistant it brings.
+        # "stable" is its newest release and "beta" its newest one of any
+        # kind: the stable one again while no beta is newer.
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements_test.txt
-      - name: Apply the Home Assistant version pins
-        # The test plugin brings Home Assistant, whose own constraints file
-        # pins the libraries it was released with. Without it pip takes the
-        # newest of each, which the test fixtures may not know yet.
+          python -m pip install --upgrade pip packaging
+          version="$(python .github/scripts/homeassistant_version.py "${{ matrix.homeassistant }}")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Home Assistant $version (${{ matrix.name }})" >> "$GITHUB_STEP_SUMMARY"
+      - name: Install the test package
+        run: pip install "pytest-homeassistant==${{ steps.version.outputs.version }}"
+      - name: Install the rest with the Home Assistant version pins
+        # Home Assistant ships the constraints file that pins the libraries it
+        # was released with. Without it pip takes the newest of each, which
+        # the fixtures of that Home Assistant may not know.
         run: |
           constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
-          pip install -r requirements_test.txt -c "$constraints"
+          pip install "pytest-homeassistant==${{ steps.version.outputs.version }}" -r requirements_test.txt -c "$constraints"
+          python -c 'import homeassistant.const as c; print("Home Assistant", c.__version__)'
       - name: Lint
         run: ruff check .
       - name: Run tests

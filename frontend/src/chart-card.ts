@@ -23,7 +23,6 @@ import type {
   ChartCardConfig,
   ChartRange,
   DoseRecord,
-  HomeAssistant,
   Point,
   ProbeSettings,
   Product,
@@ -260,7 +259,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
   protected shouldUpdate(changed: Map<PropertyKey, unknown>): boolean {
     this.syncDark();
     if (changed.size === 1 && changed.has("hass") && this._pool) {
-      return this.languageChanged(changed.get("hass") as HomeAssistant | undefined);
+      return this.languageChanged();
     }
     return true;
   }

@@ -16,6 +16,17 @@ interface BaseConfig {
   background_effects?: BackgroundEffects;
 }
 
+/** What the card showed the last time it was drawn. */
+interface Drawn {
+  /** The watched entity IDs, in order. */
+  ids: string[];
+  /** The state object of each of them. */
+  states: Array<HassEntity | undefined>;
+  /** Language of the texts and language of the user profile. */
+  language: string;
+  profile: string | undefined;
+}
+
 const CONTAINER_QUERIES =
   typeof CSS !== "undefined" &&
   typeof CSS.supports === "function" &&
@@ -61,6 +72,12 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
   private _sizer?: ResizeObserver;
   private _lastError?: string;
   private _stopListening?: () => void;
+  /**
+   * What the last drawing showed. A new `hass` is compared with this and
+   * not with the `hass` before it: since Home Assistant 2027.1 `hass.states`
+   * may be a live view, where the old and the new `hass` read the same.
+   */
+  private _drawn?: Drawn;
 
   /** Card widths, in pixels, from which it is wide and up to which it is narrow. */
   protected abstract breakpoints: { wide: number; narrow: number };
@@ -104,6 +121,7 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
   }
 
   protected render(): TemplateResult {
+    this._drawn = this._snapshot();
     try {
       const result = this.renderCard();
       this._lastError = undefined;
@@ -123,13 +141,40 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
     }
   }
 
-  /** Whether the language of the texts changes between two `hass` objects. */
-  protected languageChanged(previous: HomeAssistant | undefined): boolean {
-    const option = this._config?.language;
+  /** Whether the language of the texts changed since the card was drawn. */
+  protected languageChanged(): boolean {
+    const drawn = this._drawn;
+    if (!drawn) return true;
     return (
-      resolveLanguage(previous, option) !== resolveLanguage(this.hass, option) ||
-      profileLanguage(previous) !== profileLanguage(this.hass)
+      drawn.language !== resolveLanguage(this.hass, this._config?.language) ||
+      drawn.profile !== profileLanguage(this.hass)
     );
+  }
+
+  /** The entities whose changes redraw the card. */
+  private _watched(): string[] {
+    if (!this._pool) return [];
+    const ids: string[] = [];
+    const all = [
+      ...Object.values(this._pool.entities),
+      ...Object.values(this._pool.sources),
+      ...this.extraEntities(),
+    ];
+    for (const id of all) {
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+
+  private _snapshot(): Drawn {
+    const ids = this._watched();
+    const states = this.hass ? this.hass.states : undefined;
+    return {
+      ids,
+      states: ids.map((id) => (states ? states[id] : undefined)),
+      language: resolveLanguage(this.hass, this._config?.language),
+      profile: profileLanguage(this.hass),
+    };
   }
 
   /** Entities, besides those of PoolWise, whose changes redraw the card. */
@@ -172,16 +217,14 @@ export abstract class PoolWiseBase<C extends BaseConfig> extends LitElement {
   protected shouldUpdate(changed: PropertyValues): boolean {
     this.syncDark();
     if (changed.size > 1 || !changed.has("hass")) return true;
-    const previous = changed.get("hass") as HomeAssistant | undefined;
-    if (!previous || !this.hass || !this._pool) return true;
-    if (this.languageChanged(previous)) return true;
-    const ids = [
-      ...Object.values(this._pool.entities),
-      ...Object.values(this._pool.sources),
-      ...this.extraEntities(),
-    ];
-    for (const id of ids) {
-      if (id && previous.states[id] !== this.hass.states[id]) return true;
+    const drawn = this._drawn;
+    if (!drawn || !changed.get("hass") || !this.hass || !this._pool) return true;
+    if (this.languageChanged()) return true;
+    const ids = this._watched();
+    if (ids.length !== drawn.ids.length) return true;
+    const states = this.hass.states;
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] !== drawn.ids[i] || states[ids[i]] !== drawn.states[i]) return true;
     }
     return false;
   }

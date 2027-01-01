@@ -110,6 +110,68 @@ const READ_SUMMARY =
 // A state update while a dose is animated: the bubbles and the waves must
 // keep their nodes and their animations (not restart them). Needs
 // Element.getAnimations (Chromium 84 and later); older ones skip it.
+// Home Assistant 2027.1: a container may hand over a new \`hass\` whose
+// \`states\` is a live view, so the \`hass\` before it reads the same states.
+// The card must still redraw on a change of an entity it watches, and only
+// then. Each step counts the drawings it caused.
+const liveProbe = (tag) => `(function () {
+  var card = document.querySelector("${tag}");
+  var draws = 0;
+  var render = card.render;
+  card.render = function () { draws += 1; return render.call(card); };
+  var base = card.hass;
+  var store = Object.assign({}, base.states);
+  var extra = {};
+  function live(more) {
+    extra = Object.assign({}, extra, more || {});
+    var hass = Object.assign({}, base, extra);
+    Object.defineProperty(hass, "states", { get: function () { return store; }, enumerable: true, configurable: true });
+    return hass;
+  }
+  var id = "sensor.poolwise_acid_dose";
+  function change(volume) {
+    store[id] = Object.assign({}, store[id], { attributes: Object.assign({}, store[id].attributes, { volume_ml: volume }) });
+  }
+  function step(action) {
+    var before = draws;
+    action();
+    return card.updateComplete.then(function () { return draws - before; });
+  }
+  var result = { watched: !!store[id] };
+  var dark = card.hasAttribute("dark");
+  return step(function () { card.hass = live(); })
+    .then(function (count) {
+      result.unchanged = count;
+      return step(function () { change(150); card.hass = live(); });
+    })
+    .then(function (count) {
+      result.first = count;
+      return step(function () { change(180); card.hass = live(); });
+    })
+    .then(function (count) {
+      result.second = count;
+      var pill = card.shadowRoot.querySelector(".pill.acid");
+      result.pill = pill ? pill.textContent.replace(/\\s+/g, " ").trim() : null;
+      return step(function () {
+        store["sensor.not_of_poolwise"] = { entity_id: "sensor.not_of_poolwise", state: String(Date.now()), attributes: {} };
+        card.hass = live();
+      });
+    })
+    .then(function (count) {
+      result.foreign = count;
+      return step(function () { card.hass = live({ themes: { darkMode: !dark } }); });
+    })
+    .then(function (count) {
+      result.theme = count;
+      result.themeFollowed = card.hasAttribute("dark") === !dark;
+      return step(function () { card.hass = live({ language: "es", locale: { language: "es" } }); });
+    })
+    .then(function (count) {
+      result.language = count;
+      return JSON.stringify(result);
+    });
+})()`;
+
 const RESTART_PROBE = `(function () {
   var card = document.querySelector("poolwise-card");
   var root = card.shadowRoot;
@@ -670,6 +732,17 @@ async function main() {
       restart,
     );
   }
+
+  console.log("Live states (Home Assistant 2027.1)");
+  let live = await probe("view=status&force=1", liveProbe("poolwise-card"));
+  check("a new hass with nothing changed does not redraw", live.watched && live.unchanged === 0, live);
+  check("a watched entity changed behind live states redraws", live.first === 1 && live.pill === "Acid 180/300 mL · 6 min", live);
+  check("two changes in a row redraw both times", live.first === 1 && live.second === 1, live);
+  check("an entity the card does not watch does not redraw", live.foreign === 0, live);
+  check("light and dark follow without a redraw", live.theme === 0 && live.themeFollowed, live);
+  check("a change of language redraws", live.language === 1, live);
+  live = await probe("view=charts", liveProbe("poolwise-chart-card"));
+  check("chart card: states do not redraw, the language does", live.first === 0 && live.second === 0 && live.foreign === 0 && live.language === 1, live);
 
   console.log("Dose states");
   summary = await load("view=status&dose=external");

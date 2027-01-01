@@ -12,7 +12,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
     async_mock_service,
@@ -160,11 +160,6 @@ def chlorine_gate(
 def no_dust_forecast(monkeypatch: pytest.MonkeyPatch) -> None:
     """The dust forecast is off unless a test asks for it: no network."""
     monkeypatch.setitem(DEFAULT_PARAMETERS, CONF_WEATHER_DUST, False)
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Enable loading the custom integration in every test."""
 
 
 def set_sources(

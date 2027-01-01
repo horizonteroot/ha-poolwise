@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from .conftest import ACID_PUMP, PUMP, FakeDoser, run, set_sources, setup_entry
 

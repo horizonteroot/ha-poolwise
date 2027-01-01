@@ -1,2 +1,16 @@
-pytest-homeassistant-custom-component
+# The test package carries the number of the Home Assistant it tests with.
+pytest-homeassistant
 ruff
+# Libraries of the Home Assistant components the tests set up. No version
+# here: tests.yml takes each from the package_constraints.txt of the Home
+# Assistant under test.
+numpy
+Pillow
+PyTurboJPEG
+SQLAlchemy
+fnv-hash-fast
+psutil-home-assistant
+home-assistant-frontend
+home-assistant-intents
+hassil
+gazetteer-matcher

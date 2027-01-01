@@ -691,15 +691,9 @@ class EnvironmentManager:
         """Elevation of the sun at a time, from the location of Home Assistant."""
         try:
             from astral.sun import elevation
+            from homeassistant.helpers.sun import get_astral_observer
 
-            try:
-                from homeassistant.helpers.sun import get_astral_observer
-
-                observer = get_astral_observer(self._hass)
-            except ImportError:  # Home Assistant before get_astral_observer
-                from homeassistant.helpers.sun import get_astral_location
-
-                observer = get_astral_location(self._hass)[0].observer
+            observer = get_astral_observer(self._hass)
         except Exception:  # no location: no irradiation estimate
             return None
         return lambda at: elevation(observer, at)
