@@ -1301,12 +1301,14 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
           <div class="water-temp ${waterRaw ? "raw" : ""}">
             <span class="big">${num(lang, water, 1)}</span><span class="unit">°C</span>
           </div>
-          <div class="sub">
-            ${t(lang, "water")}${waterNote
-              ? html` · <span class=${waterWarn ? "warn-text" : "note-text"}>${waterNote}</span>`
-              : nothing}
+          <div class="on-water">
+            <div class="sub">
+              ${t(lang, "water")}${waterNote
+                ? html` · <span class=${waterWarn ? "warn-text" : "note-text"}>${waterNote}</span>`
+                : nothing}
+            </div>
+            ${this._renderWeather()}
           </div>
-          ${this._renderWeather()}
         </div>
         <div class="pool-bottom">
           ${PRODUCTS.map((product) => this._renderDetail(product, doses[product]))}
@@ -3212,6 +3214,36 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         color: var(--pw-text);
         text-shadow: none;
       }
+      /* The lines under the temperature lie on the water, which is dark
+         whatever the theme: on a light theme its dark text cannot be read
+         there, so they get light text on a backing of their own. The
+         backing takes the room of the margins, so the text stays where it
+         was; what is under it moves down 4px when there is no room left. */
+      :host([theme="auto"]:not([dark])) .on-water {
+        width: fit-content;
+        max-width: 100%;
+        box-sizing: border-box;
+        margin: 3px 0 4px;
+        padding: 1px 8px;
+        border-radius: 10px;
+        color: #fff;
+        background: rgba(4, 20, 36, 0.8);
+      }
+      :host([theme="auto"]:not([dark])) .on-water .sub {
+        margin-top: 0;
+        opacity: 1;
+      }
+      :host([theme="auto"]:not([dark])) .on-water .weather {
+        margin-top: 2px;
+        opacity: 1;
+      }
+      /* The warning colour of a light theme is made for a light background. */
+      :host([theme="auto"]:not([dark])) .on-water .warn-text {
+        color: #fbbf24;
+      }
+      :host([theme="auto"]:not([dark])) .on-water .note-text {
+        opacity: 0.85;
+      }
       .water-temp {
         display: flex;
         align-items: baseline;
@@ -3413,6 +3445,10 @@ export class PoolWiseCard extends PoolWiseBase<StatusCardConfig> {
         color: #fff;
         background: rgba(4, 20, 36, 0.66);
         border: 1px solid rgba(255, 255, 255, 0.16);
+      }
+      /* A light theme has no dark glass behind the water to help. */
+      :host([theme="auto"]:not([dark])) .dose-detail {
+        background: rgba(4, 20, 36, 0.8);
       }
       .dose-detail.acid b {
         color: var(--pw-acid-bright);

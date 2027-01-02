@@ -89,8 +89,13 @@ const tasksMode = params.get("tasks") || "default";
 // (an orange warning for rain in force) | failing (the key of AEMET has
 // expired) | expiring (it expires in 9 days) | quiet (nothing to tell).
 const weather = params.get("weather") || "none";
-// ratio: on (default) | none (an integration without the response sensors).
+// ratio: on (default) | none (an integration without the response sensors)
+// | noise (the first day of the chlorine response: one value, whose first
+// mean is off by rounding noise, and nothing yet for the acid).
 const ratio = params.get("ratio") || "on";
+// temps: default | noise (water and air at the same constant temperature,
+// but for rounding noise in the first statistic).
+const temps = params.get("temps") || "default";
 // suction: none (default: an integration without the select) | skimmers |
 // main_drain | cleaner | mixed.
 const suction = params.get("suction") || "none";
@@ -893,6 +898,12 @@ if (sky !== "none" && sky !== "legacy") {
 if (sky === "none") delete states[SOURCES.air_temperature];
 
 // fail=1: a state the card cannot draw, to see its error message.
+// water: the temperature of the water, which sets its colour (12 is cold
+// and deep blue, 28 warm and turquoise). The one of each scene by default.
+if (params.get("water")) {
+  states[SOURCES.water_temperature].state = params.get("water");
+  if (states[entities.water_temperature].state !== "unknown") patch("water_temperature", params.get("water"));
+}
 if (params.get("fail")) states[entities.ph].attributes = null;
 
 states[SOURCES.plan] = {
@@ -1028,9 +1039,34 @@ function history(entityId, start, end) {
 
 const PERIODS = { "5minute": 5 * 60000, hour: HOUR, day: DAY, week: 7 * DAY, month: 30 * DAY };
 
+// Statistics of a value that never changed, as the recorder gives them: the
+// mean of the first period is not the value to the last bit.
+function noisyStatistics(end, step, value, noisy, noisyMin) {
+  const last = Math.floor(Math.min(end, now) / step) * step;
+  const items = [];
+  for (let i = 11; i >= 1; i--) {
+    const first = i === 11;
+    items.push({
+      start: last - i * step,
+      end: last - (i - 1) * step,
+      mean: first ? noisy : value,
+      min: first && noisyMin ? noisy : value,
+      max: value,
+    });
+  }
+  return items;
+}
+
 function statistics(entityId, start, end, period) {
   const key = keyOf(entityId);
   const step = PERIODS[period];
+  if (ratio === "noise" && key === "chlorine_response") {
+    return noisyStatistics(end, step, 385.9, 385.8999999999999, false);
+  }
+  if (ratio === "noise" && key === "acid_response") return [];
+  if (temps === "noise" && (key === "water_temperature" || key === "air")) {
+    return noisyStatistics(end, step, 21.4, 21.399999999999995, true);
+  }
   const first = today - Math.ceil((today - start) / step) * step;
   const items = [];
   for (let time = first; time < end; time += step) {

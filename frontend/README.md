@@ -38,13 +38,17 @@ npm run build
 ```
 
 `npm run check` type-checks the sources and `npm run watch` rebuilds on every
-change. `npm run syntax` checks that the bundle parses as ES2019 and
+change. `npm run syntax` checks that the bundle parses as ES2019,
+`npm run ticks` checks that the value axis of the charts ends and stays sane
+on any input (equal values, rounding noise, negatives, zero, huge ranges,
+NaN and infinity) and
 `npm run smoke` loads the demo in a headless Chrome or Chromium (set
 `CHROME_BIN` to pick one) and checks what the cards draw: both cards, the wide
 layout, the states without flow, the languages, the dose states and
 animation levels, the products dosed by hand, the weather line, the pump
 button and its confirmation, the levels of the background effects, the
-bottles, the suggested doses, the chart of the learned response, the photo
+bottles, the suggested doses, the chart of the learned response, the charts
+of values that never changed but for rounding noise, the photo
 of the test kit (a synthetic kit drawn in the page, marked, read, logged and
 proposed again; and a large photo with a small kit, turned, that is cut out
 around the kit, framed upright, zoomed, panned and turned while a touch and

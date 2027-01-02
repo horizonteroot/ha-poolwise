@@ -993,6 +993,24 @@ async function main() {
   summary = await load("view=charts&show_ratio=false");
   charts = card(summary, "poolwise-chart-card");
   check("hidden by its option", charts.ratio.panels === 0 && charts.charts === panels - 1, [charts.ratio, charts.charts]);
+
+  // The statistics of a value that never changed differ by rounding noise:
+  // the axis has to take them as a flat line. A page that hangs on them
+  // never leaves its summary, and the load times out.
+  console.log("Flat lines with rounding noise");
+  const axis = (found, title) => (found.axes || []).find((item) => item.title === title) || { ticks: [], lines: 0, broken: -1 };
+  const sane = (found) => found.ticks.length >= 2 && found.ticks.length <= 12 && new Set(found.ticks).size === found.ticks.length && found.broken === 0;
+  summary = await load("view=charts&range=7d&ratio=noise").catch((error) => ({ failure: error.message, errors: [], cards: [] }));
+  charts = card(summary, "poolwise-chart-card");
+  check("the page answers with the first day of a response", clean(summary), [summary.failure, summary.errors]);
+  let found = axis(charts, "Learned dose response");
+  check("one response chart with one curve", (charts.ratio || {}).panels === 1 && (charts.ratio || {}).lines === 1, charts.ratio);
+  check("a few tick values around the value", sane(found) && found.ticks.some((tick) => Number(tick) < 385.9) && found.ticks.some((tick) => Number(tick) > 385.9), found);
+  summary = await load("view=charts&range=7d&temps=noise").catch((error) => ({ failure: error.message, errors: [], cards: [] }));
+  charts = card(summary, "poolwise-chart-card");
+  check("the page answers with water and air at one temperature", clean(summary), [summary.failure, summary.errors]);
+  found = axis(charts, "Temperature");
+  check("both curves and a few tick values", found.lines === 2 && sane(found) && found.ticks.some((tick) => Number(tick) < 21.4) && found.ticks.some((tick) => Number(tick) > 21.4), found);
   summary = await load("view=editor&card=charts");
   check("the editor of the chart card offers it", card(summary, "poolwise-chart-card-editor").sections.includes("Learned dose response") && card(summary, "poolwise-chart-card-editor").labels.includes("Background effects (waves and blur)"), card(summary, "poolwise-chart-card-editor"));
 
@@ -1238,6 +1256,22 @@ async function main() {
         check(`${mode} stays inside the card on ${name} (${width} px, ${lang})`, wx.sections === 1 && wx.oneLine && wx.over.length === 0 && wx.scroll <= 0 && wx.card <= width, [wx.card, wx.scroll, wx.over.slice(0, 6)]);
       }
     }
+  }
+
+  // The lines under the temperature lie on the water, which is dark on
+  // every theme: light text on a dark backing where the theme is light.
+  console.log("Text over the water");
+  const WHITE = "rgb(255, 255, 255)";
+  const CLEAR = "rgba(0, 0, 0, 0)";
+  summary = await load("view=status&theme=auto&mode=light&flow=old");
+  let [backing, line, air, warning, large] = card(summary, "poolwise-card").onWater;
+  check("a light theme: white lines on a dark backing", clean(summary) && line.color === WHITE && air.color === WHITE && line.opacity === "1" && air.opacity === "1" && backing.background === "rgba(4, 20, 36, 0.8)", [backing, line, air]);
+  check("a light theme: the warning in a bright tone", warning.color === "rgb(251, 191, 36)", warning);
+  check("a light theme: the large temperature keeps the text colour of the theme", large.color === "rgb(28, 39, 51)", large);
+  for (const [name, query] of [["a dark theme", "theme=auto&mode=dark"], ["glass", "theme=glass"]]) {
+    summary = await load(`view=status&${query}`);
+    [backing, line, air] = card(summary, "poolwise-card").onWater;
+    check(`${name}: no backing`, clean(summary) && backing.background === CLEAR && line.color === air.color && line.opacity === "0.92", [backing, line, air]);
   }
 
   console.log("Failure while drawing");

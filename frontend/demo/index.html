@@ -282,7 +282,24 @@
                 panels: root.querySelectorAll(".chart.ratio").length,
                 lines: root.querySelectorAll(".ratio-line").length,
                 legend: texts(root, ".ratio-legend"),
+                ticks: texts(root, ".chart.ratio .axis.y"),
               },
+              // The value axis of every chart, by its title.
+              axes: [...root.querySelectorAll(".chart")].map((chart) => ({
+                title: texts(chart, ".chart-head .label").join(" "),
+                ticks: texts(chart, ".axis.y"),
+                lines: chart.querySelectorAll("path.line, .ratio-line").length,
+                broken: [...chart.querySelectorAll("svg *")].filter((node) =>
+                  [...node.attributes].some((attribute) => /NaN|Infinity/.test(attribute.value)),
+                ).length,
+              })),
+              // The lines under the water temperature: their colours.
+              onWater: [".on-water", ".on-water .sub", ".on-water .weather", ".on-water .warn-text", ".big"].map((selector) => {
+                const node = root.querySelector(selector);
+                if (!node) return null;
+                const style = getComputedStyle(node);
+                return { color: style.color, background: style.backgroundColor, opacity: style.opacity };
+              }),
               poolColumn: column(root, ".pool"),
               gaugesColumn: column(root, ".gauges"),
               cardClass: (root.querySelector("ha-card") || {}).className || "",

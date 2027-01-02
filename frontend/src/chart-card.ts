@@ -19,6 +19,7 @@ import {
 } from "./data";
 import { num, t, type TextKey } from "./i18n";
 import { gapFallback, sized, themeStyles } from "./styles";
+import { niceTicks, paddedRange } from "./ticks";
 import type {
   ChartCardConfig,
   ChartRange,
@@ -137,20 +138,6 @@ interface Geometry {
   right: number;
   top: number;
   bottom: number;
-}
-
-/** Round tick values that cover a range. */
-function niceTicks(lo: number, hi: number, count = 4): number[] {
-  const span = hi - lo || 1;
-  const raw = span / count;
-  const magnitude = 10 ** Math.floor(Math.log10(raw));
-  const step =
-    [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= raw) ?? raw;
-  const ticks: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) {
-    ticks.push(Number(v.toFixed(6)));
-  }
-  return ticks;
 }
 
 /** Doses of one product from the log, inside a span and in time order. */
@@ -553,9 +540,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
       lo = Math.min(lo, settings.band_low - pad);
       hi = Math.max(hi, settings.band_high + pad);
     }
-    const margin = (hi - lo) * 0.08 || 0.5;
-    lo -= margin;
-    hi += margin;
+    [lo, hi] = paddedRange(lo, hi, 0.08, 0.5);
     const x = (time: number): number => left + ((time - span.start) / (span.end - span.start)) * innerW;
     const y = (v: number): number => top + innerH - ((v - lo) / (hi - lo)) * innerH;
     const yTicks = niceTicks(lo, hi, 4);
@@ -637,7 +622,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
           ${yTicks.map(
             (tick) =>
               svg`<line class="grid-line" x1=${left} x2=${left + innerW} y1=${y(tick)} y2=${y(tick)} />
-                <text class="axis" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(lang, tick, yDecimals)}</text>`,
+                <text class="axis y" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(lang, tick, yDecimals)}</text>`,
           )}
           ${xTicks.map(
             (tick) =>
@@ -734,11 +719,9 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
     )
       .filter((side) => side.points.length > 0)
       .map((side) => {
-        let lo = Math.min(...side.points.map((p) => p.v));
-        let hi = Math.max(...side.points.map((p) => p.v));
-        const margin = (hi - lo) * 0.2 || Math.abs(hi) * 0.1 || 0.5;
-        lo -= margin;
-        hi += margin;
+        const least = Math.min(...side.points.map((p) => p.v));
+        const most = Math.max(...side.points.map((p) => p.v));
+        const [lo, hi] = paddedRange(least, most, 0.2, Math.abs(most) * 0.1 || 0.5);
         const ticks = niceTicks(lo, hi, 3);
         const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : Math.abs(hi) || 1;
         const decimals = Math.min(Math.max(Math.ceil(-Math.log10(step) - 1e-9), 0), 5);
@@ -807,7 +790,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
                 svg`${side.right
                   ? nothing
                   : svg`<line class="grid-line" x1=${left} x2=${left + innerW} y1=${side.y(tick)} y2=${side.y(tick)} />`}
-                  <text class="axis" style="fill:${side.colour}" x=${side.right ? left + innerW + 6 : left - 6} y=${side.y(tick) + 3.5} text-anchor=${side.right ? "start" : "end"}>${num(lang, tick, side.decimals)}</text>`,
+                  <text class="axis y" style="fill:${side.colour}" x=${side.right ? left + innerW + 6 : left - 6} y=${side.y(tick) + 3.5} text-anchor=${side.right ? "start" : "end"}>${num(lang, tick, side.decimals)}</text>`,
             ),
           )}
           ${xTicks.map(
@@ -887,7 +870,8 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
     const innerW = width - left - right;
     const innerH = height - top - bottom;
     const all = groups.flatMap((g) => g.points);
-    const hi = Math.max(...all.map((p) => p.v), 0) * 1.12 || 1;
+    const most = Math.max(...all.map((p) => p.v), 0) * 1.12;
+    const hi = Number.isFinite(most) && most > 0 ? most : 1;
     const x = (time: number): number => left + ((time - span.start) / (span.end - span.start)) * innerW;
     const y = (v: number): number => top + innerH - (v / hi) * innerH;
     const yTicks = niceTicks(0, hi, 3);
@@ -915,7 +899,7 @@ export class PoolWiseChartCard extends PoolWiseBase<ChartCardConfig> {
           ${yTicks.map(
             (tick) =>
               svg`<line class="grid-line" x1=${left} x2=${left + innerW} y1=${y(tick)} y2=${y(tick)} />
-                <text class="axis" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(lang, tick, yDecimals)}</text>`,
+                <text class="axis y" x=${left - 6} y=${y(tick) + 3.5} text-anchor="end">${num(lang, tick, yDecimals)}</text>`,
           )}
           ${xTicks.map(
             (tick) =>

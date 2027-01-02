@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2027-01-02
+
+Two fixes in the cards. Nothing changes in how the pool is run.
+
+> **After updating.** Restart Home Assistant and reload the dashboard (on
+> a phone or a tablet, close the app and open it again) so that the new
+> cards are loaded. Nothing needs to be configured.
+
+### Fixed
+
+- **The chart card could freeze the whole dashboard.** With a range of 7
+  days or longer, a curve whose values were all the same but for rounding
+  noise made the card work out tick values for ever: the page stopped
+  answering and ran out of memory, and the phone app reloaded it again and
+  again. It happened on the first day of a learned dose response, whose
+  statistics had a mean of 385.8999999999999 mV/100 mL next to others of
+  385.9, and it could happen to the temperature chart too. Such a range
+  is now drawn as the flat line it is, and the tick values of every chart
+  are counted and capped, so they end whatever the data are.
+- **Text over the water that could not be read on a light theme.** With
+  `theme: auto` and a light theme of Home Assistant, "Water" and the line
+  of the air temperature under the large temperature were dark text over
+  the dark water. They are now light text on a dark backing, with a
+  contrast of at least 4.5:1 whatever the colour of the water, and so are
+  the notes and warnings next to them; the detail of a dose got a darker
+  backing for the same reason. The glass theme and dark themes are as they
+  were.
+
 ## [0.9.1] - 2027-01-01
 
 Two actions that change the configuration are now for administrators only.

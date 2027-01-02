@@ -33,6 +33,8 @@ jobs:
         run: git diff --exit-code -- ../custom_components/poolwise/frontend/poolwise-card.js
       - name: The bundle is valid ES2019
         run: npm run syntax
+      - name: The chart axes end on any input
+        run: npm run ticks
       - name: The cards load in the current Chrome
         run: npm run smoke
       - name: Dose animation on a slow device
